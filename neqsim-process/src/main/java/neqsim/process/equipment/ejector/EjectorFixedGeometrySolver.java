@@ -1,6 +1,7 @@
 package neqsim.process.equipment.ejector;
 
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -42,6 +43,11 @@ public class EjectorFixedGeometrySolver {
   private static final Logger logger = LogManager.getLogger(EjectorFixedGeometrySolver.class);
 
   private static final double GOLDEN = (Math.sqrt(5.0) - 1.0) / 2.0;
+
+  /** Largest mixing to throat area ratio in the sizing. */
+  private static final double LARGEST_AREA_RATIO = 400.0;
+  /** Bisection steps of the sizing. They give the area ratio within 0.2 %. */
+  private static final int SIZING_STEPS = 12;
 
   private final double etaNozzle;
   private final double etaSuction;
@@ -471,28 +477,40 @@ public class EjectorFixedGeometrySolver {
   }
 
   /**
-   * Solves the operating point of one fixed-geometry ejector.
+   * Critical (double-choked) point of a geometry.
    *
-   * @param fp0 motive unit fluid (1 kg/s) at the motive state
-   * @param fs0 suction unit fluid (1 kg/s) at the suction state
-   * @param dischargePressure discharge pressure in bara
-   * @param throatArea nozzle throat area in m2
-   * @param mixingArea mixing section area in m2
-   * @return the operating point (the suction flow is the result)
+   * @author esol
+   * @version 1.0
    */
-  public EjectorOperatingPoint solvePoint(SystemInterface fp0, SystemInterface fs0, double dischargePressure,
-      double throatArea, double mixingArea) {
-    expansionCache.clear();
-    double pS = fs0.getPressure("bara");
-    double pP = fp0.getPressure("bara");
-    EjectorOperatingPoint op = new EjectorOperatingPoint();
-    op.setAreas(throatArea, mixingArea);
-    double[] cf = chokedFlux(fp0, pP);
-    double mP = throatArea * cf[0];
-    double hpIn = enthalpy(fp0);
-    double hsIn = enthalpy(fs0);
+  private static final class CriticalPoint {
+    final double mixingPressure;
+    final CbState state;
 
-    // critical (double-choked) entrainment: maximum of the entrained flow over the mixing pressure
+    /**
+     * Creates a critical point.
+     *
+     * @param mixingPressure mixing pressure with the largest entrained flow in bara
+     * @param state mixed state with its critical back pressure, or null if nothing is entrained
+     */
+    CriticalPoint(double mixingPressure, CbState state) {
+      this.mixingPressure = mixingPressure;
+      this.state = state;
+    }
+  }
+
+  /**
+   * Finds the critical (double-choked) point: the maximum of the entrained flow over the mixing pressure. A coarse scan
+   * finds the interval with the maximum and a golden-section search refines it. The result does not depend on the
+   * discharge pressure.
+   *
+   * @param fp0 motive unit fluid
+   * @param fs0 suction unit fluid
+   * @param mP motive flow in kg/s
+   * @param mixingArea mixing section area in m2
+   * @return critical point; its state is null if the motive jet fills the mixing section and nothing is entrained
+   */
+  private CriticalPoint findCriticalPoint(SystemInterface fp0, SystemInterface fs0, double mP, double mixingArea) {
+    double pS = fs0.getPressure("bara");
     double[] factors = {0.25, 0.4, 0.55, 0.7, 0.85, 0.97};
     int best = 0;
     double bestVal = -1.0;
@@ -525,7 +543,34 @@ public class EjectorFixedGeometrySolver {
       }
     }
     double pMixCrit = 0.5 * (a + b);
-    CbState crit = cbAt(fp0, fs0, mP, mixingArea, pMixCrit);
+    return new CriticalPoint(pMixCrit, cbAt(fp0, fs0, mP, mixingArea, pMixCrit));
+  }
+
+  /**
+   * Solves the operating point of one fixed-geometry ejector.
+   *
+   * @param fp0 motive unit fluid (1 kg/s) at the motive state
+   * @param fs0 suction unit fluid (1 kg/s) at the suction state
+   * @param dischargePressure discharge pressure in bara
+   * @param throatArea nozzle throat area in m2
+   * @param mixingArea mixing section area in m2
+   * @return the operating point (the suction flow is the result)
+   */
+  public EjectorOperatingPoint solvePoint(SystemInterface fp0, SystemInterface fs0, double dischargePressure,
+      double throatArea, double mixingArea) {
+    expansionCache.clear();
+    double pS = fs0.getPressure("bara");
+    double pP = fp0.getPressure("bara");
+    EjectorOperatingPoint op = new EjectorOperatingPoint();
+    op.setAreas(throatArea, mixingArea);
+    double[] cf = chokedFlux(fp0, pP);
+    double mP = throatArea * cf[0];
+    double hpIn = enthalpy(fp0);
+    double hsIn = enthalpy(fs0);
+
+    CriticalPoint criticalPoint = findCriticalPoint(fp0, fs0, mP, mixingArea);
+    double pMixCrit = criticalPoint.mixingPressure;
+    CbState crit = criticalPoint.state;
     double pCbCrit = crit == null ? 0.0 : crit.pCb;
 
     EjectorOperatingPoint.Regime regime = EjectorOperatingPoint.Regime.CRITICAL;
@@ -599,8 +644,8 @@ public class EjectorFixedGeometrySolver {
       }
     }
     if (!Double.isNaN(nz[4]) && nz[4] < 0.98) {
-      op.getWarnings().add(String.format(java.util.Locale.US,
-          "condensation in the motive nozzle (vapour fraction %.3f, T %.1f C)", nz[4], nz[3]));
+      op.getWarnings().add(
+          String.format(Locale.US, "condensation in the motive nozzle (vapour fraction %.3f, T %.1f C)", nz[4], nz[3]));
     }
     if (regime == EjectorOperatingPoint.Regime.BREAKDOWN) {
       op.getWarnings().add("breakdown: back pressure above what the motive flow can recover, no entrainment");
@@ -639,37 +684,71 @@ public class EjectorFixedGeometrySolver {
    * Sizes a fixed geometry for a design suction flow: the area ratio gives a critical back pressure of at least (1 +
    * margin) times the discharge pressure, the absolute areas scale to the suction flow.
    *
+   * <p>
+   * The critical back pressure falls when the area ratio rises, so the largest area ratio that reaches the target
+   * entrains most and is found by bisection. Below a certain area ratio the motive jet fills the whole mixing section
+   * and nothing is entrained. Such a geometry is too small, not too large, so the search goes on with larger ratios.
+   * The highest critical back pressure is just above that area ratio. When it is below the target, no area ratio is
+   * large enough and the design point is refused.
+   * </p>
+   *
    * @param fp0 motive unit fluid
    * @param fs0 suction unit fluid
    * @param dischargePressure discharge pressure in bara
    * @param suctionFlow design entrained flow in kg/s
-   * @param backPressureMargin required relative margin of the critical back pressure over the discharge pressure
+   * @param backPressureMargin required relative margin of the critical back pressure over the discharge pressure; a
+   * negative value works as zero
    * @return array {throat area m2, mixing area m2}
+   * @throws IllegalArgumentException if the suction flow is not positive or an input is not finite
+   * @throws IllegalStateException if no area ratio reaches the discharge pressure with the margin
    */
   public double[] autoSize(SystemInterface fp0, SystemInterface fs0, double dischargePressure, double suctionFlow,
       double backPressureMargin) {
-    double target = dischargePressure * (1.0 + backPressureMargin);
-    double at = 1.0e-3;
-    double lo = 2.0;
-    double hi = 400.0;
-    double phi;
-    EjectorOperatingPoint rHi = solvePoint(fp0, fs0, dischargePressure, at, at * hi);
-    if (rHi.getCriticalBackPressure() >= target) {
-      phi = hi;
-    } else {
-      for (int i = 0; i < 9; i++) {
-        double mid = Math.sqrt(lo * hi);
-        EjectorOperatingPoint r = solvePoint(fp0, fs0, dischargePressure, at, at * mid);
-        if (r.getCriticalBackPressure() >= target && r.getRegime() == EjectorOperatingPoint.Regime.CRITICAL) {
-          lo = mid;
+    if (!(suctionFlow > 0.0) || Double.isInfinite(suctionFlow)) {
+      throw new IllegalArgumentException("the design suction flow must be above zero, was " + suctionFlow + " kg/s");
+    }
+    if (!Double.isFinite(backPressureMargin) || !Double.isFinite(dischargePressure)) {
+      throw new IllegalArgumentException("the discharge pressure and the back pressure margin must be finite, were "
+          + dischargePressure + " bara and " + backPressureMargin);
+    }
+    expansionCache.clear();
+    double requiredFactor = 1.0 + Math.max(backPressureMargin, 0.0);
+    double target = dischargePressure * requiredFactor;
+    // The entrained flow is proportional to the throat area, so any area can be used in the search.
+    double throatArea = 1.0e-3;
+    double motiveFlow = throatArea * chokedFlux(fp0, fp0.getPressure("bara"))[0];
+
+    double areaRatio = LARGEST_AREA_RATIO;
+    CbState best = findCriticalPoint(fp0, fs0, motiveFlow, throatArea * areaRatio).state;
+    double highestBackPressure = best == null ? 0.0 : best.pCb;
+    if (highestBackPressure < target) {
+      best = null;
+      double lower = 1.0;
+      double upper = LARGEST_AREA_RATIO;
+      for (int i = 0; i < SIZING_STEPS; i++) {
+        double middle = Math.sqrt(lower * upper);
+        CbState state = findCriticalPoint(fp0, fs0, motiveFlow, throatArea * middle).state;
+        if (state == null) {
+          lower = middle;
+        } else if (state.pCb >= target) {
+          lower = middle;
+          areaRatio = middle;
+          best = state;
         } else {
-          hi = mid;
+          upper = middle;
+          highestBackPressure = Math.max(highestBackPressure, state.pCb);
         }
       }
-      phi = lo;
     }
-    EjectorOperatingPoint r = solvePoint(fp0, fs0, dischargePressure, at, at * phi);
-    double scale = suctionFlow / Math.max(r.getSuctionFlow(), 1.0e-12);
-    return new double[] {at * scale, at * scale * phi};
+    if (best == null) {
+      throw new IllegalStateException(String.format(Locale.US,
+          "the ejector cannot be sized for a discharge pressure of %.3g bara with a margin of %.0f %%. "
+              + "The highest critical back pressure for these streams is about %.3g bara, at almost no entrained flow, "
+              + "so the discharge pressure must be below %.3g bara. Use a higher motive pressure or more stages",
+          dischargePressure, (requiredFactor - 1.0) * 100.0, highestBackPressure,
+          highestBackPressure / requiredFactor));
+    }
+    double scale = suctionFlow / best.state.mS;
+    return new double[] {throatArea * scale, throatArea * scale * areaRatio};
   }
 }

@@ -393,10 +393,17 @@ public class Ejector extends ProcessEquipmentBaseClass
    * pressure, and activates the fixed-geometry mode. The area ratio is the largest one for which the critical back
    * pressure is at least (1 + margin) times the discharge pressure; the absolute areas scale to the entrained flow.
    *
+   * <p>
+   * The entrainment ratio goes to zero when the discharge pressure is close to the highest possible one, and the motive
+   * flow is then very large. A warning is logged when the motive stream has less flow than the geometry needs.
+   * </p>
+   *
    * @param designSuctionFlowKgPerSec design entrained (vapour) flow in kg/s
    * @param backPressureMargin required relative margin of the critical back pressure over the discharge pressure (for
    * example 0.10)
-   * @throws IllegalStateException if the discharge pressure is not set
+   * @throws IllegalArgumentException if the design flow is not positive or an input is not finite
+   * @throws IllegalStateException if the discharge pressure is not set, or if no geometry reaches it with the margin
+   * for these streams. The message gives the highest possible discharge pressure, and the geometry is not changed
    */
   public void autoSizeFixedGeometry(double designSuctionFlowKgPerSec, double backPressureMargin) {
     if (dischargePressure <= 0.0) {
@@ -412,6 +419,12 @@ public class Ejector extends ProcessEquipmentBaseClass
     double[] areas = solver.autoSize(fp.getFluid(), fs.getFluid(), dischargePressure, designSuctionFlowKgPerSec,
         backPressureMargin);
     setFixedGeometry(areas[0], areas[1]);
+    double motiveNeeded = areas[0] * solver.chokedFlux(fp.getFluid(), fp.getFluid().getPressure("bara"))[0];
+    double motiveSupply = motiveStream.getFlowRate("kg/sec") * fp.getVaporMassFraction();
+    if (motiveNeeded > motiveSupply * 1.001) {
+      logger.warn("Ejector '{}' is sized for a motive flow of {} kg/s, but the motive stream gives {} kg/s", getName(),
+          motiveNeeded, motiveSupply);
+    }
   }
 
   /**
