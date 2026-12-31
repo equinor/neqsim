@@ -37,8 +37,11 @@ final class ScaleWaterInput {
   /** Relative charge that counts as rounding. The limit of the calculation itself is 1e-12. */
   private static final double ROUNDING = 1.0e-14;
 
+  /** Ion component amounts used by the equilibrium calculation, in moles. */
   private final Map<String, Double> components;
+  /** JSON object describing changes made to the supplied water analysis. */
   private final JsonObject changes = new JsonObject();
+  /** Non-blocking warnings about the supplied water analysis. */
   private final List<String> warnings = new ArrayList<>();
 
   /**
@@ -75,7 +78,11 @@ final class ScaleWaterInput {
     }
   }
 
-  /** @return amounts in mol to calculate with, without zeros */
+  /**
+   * Returns the ion amounts used in the calculation, excluding zero-valued components.
+   *
+   * @return ion amounts in moles
+   */
   Map<String, Double> getComponents() {
     return components;
   }

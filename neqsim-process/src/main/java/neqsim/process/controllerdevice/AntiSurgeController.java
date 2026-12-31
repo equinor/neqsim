@@ -290,7 +290,11 @@ public class AntiSurgeController extends ControllerDeviceBaseClass {
     surgeMarginMeasurement = measurement;
   }
 
-  /** @return live held calculated-margin input, or null for the direct compressor-map policy */
+  /**
+   * Returns the live held calculated-margin input.
+   *
+   * @return measurement input, or null for the direct compressor-map policy
+   */
   @SuppressFBWarnings(value = "EI_EXPOSE_REP", justification = "The native measurement identity is required for causal binding and physical-step sample validation")
   public MeasurementDeviceInterface getSurgeMarginMeasurement() {
     return surgeMarginMeasurement;
@@ -736,28 +740,51 @@ public class AntiSurgeController extends ControllerDeviceBaseClass {
   private static final class AntiSurgeTransientState implements Serializable {
     private static final long serialVersionUID = 1000L;
 
+    /** Compressor associated with the controller. */
     private final Compressor compressor;
+    /** Recycle valve associated with the controller. */
     private final ThrottlingValve recycleValve;
+    /** Held surge-margin measurement, if configured. */
     private final MeasurementDeviceInterface surgeMarginMeasurement;
+    /** Configured surge-margin set point. */
     private final double surgeMarginSetPoint;
+    /** Configured proportional gain. */
     private final double proportionalGain;
+    /** Configured integral time. */
     private final double integralTime;
+    /** Configured minimum valve opening. */
     private final double minOpening;
+    /** Configured maximum valve opening. */
     private final double maxOpening;
+    /** Controller output valve opening. */
     private final double valveOpening;
+    /** Accumulated integral term. */
     private final double integralState;
+    /** Last measured surge margin. */
     private final double lastMargin;
+    /** Whether predictive action is enabled. */
     private final boolean predictiveActionEnabled;
+    /** Configured prediction horizon. */
     private final double predictionHorizon;
+    /** Configured margin-rate filter time. */
     private final double marginRateFilterTime;
+    /** Filtered margin approach rate. */
     private final double filteredMarginRate;
+    /** Predicted surge margin. */
     private final double predictedMargin;
+    /** Requested valve opening before actuator dynamics. */
     private final double targetValveOpening;
+    /** Configured valve movement rate limit. */
     private final double valveRateLimit;
+    /** Configured actuator time constant. */
     private final double actuatorTimeConstant;
+    /** Configured emergency margin. */
     private final double emergencyMargin;
+    /** Configured minimum emergency valve opening. */
     private final double emergencyOpening;
+    /** Recycle valve's physical opening. */
     private final double recycleValveOpening;
+    /** Recycle valve's requested opening. */
     private final double recycleValveTarget;
 
     private AntiSurgeTransientState(Compressor compressor, ThrottlingValve recycleValve,

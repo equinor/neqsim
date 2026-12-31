@@ -32,14 +32,23 @@ public final class AntiAgglomerantQualification {
 
   /** Operating point and protocol of a flow-loop experiment. */
   public static final class Conditions {
+    /** Fluid system identifier. */
     private final String fluid;
+    /** Restart protocol identifier. */
     private final String protocol;
+    /** Basis used to report chemical dose. */
     private final DoseBasis basis;
+    /** Chemical dose in grams per kilogram on the reported basis. */
     private final double dose;
+    /** Liquid water cut in volume percent at test conditions. */
     private final double waterCutPct;
+    /** Absolute pressure in bara. */
     private final double pressureBara;
+    /** Uninhibited hydrate subcooling in kelvin. */
     private final double subcoolingK;
+    /** Mixture velocity before shut-in in metres per second. */
     private final double velocityMPerS;
+    /** Duration at rest before restart in hours. */
     private final double shutInHours;
 
     /**
@@ -71,47 +80,83 @@ public final class AntiAgglomerantQualification {
       }
     }
 
-    /** @return fluid system identifier */
+    /**
+     * Returns the fluid system identifier.
+     *
+     * @return fluid system identifier
+     */
     public String getFluid() {
       return fluid;
     }
 
-    /** @return restart protocol identifier */
+    /**
+     * Returns the restart protocol identifier.
+     *
+     * @return restart protocol identifier
+     */
     public String getProtocol() {
       return protocol;
     }
 
-    /** @return reported dose basis */
+    /**
+     * Returns the reported dose basis.
+     *
+     * @return reported dose basis
+     */
     public DoseBasis getDoseBasis() {
       return basis;
     }
 
-    /** @return dose in g/kg on the reported basis */
+    /**
+     * Returns the dose in grams per kilogram on the reported basis.
+     *
+     * @return dose in g/kg on the reported basis
+     */
     public double getDose() {
       return dose;
     }
 
-    /** @return liquid water cut in volume percent */
+    /**
+     * Returns the liquid water cut.
+     *
+     * @return liquid water cut in volume percent
+     */
     public double getWaterCutPct() {
       return waterCutPct;
     }
 
-    /** @return absolute pressure in bar */
+    /**
+     * Returns the absolute pressure.
+     *
+     * @return absolute pressure in bara
+     */
     public double getPressureBara() {
       return pressureBara;
     }
 
-    /** @return uninhibited subcooling in kelvin */
+    /**
+     * Returns the uninhibited hydrate subcooling.
+     *
+     * @return subcooling in kelvin
+     */
     public double getSubcoolingK() {
       return subcoolingK;
     }
 
-    /** @return mixture velocity in m/s */
+    /**
+     * Returns the mixture velocity before shut-in.
+     *
+     * @return mixture velocity in m/s
+     */
     public double getVelocityMPerS() {
       return velocityMPerS;
     }
 
-    /** @return shut-in duration in hours */
+    /**
+     * Returns the duration at rest before restart.
+     *
+     * @return shut-in duration in hours
+     */
     public double getShutInHours() {
       return shutInHours;
     }
@@ -129,13 +174,21 @@ public final class AntiAgglomerantQualification {
     }
   }
 
+  /** Commercial product name. */
   private final String name;
+  /** Formulation revision or batch identifier. */
   private final String formulation;
+  /** Active ingredient identified by the product record. */
   private final String ingredient;
+  /** Active ingredient concentration in weight percent. */
   private final double activeWtPct;
+  /** Product solvent. */
   private final String solvent;
+  /** Tested operating point and restart protocol. */
   private final Conditions conditions;
+  /** Observed restart outcome. */
   private final Outcome outcome;
+  /** Reference to the experimental record. */
   private final String source;
 
   /**
@@ -185,37 +238,65 @@ public final class AntiAgglomerantQualification {
     return matches;
   }
 
-  /** @return the hydrate management mechanism tested */
+  /**
+   * Returns the hydrate-management mechanism tested.
+   *
+   * @return hydrate-management mechanism
+   */
   public String getMechanism() {
     return "anti-agglomeration";
   }
 
-  /** @return the experimental method used to observe post-hydrate transport */
+  /**
+   * Returns the experimental method used to observe post-hydrate transport.
+   *
+   * @return experimental method
+   */
   public String getTestMethod() {
     return "flow-loop restart";
   }
 
-  /** @return tested conditions and protocol */
+  /**
+   * Returns the tested conditions and protocol.
+   *
+   * @return tested conditions
+   */
   public Conditions getConditions() {
     return conditions;
   }
 
-  /** @return tested commercial product name */
+  /**
+   * Returns the tested commercial product name.
+   *
+   * @return product name
+   */
   public String getProductName() {
     return name;
   }
 
-  /** @return tested formulation or batch identifier */
+  /**
+   * Returns the tested formulation or batch identifier.
+   *
+   * @return formulation identifier
+   */
   public String getFormulation() {
     return formulation;
   }
 
-  /** @return observed restart outcome */
+  /**
+   * Returns the observed restart outcome.
+   *
+   * @return restart outcome
+   */
   public Outcome getOutcome() {
     return outcome;
   }
 
-  /** @return reference to the experimental record */
+  /**
+   * Returns the reference to the experimental record.
+   *
+   * @return experimental record reference
+   */
   public String getSource() {
     return source;
   }

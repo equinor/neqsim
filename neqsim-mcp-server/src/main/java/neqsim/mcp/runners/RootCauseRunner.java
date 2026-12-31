@@ -57,6 +57,7 @@ import neqsim.process.processmodel.SimulationResult;
  */
 public final class RootCauseRunner {
 
+  /** JSON serializer configured for readable output and special floating-point values. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /**
@@ -407,10 +408,22 @@ public final class RootCauseRunner {
 
   /** Callback used while copying JSON string maps into a diagnosis case. */
   private interface StringMapConsumer {
+    /**
+     * Accepts one string key and value.
+     *
+     * @param key map entry key
+     * @param value map entry value
+     */
     void accept(String key, String value);
   }
 
-  /** Copies a JSON object's scalar members to a callback as strings. */
+  /**
+   * Copies a JSON object's scalar members to a callback as strings.
+   *
+   * @param parent JSON object containing the nested map
+   * @param field field name of the nested map
+   * @param consumer callback receiving each key and value
+   */
   private static void addStringMap(JsonObject parent, String field, StringMapConsumer consumer) {
     if (!parent.has(field) || !parent.get(field).isJsonObject()) {
       return;

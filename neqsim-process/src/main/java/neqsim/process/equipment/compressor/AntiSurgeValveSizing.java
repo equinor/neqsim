@@ -51,15 +51,22 @@ public class AntiSurgeValveSizing implements Serializable {
   /** Upper end of the usual range for installed capacity relative to the surge-point coefficient. */
   public static final double MAX_CAPACITY_FACTOR = 2.2;
 
+  /** Compressor whose surge points define the recycle-valve requirements. */
   private final Compressor compressor;
+  /** Installed valve-capacity multiplier applied to the largest surge-point coefficient. */
   private double capacityFactor = 2.0;
   /** Valve inlet temperature in K; NaN means hot recycle at the compressor discharge temperature. */
   private double valveInletTemperatureK = Double.NaN;
+  /** Pressure drop between the compressor discharge and recycle-valve inlet in bar. */
   private double upstreamPressureDrop = 0.0;
+  /** Pressure drop between the recycle-valve outlet and compressor suction in bar. */
   private double downstreamPressureDrop = 0.0;
+  /** Assumed ratio of valve differential pressure to upstream absolute pressure. */
   private double pressureDropRatioFactor = 0.70;
+  /** Maximum valve opening time used to assess the actuation requirement in seconds. */
   private double maximumOpeningTime = 2.0;
 
+  /** Result of the most recent sizing calculation, or null before sizing. */
   private Result result;
 
   /**

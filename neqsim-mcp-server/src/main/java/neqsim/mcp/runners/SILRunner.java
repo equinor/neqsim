@@ -230,7 +230,14 @@ public final class SILRunner {
     }
   }
 
-  /** Reads a bounded string. */
+  /**
+   * Reads a trimmed string that satisfies the runner's length limit.
+   *
+   * @param object JSON object containing the field
+   * @param field field name
+   * @param defaultValue value returned when the field is absent
+   * @return bounded string, or null when the value is invalid
+   */
   private static String readBoundedString(JsonObject object, String field, String defaultValue) {
     if (!object.has(field)) {
       return defaultValue;
@@ -243,7 +250,12 @@ public final class SILRunner {
     return text.isEmpty() || text.length() > MAX_TEXT_LENGTH ? null : text;
   }
 
-  /** Reads and validates claimed SIL. */
+  /**
+   * Reads and validates the claimed SIL, defaulting to SIL 2.
+   *
+   * @param input JSON input
+   * @return claimed SIL from 1 through 4
+   */
   private static int readClaimedSil(JsonObject input) {
     if (!input.has("claimedSIL")) {
       return 2;
@@ -255,7 +267,12 @@ public final class SILRunner {
     return (int) value;
   }
 
-  /** Reads and normalizes an admitted architecture. */
+  /**
+   * Reads and normalizes an admitted architecture.
+   *
+   * @param input JSON input
+   * @return normalized architecture label
+   */
   private static String readArchitecture(JsonObject input) {
     String architecture = readBoundedString(input, "architecture", "1oo1");
     if (architecture == null) {
@@ -268,12 +285,26 @@ public final class SILRunner {
     return normalized;
   }
 
-  /** Reads an optional finite number. */
+  /**
+   * Reads an optional finite number, returning the default when absent.
+   *
+   * @param input JSON input
+   * @param field field name
+   * @param defaultValue fallback value
+   * @return supplied or default numeric value
+   */
   private static double readOptionalFiniteNumber(JsonObject input, String field, double defaultValue) {
     return input.has(field) ? readFiniteNumber(input, field, field) : defaultValue;
   }
 
-  /** Reads a required finite number with a stable field label. */
+  /**
+   * Reads a required finite number with a stable field label.
+   *
+   * @param input JSON input
+   * @param field field name
+   * @param displayName label used in validation errors
+   * @return finite numeric value
+   */
   private static double readFiniteNumber(JsonObject input, String field, String displayName) {
     if (!input.has(field)) {
       throw new IllegalArgumentException("Missing required field: " + displayName);

@@ -39,8 +39,10 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  */
 public class PropertyTableRunner {
 
+  /** JSON serializer configured for readable output and special floating-point values. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
+  /** Fluid properties accepted by the property-table runner. */
   private static final List<String> AVAILABLE_PROPERTIES = Collections
       .unmodifiableList(Arrays.asList("density", "viscosity", "Cp", "Cv", "Z", "enthalpy", "entropy",
           "thermalConductivity", "molarMass", "soundSpeed", "jouleThomsonCoefficient", "numberOfPhases"));

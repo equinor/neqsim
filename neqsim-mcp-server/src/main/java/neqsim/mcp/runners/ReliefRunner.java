@@ -35,13 +35,19 @@ import neqsim.process.util.fire.ReliefValveSizing.PSVSizingResult;
  */
 public final class ReliefRunner {
 
+  /** Maximum serialized relief request size in bytes. */
   static final int MAX_INPUT_BYTES = 16_384;
+  /** Advisory limits attached to screening results. */
   private static final String ADVISORY_BOUNDARY = "Screening only. A qualified pressure-relief/process-safety review must validate scenario "
       + "completeness, applicable standard edition, relieving rate and properties, allowable "
       + "accumulation, coefficients, inlet and outlet piping, disposal, reaction loads, and "
       + "installation suitability. This result is not certification or plant authorization.";
+  /** JSON serializer configured for readable output and special floating-point values. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
+  /**
+   * Creates a utility class with static operations only.
+   */
   private ReliefRunner() {
   }
 
@@ -495,24 +501,50 @@ public final class ReliefRunner {
     return value;
   }
 
+  /**
+   * Requires a finite value greater than zero.
+   *
+   * @param field field name used in the error
+   * @param value value to validate
+   */
   private static void requirePositiveFinite(String field, double value) {
     if (!Double.isFinite(value) || value <= 0.0) {
       throw new IllegalArgumentException(field + " must be finite and greater than zero");
     }
   }
 
+  /**
+   * Requires a finite value that is zero or greater.
+   *
+   * @param field field name used in the error
+   * @param value value to validate
+   */
   private static void requireNonNegativeFinite(String field, double value) {
     if (!Double.isFinite(value) || value < 0.0) {
       throw new IllegalArgumentException(field + " must be finite and non-negative");
     }
   }
 
+  /**
+   * Requires a finite value strictly greater than a lower bound.
+   *
+   * @param field field name used in the error
+   * @param value value to validate
+   * @param lowerBound exclusive lower bound
+   */
   private static void requireGreaterThan(String field, double value, double lowerBound) {
     if (!Double.isFinite(value) || value <= lowerBound) {
       throw new IllegalArgumentException(field + " must be finite and greater than " + lowerBound);
     }
   }
 
+  /**
+   * Requires a finite value in the configured unit interval.
+   *
+   * @param field field name used in the error
+   * @param value value to validate
+   * @param allowEndpoints true to allow zero, false to require a positive value
+   */
   private static void requireFraction(String field, double value, boolean allowEndpoints) {
     if (!Double.isFinite(value) || (allowEndpoints ? value < 0.0 || value > 1.0 : value <= 0.0 || value > 1.0)) {
       String interval = allowEndpoints ? "[0, 1]" : "(0, 1]";
@@ -520,6 +552,13 @@ public final class ReliefRunner {
     }
   }
 
+  /**
+   * Verifies that back pressure is below the calculated relieving pressure.
+   *
+   * @param setPressureBara valve set pressure in bara
+   * @param overpressureFraction allowed overpressure as a fraction
+   * @param backPressureBara downstream back pressure in bara
+   */
   private static void validateBackPressure(double setPressureBara, double overpressureFraction,
       double backPressureBara) {
     double relievingPressureBara = ReliefValveSizing.relievingPressurePa(setPressureBara * 1e5, overpressureFraction)
@@ -529,6 +568,11 @@ public final class ReliefRunner {
     }
   }
 
+  /**
+   * Adds the screening-only advisory boundary to a response.
+   *
+   * @param response response object to annotate
+   */
   private static void applyBoundary(JsonObject response) {
     response.addProperty("screeningOnly", true);
     response.addProperty("standardConformanceClaimed", false);

@@ -65,6 +65,7 @@ import neqsim.process.mechanicaldesign.compressor.CompressorMechanicalDesign;
  */
 public class ProcessRunner {
 
+  /** JSON serializer configured for readable output and special floating-point values. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /**
@@ -1525,6 +1526,7 @@ public class ProcessRunner {
    * @param preValidationPassed true if {@link Validator} was already run successfully
    * @param validationIssues optional validation issues to include in the response
    * @param request normalized process request with optional output selection
+   * @param solvedModel receiver for the initialized multi-area model
    * @return JSON response containing model status, area metadata, report, warnings, and provenance
    */
   private static String runProcessModel(String normalizedJson, long startTime, boolean preValidationPassed,
@@ -2403,11 +2405,23 @@ public class ProcessRunner {
 
   /** A bounded diagnostic snapshot, independent of the failed pipe's mutable state. */
   private static final class PipePressureFailure extends SimulationResult.ErrorDetail {
+    /** Maximum number of pressure values retained in the diagnostic snapshot. */
     private static final int MAX_POINTS = 32;
+    /** Index of the first failed pipe increment. */
     private final int failedIncrement;
+    /** Total number of pipe increments. */
     private final int totalIncrements;
+    /** Bounded copy of the valid pressure profile before failure. */
     private final double[] pressures;
 
+    /**
+     * Creates a bounded diagnostic snapshot for a failed pipe pressure profile.
+     *
+     * @param unit failed pipe unit name
+     * @param reason failure description
+     * @param total total number of pipe increments
+     * @param profile pressure profile including the failed increment
+     */
     private PipePressureFailure(String unit, String reason, int total, double[] profile) {
       super("PROCESS_EXECUTION_FAILED",
           reason + " in " + unit + " at increment " + (profile.length - 1) + " of " + total + ". Last valid pressure "
@@ -2589,8 +2603,17 @@ public class ProcessRunner {
    * @version 1.0
    */
   private static final class ProcessModelBuildResult {
+    /** Built multi-area process model. */
     private final ProcessModel model = new ProcessModel();
+    /** Build errors that prevent execution. */
     private final List<SimulationResult.ErrorDetail> errors = new ArrayList<SimulationResult.ErrorDetail>();
+    /** Non-blocking build warnings. */
     private final List<String> warnings = new ArrayList<String>();
+
+    /**
+     * Creates an empty multi-area build result.
+     */
+    private ProcessModelBuildResult() {
+    }
   }
 }
