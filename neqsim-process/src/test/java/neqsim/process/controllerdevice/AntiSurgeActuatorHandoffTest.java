@@ -28,6 +28,25 @@ class AntiSurgeActuatorHandoffTest {
     assertEquals(2.0, fixture.valve.getPercentValveOpening(), 1.0e-12);
   }
 
+  /** Checks that manual mode holds the given opening at a low margin, and that automatic control returns afterwards. */
+  @Test
+  void manualModeOwnsTheValveUntilAutomaticControlReturns() {
+    Fixture fixture = new Fixture(false, -0.1);
+    fixture.process.runTransient(0.1, UUID.randomUUID());
+    fixture.controller.setMode(ControllerDeviceInterface.ControllerMode.MANUAL);
+    assertEquals(100.0, fixture.controller.getManualOutput(), 1.0e-12, "manual starts at the last command");
+    fixture.controller.setManualOutput(1.0);
+    for (int step = 0; step < 5; step++) {
+      fixture.process.runTransient(0.1, UUID.randomUUID());
+    }
+    assertEquals(1.0, fixture.controller.getResponse(), 1.0e-12);
+    assertEquals(1.0, fixture.valve.getPercentValveOpening(), 1.0e-12);
+    fixture.controller.setMode(ControllerDeviceInterface.ControllerMode.AUTO);
+    fixture.process.runTransient(0.1, UUID.randomUUID());
+    assertEquals(100.0, fixture.controller.getResponse(), 1.0e-12);
+    assertEquals(3.0, fixture.valve.getPercentValveOpening(), 1.0e-12);
+  }
+
   /** Checks that an unavailable actuator still has an actual command but cannot move. */
   @Test
   void unavailableActuatorRetainsActualPositionDespiteRegulatingDemand() {

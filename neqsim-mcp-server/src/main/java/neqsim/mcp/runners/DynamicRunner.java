@@ -226,7 +226,7 @@ public class DynamicRunner {
         JsonArray areaWarnings = new JsonArray();
         fluidWarnings.forEach(areaWarnings::add);
         JsonObject areaResults = new JsonObject();
-        DynamicAntiSurge.addResults(JsonParser.parseString(normalizedProcessJson).getAsJsonObject(), ssResponse,
+        DynamicAntiSurge.addResults(JsonParser.parseString(normalizedProcessJson).getAsJsonObject(), ssResponse, null,
             areaResults, areaWarnings);
         return runProcessModelDynamic(input, processModel, startTime, areaResults, areaWarnings);
       }
@@ -273,6 +273,7 @@ public class DynamicRunner {
       helper.instrumentAndControl(!definition.has("controlPhilosophy"));
       DynamicControlPhilosophy philosophy = new DynamicControlPhilosophy(process, helper, definition);
       DynamicLoops loops = new DynamicLoops(process, helper.getControllers(), definition);
+      DynamicAntiSurgeLoops antiSurge = DynamicAntiSurge.connect(process, definition, ssResponse);
       DynamicValveEvents events = new DynamicValveEvents(process,
           input.has("events") ? input.getAsJsonArray("events") : new JsonArray(), timeGrid);
       timeGrid = events.times();
@@ -281,6 +282,7 @@ public class DynamicRunner {
       scenario.sample(0.0);
       philosophy.record();
       loops.record();
+      antiSurge.record(0.0);
       DynamicVesselHistory vessels = new DynamicVesselHistory(process, preparation != null || input.has("events"));
       vessels.record();
 
@@ -320,6 +322,7 @@ public class DynamicRunner {
         scenario.sample(t);
         philosophy.record();
         loops.record();
+        antiSurge.record(t);
         vessels.record();
         timeArr.add(t);
         for (java.util.Map.Entry<String, MeasurementDeviceInterface> entry : transmitters.entrySet()) {
@@ -354,7 +357,7 @@ public class DynamicRunner {
       scenario.addWarnings(warnings);
       DynamicInput.warnUnusedFields(input, warnings);
       fluidWarnings.forEach(warnings::add);
-      DynamicAntiSurge.addResults(definition, ssResponse, data, warnings);
+      DynamicAntiSurge.addResults(definition, ssResponse, antiSurge, data, warnings);
       JsonObject capabilities = new JsonObject();
       for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
         capabilities.addProperty(unit.getName(), unit.getDynamicCapability().name());

@@ -1089,10 +1089,8 @@ this loop opens the recycle valve when suction flow approaches the surge curve.
 }
 ```
 
-Use this loop also when the model has `antiSurgeSystems`. That block checks the equipment names and
-the design in the steady state, but it does not move a valve in `runDynamic`. The reply then has
-`data.antiSurgeSystems.appliedInTransient: false`, the binding result of the steady state, and a warning
-for each compressor without an automatic `surgeMargin` loop.
+A model with `antiSurgeSystems` does not need this loop, see
+[anti-surge systems in a dynamic run](#anti-surge-systems-in-a-dynamic-run).
 
 | Measurement | Source | Setpoint unit |
 | --- | --- | --- |
@@ -1122,6 +1120,35 @@ For a steady-state calculator-driven split, declare a `Calculator` with
 and the two-outlet splitter in `calculatorOutput`. Route the second outlet to the
 recycle branch. The operating report exposes the requested flow and unit when the
 calculator has set a flow target. Select a single controller for each final element.
+
+### Anti-surge systems in a dynamic run
+
+In `runDynamic` each stage of an `antiSurgeSystems` block gets an `AntiSurgeController`. When the surge margin falls
+below the set point, the controller opens the recycle valve:
+
+- **Set point:** `recycleDesign.controlMargin`, or 0.10 without it.
+- **Valve:** the cold recycle valve, or the hot one when it is the only complete recycle path. It moves with
+  `valveStrokeTimes` (6 s cold and 2 s hot without them), unless the valve has its own travel time.
+- **Tuning:** 400 % opening per unit of margin and 20 s integral time. At or below the surge line the valve gets
+  the command to open fully. For other tuning, declare a `surgeMargin` loop. That loop then replaces the one of
+  the block for its compressor.
+
+`data.antiSurgeSystems.loops` gives `surgeMargin`, `recycleValveOpening_percent` and `recycleFlow_kg_h` on the time
+grid, and `minimumSurgeMargin` with its time. `appliedInTransient` is true when the block controls its compressors and
+none is left without control.
+
+Use a time step of about 0.25 s. In an invented export compressor where the export valve closes from 100 to 40 % in
+30 s, steps of 0.25 and 0.1 s both keep the margin at or above 0.02 and end at the set point with the valve 60.6 % open.
+With a step of 1 s the valve hunts between closed and open, and the reply says so. Give the recycle valve a `cv` that can
+pass the surge flow, and put a gas volume, for example a separator, on the discharge side. Without a volume, opening the
+valve does not lower the head at constant speed.
+
+The reply has the gate `warning` when a compressor of the block has no control, for example because the recycle valve has
+another controller or the splitter prescribes the split. The same holds when the margin reaches the surge line, when the
+valve hunts, is fully open below the set point, has no flow, or is moved by an event or a trip, which ends its
+control. In a dynamic run, `speedControl` and a hot valve beside a cold one do not act, and a model with several areas has
+no anti-surge control from this block.
+This is simulation control, not a certified protection function.
 
 ### Three-phase separator: levels, alarms and trips
 

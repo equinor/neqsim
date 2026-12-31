@@ -159,6 +159,11 @@ public class AntiSurgeController extends ControllerDeviceBaseClass {
       calcIdentifier = id;
       return;
     }
+    if (getMode() == ControllerMode.MANUAL) {
+      holdManualOutput(dt);
+      calcIdentifier = id;
+      return;
+    }
     if (surgeMarginMeasurement instanceof CompressorSurgeMarginMeasurement
         && ((CompressorSurgeMarginMeasurement) surgeMarginMeasurement).hasNoForwardFlowScan(id)) {
       // Freeze the integral and restart rate prediction at the first subsequent measured margin.
@@ -215,6 +220,38 @@ public class AntiSurgeController extends ControllerDeviceBaseClass {
     valveOpening = applyActuatorDynamics(targetValveOpening, dt);
     applyToValve();
     calcIdentifier = id;
+  }
+
+  /**
+   * Moves the valve to the manual output. The integral is frozen, and the rate prediction starts again with the first
+   * margin after the return to automatic control.
+   *
+   * @param dt the transient time step in seconds
+   */
+  private void holdManualOutput(double dt) {
+    lastMargin = Double.NaN;
+    predictedMargin = Double.NaN;
+    filteredMarginRate = 0.0;
+    targetValveOpening = clamp(getManualOutput());
+    valveOpening = applyActuatorDynamics(targetValveOpening, dt);
+    applyToValve();
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * In manual mode the valve follows {@link #setManualOutput(double)}, also below the emergency margin. The change to
+   * manual keeps the present opening until another output is given.
+   * </p>
+   */
+  @Override
+  public void setMode(ControllerMode newMode) {
+    boolean toManual = newMode == ControllerMode.MANUAL && getMode() != ControllerMode.MANUAL;
+    super.setMode(newMode);
+    if (toManual) {
+      setManualOutput(valveOpening);
+    }
   }
 
   /**

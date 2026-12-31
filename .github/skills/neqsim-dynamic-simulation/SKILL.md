@@ -27,8 +27,9 @@ then call `storeInitialState()` before stepping with fresh physical UUIDs.
 For JSON studies use the same process definition with `runProcess` and inside
 `runDynamic.processJson`. Declare named PID loops and pressure protection in
 `controlPhilosophy`. Inspect actual valve travel, measured surge margin and
-controller command on the same time grid. `antiSurgeSystems` does not act in
-`runDynamic`; use a `surgeMargin` loop and read `warnings` for unused fields.
+controller command on the same time grid. `antiSurgeSystems` controls
+its recycle valves in `runDynamic`: use a step of about 0.25 s and read `data.antiSurgeSystems.loops`
+and `warnings`. Declare a `surgeMargin` loop instead for other tuning.
 For a `ThreePhaseSeparator` use one loop on `oilLevel_m` (oil valve) and one on `interfaceLevel_m`
 (water valve); `levelFraction` is all liquid together. Set the start with `initialLevels` beside
 `processJson`, and declare `alarms` (report only) and latched `trips` (close valves) in

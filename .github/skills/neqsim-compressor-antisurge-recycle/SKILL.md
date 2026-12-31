@@ -17,8 +17,9 @@ requires:
 For JSON studies use the same process definition with `runProcess` and inside
 `runDynamic.processJson`. Declare named PID loops and pressure protection in
 `controlPhilosophy`. Inspect actual valve travel, measured surge margin and
-controller command on the same time grid. `antiSurgeSystems` does not act in
-`runDynamic`; declare a `surgeMargin` loop for surge protection. See the
+controller command on the same time grid. `antiSurgeSystems` controls
+its recycle valves in `runDynamic` with an `AntiSurgeController`: use a step of about 0.25 s and read
+`data.antiSurgeSystems.loops` and `warnings`. Declare a `surgeMargin` loop instead for other tuning. See the
 [JSON separation and control example](../../../docs/integration/web_api_json_process_builder.md#dynamic-separation-anti-surge-control-and-pressure-protection).
 
 This skill explains how to protect a centrifugal compressor against surge in a

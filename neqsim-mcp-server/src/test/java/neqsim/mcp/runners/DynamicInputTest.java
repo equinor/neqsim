@@ -253,30 +253,15 @@ class DynamicInputTest {
     assertTrue(error.get("remediation").getAsString().startsWith("Correct the field"), error::toString);
   }
 
-  /** The block is not used in the transient, so the reply must say that there is no surge protection. */
-  @Test
-  void antiSurgeSystemsAreReportedAsNotApplied() {
-    JsonObject plain = compressor("", "");
-    assertEquals("passed", gate(plain));
-    for (JsonObject reply : new JsonObject[] {compressor("", "'antiSurgeSystems':" + SYSTEMS),
-        compressor("'antiSurgeSystems':" + SYSTEMS, "")}) {
-      assertEquals("success", reply.get("status").getAsString(), reply::toString);
-      assertEquals("warning", gate(reply));
-      assertTrue(warnings(reply).contains("no surge protection for Comp"), warnings(reply));
-      JsonObject block = reply.getAsJsonObject("data").getAsJsonObject("antiSurgeSystems");
-      assertFalse(block.get("appliedInTransient").getAsBoolean());
-      assertEquals(1, block.getAsJsonObject("steadyStateBinding").get("configuredCount").getAsInt());
-      assertEquals(plain.getAsJsonObject("data").get("transmitters"),
-          reply.getAsJsonObject("data").get("transmitters"));
-    }
-  }
-
   /** A valve name that does not exist is reported, as runProcess does. */
   @Test
   void unknownAntiSurgeValveIsReported() {
     JsonObject reply = compressor("", "'antiSurgeSystems':" + SYSTEMS.replace("Cold ASV", "No such valve"));
     assertEquals("warning", gate(reply));
     assertTrue(warnings(reply).contains("Required unit 'No such valve' was not found"), warnings(reply));
+    assertTrue(warnings(reply).contains("no surge protection for Comp"), warnings(reply));
+    assertFalse(
+        reply.getAsJsonObject("data").getAsJsonObject("antiSurgeSystems").get("appliedInTransient").getAsBoolean());
   }
 
   /** The block cannot be given twice, because it would be unclear which one counts. */
