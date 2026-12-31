@@ -533,8 +533,8 @@ public class Recycle extends ProcessEquipmentBaseClass
   }
 
   /**
-   * Enables direct transfer of an already equilibrated single inlet during transient stepping. The caller must
-   * supply a flashed inlet. Mixing or specifying downstream properties still requires the normal flash.
+   * Enables direct transfer of an already equilibrated single inlet during transient stepping. The caller must supply a
+   * flashed inlet. Mixing or specifying downstream properties still requires the normal flash.
    *
    * @param enabled true to preserve the incoming phase split and enthalpy without a redundant TP flash
    */
@@ -657,10 +657,10 @@ public class Recycle extends ProcessEquipmentBaseClass
    * <p>
    * The same recycle object is used in both simulation modes. A steady-state {@link ProcessSystem} may call
    * {@link #run(UUID)} repeatedly until the tear stream converges. A transient process calls this method once in
-   * flowsheet order. A consumer scheduled before this unit sees the previous return. For an explicit dynamic
-   * separator with an algebraic outlet train, evaluate the train on the start-of-step withdrawals, then this recycle,
-   * then the inlet mixer and finally the separator. This returns material and energy in the same interval without
-   * integrating the vessel twice. A purely algebraic loop without an inventory requires a separate convergence solve.
+   * flowsheet order. A consumer scheduled before this unit sees the previous return. For an explicit dynamic separator
+   * with an algebraic outlet train, evaluate the train on the start-of-step withdrawals, then this recycle, then the
+   * inlet mixer and finally the separator. This returns material and energy in the same interval without integrating
+   * the vessel twice. A purely algebraic loop without an inventory requires a separate convergence solve.
    * </p>
    *
    * <p>

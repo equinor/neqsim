@@ -58,7 +58,7 @@ class SeparatorRecycleBalanceTest extends neqsim.NeqSimTest {
     pump.setOutletPressure(60.0);
     pump.setIsentropicEfficiency(0.75);
     Splitter split = new Splitter("split", pump.getOutletStream());
-    split.setSplitFactors(new double[] { 0.9, 0.1 });
+    split.setSplitFactors(new double[] {0.9, 0.1});
     ThrottlingValve valve = new ThrottlingValve("letdown", split.getSplitStream(1));
     valve.setOutletPressure(35.0);
     Recycle recycle = new Recycle("return loop");

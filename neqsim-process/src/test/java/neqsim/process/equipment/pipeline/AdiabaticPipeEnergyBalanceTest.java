@@ -33,13 +33,13 @@ class AdiabaticPipeEnergyBalanceTest extends neqsim.NeqSimTest {
 
   private double power(StreamInterface stream, double height) {
     double speed = stream.getFlowRate("m3/sec") / (Math.PI * 0.01);
-    return stream.getThermoSystem().getEnthalpy()
-        + stream.getFlowRate("kg/sec") * (9.80665 * height + 0.5 * speed * speed);
+    double specificEnergy = 9.80665 * height + 0.5 * speed * speed;
+    return stream.getThermoSystem().getEnthalpy() + stream.getFlowRate("kg/sec") * specificEnergy;
   }
 
   @Test
   void dryAndWetGasConserveTotalEnergy() {
-    for (double heavy : new double[] { 0.0, 0.08 }) {
+    for (double heavy : new double[] {0.0, 0.08}) {
       Stream inlet = feed(heavy);
       assertEquals(heavy > 0.0 ? 2 : 1, inlet.getThermoSystem().getNumberOfPhases());
       AdiabaticPipe pipe = pipe(inlet);

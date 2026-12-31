@@ -112,9 +112,9 @@ public class AdiabaticPipe extends Pipeline implements neqsim.process.design.Aut
   private transient boolean singlePhaseModelWarningLogged = false;
 
   /**
-   * Enables an adiabatic outlet flash after the hydraulic calculation. Enabled by default for new pipes.
-   * An explicit outlet temperature or nonadiabatic operation takes precedence. The model assumes homogeneous velocity
-   * and a constant bore. It does not iterate the hydraulic pressure loss against the corrected temperature.
+   * Enables an adiabatic outlet flash after the hydraulic calculation. Enabled by default for new pipes. An explicit
+   * outlet temperature or nonadiabatic operation takes precedence. The model assumes homogeneous velocity and a
+   * constant bore. It does not iterate the hydraulic pressure loss against the corrected temperature.
    *
    * @param enabled true to conserve enthalpy plus kinetic and potential energy
    */
