@@ -1,7 +1,7 @@
 ---
 name: neqsim-reaction-engineering
 description: "Reaction engineering patterns for NeqSim. USE WHEN: modeling chemical reactors (equilibrium, kinetic, CSTR, PFR), setting up reaction systems, analyzing conversion/selectivity, or designing reactor networks. Covers GibbsReactor (equilibrium), PlugFlowReactor (kinetic PFR), StirredTankReactor (CSTR), KineticReaction setup, and CatalystBed configuration."
-last_verified: "2026-12-27"
+last_verified: "2026-12-31"
 ---
 
 # Reaction Engineering Patterns
@@ -235,12 +235,16 @@ AnaerobicDigester digester = new AnaerobicDigester("AD-1", feedStream);
 digester.setSubstrateType(AnaerobicDigester.SubstrateType.FOOD_WASTE);
 // Options: FOOD_WASTE, SEWAGE_SLUDGE, MANURE, CROP_RESIDUE, ENERGY_CROP, CUSTOM
 digester.setDigesterTemperature(37.0, "C");  // mesophilic
-digester.setFeedRate(10000.0, 0.25);         // kg/hr, total solids fraction
+digester.setFeedRate(10000.0, 0.25);         // kg/hr, total solids as a fraction (25 is refused)
 digester.setVesselVolume(6000.0);            // m³
 digester.run();
 // Outputs: getBiogasOutStream(), getDigestateOutStream() (water only; the solids are in getDigestionResult())
 // Metrics: getMethaneProductionNm3PerDay(), getBiogasFlowRateNm3PerDay()
+// Always read getCalculationWarnings()
 ```
+
+The default yield does not change with temperature or volume. For a temperature or retention-time study, call
+`useFirstOrderHydrolysisModel()` **and** `setVesselVolume(...)`: the default 10 m³ gives almost no biogas.
 
 ### PyrolysisReactor
 

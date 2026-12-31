@@ -3,7 +3,9 @@ package neqsim.process.equipment.reactor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.reactor.digestion.ModelFidelity;
@@ -269,5 +271,156 @@ class AnaerobicDigesterTest {
         assertEquals(dry.getComponent(gas).getNumberOfmoles(), wet.getComponent(gas).getNumberOfmoles(), 1e-9);
       }
     }
+  }
+
+  /**
+   * Runs sewage sludge at 10 t/hr and 8 % solids, the case of the reported errors.
+   *
+   * @param temperatureC digester temperature in C
+   * @param volumeM3 vessel volume in m3, or NaN for the default volume
+   * @param firstOrder true for the first-order hydrolysis model
+   * @return solved digester
+   */
+  private static AnaerobicDigester runSludge(double temperatureC, double volumeM3, boolean firstOrder) {
+    AnaerobicDigester digester = new AnaerobicDigester("AD-sludge");
+    digester.setFeedRate(10000.0, 0.08);
+    digester.setDigesterTemperature(temperatureC, "C");
+    if (!Double.isNaN(volumeM3)) {
+      digester.setVesselVolume(volumeM3);
+    }
+    if (firstOrder) {
+      digester.useFirstOrderHydrolysisModel();
+    }
+    digester.run();
+    return digester;
+  }
+
+  /** A percentage, a negative value, zero, pure solids and NaN are refused, and the previous feed is kept. */
+  @Test
+  void refusesSolidsThatAreNotAFraction() {
+    AnaerobicDigester digester = new AnaerobicDigester("AD-solids");
+    digester.setFeedRate(10000.0, 0.08);
+    for (double solids : new double[] {8.0, 25.0, 1.0, 0.0, -0.1, Double.NaN, Double.POSITIVE_INFINITY}) {
+      assertThrows(IllegalArgumentException.class, () -> digester.setFeedRate(5000.0, solids));
+    }
+    assertEquals(0.08, digester.getTotalSolidsFraction());
+    assertEquals(10000.0, digester.getFeedRateKgPerHr());
+    String message = assertThrows(IllegalArgumentException.class, () -> digester.setFeedRate(5000.0, 8.0)).getMessage();
+    assertTrue(message.contains("For 8.0 % give 0.08"), message);
+  }
+
+  /** The other fractions have the same check, because 55 for 55 % was changed to 1 without a message. */
+  @Test
+  void refusesPercentagesForOtherFractions() {
+    AnaerobicDigester digester = new AnaerobicDigester("AD-fractions");
+    for (double value : new double[] {55.0, -0.1, Double.NaN}) {
+      assertThrows(IllegalArgumentException.class, () -> digester.setVSDestruction(value));
+      assertThrows(IllegalArgumentException.class, () -> digester.setVSTSRatio(value));
+      assertThrows(IllegalArgumentException.class, () -> digester.setMethaneFraction(value));
+    }
+    digester.setVSDestruction(1.0);
+    digester.setVSTSRatio(1.0);
+    digester.setFeedRate(1000.0, 0.10);
+    digester.run();
+    assertEquals(1.0, digester.getActualVsDestruction(), 1.0e-12);
+  }
+
+  /** A feedstock without water is refused in the run, also when setFeedRate has not set the solids. */
+  @Test
+  void refusesFeedstockWithoutWater() {
+    AnaerobicDigester digester = new AnaerobicDigester("AD-dry");
+    digester.setFeedRate(1000.0, 0.10);
+    BioFeedstock dry = BioFeedstock.library("crop_residue");
+    dry.setSolidsAnalysis(1.0, 0.85, 0.62, 0.06);
+    digester.setFeedstock(dry);
+    assertThrows(IllegalArgumentException.class, digester::run);
+  }
+
+  /** Temperatures without liquid water and unknown units are refused. Kelvin, Celsius and Fahrenheit agree. */
+  @Test
+  void refusesImpossibleTemperaturesAndUnknownUnits() {
+    AnaerobicDigester digester = new AnaerobicDigester("AD-temperature");
+    for (double temperature : new double[] {-5.0, 0.0, 100.0, 311.15, Double.NaN}) {
+      assertThrows(IllegalArgumentException.class, () -> digester.setDigesterTemperature(temperature, "C"));
+    }
+    assertThrows(IllegalArgumentException.class, () -> digester.setDigesterTemperature(38.0));
+    assertThrows(IllegalArgumentException.class, () -> digester.setDigesterTemperature(38.0, "Celsius"));
+    assertThrows(IllegalArgumentException.class, () -> digester.setDigesterTemperature(311.15, null));
+    assertEquals(310.15, digester.getDigesterTemperature(), 1.0e-9);
+    digester.setDigesterTemperature(100.4, "F");
+    assertEquals(311.15, digester.getDigesterTemperature(), 1.0e-9);
+    digester.setDigesterTemperature(311.15, "K");
+    assertEquals(311.15, digester.getDigesterTemperature(), 1.0e-9);
+  }
+
+  /** The default model keeps its yield, says that temperature has no effect, and warns outside the heated range. */
+  @Test
+  void defaultModelReportsThatTemperatureHasNoEffect() {
+    double expected = runSludge(38.0, Double.NaN, false).getBiogasFlowRateNm3PerDay();
+    assertEquals(3716.1317, expected, 1.0e-3);
+    for (double[] point : new double[][] {{5, 1}, {20, 1}, {30, 0}, {38, 0}, {55, 0}, {60, 0}, {65, 1}, {95, 1}}) {
+      AnaerobicDigester digester = runSludge(point[0], Double.NaN, false);
+      assertEquals(expected, digester.getBiogasFlowRateNm3PerDay(), 1.0e-9);
+      assertTrue(digester.getCalculationWarnings().stream().anyMatch(w -> w.contains("do not change with")));
+      assertEquals((int) point[1], digester.getOperatingWarnings().size(), "at " + point[0] + " C");
+    }
+    assertTrue(runSludge(95.0, Double.NaN, false).getOperatingWarnings().get(0).contains("not valid"));
+    List<?> reported = (List<?>) runSludge(20.0, Double.NaN, false).getResults().get("calculationWarnings");
+    assertTrue(reported.toString().contains("not corrected to 20.0 C"), reported.toString());
+  }
+
+  /** Measured conversion and yield are valid at the temperature where they were measured. */
+  @Test
+  void measuredYieldNeedsNoTemperatureCorrection() {
+    AnaerobicDigester digester = new AnaerobicDigester("AD-measured");
+    digester.setFeedRate(10000.0, 0.08);
+    digester.setDigesterTemperature(20.0, "C");
+    digester.setVSDestruction(0.40);
+    digester.run();
+    assertEquals(1, digester.getOperatingWarnings().size());
+    digester.setSpecificMethaneYield(0.30);
+    digester.run();
+    assertTrue(digester.getOperatingWarnings().isEmpty());
+  }
+
+  /** The first-order model responds to temperature, and says where its temperature factor is limited. */
+  @Test
+  void firstOrderModelRespondsToTemperature() {
+    double cold = runSludge(20.0, 5000.0, true).getBiogasFlowRateNm3PerDay();
+    AnaerobicDigester warm = runSludge(35.0, 5000.0, true);
+    assertTrue(cold < 0.5 * warm.getBiogasFlowRateNm3PerDay());
+    assertTrue(warm.getOperatingWarnings().isEmpty());
+    assertFalse(warm.getCalculationWarnings().toString().contains("is limited to"));
+    for (double limited : new double[] {10.0, 55.0}) {
+      assertTrue(runSludge(limited, 5000.0, true).getCalculationWarnings().toString().contains("is limited to"));
+    }
+    assertEquals(1, runSludge(95.0, 5000.0, true).getOperatingWarnings().size());
+  }
+
+  /** The thirty-fold gap between the models comes from the default vessel of 10 m3, and the result says so. */
+  @Test
+  void shortRetentionTimeExplainsGapBetweenModels() {
+    double prescribed = runSludge(38.0, Double.NaN, false).getBiogasFlowRateNm3PerDay();
+    AnaerobicDigester defaultVolume = runSludge(38.0, Double.NaN, true);
+    assertTrue(defaultVolume.getBiogasFlowRateNm3PerDay() < 0.02 * prescribed);
+    assertTrue(defaultVolume.getOperatingWarnings().toString().contains("default vessel volume of 10.0 m3"));
+    // With 21 days in 5000 m3, both models reach the maximum conversion of the substrate.
+    assertEquals(prescribed, runSludge(38.0, 5000.0, true).getBiogasFlowRateNm3PerDay(), 1.0e-6 * prescribed);
+    // A specified volume that is too small is a design error for both models.
+    assertTrue(
+        runSludge(38.0, 10.0, false).getOperatingWarnings().toString().contains("specified vessel volume of 10.0 m3"));
+  }
+
+  /** Dry digestion up to 40 % solids gives no warning. Drier feed gives one. */
+  @Test
+  void warnsAboutFeedWithTooLittleWater() {
+    AnaerobicDigester digester = new AnaerobicDigester("AD-dry-digestion");
+    assertTrue(digester.getCalculationWarnings().isEmpty());
+    digester.setFeedRate(1000.0, 0.40);
+    digester.run();
+    assertTrue(digester.getOperatingWarnings().isEmpty());
+    digester.setFeedRate(1000.0, 0.85);
+    digester.run();
+    assertTrue(digester.getOperatingWarnings().toString().contains("Total solids of 85 %"));
   }
 }

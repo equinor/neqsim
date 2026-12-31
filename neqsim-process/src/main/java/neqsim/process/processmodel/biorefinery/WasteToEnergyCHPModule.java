@@ -391,6 +391,10 @@ public class WasteToEnergyCHPModule extends ProcessModule {
     results.put("annualHeat_MWh", annualHeatMWh);
     results.put("operatingHoursPerYear", operatingHoursPerYear);
     results.put("hasRun", hasRun);
+    if (digester != null && digester.getDigestionResult() != null) {
+      results.put("digestionModel", digester.getDigestionResult().getModelIdentifier());
+      results.put("calculationWarnings", digester.getCalculationWarnings());
+    }
     return results;
   }
 

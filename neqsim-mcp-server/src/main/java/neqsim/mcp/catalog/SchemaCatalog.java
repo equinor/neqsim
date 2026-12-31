@@ -2617,7 +2617,13 @@ public final class SchemaCatalog {
     properties.put("substrateType", enumProp("Substrate, which sets the default yields (anaerobicDigester)",
         Arrays.asList("SEWAGE_SLUDGE", "FOOD_WASTE", "MANURE", "CROP_RESIDUE", "ENERGY_CROP", "CUSTOM")));
     properties.put("totalSolidsFraction",
-        numberProp("Dry solids in the feed, mass fraction 0-1. Required for anaerobicDigester"));
+        numberProp("Dry solids in the feed, mass fraction above 0 and below 1, for example 0.08 for 8 %. "
+            + "Required for anaerobicDigester"));
+    properties.put("digestionModel",
+        enumProp(
+            "Conversion model (anaerobicDigester). PRESCRIBED_YIELD (default) gives the same biogas at every "
+                + "temperature_C and volume_m3. FIRST_ORDER_HYDROLYSIS uses both and needs volume_m3",
+            Arrays.asList("PRESCRIBED_YIELD", "FIRST_ORDER_HYDROLYSIS")));
     properties.put("specificMethaneYield_Nm3PerKgVS",
         numberProp("Methane yield in Nm3/kg volatile solids (anaerobicDigester); default from substrateType"));
     properties.put("vsDestruction",
