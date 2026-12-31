@@ -14,6 +14,12 @@ import neqsim.process.equipment.pipeline.twophasepipe.SevereSluggingSystemDiagno
 import neqsim.process.equipment.pipeline.twophasepipe.SevereSluggingSystemDiagnostic.Status;
 import neqsim.process.equipment.pipeline.twophasepipe.SevereSluggingSystemDiagnostic.ThreePhaseBound;
 
+/**
+ * Analytical, topology and applicability checks for the steady flowline-riser screen.
+ *
+ * @author NeqSim
+ * @version 1.0
+ */
 class SevereSluggingSystemDiagnosticTest {
   private static Input.Builder baseInput() {
     return Input.builder().upstreamGasVolumeM3(20.0).riserAreaM2(0.1).riserHeightM(100.0).separatorPressurePa(500_000.0)
@@ -33,6 +39,8 @@ class SevereSluggingSystemDiagnosticTest {
     assertEquals(500_000.0 - expectedCriticalPressure, result.getPressureMarginPa(), 1.0e-9);
     assertEquals(Status.UNSTABLE, result.getStatus());
     assertTrue(result.isSevereSluggingPossible());
+    assertTrue(Double.isNaN(result.getPressureBuildUpRatio()), "Geometry alone supplies no phase rates");
+    assertTrue(Double.isNaN(result.getRiserFillingTimeSeconds()));
   }
 
   @Test
@@ -62,6 +70,7 @@ class SevereSluggingSystemDiagnosticTest {
     Input input = SevereSluggingSystemDiagnostic.fromSections(sections, 2, 0.89, 0.0);
     double expectedGasVolume = sections[0].getArea() * 100.0 * 0.60 + sections[1].getArea() * 200.0 * 0.50;
 
+    assertEquals(2, SevereSluggingSystemDiagnostic.findRiserBase(sections));
     assertTrue(input.hasValidFlowlineRiserTopology());
     assertTrue(input.isFlowlineStratified());
     assertTrue(input.flowlineContainsGasAndLiquid());
@@ -82,8 +91,83 @@ class SevereSluggingSystemDiagnosticTest {
 
     Input input = SevereSluggingSystemDiagnostic.fromSections(sections, 1, 0.89, 0.0);
 
+    assertEquals(-1, SevereSluggingSystemDiagnostic.findRiserBase(sections));
     assertFalse(input.hasValidFlowlineRiserTopology());
     assertEquals(Status.NOT_APPLICABLE_INVALID_TOPOLOGY, SevereSluggingSystemDiagnostic.evaluate(input).getStatus());
+  }
+
+  /** A level section at the one-degree tolerance belongs to the feeder. Intermediate crests are ambiguous. */
+  @Test
+  void detectsOnlyOneContinuousRiser() {
+    TwoFluidSection feeder = section(100.0, 0.2, Math.toRadians(1.0), 0.5, 0.5,
+        PipeSection.FlowRegime.STRATIFIED_SMOOTH, 300_000.0);
+    TwoFluidSection rising = section(10.0, 0.2, Math.toRadians(30.0), 0.3, 0.7, PipeSection.FlowRegime.SLUG, 200_000.0);
+    assertEquals(1, SevereSluggingSystemDiagnostic.findRiserBase(new TwoFluidSection[] {feeder, rising}));
+    assertEquals(-1, SevereSluggingSystemDiagnostic.findRiserBase(new TwoFluidSection[] {rising, rising}));
+    assertEquals(-1, SevereSluggingSystemDiagnostic.findRiserBase(new TwoFluidSection[] {feeder, feeder}));
+    assertEquals(-1,
+        SevereSluggingSystemDiagnostic.findRiserBase(new TwoFluidSection[] {feeder, rising, feeder, rising}));
+    assertEquals(-1, SevereSluggingSystemDiagnostic.findRiserBase(new TwoFluidSection[] {feeder, null}));
+    Result invalid = SevereSluggingSystemDiagnostic.invalidTopology();
+    assertEquals(Status.NOT_APPLICABLE_INVALID_TOPOLOGY, invalid.getStatus());
+    assertTrue(Double.isNaN(invalid.getPressureBuildUpRatio()));
+  }
+
+  /** Check the pressure-rate ratio against the equal-bore vertical-riser form of Malekzadeh (2012), Eq. (10.2). */
+  @Test
+  void usesActualPhaseRatesAndCountsExternalGasSpaceOnce() {
+    TwoFluidSection inlet = section(100.0, 0.2, 0.0, 0.6, 0.4, PipeSection.FlowRegime.STRATIFIED_WAVY, 200_000.0);
+    inlet.setGasVelocity(0.5);
+    inlet.setLiquidVelocity(0.25);
+    TwoFluidSection[] sections = {inlet,
+        section(20.0, 0.2, Math.PI / 2, 0.2, 0.8, PipeSection.FlowRegime.SLUG, 150_000.0)};
+    Input pipeOnly = SevereSluggingSystemDiagnostic.fromSections(sections, 1, 0.89, 0.0);
+    Result reference = SevereSluggingSystemDiagnostic.evaluate(pipeOnly);
+    double expectedRatio = 200_000.0 * 0.30 / (0.60 * 100.0 * 800.0 * 9.80665 * 0.10);
+    assertEquals(expectedRatio, reference.getPressureBuildUpRatio(), 1.0e-12);
+    assertEquals(200.0, reference.getRiserFillingTimeSeconds(), 1.0e-10);
+    assertEquals(150_000.0, reference.getEffectiveTopPressurePa());
+
+    double extraGas = pipeOnly.getUpstreamGasVolumeM3();
+    Input buffered = SevereSluggingSystemDiagnostic.fromSections(sections, 1, 0.89, 10_000.0, false, extraGas,
+        120_000.0);
+    Result result = SevereSluggingSystemDiagnostic.evaluate(buffered);
+    assertEquals(2.0 * extraGas, buffered.getUpstreamGasVolumeM3(), 1.0e-12);
+    assertEquals(130_000.0, result.getEffectiveTopPressurePa());
+    assertEquals(0.5 * expectedRatio, result.getPressureBuildUpRatio(), 1.0e-12);
+    assertEquals(reference.getRiserFillingTimeSeconds(), result.getRiserFillingTimeSeconds());
+    assertTrue(result.getCriticalTopPressurePa() > reference.getCriticalTopPressurePa());
+    assertThrows(IllegalArgumentException.class,
+        () -> SevereSluggingSystemDiagnostic.fromSections(sections, 1, 0.89, 0.0, false, -0.1, 120_000.0));
+    assertThrows(IllegalArgumentException.class,
+        () -> SevereSluggingSystemDiagnostic.fromSections(sections, 1, 0.89, 0.0, false, 0.0, Double.NaN));
+  }
+
+  /** The filling time uses actual riser volume and independent liquid fluxes, with no inference from reverse flow. */
+  @Test
+  void distinguishesRiserVolumeFromElevationAndRespectsApplicability() {
+    TwoFluidSection inlet = section(100.0, 0.2, 0.0, 0.6, 0.4, PipeSection.FlowRegime.STRATIFIED_WAVY, 200_000.0);
+    inlet.setGasVelocity(0.5);
+    setOilAndWater(inlet, 0.3, 0.1);
+    inlet.setOilVelocity(0.2);
+    inlet.setWaterVelocity(0.4);
+    TwoFluidSection[] sections = {inlet,
+        section(20.0, 0.1, Math.toRadians(30.0), 0.2, 0.8, PipeSection.FlowRegime.SLUG, 150_000.0)};
+    Result rejected = SevereSluggingSystemDiagnostic
+        .evaluate(SevereSluggingSystemDiagnostic.fromSections(sections, 1, 0.89, 0.0));
+    assertTrue(Double.isNaN(rejected.getRiserFillingTimeSeconds()));
+    Result mixture = SevereSluggingSystemDiagnostic
+        .evaluate(SevereSluggingSystemDiagnostic.fromSections(sections, 1, 0.89, 0.0, true));
+    // The riser area is a quarter of the feeder area. Liquid superficial velocity is 0.10 m/s in the feeder.
+    assertEquals(50.0, mixture.getRiserFillingTimeSeconds(), 1.0e-10);
+    assertEquals((200_000.0 * 0.30 / 60.0) / (800.0 * 9.80665 * 10.0 / 50.0), mixture.getPressureBuildUpRatio(),
+        1.0e-12);
+    inlet.setGasVelocity(-0.5);
+    Result reverse = SevereSluggingSystemDiagnostic
+        .evaluate(SevereSluggingSystemDiagnostic.fromSections(sections, 1, 0.89, 0.0, true));
+    assertEquals(mixture.getStatus(), reverse.getStatus());
+    assertTrue(Double.isNaN(reverse.getPressureBuildUpRatio()));
+    assertTrue(Double.isNaN(reverse.getRiserFillingTimeSeconds()));
   }
 
   @Test

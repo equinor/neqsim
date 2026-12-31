@@ -1,0 +1,932 @@
+package neqsim.process.equipment.pipeline;
+
+import java.io.Serializable;
+import java.util.Arrays;
+import neqsim.process.equipment.pipeline.twophasepipe.PipeSection.FlowRegime;
+import neqsim.process.equipment.pipeline.twophasepipe.TwoFluidSection;
+import neqsim.process.equipment.pipeline.twophasepipe.closure.GeometryCalculator;
+import neqsim.process.equipment.pipeline.twophasepipe.closure.WallFriction;
+
+/**
+ * Staggered isothermal finite-volume step for {@link TwoFluidPipe}. The pipe sections own cell state. Only face
+ * velocities and the smooth transition between flow regimes need history. All other arrays are reusable work space.
+ * There is no independent mesh, fluid model, clock or outlet stream.
+ *
+ * <p>
+ * Adapted from the face elimination in NeqSim PR 6320. Solve the two momentum equations at each face for velocity as an
+ * affine function of the pressure jump. Sum the phase balances divided by density to obtain one tridiagonal pressure
+ * system. Reuse the signed flux on both sides of each face. After transport, recover the pressure from the masses so a
+ * linearization error cannot accumulate as a volume defect. Oil and water share a velocity but retain separate
+ * conservative masses.
+ * </p>
+ *
+ * <p>
+ * Stratified geometry and shear follow Taitel and Dukler (1976), doi:10.1002/aic.690220105. The slug drag uses the
+ * long-bubble speed of Bendiksen (1984), doi:10.1016/0301-9322(84)90057-0. The blend widths, relaxation and
+ * regularization below are numerical choices inherited from PR 6320, not fitted flow-map boundaries. The outlet is a
+ * gas space at prescribed pressure.
+ * </p>
+ *
+ * @author NeqSim
+ * @version 1.0
+ */
+final class StaggeredPipeStep implements Serializable {
+  private static final long serialVersionUID = 1L;
+  private static final double G = 9.80665;
+  /** Volume fraction below which a phase is treated as absent from a cell. */
+  private static final double ABSENT_FRACTION = 1.0e-6;
+  /** Volume fraction floor that keeps the momentum equation of a vanishing phase regular. */
+  private static final double FRACTION_FLOOR = 1.0e-7;
+  /** Liquid fraction range used for the stratified geometry, which is singular for an empty or full pipe. */
+  private static final double GEOMETRY_FRACTION_FLOOR = 1.0e-4;
+  /** Smallest speed used when a quadratic friction law is linearised, in m/s. */
+  private static final double VELOCITY_FLOOR = 1.0e-3;
+  /** Lowest pressure accepted in a cell, in Pa. */
+  private static final double MINIMUM_PRESSURE_PA = 1000.0;
+  /** Largest outflow Courant number accepted for a step. */
+  private static final double MAXIMUM_COURANT = 0.9;
+  /** Largest number of donor-direction iterations of the pressure equation in one step. */
+  private static final int MAXIMUM_DONOR_ITERATIONS = 4;
+  /** Largest growth of the time step from one step to the next. */
+  private static final double STEP_GROWTH = 1.2;
+  /** Reference speed that sets the default largest time step from the shortest cell, in m/s. */
+  private static final double DEFAULT_STEP_REFERENCE_SPEED = 10.0;
+  /** Time scale in seconds used to blend the regime indicators. */
+  private static final double RELAXATION_TIME = 0.5;
+  /** Inclination from horizontal below which stratified flow is fully allowed, in rad. */
+  private static final double STRATIFIED_ANGLE_LOW = Math.toRadians(10.0);
+  /** Inclination from horizontal above which stratified flow is excluded, in rad. */
+  private static final double STRATIFIED_ANGLE_HIGH = Math.toRadians(30.0);
+  /** Liquid holdup at which a stratified layer starts to be treated as a liquid-filled pipe. */
+  private static final double FULL_PIPE_HOLDUP_LOW = 0.985;
+  /** Liquid holdup at which a stratified layer is fully treated as a liquid-filled pipe. */
+  private static final double FULL_PIPE_HOLDUP_HIGH = 0.999;
+  /** Void fraction at which slug flow starts to give way to annular flow in a steep pipe. */
+  private static final double ANNULAR_VOID_LOW = 0.75;
+  /** Void fraction at which a steep pipe is fully annular. */
+  private static final double ANNULAR_VOID_HIGH = 0.92;
+  /** Smallest sine of inclination used in the drift-flux drag, which keeps it finite in a horizontal pipe. */
+  private static final double MINIMUM_DRIFT_SINE = 0.05;
+  /** Sine of the inclination above which the horizontal bubble drift points fully up-slope (one degree). */
+  private static final double DRIFT_DIRECTION_SINE = 0.0175;
+  /** Mixture velocity that sets the direction of the horizontal bubble drift in a level pipe, in m/s. */
+  private static final double DRIFT_DIRECTION_SPEED = 0.1;
+  /** Vertical Taylor-bubble drift coefficient of Bendiksen (1984). */
+  private static final double VERTICAL_DRIFT_COEFFICIENT = 0.35;
+  /** Horizontal Taylor-bubble drift coefficient of Bendiksen (1984). */
+  private static final double HORIZONTAL_DRIFT_COEFFICIENT = 0.54;
+  /** Interfacial Fanning friction factor of a wavy stratified interface (Shoham and Taitel, 1984). */
+  private static final double WAVY_INTERFACIAL_FRICTION = 0.0142;
+
+  private final GeometryCalculator geometry = new GeometryCalculator();
+  private final WallFriction friction = new WallFriction();
+  private final double[] state = new double[7];
+  private final double[] nextWeight;
+  private final double extraVolume;
+  private final double[] liquidModulus;
+  private final double[] gasSlopeDensity;
+  private final double[] newPressure;
+  private boolean initialized;
+  private double nextStep = 0.001;
+  private double lastInletGasRate;
+  private double inletGasRate;
+  private double inletOilRate;
+  private double inletWaterRate;
+  private double outletPressure;
+  private final double maximumTimeStep;
+  private final int n;
+  private final double diameter;
+  private final double area;
+  private final double roughness;
+  private final double[] dx;
+  private final double[] sine;
+  private final double[] cosine;
+
+  // Cell averages copied from the current sections, plus the staggered velocities.
+  private final double[] gasMass;
+  private final double[] oilMass;
+  private final double[] waterMass;
+  private final double[] pressure;
+  private final double[] gasVelocity;
+  private final double[] liquidVelocity;
+
+  // cell properties of the current state
+  private final double[] gasDensity;
+  private final double[] oilDensity;
+  private final double[] waterDensity;
+  private final double[] liquidDensity;
+  private final double[] liquidViscosity;
+  private final double[] gasViscosity;
+  private final double[] liquidHoldup;
+  private final double[] voidFraction;
+  private final double[] compressibility;
+  private final double[] liquidHeight;
+  private final double[] halfAngle;
+  private final double[] stratifiedWeight;
+  private final double[] annularWeight;
+
+  // face coefficients: velocity = offset - slope * (pressure right - pressure left)
+  private final double[] gasOffset;
+  private final double[] gasSlope;
+  private final double[] liquidOffset;
+  private final double[] liquidSlope;
+
+  // scratch arrays of one step
+  private final double[] newGasVelocity;
+  private final double[] newLiquidVelocity;
+  private final double[] pressureChange;
+  private final double[] lower;
+  private final double[] diagonal;
+  private final double[] upper;
+  private final double[] rightHandSide;
+  private final double[] gasFlux;
+  private final double[] oilFlux;
+  private final double[] waterFlux;
+  // mass per volume carried through each face by a forward (toward the outlet) and a backward flow
+  private final double[] gasForward;
+  private final double[] gasBackward;
+  private final double[] oilForward;
+  private final double[] oilBackward;
+  private final double[] waterForward;
+  private final double[] waterBackward;
+  private final double[] newGasMass;
+  private final double[] newOilMass;
+  private final double[] newWaterMass;
+
+  // Only the most recent outer interval is retained, bounded by the pipe substep budget.
+  private int samples;
+  private double[] times = new double[32];
+  private double[] inletPressures = new double[32];
+  private double[] liquidRates = new double[32];
+
+  /** Start the accepted-step history for a new external interval. */
+  void beginInterval() {
+    samples = 0;
+  }
+
+  /**
+   * Record only accepted values, including the actual transported liquid flux rather than an estimate from cell-centred
+   * velocities.
+   *
+   * @param elapsed accepted time since the start of the interval in seconds
+   */
+  void observe(double elapsed) {
+    if (samples == times.length) {
+      times = Arrays.copyOf(times, 2 * samples);
+      inletPressures = Arrays.copyOf(inletPressures, 2 * samples);
+      liquidRates = Arrays.copyOf(liquidRates, 2 * samples);
+    }
+    times[samples] = elapsed;
+    inletPressures[samples] = newPressure[0];
+    liquidRates[samples] = (oilFlux[n] + waterFlux[n]) * area;
+    samples++;
+  }
+
+  /**
+   * Estimate pressure cycles and the liquid surge above the incoming liquid mass rate. Interpolate pressure onto a
+   * uniform time grid so short CFL steps during blowout do not receive more weight than equally long periods of
+   * filling. Use the actual substep durations for liquid mass integration.
+   *
+   * @param warmUpSeconds initial time to discard in seconds
+   * @return cycle statistics and liquid extremes
+   */
+  TwoFluidPipe.SluggingCycleReport analyze(double warmUpSeconds) {
+    if (!Double.isFinite(warmUpSeconds) || warmUpSeconds < 0.0 || samples < 3 || warmUpSeconds > times[samples - 3]) {
+      throw new IllegalArgumentException("Provide a nonnegative warm-up leaving at least three accepted samples");
+    }
+    int start = 0;
+    while (times[start] < warmUpSeconds) {
+      start++;
+    }
+    int count = samples - start;
+    double[] seconds = new double[count];
+    double[] signal = new double[count];
+    int right = start + 1;
+    double minimum = Double.POSITIVE_INFINITY;
+    double maximum = 0.0;
+    double surge = 0.0;
+    double peak = 0.0;
+    double liquidFeed = inletOilRate + inletWaterRate;
+    boolean filling = false;
+    int blowouts = 0;
+    for (int i = 0; i < count; i++) {
+      double time = times[start] + (times[samples - 1] - times[start]) * ((double) i / (count - 1));
+      while (right < samples - 1 && times[right] < time) {
+        right++;
+      }
+      double fraction = (time - times[right - 1]) / (times[right] - times[right - 1]);
+      seconds[i] = time;
+      signal[i] = inletPressures[right - 1] + fraction * (inletPressures[right] - inletPressures[right - 1]);
+      int k = start + i;
+      double rate = liquidRates[k];
+      minimum = Math.min(minimum, rate);
+      maximum = Math.max(maximum, rate);
+      // Same feed-relative hysteresis as SevereSluggingExperimentalBenchmarkTest. The
+      // pressure period is measured separately so outlet chatter cannot set the period.
+      if (liquidFeed > 0.0 && rate <= 0.75 * liquidFeed) {
+        filling = true;
+      } else if (filling && rate >= 1.25 * liquidFeed) {
+        blowouts++;
+        filling = false;
+      }
+      double duration = times[k] - (i == 0 ? warmUpSeconds : times[k - 1]);
+      // A receiver draining at mean feed cannot accumulate a negative inventory.
+      surge = Math.max(0.0, surge + (rate - inletOilRate - inletWaterRate) * duration);
+      peak = Math.max(peak, surge);
+    }
+    return new TwoFluidPipe.SluggingCycleReport(TwoFluidBenchmarkMetrics.analyzeLimitCycle(seconds, signal, 0.0),
+        minimum, maximum, peak, blowouts);
+  }
+
+  /**
+   * Allocate one workspace at steady initialization. A directly connected gas space shares the inlet cell pressure, so
+   * its storage relative to the first cell volume is dimensionless.
+   *
+   * @param cells accepted pipe sections
+   * @param gasVolume additional gas space in m3
+   */
+  StaggeredPipeStep(TwoFluidSection[] cells, double gasVolume) {
+    n = cells.length;
+    diameter = cells[0].getDiameter();
+    area = cells[0].getArea();
+    roughness = cells[0].getRoughness();
+    dx = new double[n];
+    sine = new double[n];
+    cosine = new double[n];
+    gasSlopeDensity = new double[n];
+    liquidModulus = new double[n];
+    newPressure = new double[n];
+    nextWeight = new double[n];
+    // Resolve the fastest explicit closure even on a coarse mesh.
+    double stepLimit = RELAXATION_TIME / 10.0;
+    for (int i = 0; i < n; i++) {
+      TwoFluidSection cell = cells[i];
+      if (cell.getArea() != area || !(cell.getLength() > 0.0)) {
+        throw new IllegalStateException("Staggered transport requires positive lengths and constant bore");
+      }
+      dx[i] = cell.getLength();
+      sine[i] = Math.sin(cell.getInclination());
+      cosine[i] = Math.cos(cell.getInclination());
+      gasSlopeDensity[i] = cell.getGasDensity() / cell.getPressure();
+      double sound = cell.getLiquidSoundSpeed();
+      liquidModulus[i] = cell.getLiquidDensity() * sound * sound;
+      if (!(gasSlopeDensity[i] > 0.0 && liquidModulus[i] > cell.getPressure() && cell.getLiquidViscosity() > 0.0
+          && cell.getGasViscosity() > 0.0)) {
+        throw new IllegalStateException("Invalid frozen phase properties in section " + i);
+      }
+      stepLimit = Math.min(stepLimit, dx[i] / DEFAULT_STEP_REFERENCE_SPEED);
+    }
+    maximumTimeStep = stepLimit;
+    extraVolume = gasVolume / (area * dx[0]);
+    gasMass = new double[n];
+    oilMass = new double[n];
+    waterMass = new double[n];
+    pressure = new double[n];
+    gasVelocity = new double[n + 1];
+    liquidVelocity = new double[n + 1];
+    gasDensity = new double[n];
+    oilDensity = new double[n];
+    waterDensity = new double[n];
+    liquidDensity = new double[n];
+    liquidViscosity = new double[n];
+    gasViscosity = new double[n];
+    liquidHoldup = new double[n];
+    voidFraction = new double[n];
+    compressibility = new double[n];
+    liquidHeight = new double[n];
+    halfAngle = new double[n];
+    stratifiedWeight = new double[n];
+    annularWeight = new double[n];
+    gasOffset = new double[n + 1];
+    gasSlope = new double[n + 1];
+    liquidOffset = new double[n + 1];
+    liquidSlope = new double[n + 1];
+    newGasVelocity = new double[n + 1];
+    newLiquidVelocity = new double[n + 1];
+    pressureChange = new double[n];
+    lower = new double[n];
+    diagonal = new double[n];
+    upper = new double[n];
+    rightHandSide = new double[n];
+    gasFlux = new double[n + 1];
+    oilFlux = new double[n + 1];
+    waterFlux = new double[n + 1];
+    gasForward = new double[n + 1];
+    gasBackward = new double[n + 1];
+    oilForward = new double[n + 1];
+    oilBackward = new double[n + 1];
+    waterForward = new double[n + 1];
+    waterBackward = new double[n + 1];
+    newGasMass = new double[n];
+    newOilMass = new double[n];
+    newWaterMass = new double[n];
+  }
+
+  /**
+   * Choose the convective step from both phase speeds, including countercurrent flow.
+   *
+   * @param courantNumber requested CFL number
+   * @return maximum step in seconds
+   */
+  double stableStep(double courantNumber) {
+    double limit = Math.min(maximumTimeStep, nextStep);
+    for (int j = 1; j <= n; j++) {
+      int left = j - 1;
+      int right = Math.min(j, n - 1);
+      double length = Math.min(dx[left], dx[right]);
+      double speed = 0.0;
+      if (Math.max(voidFraction[left], voidFraction[right]) > 1.0e-4) {
+        speed = Math.abs(gasVelocity[j]);
+      }
+      if (Math.max(liquidHoldup[left], liquidHoldup[right]) > 1.0e-4) {
+        speed = Math.max(speed, Math.abs(liquidVelocity[j]));
+      }
+      if (speed > 0.0) {
+        limit = Math.min(limit, courantNumber * length / speed);
+      }
+    }
+    return limit;
+  }
+
+  /**
+   * Attempt one substep. Trial values are committed together only after all cells pass.
+   *
+   * @param cells accepted finite volumes
+   * @param feed gas, oil and water rates in kg/s
+   * @param separatorPressure outlet face pressure in Pa
+   * @param maximumPressure adaptive cell pressure ceiling in Pa
+   * @param dt proposed duration in seconds
+   * @param inlet integrated pipe inlet masses in kg
+   * @param outlet integrated outlet masses in kg
+   * @return true on acceptance, false to retry at a shorter duration
+   */
+  boolean advance(TwoFluidSection[] cells, double[] feed, double separatorPressure, double maximumPressure, double dt,
+      double[] inlet, double[] outlet) {
+    inletGasRate = feed[0];
+    inletOilRate = feed[1];
+    inletWaterRate = feed[2];
+    outletPressure = separatorPressure;
+    for (int i = 0; i < n; i++) {
+      TwoFluidSection cell = cells[i];
+      pressure[i] = cell.getPressure();
+      gasDensity[i] = cell.getGasDensity();
+      oilDensity[i] = cell.getOilDensity();
+      waterDensity[i] = cell.getWaterDensity();
+      gasMass[i] = cell.getGasMassPerLength() / area;
+      oilMass[i] = cell.getOilMassPerLength() / area;
+      waterMass[i] = cell.getWaterMassPerLength() / area;
+      liquidDensity[i] = cell.getLiquidDensity();
+      liquidViscosity[i] = cell.getLiquidViscosity();
+      gasViscosity[i] = cell.getGasViscosity();
+      liquidHoldup[i] = cell.getLiquidHoldup();
+      voidFraction[i] = cell.getGasHoldup();
+      compressibility[i] = (voidFraction[i] + (i == 0 ? extraVolume : 0.0)) / pressure[i]
+          + liquidHoldup[i] / (liquidModulus[i] + pressure[i]);
+      if (cosine[i] > Math.cos(STRATIFIED_ANGLE_HIGH)) {
+        halfAngle[i] = geometry.calculateFromHoldup(liquidHoldup[i], diameter).liquidAngle;
+        liquidHeight[i] = 0.5 * diameter * (1.0 - Math.cos(halfAngle[i]));
+      }
+      if (!initialized) {
+        TwoFluidSection right = cells[Math.min(i + 1, n - 1)];
+        gasVelocity[i + 1] = 0.5 * (cell.getGasVelocity() + right.getGasVelocity());
+        liquidVelocity[i + 1] = 0.5 * (cell.getLiquidVelocity() + right.getLiquidVelocity());
+      }
+    }
+    setInletFaceVelocities(initialized && extraVolume > 0.0 ? lastInletGasRate : inletGasRate);
+    updateRegimeWeights(dt);
+    assembleFaceCoefficients(dt);
+    predictVelocities();
+    reconstructFaceMasses(gasSlopeDensity[n - 1] * outletPressure);
+    double previousBound = nextStep;
+    nextStep = dt * 0.5;
+    for (int iteration = 0; iteration < MAXIMUM_DONOR_ITERATIONS; iteration++) {
+      solvePressureChange(dt);
+      if (!updateVelocitiesAndDetectReversal()) {
+        break;
+      }
+      if (iteration + 1 == MAXIMUM_DONOR_ITERATIONS) {
+        return false;
+      }
+    }
+    double courant = 0.0;
+    for (int i = 0; i < n; i++) {
+      double trial = pressure[i] + pressureChange[i];
+      if (!Double.isFinite(trial) || trial < MINIMUM_PRESSURE_PA || trial > maximumPressure
+          || !(Math.abs(newGasVelocity[i + 1]) <= 300.0 && Math.abs(newLiquidVelocity[i + 1]) <= 300.0)) {
+        return false;
+      }
+      double gasOut = voidFraction[i] < 1.0e-4 ? 0.0
+          : Math.max(newGasVelocity[i + 1], 0.0) + Math.max(-newGasVelocity[i], 0.0);
+      double liquidOut = liquidHoldup[i] < 1.0e-4 ? 0.0
+          : Math.max(newLiquidVelocity[i + 1], 0.0) + Math.max(-newLiquidVelocity[i], 0.0);
+      courant = Math.max(courant, Math.max(gasOut, liquidOut) * dt / dx[i]);
+    }
+    if (courant > MAXIMUM_COURANT) {
+      return false;
+    }
+
+    if (!transportMasses(dt, maximumPressure)) {
+      return false;
+    }
+    // The pipe ledger ends at its physical inlet. Deduct the change in gas-space mass only once.
+    double inletGas = dt * inletGasRate
+        - extraVolume * area * dx[0] * gasSlopeDensity[0] * (newPressure[0] - pressure[0]);
+    inlet[0] += inletGas;
+    lastInletGasRate = inletGas / dt;
+    setInletFaceVelocities(lastInletGasRate);
+    inlet[1] += dt * inletOilRate;
+    inlet[2] += dt * inletWaterRate;
+    outlet[0] += dt * gasFlux[n] * area;
+    outlet[1] += dt * oilFlux[n] * area;
+    outlet[2] += dt * waterFlux[n] * area;
+    System.arraycopy(newGasVelocity, 1, gasVelocity, 1, n);
+    System.arraycopy(newLiquidVelocity, 1, liquidVelocity, 1, n);
+    System.arraycopy(nextWeight, 0, stratifiedWeight, 0, n);
+    for (int i = 0; i < n; i++) {
+      TwoFluidSection cell = cells[i];
+      double ratio = (liquidModulus[i] + newPressure[i]) / (liquidModulus[i] + pressure[i]);
+      cell.setPressure(newPressure[i]);
+      cell.setGasDensity(gasSlopeDensity[i] * newPressure[i]);
+      cell.setOilDensity(oilDensity[i] * ratio);
+      cell.setWaterDensity(waterDensity[i] * ratio);
+      state[0] = newGasMass[i] * area;
+      state[1] = newOilMass[i] * area;
+      state[2] = newWaterMass[i] * area;
+      state[3] = state[0] * 0.5 * (gasVelocity[i] + gasVelocity[i + 1]);
+      double liquid = 0.5 * (liquidVelocity[i] + liquidVelocity[i + 1]);
+      state[4] = state[1] * liquid;
+      state[5] = state[2] * liquid;
+      double gas = 0.5 * (gasVelocity[i] + gasVelocity[i + 1]);
+      // Derived isothermal energy, using the same frozen enthalpies and kinetic terms as TwoFluidSection.
+      state[6] = state[0] * (cell.getGasEnthalpy() + 0.5 * gas * gas) + state[1] * cell.getOilEnthalpy()
+          + state[2] * cell.getWaterEnthalpy() + 0.5 * (state[1] + state[2]) * liquid * liquid - newPressure[i] * area;
+      cell.setConservativeEndpoint(state, 1.0e-8);
+      cell.setFlowRegime(regime(cell, i));
+    }
+    initialized = true;
+    // A shortened final substep must not collapse the next interval's CFL proposal.
+    nextStep = Math.max(previousBound, Math.min(STEP_GROWTH * dt, maximumTimeStep));
+    return true;
+  }
+
+  /**
+   * Publish the dominant closure, preserving single-phase endpoints.
+   *
+   * @param cell accepted section
+   * @param i mesh index
+   * @return prevailing regime
+   */
+  private FlowRegime regime(TwoFluidSection cell, int i) {
+    if (cell.getGasHoldup() < ABSENT_FRACTION) {
+      return FlowRegime.SINGLE_PHASE_LIQUID;
+    }
+    if (cell.getLiquidHoldup() < ABSENT_FRACTION) {
+      return FlowRegime.SINGLE_PHASE_GAS;
+    }
+    if (stratifiedWeight[i] >= 0.5) {
+      return FlowRegime.STRATIFIED_SMOOTH;
+    }
+    return annularWeight[i] >= 0.5 ? FlowRegime.ANNULAR : FlowRegime.SLUG;
+  }
+
+  /**
+   * Smooth transition between closure limits.
+   *
+   * @param x normalized blend coordinate
+   * @return cubic interpolation weight
+   */
+  private static double smoothStep(double x) {
+    double bounded = Math.min(1.0, Math.max(0.0, x));
+    return bounded * bounded * (3.0 - 2.0 * bounded);
+  }
+
+  /**
+   * Relax regime changes over 0.5 seconds to avoid switching chatter at a moving front.
+   *
+   * @param dt trial duration in seconds
+   */
+  private void updateRegimeWeights(double dt) {
+    for (int i = 0; i < n; i++) {
+      double angle = Math.abs(Math.asin(sine[i]));
+      double angleWeight = 1.0
+          - smoothStep((angle - STRATIFIED_ANGLE_LOW) / (STRATIFIED_ANGLE_HIGH - STRATIFIED_ANGLE_LOW));
+      double fullWeight = 1.0
+          - smoothStep((liquidHoldup[i] - FULL_PIPE_HOLDUP_LOW) / (FULL_PIPE_HOLDUP_HIGH - FULL_PIPE_HOLDUP_LOW));
+      double stableWeight = 1.0;
+      if (angleWeight > 0 && liquidHoldup[i] > 1.0e-4 && voidFraction[i] > 1.0e-4) {
+        double gas = 0.5 * (gasVelocity[i] + gasVelocity[i + 1]);
+        double liquid = 0.5 * (liquidVelocity[i] + liquidVelocity[i + 1]);
+        double interfaceWidth = Math.max(diameter * Math.sin(halfAngle[i]), 1.0e-9);
+        double critical = (1.0 - liquidHeight[i] / diameter) * Math.sqrt(Math.max(liquidDensity[i] - gasDensity[i], 0.0)
+            * G * Math.max(cosine[i], 0.05) * voidFraction[i] * area / (gasDensity[i] * interfaceWidth));
+        double ratio = Math.abs(gas - liquid) / Math.max(critical, 1.0e-6);
+        stableWeight = 1.0 - smoothStep((ratio - 0.9) / 0.3);
+      }
+      double target = angleWeight * fullWeight * stableWeight;
+      if (initialized) {
+        nextWeight[i] = stratifiedWeight[i] + Math.min(1.0, dt / RELAXATION_TIME) * (target - stratifiedWeight[i]);
+      } else {
+        nextWeight[i] = target;
+      }
+      double annular = smoothStep((voidFraction[i] - ANNULAR_VOID_LOW) / (ANNULAR_VOID_HIGH - ANNULAR_VOID_LOW));
+      annularWeight[i] = (1.0 - nextWeight[i]) * annular;
+    }
+  }
+
+  /**
+   * Set the phase velocities of the inlet face, which carry the momentum of the feed into the first cell.
+   *
+   * @param gasRate signed gas flow crossing the pipe inlet in kg/s
+   */
+  private void setInletFaceVelocities(double gasRate) {
+    double gasVolumeRate = gasRate / gasDensity[0];
+    double liquidVolumeRate = inletOilRate / oilDensity[0] + inletWaterRate / waterDensity[0];
+    double total = Math.abs(gasVolumeRate) + liquidVolumeRate;
+    double noSlipLiquid = total > 0.0 ? liquidVolumeRate / total : 0.0;
+    double liquidFraction = Math.max(liquidHoldup[0], Math.max(0.5 * noSlipLiquid, 1.0e-3));
+    double gasFraction = Math.max(voidFraction[0], Math.max(0.5 * (1.0 - noSlipLiquid), 1.0e-3));
+    liquidVelocity[0] = liquidVolumeRate / (area * liquidFraction);
+    gasVelocity[0] = gasVolumeRate / (area * gasFraction);
+  }
+
+  /**
+   * Solve the two momentum equations of every face for the new velocities as linear functions of the new pressure
+   * difference across the face.
+   *
+   * @param dt time step in s
+   */
+  private void assembleFaceCoefficients(double dt) {
+    double taylorDrift = VERTICAL_DRIFT_COEFFICIENT * Math.sqrt(G * diameter);
+    for (int j = 1; j <= n; j++) {
+      int left = j - 1;
+      boolean outlet = j == n;
+      int right = outlet ? left : j;
+      double faceDistance = outlet ? 0.5 * dx[left] : 0.5 * (dx[left] + dx[right]);
+      double rise = 0.5 * (dx[left] * sine[left] + (outlet ? 0.0 : dx[right] * sine[right]));
+      double gasFraction = 0.5 * (voidFraction[left] + voidFraction[right]);
+      double liquidFraction = 0.5 * (liquidHoldup[left] + liquidHoldup[right]);
+      double rhoGas = 0.5 * (gasDensity[left] + gasDensity[right]);
+      double rhoLiquid = 0.5 * (liquidDensity[left] + liquidDensity[right]);
+      double muLiquid = 0.5 * (liquidViscosity[left] + liquidViscosity[right]);
+      double muGas = 0.5 * (gasViscosity[left] + gasViscosity[right]);
+      double weightStratified = Math.min(nextWeight[left], nextWeight[right]);
+      double weightAnnular = Math.min(0.5 * (annularWeight[left] + annularWeight[right]), 1.0 - weightStratified);
+      double weightSlug = Math.max(0.0, 1.0 - weightStratified - weightAnnular);
+      double faceSine = Math.max(-1.0, Math.min(1.0, rise / faceDistance));
+      double faceCosine = Math.sqrt(1.0 - faceSine * faceSine);
+      double gasInertia = Math.max(gasFraction, FRACTION_FLOOR);
+      double liquidInertia = Math.max(liquidFraction, FRACTION_FLOOR);
+      double gasOld = gasVelocity[j];
+      double liquidOld = liquidVelocity[j];
+
+      // stratified closure: Taitel-Dukler geometry, wall shear of each layer and interfacial shear
+      double geometryHoldup = Math.max(GEOMETRY_FRACTION_FLOOR,
+          Math.min(1.0 - GEOMETRY_FRACTION_FLOOR, liquidFraction));
+      double delta = weightStratified > 0.0 ? geometry.calculateFromHoldup(geometryHoldup, diameter).liquidAngle
+          : Math.PI / 2.0;
+      double liquidPerimeter = diameter * delta;
+      double gasPerimeter = diameter * (Math.PI - delta);
+      double interfaceWidth = diameter * Math.sin(delta);
+      double liquidHydraulic = Math.max(4.0 * geometryHoldup * area / liquidPerimeter, 1.0e-6);
+      double gasHydraulic = Math.max(4.0 * (1.0 - geometryHoldup) * area / (gasPerimeter + interfaceWidth), 1.0e-6);
+      double gasFrictionStratified = friction.calcFanningFrictionFactor(
+          Math.max(1.0, rhoGas * Math.abs(gasOld) * gasHydraulic / muGas), roughness, gasHydraulic);
+      double liquidFrictionStratified = friction.calcFanningFrictionFactor(
+          Math.max(1.0, rhoLiquid * Math.abs(liquidOld) * liquidHydraulic / muLiquid), roughness, liquidHydraulic);
+      double interfaceFriction = Math.max(gasFrictionStratified, WAVY_INTERFACIAL_FRICTION);
+      double gasWallStratified = 0.5 * gasFrictionStratified * rhoGas * gasPerimeter / area;
+      double liquidWallStratified = 0.5 * liquidFrictionStratified * rhoLiquid * liquidPerimeter / area;
+      double interfaceStratified = 0.5 * interfaceFriction * rhoGas * interfaceWidth / area;
+
+      // slug and bubble closure: mixture wall friction and drift-flux-consistent interfacial drag
+      double mixtureVelocity = gasFraction * gasOld + liquidFraction * liquidOld;
+      double mixtureDensity = gasFraction * rhoGas + liquidFraction * rhoLiquid;
+      double mixtureFriction = friction.calcFanningFrictionFactor(
+          Math.max(1.0, mixtureDensity * Math.abs(mixtureVelocity) * diameter / muLiquid), roughness, diameter);
+      double gasWallSlug = 2.0 * mixtureFriction / diameter * gasInertia * rhoGas;
+      double liquidWallSlug = 2.0 * mixtureFriction / diameter * liquidInertia * rhoLiquid;
+      double froude = Math.abs(mixtureVelocity) / Math.sqrt(G * diameter);
+      // PR 6320 uses the mixture Froude number and tapers C0 as the liquid disappears.
+      double distribution = froude < 3.5 ? 1.05 + 0.15 * faceSine * faceSine : 1.2;
+      distribution = 1.0 + (distribution - 1.0) * Math.min(1.0, liquidFraction / 0.3);
+      double gasWeightDrift = 1.0 - distribution * gasFraction;
+      double liquidWeightDrift = distribution * liquidFraction;
+      // The desired vertical slip in the bubble frame is 0.35 sqrt(gD) sin(theta).
+      // Balance differential buoyancy alphaG alphaL (rhoL-rhoG) g sin(theta) against
+      // quadratic drag at this slip. The horizontal drift enters as an offset below.
+      double driftDrag = gasInertia * liquidInertia * Math.max(rhoLiquid - rhoGas, 1.0) * G
+          / (taylorDrift * taylorDrift * Math.max(Math.abs(faceSine), MINIMUM_DRIFT_SINE));
+      double direction = Math.max(-1.0, Math.min(1.0, faceSine / DRIFT_DIRECTION_SINE));
+      direction += (1.0 - Math.abs(direction)) * Math.tanh(mixtureVelocity / DRIFT_DIRECTION_SPEED);
+      double horizontalDrift = froude < 3.5
+          ? HORIZONTAL_DRIFT_COEFFICIENT * Math.sqrt(G * diameter) * faceCosine * direction
+          : 0.0;
+      double driftSlip = gasWeightDrift * gasOld - liquidWeightDrift * liquidOld - horizontalDrift;
+
+      // Wallis film drag and the wavy coefficient above are summarized by Ouyang (1995),
+      // Stanford report MS/Ouyang95, Appendix C.2.8 Eq. C.26b and section 3.1 respectively.
+      // The dry-wall blend and the floor on interfacial friction follow PR 6320.
+      double filmFriction = friction.calcFanningFrictionFactor(
+          Math.max(1.0, rhoLiquid * Math.abs(liquidOld) * Math.max(diameter * liquidFraction, 1.0e-6) / muLiquid),
+          roughness, diameter);
+      double liquidWallAnnular = 2.0 * filmFriction / diameter * rhoLiquid
+          * Math.min(1.0, liquidInertia / GEOMETRY_FRACTION_FLOOR);
+      double wallis = 0.005 * (1.0 + 75.0 * liquidFraction);
+      double filmCover = Math.min(1.0, liquidInertia / GEOMETRY_FRACTION_FLOOR);
+      double interfaceAnnular = 2.0 * wallis / diameter * rhoGas
+          * Math.sqrt(Math.max(gasFraction, GEOMETRY_FRACTION_FLOOR)) * filmCover;
+      // where the film vanishes the gas rubs on the dry wall
+      double gasFrictionDry = friction.calcFanningFrictionFactor(rhoGas * Math.abs(gasOld) * diameter / muGas,
+          roughness, diameter);
+      double gasWallAnnular = 2.0 * gasFrictionDry / diameter * rhoGas * (1.0 - filmCover);
+
+      // blend the closures
+      double gasWall = weightStratified * gasWallStratified + weightSlug * gasWallSlug + weightAnnular * gasWallAnnular;
+      double liquidWall = weightStratified * liquidWallStratified + weightSlug * liquidWallSlug
+          + weightAnnular * liquidWallAnnular;
+      double slipDrag = weightStratified * interfaceStratified + weightAnnular * interfaceAnnular;
+      double slugDrag = weightSlug * driftDrag;
+
+      // Newton linearisation of the quadratic terms about the old velocities
+      double gasSpeed = Math.max(Math.abs(gasOld), VELOCITY_FLOOR);
+      double liquidSpeed = Math.max(Math.abs(liquidOld), VELOCITY_FLOOR);
+      double slip = gasOld - liquidOld;
+      double slipSpeed = Math.max(Math.abs(slip), VELOCITY_FLOOR);
+      double driftSpeed = Math.max(Math.abs(driftSlip), VELOCITY_FLOOR);
+      double gasWallImplicit = 2.0 * gasWall * gasSpeed;
+      double liquidWallImplicit = 2.0 * liquidWall * liquidSpeed;
+      double slipImplicit = 2.0 * slipDrag * slipSpeed;
+      double driftImplicit = 2.0 * slugDrag * driftSpeed;
+      double interfacialSource = slipDrag * slipSpeed * slip + slugDrag * driftSpeed * driftSlip
+          + driftImplicit * horizontalDrift;
+      double gasSource = gasWall * gasSpeed * gasOld + interfacialSource;
+      double liquidSource = liquidWall * liquidSpeed * liquidOld - interfacialSource;
+
+      // explicit upwind convection of each phase velocity
+      double gasConvection = 0.0;
+      if (gasFraction >= ABSENT_FRACTION) {
+        if (gasOld >= 0.0) {
+          gasConvection = gasOld * (gasOld - gasVelocity[j - 1]) / dx[left];
+        } else if (!outlet) {
+          gasConvection = gasOld * (gasVelocity[j + 1] - gasOld) / dx[right];
+        }
+      }
+      double liquidConvection = 0.0;
+      if (liquidFraction >= ABSENT_FRACTION) {
+        if (liquidOld >= 0.0) {
+          liquidConvection = liquidOld * (liquidOld - liquidVelocity[j - 1]) / dx[left];
+        } else if (!outlet) {
+          liquidConvection = liquidOld * (liquidVelocity[j + 1] - liquidOld) / dx[right];
+        }
+      }
+      double levelForce = 0.0;
+      if (!outlet && weightStratified > 0.0) {
+        levelForce = weightStratified * (rhoLiquid - rhoGas) * G * faceCosine
+            * (liquidHeight[right] - liquidHeight[left]) / faceDistance;
+      }
+
+      double gasRight = gasInertia * rhoGas * (gasOld / dt - gasConvection - G * faceSine) + gasSource;
+      double liquidRight = liquidInertia * rhoLiquid * (liquidOld / dt - liquidConvection - G * faceSine)
+          - liquidInertia * levelForce + liquidSource;
+      double a11 = gasInertia * rhoGas / dt + gasWallImplicit + slipImplicit + driftImplicit * gasWeightDrift;
+      double a12 = -(slipImplicit + driftImplicit * liquidWeightDrift);
+      double a21 = -(slipImplicit + driftImplicit * gasWeightDrift);
+      double a22 = liquidInertia * rhoLiquid / dt + liquidWallImplicit + slipImplicit
+          + driftImplicit * liquidWeightDrift;
+      double determinant = a11 * a22 - a12 * a21;
+      double gasPressureWeight = gasInertia / faceDistance;
+      double liquidPressureWeight = liquidInertia / faceDistance;
+      gasOffset[j] = (a22 * gasRight - a12 * liquidRight) / determinant;
+      liquidOffset[j] = (a11 * liquidRight - a21 * gasRight) / determinant;
+      gasSlope[j] = (a22 * gasPressureWeight - a12 * liquidPressureWeight) / determinant;
+      liquidSlope[j] = (a11 * liquidPressureWeight - a21 * gasPressureWeight) / determinant;
+    }
+    gasOffset[0] = 0.0;
+    gasSlope[0] = 0.0;
+    liquidOffset[0] = 0.0;
+    liquidSlope[0] = 0.0;
+  }
+
+  /**
+   * Evaluate the face velocities with the old pressures, to choose the first donor cells.
+   */
+  private void predictVelocities() {
+    newGasVelocity[0] = 0.0;
+    newLiquidVelocity[0] = 0.0;
+    for (int j = 1; j <= n; j++) {
+      double difference = (j == n ? outletPressure : pressure[j]) - pressure[j - 1];
+      newGasVelocity[j] = gasOffset[j] - gasSlope[j] * difference;
+      newLiquidVelocity[j] = liquidOffset[j] - liquidSlope[j] * difference;
+    }
+  }
+
+  /**
+   * Reconstruct the mass per pipe volume that each phase carries through every face, for both flow directions.
+   *
+   * <p>
+   * A backward flow through the outlet face carries gas at the separator density and no liquid.
+   * </p>
+   *
+   * @param separatorGasDensity gas density at the outlet pressure in kg/m3
+   */
+  private void reconstructFaceMasses(double separatorGasDensity) {
+    reconstruct(gasMass, gasForward, gasBackward);
+    reconstruct(oilMass, oilForward, oilBackward);
+    reconstruct(waterMass, waterForward, waterBackward);
+    gasBackward[n] = separatorGasDensity;
+    oilBackward[n] = 0.0;
+    waterBackward[n] = 0.0;
+  }
+
+  /**
+   * Reconstruct one cell quantity at the faces.
+   *
+   * <p>
+   * The value at a face is the upwind cell average plus half a cell of the limited slope of that cell. The slope is the
+   * harmonic mean of the two one-sided slopes when they have the same sign and zero otherwise (van Leer, 1974), so the
+   * face value lies between the two cell averages it separates. The first and last cell have no slope.
+   * </p>
+   *
+   * @param cell cell averages
+   * @param forward value carried through each face by a flow toward the outlet; index zero is unused
+   * @param backward value carried through each face by a flow toward the inlet; index zero is unused
+   */
+  private void reconstruct(double[] cell, double[] forward, double[] backward) {
+    for (int j = 1; j <= n; j++) {
+      forward[j] = cell[j - 1];
+      backward[j] = j < n ? cell[j] : 0.0;
+    }
+    for (int i = 1; i < n - 1; i++) {
+      double before = (cell[i] - cell[i - 1]) / (0.5 * (dx[i] + dx[i - 1]));
+      double after = (cell[i + 1] - cell[i]) / (0.5 * (dx[i + 1] + dx[i]));
+      if (before * after <= 0.0) {
+        continue;
+      }
+      double halfStep = before * after / (before + after) * dx[i];
+      double bound = Math.min(Math.abs(cell[i + 1] - cell[i]), Math.abs(cell[i] - cell[i - 1]));
+      halfStep = Math.max(-bound, Math.min(bound, halfStep));
+      forward[i + 1] = cell[i] + halfStep;
+      backward[i] = cell[i] - halfStep;
+    }
+  }
+
+  /**
+   * Gas mass per pipe volume carried through a face.
+   *
+   * @param face face index, from one to the number of cells
+   * @param velocity gas velocity at the face in m/s
+   * @return donor gas mass per volume in kg/m3
+   */
+  private double gasDonor(int face, double velocity) {
+    return velocity >= 0.0 ? gasForward[face] : gasBackward[face];
+  }
+
+  /**
+   * Oil mass per pipe volume carried through a face.
+   *
+   * @param face face index, from one to the number of cells
+   * @param velocity liquid velocity at the face in m/s
+   * @return donor oil mass per volume in kg/m3
+   */
+  private double oilDonor(int face, double velocity) {
+    return velocity >= 0.0 ? oilForward[face] : oilBackward[face];
+  }
+
+  /**
+   * Water mass per pipe volume carried through a face.
+   *
+   * @param face face index, from one to the number of cells
+   * @param velocity liquid velocity at the face in m/s
+   * @return donor water mass per volume in kg/m3
+   */
+  private double waterDonor(int face, double velocity) {
+    return velocity >= 0.0 ? waterForward[face] : waterBackward[face];
+  }
+
+  /**
+   * Assemble and solve the tridiagonal volume balance for the pressure change of every cell.
+   *
+   * @param dt time step in s
+   */
+  private void solvePressureChange(double dt) {
+    for (int i = 0; i < n; i++) {
+      double storage = compressibility[i];
+      double source = i == 0
+          ? dt * (inletOilRate / oilDensity[i] + inletWaterRate / waterDensity[i] + inletGasRate / gasDensity[i])
+              / (area * dx[i])
+          : 0.0;
+      double factor = dt / dx[i];
+      double leftCoefficient = 0.0;
+      double leftFlow = 0.0;
+      if (i > 0) {
+        double gasVolume = gasDonor(i, newGasVelocity[i]) / gasDensity[i];
+        double liquidVolume = oilDonor(i, newLiquidVelocity[i]) / oilDensity[i]
+            + waterDonor(i, newLiquidVelocity[i]) / waterDensity[i];
+        double difference = pressure[i] - pressure[i - 1];
+        leftCoefficient = factor * (gasVolume * gasSlope[i] + liquidVolume * liquidSlope[i]);
+        leftFlow = factor * (gasVolume * (gasOffset[i] - gasSlope[i] * difference)
+            + liquidVolume * (liquidOffset[i] - liquidSlope[i] * difference));
+      }
+      int face = i + 1;
+      double gasVolume = gasDonor(face, newGasVelocity[face]) / gasDensity[i];
+      double liquidVolume = oilDonor(face, newLiquidVelocity[face]) / oilDensity[i]
+          + waterDonor(face, newLiquidVelocity[face]) / waterDensity[i];
+      double difference = (face == n ? outletPressure : pressure[face]) - pressure[i];
+      double rightCoefficient = factor * (gasVolume * gasSlope[face] + liquidVolume * liquidSlope[face]);
+      double rightFlow = factor * (gasVolume * (gasOffset[face] - gasSlope[face] * difference)
+          + liquidVolume * (liquidOffset[face] - liquidSlope[face] * difference));
+      diagonal[i] = storage + leftCoefficient + rightCoefficient;
+      lower[i] = -leftCoefficient;
+      upper[i] = i < n - 1 ? -rightCoefficient : 0.0;
+      rightHandSide[i] = source - rightFlow + leftFlow;
+    }
+    for (int i = 1; i < n; i++) {
+      double multiplier = lower[i] / diagonal[i - 1];
+      diagonal[i] -= multiplier * upper[i - 1];
+      rightHandSide[i] -= multiplier * rightHandSide[i - 1];
+    }
+    pressureChange[n - 1] = rightHandSide[n - 1] / diagonal[n - 1];
+    for (int i = n - 2; i >= 0; i--) {
+      pressureChange[i] = (rightHandSide[i] - upper[i] * pressureChange[i + 1]) / diagonal[i];
+    }
+  }
+
+  /**
+   * Evaluate the face velocities with the new pressures.
+   *
+   * <p>
+   * A phase that is absent on both sides of a face takes the velocity of the other phase, so a ghost velocity can
+   * neither grow without bound nor limit the time step.
+   * </p>
+   *
+   * @return true if any velocity changed sign, which changes its donor cell
+   */
+  private boolean updateVelocitiesAndDetectReversal() {
+    boolean reversed = false;
+    for (int j = 1; j <= n; j++) {
+      int left = j - 1;
+      int right = Math.min(j, n - 1);
+      double difference = (j == n ? outletPressure : pressure[j] + pressureChange[j])
+          - (pressure[left] + pressureChange[left]);
+      double gas = gasOffset[j] - gasSlope[j] * difference;
+      double liquid = liquidOffset[j] - liquidSlope[j] * difference;
+      if (j < n && Math.max(voidFraction[left], voidFraction[right]) < ABSENT_FRACTION) {
+        gas = liquid;
+      }
+      if (Math.max(liquidHoldup[left], liquidHoldup[right]) < ABSENT_FRACTION) {
+        liquid = gas;
+      }
+      if ((gas >= 0.0) != (newGasVelocity[j] >= 0.0) || (liquid >= 0.0) != (newLiquidVelocity[j] >= 0.0)) {
+        reversed = true;
+      }
+      newGasVelocity[j] = gas;
+      newLiquidVelocity[j] = liquid;
+    }
+    return reversed;
+  }
+
+  /**
+   * Transport the same limited phase masses at shared faces. Reject any overdraw instead of clipping the mass. For each
+   * cell solve the volume equation exactly with frozen gas Z/T and a common linear liquid density multiplier
+   * (B+p)/(B+pOld), where B is the liquid bulk modulus in Pa. With capacity C=1+Vextra/Vcell, gas G in Pa and liquid L
+   * dimensionless, G/p + L(B+pOld)/(B+p) = C. Use the conjugate quadratic root to avoid cancellation.
+   *
+   * @param dt duration in seconds
+   * @param maximumPressure adaptive cell pressure ceiling in Pa
+   * @return true if every trial has positive pressure and nonnegative inventories
+   */
+  private boolean transportMasses(double dt, double maximumPressure) {
+    gasFlux[0] = inletGasRate / area;
+    oilFlux[0] = inletOilRate / area;
+    waterFlux[0] = inletWaterRate / area;
+    for (int j = 1; j <= n; j++) {
+      gasFlux[j] = gasDonor(j, newGasVelocity[j]) * newGasVelocity[j];
+      oilFlux[j] = oilDonor(j, newLiquidVelocity[j]) * newLiquidVelocity[j];
+      waterFlux[j] = waterDonor(j, newLiquidVelocity[j]) * newLiquidVelocity[j];
+    }
+    for (int i = 0; i < n; i++) {
+      double factor = dt / dx[i];
+      double extra = i == 0 ? extraVolume : 0.0;
+      double gas = gasMass[i] + extra * gasDensity[i] + factor * (gasFlux[i] - gasFlux[i + 1]);
+      double oil = oilMass[i] + factor * (oilFlux[i] - oilFlux[i + 1]);
+      double water = waterMass[i] + factor * (waterFlux[i] - waterFlux[i + 1]);
+      double gasPressure = gas / gasSlopeDensity[i];
+      double liquid = oil / oilDensity[i] + water / waterDensity[i];
+      double bulk = liquidModulus[i];
+      double capacity = 1.0 + extra;
+      double b = (capacity - liquid) * bulk - gasPressure - liquid * pressure[i];
+      double root = Math.sqrt(b * b + 4.0 * capacity * bulk * gasPressure);
+      double p = b > 0.0 ? 2.0 * bulk * gasPressure / (b + root) : (root - b) / (2.0 * capacity);
+      gas -= extra * gasSlopeDensity[i] * p;
+      if (!(gas >= 0.0 && oil >= 0.0 && water >= 0.0 && p >= MINIMUM_PRESSURE_PA && p <= maximumPressure
+          && Double.isFinite(p))) {
+        return false;
+      }
+      newPressure[i] = p;
+      newGasMass[i] = gas;
+      newOilMass[i] = oil;
+      newWaterMass[i] = water;
+    }
+    return true;
+  }
+}

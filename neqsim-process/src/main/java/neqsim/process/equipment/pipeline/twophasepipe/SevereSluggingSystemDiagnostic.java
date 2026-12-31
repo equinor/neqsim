@@ -45,11 +45,17 @@ import java.io.Serializable;
  * holdup and gas volume for both liquids and do not model oil-water slip, emulsions, or water accumulation.
  * </p>
  *
+ * @author NeqSim
+ * @version 1.0
  * @see <a href="https://doi.org/10.1016/0301-9322(86)90026-1">Taitel (1986)</a>
  */
 public final class SevereSluggingSystemDiagnostic {
   /** Standard gravitational acceleration in m/s2. */
   public static final double STANDARD_GRAVITY = 9.80665;
+  /** Inclinations through one degree are treated as level for the flowline-riser screen. */
+  private static final double LEVEL_LIMIT = Math.toRadians(1.0);
+  /** Relative area tolerance within the riser, excluding the flowline-to-riser transition. */
+  private static final double RISER_AREA_TOLERANCE = 1.0e-6;
 
   private SevereSluggingSystemDiagnostic() {
   }
@@ -82,6 +88,16 @@ public final class SevereSluggingSystemDiagnostic {
     INCONCLUSIVE
   }
 
+  /**
+   * Optional steady rate evidence from the solved inlet and the riser geometry.
+   *
+   * @param ratio gas pressure rise divided by hydrostatic pressure rise
+   * @param fillingTimeSeconds time in seconds to deliver one riser volume of liquid
+   */
+  private record BuildUp(double ratio, double fillingTimeSeconds) implements Serializable {
+    private static final long serialVersionUID = 1L;
+  }
+
   /** Immutable input descriptor for one flowline-riser system. */
   public static final class Input implements Serializable {
     private static final long serialVersionUID = 1L;
@@ -101,6 +117,7 @@ public final class SevereSluggingSystemDiagnostic {
     private final boolean liquidMixtureBasis;
     private final double oilDensityKgPerM3;
     private final double waterDensityKgPerM3;
+    private final BuildUp buildUp;
 
     private Input(Builder builder) {
       upstreamGasVolumeM3 = nonNegative(builder.upstreamGasVolumeM3, "upstreamGasVolumeM3");
@@ -118,6 +135,7 @@ public final class SevereSluggingSystemDiagnostic {
       liquidMixtureBasis = builder.liquidMixtureBasis;
       oilDensityKgPerM3 = optionalPositive(builder.oilDensityKgPerM3, "oilDensityKgPerM3");
       waterDensityKgPerM3 = optionalPositive(builder.waterDensityKgPerM3, "waterDensityKgPerM3");
+      buildUp = builder.buildUp;
     }
 
     /**
@@ -217,6 +235,7 @@ public final class SevereSluggingSystemDiagnostic {
       private boolean liquidMixtureBasis;
       private double oilDensityKgPerM3 = Double.NaN;
       private double waterDensityKgPerM3 = Double.NaN;
+      private BuildUp buildUp;
 
       private Builder() {
       }
@@ -336,16 +355,18 @@ public final class SevereSluggingSystemDiagnostic {
     private final ThreePhaseBound threePhaseBound;
     private final double criticalTopPressureLowerBoundPa;
     private final double criticalTopPressureUpperBoundPa;
+    private final BuildUp buildUp;
 
     private Result(Status status, double criticalTopPressurePa, double effectiveTopPressurePa, double pressureMarginPa,
-        double stabilityRatio, double gasExpansionHeadM, boolean liquidMixtureBasis) {
+        double stabilityRatio, double gasExpansionHeadM, boolean liquidMixtureBasis, BuildUp buildUp) {
       this(status, criticalTopPressurePa, effectiveTopPressurePa, pressureMarginPa, stabilityRatio, gasExpansionHeadM,
-          liquidMixtureBasis, ThreePhaseBound.NOT_AVAILABLE, Double.NaN, Double.NaN);
+          liquidMixtureBasis, buildUp, ThreePhaseBound.NOT_AVAILABLE, Double.NaN, Double.NaN);
     }
 
     private Result(Status status, double criticalTopPressurePa, double effectiveTopPressurePa, double pressureMarginPa,
-        double stabilityRatio, double gasExpansionHeadM, boolean liquidMixtureBasis, ThreePhaseBound threePhaseBound,
-        double criticalTopPressureLowerBoundPa, double criticalTopPressureUpperBoundPa) {
+        double stabilityRatio, double gasExpansionHeadM, boolean liquidMixtureBasis, BuildUp buildUp,
+        ThreePhaseBound threePhaseBound, double criticalTopPressureLowerBoundPa,
+        double criticalTopPressureUpperBoundPa) {
       this.threePhaseBound = threePhaseBound;
       this.criticalTopPressureLowerBoundPa = criticalTopPressureLowerBoundPa;
       this.criticalTopPressureUpperBoundPa = criticalTopPressureUpperBoundPa;
@@ -356,6 +377,7 @@ public final class SevereSluggingSystemDiagnostic {
       this.stabilityRatio = stabilityRatio;
       this.gasExpansionHeadM = gasExpansionHeadM;
       this.liquidMixtureBasis = liquidMixtureBasis;
+      this.buildUp = buildUp;
     }
 
     public Status getStatus() {
@@ -395,6 +417,27 @@ public final class SevereSluggingSystemDiagnostic {
     }
 
     /**
+     * Compare pressure rise in blocked upstream gas with hydrostatic head growth as liquid fills the riser. Below one,
+     * the liquid head can grow faster. This independent Bøe/Pots screen does not change the Taitel classification. It
+     * assumes steady forward inlet rates and ideal isothermal gas compression.
+     *
+     * @return dimensionless pressure-rate ratio, or NaN for an inapplicable screen or missing forward rates
+     */
+    public double getPressureBuildUpRatio() {
+      return buildUp == null ? Double.NaN : buildUp.ratio();
+    }
+
+    /**
+     * Estimate the time to fill an initially empty riser at the steady inlet liquid rate with no liquid outflow. This
+     * volume balance excludes fallback, compression and blowout and cannot predict the cycle period.
+     *
+     * @return filling time in seconds, or NaN for an inapplicable screen or missing forward rates
+     */
+    public double getRiserFillingTimeSeconds() {
+      return buildUp == null ? Double.NaN : buildUp.fillingTimeSeconds();
+    }
+
+    /**
      * Returns whether the result is for a gas-oil-water system with oil and water taken as one liquid.
      *
      * @return true when the classification rests on the unvalidated liquid-mixture basis
@@ -420,6 +463,59 @@ public final class SevereSluggingSystemDiagnostic {
     public double getCriticalTopPressureUpperBoundPa() {
       return criticalTopPressureUpperBoundPa;
     }
+  }
+
+  /**
+   * Locate a continuously rising, constant-area riser after a level or descending feeder. The same one-degree
+   * inclination threshold and relative area tolerance apply as in the explicit section screen. A diameter change at the
+   * bend is allowed. An intermediate crest makes the single-riser interpretation ambiguous.
+   *
+   * @param sections pipe sections in flow direction
+   * @return first rising section, or -1 when the geometry does not describe one flowline and riser
+   */
+  public static int findRiserBase(TwoFluidSection[] sections) {
+    if (sections == null || sections.length < 2) {
+      return -1;
+    }
+    int base = -1;
+    for (int i = 0; i < sections.length; i++) {
+      TwoFluidSection section = sections[i];
+      if (section == null || !Double.isFinite(section.getInclination()) || !(section.getLength() > 0.0)
+          || !Double.isFinite(section.getLength()) || !(section.getArea() > 0.0)
+          || !Double.isFinite(section.getArea())) {
+        return -1;
+      }
+      if (section.getInclination() <= LEVEL_LIMIT) {
+        if (base >= 0) {
+          return -1;
+        }
+      } else if (base < 0) {
+        base = i;
+      } else if (!matchesRiserArea(section, sections[base].getArea())) {
+        return -1;
+      }
+    }
+    return base > 0 ? base : -1;
+  }
+
+  /**
+   * Check the constant-area assumption of the Taitel screen.
+   *
+   * @param section candidate riser section
+   * @param area cross-sectional area at the riser base in m2
+   * @return true when the area agrees within the relative tolerance
+   */
+  private static boolean matchesRiserArea(TwoFluidSection section, double area) {
+    return Math.abs(section.getArea() - area) <= RISER_AREA_TOLERANCE * area;
+  }
+
+  /**
+   * Return the same inapplicable result as explicit evaluation when a single riser cannot be identified.
+   *
+   * @return result with invalid topology status and unavailable metrics
+   */
+  public static Result invalidTopology() {
+    return notApplicable(Status.NOT_APPLICABLE_INVALID_TOPOLOGY);
   }
 
   /**
@@ -461,6 +557,30 @@ public final class SevereSluggingSystemDiagnostic {
    */
   public static Input fromSections(TwoFluidSection[] sections, int riserBaseSection, double gasCapVoidFraction,
       double staticChokePressureDropPa, boolean treatLiquidsAsMixture) {
+    if (sections == null || sections.length < 2 || sections[sections.length - 1] == null) {
+      throw new IllegalArgumentException("sections must contain a flowline and riser");
+    }
+    return fromSections(sections, riserBaseSection, gasCapVoidFraction, staticChokePressureDropPa,
+        treatLiquidsAsMixture, 0.0, sections[sections.length - 1].getPressure());
+  }
+
+  /**
+   * Extract the system state with an explicit outlet pressure and additional upstream gas storage. The latter
+   * represents connected gas space at flowline conditions. Only volume outside the pipe should be supplied.
+   *
+   * @param sections solved sections in flow direction
+   * @param riserBaseSection index of the first continuously rising section
+   * @param gasCapVoidFraction void fraction in the penetrating gas cap
+   * @param staticChokePressureDropPa additional pressure drop from riser outlet to separator, in Pa
+   * @param treatLiquidsAsMixture true to screen oil and water as one liquid
+   * @param additionalGasVolumeM3 external gas space in m3, zero if absent
+   * @param outletPressurePa absolute pressure downstream of the specified choke drop, in Pa
+   * @return immutable system input including steady rate evidence when available
+   * @throws IllegalArgumentException if section data, index or physical inputs are invalid
+   */
+  public static Input fromSections(TwoFluidSection[] sections, int riserBaseSection, double gasCapVoidFraction,
+      double staticChokePressureDropPa, boolean treatLiquidsAsMixture, double additionalGasVolumeM3,
+      double outletPressurePa) {
     if (sections == null || sections.length < 2) {
       throw new IllegalArgumentException("sections must contain a flowline and riser");
     }
@@ -468,8 +588,11 @@ public final class SevereSluggingSystemDiagnostic {
       throw new IllegalArgumentException("riserBaseSection must be between 1 and sections.length - 1");
     }
 
+    if (sections[riserBaseSection] == null) {
+      throw new IllegalArgumentException("sections must not contain null entries");
+    }
     double referenceArea = sections[riserBaseSection].getArea();
-    double upstreamGasVolume = 0.0;
+    double upstreamGasVolume = nonNegative(additionalGasVolumeM3, "additionalGasVolumeM3");
     double riserVolume = 0.0;
     double riserLiquidVolume = 0.0;
     double riserLiquidMass = 0.0;
@@ -495,7 +618,7 @@ public final class SevereSluggingSystemDiagnostic {
 
       if (i < riserBaseSection) {
         upstreamGasVolume += section.getGasHoldup() * cellVolume;
-        topologyValid &= section.getInclination() <= Math.toRadians(1.0);
+        topologyValid &= section.getInclination() <= LEVEL_LIMIT;
         if (section.getGasHoldup() > 1.0e-10 && section.getLiquidHoldup() > 1.0e-10) {
           flowlineContainsGasAndLiquid = true;
           PipeSection.FlowRegime regime = section.getFlowRegime();
@@ -503,8 +626,8 @@ public final class SevereSluggingSystemDiagnostic {
               || regime == PipeSection.FlowRegime.STRATIFIED_WAVY;
         }
       } else {
-        topologyValid &= Math.abs(section.getArea() - referenceArea) <= 1.0e-6 * referenceArea;
-        topologyValid &= section.getInclination() > Math.toRadians(1.0);
+        topologyValid &= matchesRiserArea(section, referenceArea);
+        topologyValid &= section.getInclination() > LEVEL_LIMIT;
         riserHeight += Math.sin(section.getInclination()) * section.getLength();
         riserVolume += cellVolume;
         double liquidVolume = section.getLiquidHoldup() * cellVolume;
@@ -531,14 +654,47 @@ public final class SevereSluggingSystemDiagnostic {
       waterDensity = Double.NaN;
     }
 
-    return Input.builder().upstreamGasVolumeM3(upstreamGasVolume).riserAreaM2(referenceArea)
-        .riserHeightM(Math.max(riserHeight, 1.0e-12)).separatorPressurePa(sections[sections.length - 1].getPressure())
+    Input.Builder builder = Input.builder().upstreamGasVolumeM3(upstreamGasVolume).riserAreaM2(referenceArea)
+        .riserHeightM(Math.max(riserHeight, 1.0e-12)).separatorPressurePa(outletPressurePa)
         .staticChokePressureDropPa(staticChokePressureDropPa).liquidDensityKgPerM3(liquidDensity)
         .riserLiquidHoldup(riserLiquidHoldup).gasCapVoidFraction(gasCapVoidFraction)
         .validFlowlineRiserTopology(topologyValid).flowlineStratified(flowlineStratified)
         .flowlineContainsGasAndLiquid(flowlineContainsGasAndLiquid).threePhase(threePhase)
-        .treatLiquidsAsMixture(treatLiquidsAsMixture).oilDensityKgPerM3(oilDensity).waterDensityKgPerM3(waterDensity)
-        .build();
+        .treatLiquidsAsMixture(treatLiquidsAsMixture).oilDensityKgPerM3(oilDensity).waterDensityKgPerM3(waterDensity);
+    builder.buildUp = estimateBuildUp(sections[0], upstreamGasVolume, riserVolume, riserHeight, liquidDensity);
+    return builder.build();
+  }
+
+  /**
+   * Estimate the pressure-rate ratio of Malekzadeh (2012),
+   * <a href= "https://repository.tudelft.nl/record/uuid:b034c1e8-4226-4355-8fce-6f5ae642a5c0">Severe slugging in
+   * gas-liquid two-phase pipe flow</a>, Eq. (10.2). At constant temperature, inlet p Qg equals reference p0 Qg0 for
+   * ideal gas. With the gas blocked in a fixed volume Vg its pressure rises at p Qg / Vg. NeqSim includes connected gas
+   * space in Vg (see section 10.5) and divides the full liquid head by the empty-riser filling time Vr / Ql. This
+   * averages the slope of inclined risers and reduces to the published ratio for a vertical riser of flowline diameter.
+   *
+   * @param inlet first flowline cell, providing local absolute pressure and actual volume rates
+   * @param gasVolume gas space upstream of the bend in m3
+   * @param riserVolume geometric riser volume in m3
+   * @param height vertical rise in m
+   * @param density mean in-situ liquid density in kg/m3
+   * @return steady scales, or null if forward flow and a positive pressure rise cannot be established
+   */
+  private static BuildUp estimateBuildUp(TwoFluidSection inlet, double gasVolume, double riserVolume, double height,
+      double density) {
+    double gasRate = inlet.getArea() * inlet.getGasHoldup() * inlet.getGasVelocity();
+    double liquidRate = inlet.getArea() * inlet.getLiquidHoldup() * inlet.getLiquidVelocity();
+    if (inlet.getOilHoldup() > 0.0 && inlet.getWaterHoldup() > 0.0) {
+      // Bulk liquid velocity can be mass weighted when the liquids slip.
+      liquidRate = inlet.getArea()
+          * (inlet.getOilHoldup() * inlet.getOilVelocity() + inlet.getWaterHoldup() * inlet.getWaterVelocity());
+    }
+    if (!(gasRate > 0.0 && liquidRate > 0.0 && inlet.getPressure() > 0.0 && gasVolume > 0.0 && height > 0.0)) {
+      return null;
+    }
+    double fillingTime = riserVolume / liquidRate;
+    double ratio = inlet.getPressure() * gasRate / gasVolume * fillingTime / (density * STANDARD_GRAVITY * height);
+    return Double.isFinite(ratio) && ratio > 0.0 ? new BuildUp(ratio, fillingTime) : null;
   }
 
   /**
@@ -566,7 +722,7 @@ public final class SevereSluggingSystemDiagnostic {
       throw new IllegalArgumentException("input must not be null");
     }
     if (!input.hasValidFlowlineRiserTopology()) {
-      return notApplicable(Status.NOT_APPLICABLE_INVALID_TOPOLOGY);
+      return invalidTopology();
     }
     if (input.isThreePhase() && !input.isLiquidMixtureBasis()) {
       return threePhaseBounds(input);
@@ -590,7 +746,7 @@ public final class SevereSluggingSystemDiagnostic {
         : effectiveTopPressurePa / criticalTopPressurePa;
     Status status = pressureMarginPa >= 0.0 ? Status.STABLE : Status.UNSTABLE;
     return new Result(status, criticalTopPressurePa, effectiveTopPressurePa, pressureMarginPa, stabilityRatio,
-        gasExpansionHeadM, input.isThreePhase());
+        gasExpansionHeadM, input.isThreePhase(), input.buildUp);
   }
 
   /**
@@ -621,7 +777,7 @@ public final class SevereSluggingSystemDiagnostic {
       bound = ThreePhaseBound.INCONCLUSIVE;
     }
     return new Result(Status.NOT_VALIDATED_THREE_PHASE, Double.NaN, effectiveTopPressurePa, Double.NaN, Double.NaN,
-        gasExpansionHeadM, false, bound, lowerPa, upperPa);
+        gasExpansionHeadM, false, null, bound, lowerPa, upperPa);
   }
 
   private static double optionalPositive(double value, String name) {
@@ -632,7 +788,7 @@ public final class SevereSluggingSystemDiagnostic {
   }
 
   private static Result notApplicable(Status status) {
-    return new Result(status, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, false);
+    return new Result(status, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, false, null);
   }
 
   private static double positive(double value, String name) {
