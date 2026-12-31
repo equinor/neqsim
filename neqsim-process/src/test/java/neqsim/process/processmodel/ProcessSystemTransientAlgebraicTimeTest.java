@@ -96,7 +96,7 @@ public class ProcessSystemTransientAlgebraicTimeTest extends neqsim.NeqSimTest {
   /** Check physical time and accumulated mass across independent dynamic branches. */
   @Test
   public void semiImplicitDynamicInventoryAdvancesOncePerStep() {
-    for (boolean parallel : new boolean[] { false, true }) {
+    for (boolean parallel : new boolean[] {false, true}) {
       ProcessSystem process = new ProcessSystem();
       process.setAutomaticInitialStateSnapshotEnabled(false);
       process.setIntegrationMethod(ProcessSystem.IntegrationMethod.SEMI_IMPLICIT);
