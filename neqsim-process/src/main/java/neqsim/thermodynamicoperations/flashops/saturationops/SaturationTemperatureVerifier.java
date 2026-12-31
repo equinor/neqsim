@@ -72,7 +72,20 @@ final class SaturationTemperatureVerifier {
    * @param bubble true for the bubble point, false for the dew point
    */
   SaturationTemperatureVerifier(SystemInterface system, boolean bubble) {
-    this.trial = system.clone();
+    this.trial = gasLiquidCopy(system);
+    this.operations = new ThermodynamicOperations(trial);
+    this.bubble = bubble;
+    this.estimate = WilsonSaturationEstimate.temperature(system, bubble);
+  }
+
+  /**
+   * Copy a fluid for TP flashes that only look for gas and one liquid.
+   *
+   * @param system the fluid, not changed
+   * @return copy without checks for more phases
+   */
+  static SystemInterface gasLiquidCopy(SystemInterface system) {
+    SystemInterface trial = system.clone();
     // Only the gas-liquid boundary is wanted. These extra checks cost time and count other phases.
     if (trial.doMultiPhaseCheck()) {
       trial.setMultiPhaseCheck(false);
@@ -83,9 +96,7 @@ final class SaturationTemperatureVerifier {
     if (trial.doSolidPhaseCheck()) {
       trial.setSolidPhaseCheck(false);
     }
-    this.operations = new ThermodynamicOperations(trial);
-    this.bubble = bubble;
-    this.estimate = WilsonSaturationEstimate.temperature(system, bubble);
+    return trial;
   }
 
   /**
@@ -377,7 +388,7 @@ final class SaturationTemperatureVerifier {
    * @param phase phase to inspect
    * @return molar mass divided by molar volume; only meant for comparing two phases
    */
-  private static double massDensity(PhaseInterface phase) {
+  static double massDensity(PhaseInterface phase) {
     return phase.getMolarMass() / phase.getMolarVolume();
   }
 }

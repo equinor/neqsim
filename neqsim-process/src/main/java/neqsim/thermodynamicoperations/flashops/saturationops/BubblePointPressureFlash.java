@@ -20,6 +20,12 @@ public class BubblePointPressureFlash extends ConstantDutyPressureFlash {
   private static final long serialVersionUID = 1000;
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(BubblePointPressureFlash.class);
+  /** Sum of the distances of the K-values from one below which the phases can be on their way to become equal. */
+  private static final double NEARLY_EQUAL_PHASES = 0.05;
+  /** Iteration limit from a Wilson estimate, where many more iterations rarely help. */
+  private static final int MAXIMUM_ITERATIONS = 500;
+  /** Iteration limit from a two-phase state. It converges steadily, but slowly near the critical point. */
+  private static final int MAXIMUM_ITERATIONS_FROM_TWO_PHASES = 3000;
 
   /**
    * Constructor for bubblePointPressureFlash.
@@ -30,18 +36,63 @@ public class BubblePointPressureFlash extends ConstantDutyPressureFlash {
     super(system);
   }
 
-  /** {@inheritDoc} */
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * Successive substitution is fast and is tried first. When it fails for a mixture without water, ions and reactions,
+   * {@link BubblePressureSearch} locates the bubble point independently of the start pressure.
+   * </p>
+   */
   @Override
   public void run() {
-    run(true);
+    try {
+      solve(true, null);
+    } catch (RuntimeException ex) {
+      if (!SaturationTemperatureVerifier.appliesTo(system)) {
+        throw ex;
+      }
+      logger.debug("Bubble point iteration from the start pressure failed", ex);
+      setSuperCritical(true);
+    }
+    if (isSuperCritical() && SaturationTemperatureVerifier.appliesTo(system)) {
+      // Substitution depends on the start pressure close to the critical point. Locate the boundary with TP flashes.
+      boolean found = new BubblePressureSearch(system).solve(system, this::solveFrom);
+      setSuperCritical(!found);
+    }
   }
 
   /**
-   * Solve with one bounded restart after a trivial mixture root.
+   * Solve from the pressure and the phase compositions of a two-phase state.
+   *
+   * @param start two-phase state just below the bubble point
+   * @return true when the solution converged to two different phases
+   */
+  private boolean solveFrom(SystemInterface start) {
+    int gas = SaturationTemperatureVerifier.massDensity(start.getPhase(0)) < SaturationTemperatureVerifier
+        .massDensity(start.getPhase(1)) ? 0 : 1;
+    double[] startK = new double[start.getPhase(0).getNumberOfComponents()];
+    for (int i = 0; i < startK.length; i++) {
+      double liquidFraction = start.getPhase(1 - gas).getComponent(i).getx();
+      startK[i] = liquidFraction > 0.0 ? start.getPhase(gas).getComponent(i).getx() / liquidFraction : 1.0;
+    }
+    system.setPressure(start.getPressure());
+    try {
+      solve(false, startK);
+    } catch (RuntimeException ex) {
+      logger.debug("Bubble point iteration from {} bara failed", start.getPressure(), ex);
+      return false;
+    }
+    return !isSuperCritical();
+  }
+
+  /**
+   * Solve by successive substitution, with one bounded restart after a trivial mixture root.
    *
    * @param allowRestart whether to retry from a sub-bubble Wilson estimate
+   * @param startK first K-values of the components, or null for the Wilson estimate
    */
-  private void run(boolean allowRestart) {
+  private void solve(boolean allowRestart, double[] startK) {
     setSuperCritical(false);
     if (system.getPhase(0).getNumberOfComponents() == 1) {
       ComponentInterface comp = system.getPhase(0).getComponent(0);
@@ -65,7 +116,7 @@ public class BubblePointPressureFlash extends ConstantDutyPressureFlash {
     }
 
     int iterations = 0;
-    int maxNumberOfIterations = 500;
+    int maxNumberOfIterations = startK == null ? MAXIMUM_ITERATIONS : MAXIMUM_ITERATIONS_FROM_TWO_PHASES;
     double ytotal = 1;
     // double deriv = 0, funk = 0;
     boolean chemSolved = true;
@@ -81,6 +132,13 @@ public class BubblePointPressureFlash extends ConstantDutyPressureFlash {
     if (system.isChemicalSystem()) {
       system.getChemicalReactionOperations().solveChemEq(1, 0);
       system.getChemicalReactionOperations().solveChemEq(1, 1);
+    }
+
+    if (startK != null) {
+      for (int i = 0; i < startK.length; i++) {
+        system.getPhase(0).getComponent(i).setK(startK[i]);
+        system.getPhase(1).getComponent(i).setK(startK[i]);
+      }
     }
 
     for (int i = 0; i < system.getPhases()[1].getNumberOfComponents(); i++) {
@@ -220,7 +278,8 @@ public class BubblePointPressureFlash extends ConstantDutyPressureFlash {
       } while (((((Math.abs(ytotal - 1.0)) > 1e-7) || Math.abs(oldPres - system.getPressure()) / oldPres > 1e-6
           || compositionChange > 1e-8) && (iterations < maxNumberOfIterations)) || iterations < 5);
 
-      if (cubic && iterations < maxNumberOfIterations) {
+      if (cubic && iterations < maxNumberOfIterations || startK != null) {
+        // More rounds do not help a start from a two-phase state. The search returns with a closer one instead.
         break;
       }
       if (system.isChemicalSystem()) { // && (iterations%3)==0 && iterations<50){
@@ -238,7 +297,7 @@ public class BubblePointPressureFlash extends ConstantDutyPressureFlash {
     // logger.info("iter " + iterations + " XTOT " +ytotal + " ktot " +ktot);
     system.init(1);
     if (!Double.isFinite(ytotal) || Math.abs(ytotal - 1.0) > 1e-4 || !(compositionChange <= 1e-7)
-        || ktot < 1e-3 && system.getPhase(0).getNumberOfComponents() > 1) {
+        || ktot < 1e-3 && system.getPhase(0).getNumberOfComponents() > 1 || isDriftingToEqualPhases(ktot)) {
       logger.info("ytot " + Math.abs(ytotal - 1.0));
       setSuperCritical(true);
     }
@@ -248,14 +307,40 @@ public class BubblePointPressureFlash extends ConstantDutyPressureFlash {
       double guess = WilsonSaturationEstimate.bubblePressure(system);
       if (Double.isFinite(guess) && guess > 0.0) {
         system.setPressure(0.5 * guess);
-        run(false);
+        solve(false, null);
         // Half the estimate can be below the two-root interval near a critical point.
         if (cubic && isSuperCritical()) {
           system.setPressure(guess);
-          run(false);
+          solve(false, null);
         }
       }
     }
+  }
+
+  /**
+   * Detect an iteration that stopped on its way to two equal phases.
+   *
+   * <p>
+   * The pressure stands still when all K-values approach one, so the vapor sum looks converged at any pressure. The
+   * component fugacities are then not yet equal, which a real solution this close to the critical point has.
+   * </p>
+   *
+   * @param ktot sum of the distances of the K-values from one
+   * @return true for nearly equal phases that are not in equilibrium
+   */
+  private boolean isDriftingToEqualPhases(double ktot) {
+    if (ktot > NEARLY_EQUAL_PHASES || system.getPhase(0).getNumberOfComponents() == 1 || system.isChemicalSystem()) {
+      return false;
+    }
+    for (int i = 0; i < system.getPhase(0).getNumberOfComponents(); i++) {
+      ComponentInterface vapor = system.getPhase(0).getComponent(i);
+      ComponentInterface liquid = system.getPhase(1).getComponent(i);
+      double equilibriumK = Math.exp(liquid.getLogFugacityCoefficient() - vapor.getLogFugacityCoefficient());
+      if (vapor.getz() > 0.0 && !vapor.isIsIon() && !(Math.abs(equilibriumK / vapor.getK() - 1.0) < 1.0e-6)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**

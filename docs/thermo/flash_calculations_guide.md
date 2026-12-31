@@ -1272,6 +1272,22 @@ void bubblePointPressureFlash(boolean derivatives)
 The derivative pressure solver retries with successive substitution if its pressure step is
 invalid or its final composition fails the bubble-point closure check.
 
+Close to the critical temperature, gas and liquid roots exist together only in a narrow
+pressure range, and successive substitution from outside that range ends with two equal
+phases. For nonreactive mixtures without water and ions, the pressure calls then search with
+TP flashes from the Wilson estimate and solve the bubble point from the two-phase state next
+to the boundary. The start pressure is not used. For example, `SystemPrEos` with 98 mol% CO2
+and 2 mol% nitrogen gives 71.32 bara at 25 °C from start pressures of 1 to 300 bara.
+
+- The call throws `IsNaNException` when no bubble point is found. This is correct above the
+  critical temperature of the mixture, where the upper boundary is a dew point.
+- Within about 1 K of the critical temperature the call can also throw although a bubble
+  point exists. `calcPTphaseEnvelope()` traces the curve through that range.
+- The search ends at 1000 bara. It costs from a few milliseconds to some tenths of a second,
+  and only runs when the fast solver has failed.
+- An answer of the fast solver is not checked with a TP flash. At low temperature, where two
+  liquids can form, check the number of phases on both sides.
+
 All three pressure calls (no argument, false or true) first ask the model for a direct solution.
 For a pure component in standard GERG-2008, the Wilson estimate initializes a pressure
 iteration. Equality of the liquid and vapor fugacities determines saturation. Both density
