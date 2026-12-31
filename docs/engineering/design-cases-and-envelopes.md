@@ -108,6 +108,27 @@ For example, `HP.liquidOut` can supply the letdown valve, but another consumer n
 The checker verifies the actual Java inlet objects after construction. A warning, such as a mixer inlet
 that could only be partially connected, prevents release.
 
+**Steady material outlets**
+
+With all declared branches active, every return must have a downstream path to a product.
+Sum the mass balances over a loop at steady state. The internal flows cancel, so the
+total incoming mass rate must equal the total outgoing mass rate. A total return with
+fresh feed would require $R = F + R$. For $F = 10{,}000$ kg/h this leaves a 10,000 kg/h
+imbalance for every tear guess, even if the compressor fixes the return pressure.
+
+In `engineering-intake/recycle.json`, HP gas and LP liquid leave the train. Returning
+LP gas through the compressor and cooler is valid because the mixer leads back to those
+outlets. If you instead route the entire mixer discharge through the compressor and
+cooler back to the tear, preparation fails with `returnGas: no path to a material outlet`.
+A product upstream of a trapped branch or on a separate train cannot drain that branch.
+
+After restoring the returns, intake walks upstream from free material ports. A separator
+has two phase ports, or three for a three-phase separator. Recombining all phases uses
+every port even when they enter the same mixer. The tear is internal. The extra traversal
+visits each unit and connection at most once and skips trains without recycles.
+A free phase can still have zero flow. After running, verify phase rates, component
+and mass balances and recycle convergence separately.
+
 **Steady pressure basis**
 
 The check assumes that every declared branch carries material. Feed pressure comes from the
