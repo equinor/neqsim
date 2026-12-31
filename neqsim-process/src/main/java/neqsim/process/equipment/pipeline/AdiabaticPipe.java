@@ -22,8 +22,8 @@ import neqsim.util.exception.InvalidOutputException;
  * Single-phase hydraulic pipe model.
  *
  * <p>
- * The default TP flash retains the inlet temperature unless an outlet temperature is specified. For an adiabatic
- * enthalpy balance, use {@link PipeBeggsAndBrills} with its adiabatic heat transfer mode. Pressure drop follows from
+ * The default adiabatic outlet flash conserves total energy. Call {@link #setEnergyBalanceEnabled(boolean)} with
+ * {@code false} to retain the inlet temperature unless an outlet temperature is specified. Pressure drop follows from
  * friction and elevation changes and is phase-aware: a gas phase uses the compressible general flow equation (P₁² − P₂²
  * form) while an incompressible liquid phase uses the Darcy-Weisbach equation. Both share the same Haaland friction
  * factor, giving results consistent with the Beggs and Brills single-phase limit.
@@ -96,6 +96,7 @@ public class AdiabaticPipe extends Pipeline implements neqsim.process.design.Aut
   double inletPressure = 0;
   /** Whether an outlet temperature has been specified. */
   boolean setTemperature = false;
+  private boolean energyBalanceEnabled = true;
   /** Whether a fixed outlet pressure has been specified. */
   boolean setPressureOut = false;
   /** Specified outlet temperature, in kelvin. */
@@ -120,6 +121,73 @@ public class AdiabaticPipe extends Pipeline implements neqsim.process.design.Aut
 
   /** True after the warning for gas and liquid was logged for the present state. */
   private transient boolean singlePhaseModelWarningLogged = false;
+
+  /**
+   * Enables an adiabatic outlet flash after the hydraulic calculation. Enabled by default for new pipes. An explicit
+   * outlet temperature or nonadiabatic operation takes precedence. The model assumes homogeneous velocity and a
+   * constant bore. It does not iterate the hydraulic pressure loss against the corrected temperature.
+   *
+   * @param enabled true to conserve enthalpy plus kinetic and potential energy
+   */
+  public void setEnergyBalanceEnabled(boolean enabled) {
+    energyBalanceEnabled = enabled;
+  }
+
+  /**
+   * Computes the bulk kinetic energy rate for a flowing stream.
+   *
+   * @param fluid equilibrium stream
+   * @return kinetic power in watts
+   */
+  private double kineticPower(SystemInterface fluid) {
+    double speed = fluid.getVolume("m3") / (Math.PI * insideDiameter * insideDiameter / 4.0);
+    return 0.5 * fluid.getFlowRate("kg/sec") * speed * speed;
+  }
+
+  /**
+   * Solves the steady-flow energy equation at the hydraulic outlet pressure.
+   *
+   * @param operations flash operations on the outlet fluid
+   */
+  private void balanceOutletEnergy(ThermodynamicOperations operations) {
+    SystemInterface inlet = inStream.getThermoSystem();
+    double available = inlet.getEnthalpy() + kineticPower(inlet)
+        + inlet.getFlowRate("kg/sec") * 9.80665 * (inletElevation - outletElevation);
+    double tolerance = 1.0e-6 + 1.0e-8 * Math.abs(available);
+    // Predict the outlet temperature cheaply at fixed composition. Always verify phase stability and
+    // the total energy residual after an equilibrium flash before accepting this single-phase shortcut.
+    if (system.getNumberOfPhases() == 1) {
+      double originalTemperature = system.getTemperature();
+      for (int i = 0; i < 3; i++) {
+        system.init(2);
+        double residual = available - system.getEnthalpy() - kineticPower(system);
+        double correction = residual / system.getCp();
+        if (!Double.isFinite(correction) || Math.abs(correction) > 5.0 || system.getTemperature() + correction <= 0.0) {
+          system.setTemperature(originalTemperature);
+          break;
+        }
+        system.setTemperature(system.getTemperature() + correction);
+        if (Math.abs(residual) <= tolerance || i == 2) {
+          operations.TPflash();
+          system.init(2);
+          if (Math.abs(system.getEnthalpy() + kineticPower(system) - available) <= tolerance) {
+            return;
+          }
+          break;
+        }
+      }
+    }
+    double kinetic = kineticPower(system);
+    for (int i = 0; i < 10; i++) {
+      operations.PHflash(available - kinetic);
+      system.init(2);
+      kinetic = kineticPower(system);
+      if (Math.abs(system.getEnthalpy() + kinetic - available) <= tolerance) {
+        return;
+      }
+    }
+    throw new IllegalStateException("Outlet energy balance did not converge for pipe " + getName());
+  }
 
   /**
    * Constructor for AdiabaticPipe.
@@ -464,13 +532,18 @@ public class AdiabaticPipe extends Pipeline implements neqsim.process.design.Aut
       system.init(3);
     }
     ThermodynamicOperations testOps = new ThermodynamicOperations(system);
-    testOps.TPflash();
     if (setPressureOut) {
       SystemInterface inletFluid = inStream.getThermoSystem();
       inletFluid.setTotalFlowRate(system.getFlowRate("kg/sec"), "kg/sec");
       // The new flow resets the phase amounts of the inlet fluid, so restore them.
       new ThermodynamicOperations(inletFluid).TPflash();
       inletFluid.initProperties();
+    }
+
+    if (energyBalanceEnabled && adiabatic && !setTemperature && system.getFlowRate("kg/sec") > 0.0) {
+      balanceOutletEnergy(testOps);
+    } else {
+      testOps.TPflash();
     }
 
     // Calculate pressure drop
