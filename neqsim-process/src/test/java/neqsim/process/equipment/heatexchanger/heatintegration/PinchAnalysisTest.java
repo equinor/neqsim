@@ -1,9 +1,12 @@
 package neqsim.process.equipment.heatexchanger.heatintegration;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.Map;
+import java.util.Random;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.heatexchanger.Cooler;
 import neqsim.process.equipment.heatexchanger.HeatExchanger;
@@ -212,6 +215,148 @@ class PinchAnalysisTest {
     for (int i = 1; i < hotQ.length; i++) {
       assertTrue(hotQ[i] >= hotQ[i - 1], "Cumulative enthalpy should be monotonically increasing");
     }
+  }
+
+  /** The two curves share one heat axis: they are the minimum approach apart at the pinch and end the cooling apart. */
+  @Test
+  void testCompositeCurvesShareOneHeatAxis() {
+    PinchAnalysis pinch = new PinchAnalysis(10.0);
+    pinch.addHotStream("H1", 170.0, 60.0, 3.0);
+    pinch.addHotStream("H2", 150.0, 30.0, 1.5);
+    pinch.addColdStream("C1", 20.0, 135.0, 2.0);
+    pinch.addColdStream("C2", 80.0, 140.0, 4.0);
+    pinch.run();
+    pinch.run(); // a second run must not move the curves again
+
+    assertArrayEquals(new double[] {20.0, 80.0, 485.0, 530.0}, pinch.getHotCompositeCurve().get("Q_kW"), 1e-9);
+    assertArrayEquals(new double[] {0.0, 20.0, 350.0, 470.0}, pinch.getColdCompositeCurve().get("Q_kW"), 1e-9);
+    assertEquals(350.0, heatAt(pinch.getHotCompositeCurve(), 90.0 + 273.15), 1e-9);
+    assertEquals(350.0, heatAt(pinch.getColdCompositeCurve(), 80.0 + 273.15), 1e-9);
+    assertEquals(10.0, smallestVerticalDistance(pinch), 1e-9);
+  }
+
+  /** With only cooling needed, the curves start together and stay at least the minimum approach apart. */
+  @Test
+  void testCompositeCurvesWithoutHeatingUtility() {
+    PinchAnalysis pinch = new PinchAnalysis(10.0);
+    pinch.addHotStream("H1", 200.0, 100.0, 5.0);
+    pinch.addColdStream("C1", 30.0, 80.0, 2.0);
+    pinch.run();
+
+    assertEquals(0.0, pinch.getMinimumHeatingUtility(), 1e-9);
+    assertEquals(0.0, pinch.getHotCompositeCurve().get("Q_kW")[0], 1e-9);
+    assertEquals(0.0, pinch.getColdCompositeCurve().get("Q_kW")[0], 1e-9);
+    // 100 kW is exchanged between 180 to 200 C on the hot side and 30 to 80 C on the cold side
+    assertEquals(120.0, smallestVerticalDistance(pinch), 1e-9);
+  }
+
+  /** One sided problems have an empty curve on the other side, and the utility covers all heat. */
+  @Test
+  void testCompositeCurvesWithStreamsOnOneSideOnly() {
+    PinchAnalysis heating = new PinchAnalysis(10.0);
+    heating.addColdStream("C1", 30.0, 80.0, 2.0);
+    heating.run();
+    assertEquals(0, heating.getHotCompositeCurve().get("Q_kW").length);
+    assertArrayEquals(new double[] {0.0, 100.0}, heating.getColdCompositeCurve().get("Q_kW"), 1e-9);
+    assertEquals(100.0, heating.getMinimumHeatingUtility(), 1e-9);
+
+    PinchAnalysis cooling = new PinchAnalysis(10.0);
+    cooling.addHotStream("H1", 80.0, 30.0, 2.0);
+    cooling.run();
+    assertArrayEquals(new double[] {0.0, 100.0}, cooling.getHotCompositeCurve().get("Q_kW"), 1e-9);
+    assertEquals(0, cooling.getColdCompositeCurve().get("Q_kW").length);
+  }
+
+  /**
+   * For any set of streams, the horizontal distance between the curves at shifted temperature is the grand composite
+   * curve, which is calculated separately by the heat cascade.
+   */
+  @Test
+  void testDistanceBetweenCurvesEqualsGrandCompositeCurve() {
+    Random random = new Random(1057);
+    for (int sample = 0; sample < 200; sample++) {
+      double approach = 2.0 + 20.0 * random.nextDouble();
+      PinchAnalysis pinch = new PinchAnalysis(approach);
+      for (int i = 0; i <= random.nextInt(4); i++) {
+        double low = 20.0 + 200.0 * random.nextDouble();
+        pinch.addHotStream("H" + i, low + 5.0 + 100.0 * random.nextDouble(), low, 0.5 + 5.0 * random.nextDouble());
+        low = 20.0 + 200.0 * random.nextDouble();
+        pinch.addColdStream("C" + i, low, low + 5.0 + 100.0 * random.nextDouble(), 0.5 + 5.0 * random.nextDouble());
+      }
+      pinch.run();
+
+      double[] shifted = pinch.getGrandCompositeCurve().get("T_K");
+      double[] netHeat = pinch.getGrandCompositeCurve().get("Q_kW");
+      for (int i = 0; i < shifted.length; i++) {
+        double hot = heatAt(pinch.getHotCompositeCurve(), shifted[i] + approach / 2.0);
+        double cold = heatAt(pinch.getColdCompositeCurve(), shifted[i] - approach / 2.0);
+        assertEquals(netHeat[i], hot - cold, 1e-6, "sample " + sample + ", level " + i);
+      }
+    }
+  }
+
+  /**
+   * Heat on a composite curve at a temperature. Outside the curve the heat is that of the nearest end.
+   *
+   * @param curve composite curve with falling temperature and rising heat
+   * @param temperature temperature in K
+   * @return heat from the hot end in kW
+   */
+  private static double heatAt(Map<String, double[]> curve, double temperature) {
+    double[] heat = curve.get("Q_kW");
+    double[] level = curve.get("T_K");
+    if (temperature >= level[0]) {
+      return heat[0];
+    }
+    for (int i = 1; i < level.length; i++) {
+      if (temperature >= level[i]) {
+        double part = (level[i - 1] - temperature) / (level[i - 1] - level[i]);
+        return heat[i - 1] + part * (heat[i] - heat[i - 1]);
+      }
+    }
+    return heat[heat.length - 1];
+  }
+
+  /**
+   * Temperature on a composite curve at a heat inside the curve.
+   *
+   * @param curve composite curve with falling temperature and rising heat
+   * @param heat heat from the hot end in kW
+   * @return temperature in K
+   */
+  private static double temperatureAt(Map<String, double[]> curve, double heat) {
+    double[] points = curve.get("Q_kW");
+    double[] level = curve.get("T_K");
+    int i = 1;
+    while (i < points.length - 1 && heat > points[i]) {
+      i++;
+    }
+    return level[i - 1] + (heat - points[i - 1]) / (points[i] - points[i - 1]) * (level[i] - level[i - 1]);
+  }
+
+  /**
+   * Smallest temperature difference where both curves exist. The curves are straight between their points, so only the
+   * points need to be compared.
+   *
+   * @param pinch analysis that has been run
+   * @return smallest temperature difference in K
+   */
+  private static double smallestVerticalDistance(PinchAnalysis pinch) {
+    Map<String, double[]> hot = pinch.getHotCompositeCurve();
+    Map<String, double[]> cold = pinch.getColdCompositeCurve();
+    double[] hotHeat = hot.get("Q_kW");
+    double[] coldHeat = cold.get("Q_kW");
+    double start = Math.max(hotHeat[0], coldHeat[0]);
+    double end = Math.min(hotHeat[hotHeat.length - 1], coldHeat[coldHeat.length - 1]);
+    double smallest = Double.POSITIVE_INFINITY;
+    for (double[] points : new double[][] {hotHeat, coldHeat}) {
+      for (double heat : points) {
+        if (heat >= start && heat <= end) {
+          smallest = Math.min(smallest, temperatureAt(hot, heat) - temperatureAt(cold, heat));
+        }
+      }
+    }
+    return smallest;
   }
 
   /**

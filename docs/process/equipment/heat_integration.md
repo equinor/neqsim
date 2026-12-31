@@ -78,10 +78,17 @@ Map<String, double[]> hotCurve = pinch.getHotCompositeCurve();
 Map<String, double[]> coldCurve = pinch.getColdCompositeCurve();
 Map<String, double[]> grandCurve = pinch.getGrandCompositeCurve();
 
-// Each map contains "Q_kW" (cumulative enthalpy) and "T_K" (temperature in Kelvin)
+// Each map contains "Q_kW" (heat counted from the hot end) and "T_K" (temperature in Kelvin)
 double[] hotQ = hotCurve.get("Q_kW");
 double[] hotT = hotCurve.get("T_K");
 ```
+
+The hot and the cold curve share one heat axis, so plot them together as they are. The hot
+curve starts at the minimum heating utility and the cold curve at zero. The hot curve ends the
+minimum cooling utility after the cold curve. Where both exist, the curves are heat that can be
+exchanged, and at the pinch they are the minimum approach temperature apart. NeqSim 3.32.0 and
+older return the cold curve twice the minimum heating utility too far to the right, so subtract
+that from its heat before plotting.
 
 In Python with matplotlib:
 
@@ -99,7 +106,7 @@ cold_T = [t - 273.15 for t in cold_curve.get("T_K")]
 plt.figure(figsize=(8, 6))
 plt.plot(hot_Q, hot_T, 'r-o', label='Hot Composite')
 plt.plot(cold_Q, cold_T, 'b-o', label='Cold Composite')
-plt.xlabel('Cumulative Enthalpy (kW)')
+plt.xlabel('Heat from the hot end (kW)')
 plt.ylabel('Temperature (C)')
 plt.title('Composite Curves')
 plt.legend()
