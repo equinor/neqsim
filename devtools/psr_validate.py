@@ -61,10 +61,11 @@ def _reference_detail(ref, data):
     kind, name, key, case = parts
     group, field = ("equipment", "tag") if kind == "unit" else ("streams", "id")
     results = next((r["results"] for r in data[group] if r[field] == name), {})
-    origins = (results.get(case) or {}).get("value_origin") or {}
-    origin = origins.get(key.rpartition(".")[2]) or {}
-    if origin.get("status") == psr_extract.NOT_GIVEN:
-        return f"{ref} (never given to the model, so there is no value to quote)"
+    if kind == "unit":
+        if key.split(".", 1)[0] == "value_origin":
+            return f"{ref} (provenance metadata, not a model result to quote)"
+        if psr_extract.result_value_origin(results.get(case) or {}, key) == psr_extract.NOT_GIVEN:
+            return f"{ref} (never given to the model, so there is no value to quote)"
 
     def paths(obj, prefix=""):
         for k, value in obj.items():

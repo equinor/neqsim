@@ -192,7 +192,14 @@ class Resolver:
             if kind == "stream":
                 return _dotget(self.streams[parts[1]]["results"][parts[3]], parts[2])
             if kind == "unit":
-                return _dotget(self.units[parts[1]]["results"][parts[3]], parts[2])
+                result = self.units[parts[1]]["results"][parts[3]]
+                key = parts[2]
+                # Provenance is diagnostic metadata, not an equipment result that may be quoted.
+                if key.split(".", 1)[0] == "value_origin":
+                    return None
+                if psr_extract.result_value_origin(result, key) == psr_extract.NOT_GIVEN:
+                    return None
+                return _dotget(result, key)
             if kind == "balance":
                 block = self.balances["cases"][parts[2]]
                 return (
@@ -223,6 +230,11 @@ class Resolver:
                 out = "%d" % val
         else:
             out = str(val)
+        parts = ref.split(":")
+        if parts[0] == "unit":
+            result = self.units[parts[1]]["results"][parts[3]]
+            if psr_extract.result_value_origin(result, parts[2]) == psr_extract.UNCONFIRMED:
+                out += " (unconfirmed)"
         self.used.append({"ref": ref, "value": val, "text": out})
         return out
 

@@ -156,6 +156,25 @@ def test_validation_warns_only_about_printed_values():
     assert "value_origin" not in psr_validate._reference_detail("unit:K-1:speeds:A", data)
 
 
+def test_narrative_references_preserve_start_value_origin():
+    data = _data()
+    result = data["equipment"][0]["results"]["A"]
+    resolver = psr_report.Resolver(data, {}, {}, {})
+    ref = "unit:K-1:extras.speed_rpm:A"
+    metadata = "unit:K-1:value_origin.speed_rpm.start_value:A"
+    assert resolver.text(ref) == "n/a"
+    assert resolver.text(metadata) == "n/a"
+    assert resolver.errors == [ref, metadata]
+    assert resolver.used == []
+    assert "provenance" in psr_validate._reference_detail(metadata, data)
+    result["extras"]["speed_rpm"] = 3000.0
+    result["value_origin"]["speed_rpm"]["status"] = "unconfirmed"
+    assert resolver.expand(f"[[{ref}|.0f]] rpm") == "3000 (unconfirmed) rpm"
+    assert resolver.used[-1]["value"] == 3000.0
+    assert resolver.text("unit:K-1:extras.speed_rpm:B", ".0f") == "9000"
+    assert resolver.text("unit:K-1:extras.pressure_ratio:A", ".1f") == "3.0"
+
+
 def test_data_written_by_an_earlier_toolkit_still_works(tmp_path):
     data = copy.deepcopy(_data())
     for unit in data["equipment"]:

@@ -569,7 +569,9 @@ Pipe lengths and compressors that run on a performance curve, driver or controll
 `process_data.json` the statuses are in `design_origin` of a unit and in `value_origin` of each case.
 
 A narrative reference such as `[[unit:K-1:extras.speed_rpm:A]]` fails `DOC-REFS-RESOLVED` when the speed was never
-given. Give the speed to the model, or remove the number from the text.
+given. Give the speed to the model, or remove the number from the text. If the speed is `unconfirmed`, narrative
+references also append `(unconfirmed)`, including when a numeric format is supplied. The `value_origin` fields
+are diagnostic metadata, not result reference paths; quoting the stored start value directly fails validation.
 
 ## Accessible PFD line styles
 

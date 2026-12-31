@@ -813,6 +813,14 @@ def separate_start_values(obj, values):
     return origins
 
 
+def result_value_origin(result, path):
+    """Return the origin status of a case result reference, not of its metadata."""
+    prefix, _, key = path.partition(".")
+    if prefix != "extras" or "." in key:
+        return None
+    return ((result.get("value_origin") or {}).get(key) or {}).get("status")
+
+
 def start_value_rows(data):
     """List every size and speed in ``data`` that is, or may be, a start value of NeqSim.
 
