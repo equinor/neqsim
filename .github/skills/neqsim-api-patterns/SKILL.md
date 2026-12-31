@@ -383,6 +383,13 @@ ops.calcPTphaseEnvelope();              // Phase envelope
 > assert phases == [2, 1], "bubble point not bracketed by a phase change"
 > ```
 >
+> **Close to the critical temperature** the bubble pressure call searches with TP flashes when
+> the fast solver fails (mixtures without water, ions and reactions). An `IsNaNException` then
+> means no bubble point, or a temperature within about 1 K of the critical one. NeqSim 3.32.0
+> also throws from about 5 % below the pseudo-critical temperature, depending on the start
+> pressure (98 % CO2 with 2 % N2 at 22 °C fails from 1 to 300 bara). With that release, use
+> `calcPTphaseEnvelope()` or a scan of TP flashes.
+>
 > **Pure components are different.** `bubblePointPressureFlash()` and
 > `dewPointPressureFlash()` return a vapor pressure only for two separate density roots
 > with equal fugacity, whatever the start pressure, and throw otherwise. NeqSim 3.32.0 and

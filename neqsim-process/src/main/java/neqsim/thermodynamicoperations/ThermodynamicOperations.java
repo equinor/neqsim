@@ -2487,9 +2487,10 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * bubblePointPressureFlash.
+   * Find the bubble point pressure at the temperature of the fluid, by successive substitution.
    *
-   * @throws neqsim.util.exception.IsNaNException if any.
+   * @throws neqsim.util.exception.IsNaNException if no bubble point is found, for example above the critical
+   * temperature
    */
   public void bubblePointPressureFlash() throws IsNaNException {
     if (system.tryDirectBubblePoint(true)) {
@@ -2501,16 +2502,21 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     system.setBeta(0, 1e-10);
     operation.run();
     if (!Double.isFinite(system.getPressure()) || system.getPressure() <= 0.0 || operation.isSuperCritical()) {
-      throw new neqsim.util.exception.IsNaNException(this, "bubblePointPressureFlash",
-          "Could not find solution - possible no dew point exists");
+      throw bubblePointNotFound();
     }
   }
 
   /**
-   * bubblePointPressureFlash.
+   * Find the bubble point pressure at the temperature of the fluid.
    *
-   * @param derivatives a boolean
-   * @throws neqsim.util.exception.IsNaNException if any.
+   * <p>
+   * Close to the critical temperature the fast iteration can fail. For mixtures without water, ions and reactions, the
+   * bubble point is then located with TP flashes, without use of the start pressure.
+   * </p>
+   *
+   * @param derivatives true to iterate with pressure derivatives, false for successive substitution
+   * @throws neqsim.util.exception.IsNaNException if no bubble point is found, for example above the critical
+   * temperature
    */
   public void bubblePointPressureFlash(boolean derivatives) throws IsNaNException {
     if (system.tryDirectBubblePoint(true)) {
@@ -2530,9 +2536,21 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
       throw failure;
     }
     if (!Double.isFinite(system.getPressure()) || system.getPressure() <= 0.0 || operation.isSuperCritical()) {
-      throw new neqsim.util.exception.IsNaNException(this, "bubblePointPressureFlash",
-          "Could not find solution - possible no bubble point exists");
+      throw bubblePointNotFound();
     }
+  }
+
+  /**
+   * Describe a bubble point calculation that gave no answer.
+   *
+   * @return exception that names the temperature and the possible reasons
+   */
+  private IsNaNException bubblePointNotFound() {
+    return new IsNaNException("ThermodynamicOperations", "bubblePointPressureFlash", String.format(
+        java.util.Locale.ROOT,
+        "no bubble point pressure was found at %.2f K. Either the solver did not converge, or the fluid has no bubble "
+            + "point at this temperature because it is above the critical one. calcPTphaseEnvelope shows which",
+        system.getTemperature()));
   }
 
   /**
