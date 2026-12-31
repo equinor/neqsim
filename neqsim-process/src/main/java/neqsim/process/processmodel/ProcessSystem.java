@@ -204,7 +204,7 @@ public class ProcessSystem extends SimulationBaseClass {
   public enum IntegrationMethod {
     /** Explicit (forward) Euler — simple single-pass. */
     EXPLICIT_EULER,
-    /** Semi-implicit — runs equipment twice per step for improved stability. */
+    /** Semi-implicit — re-evaluates steady-state units after one dynamic advance. */
     SEMI_IMPLICIT
   }
 
@@ -5970,7 +5970,7 @@ public class ProcessSystem extends SimulationBaseClass {
     // by low-flow bypass keeps its current state during the timestep — same skip gate as
     // the steady run() path (runUnitProfiled). See docs/process/processmodel/low_flow_bypass.md.
     if (parallelTransientEnabled && unitOperations.size() > 1 && !hasRecycles() && !hasRecycleFlowCoordinators()) {
-      if (!runEquipmentTransientParallel(dt, id)) {
+      if (!runEquipmentTransientParallel(dt, id, false)) {
         return;
       }
     } else {
@@ -5979,15 +5979,18 @@ public class ProcessSystem extends SimulationBaseClass {
       }
     }
 
-    // Semi-implicit: run a second pass for improved stability
+    // Refine algebraic outputs without integrating dynamic inventory over the same interval twice
     if (integrationMethod == IntegrationMethod.SEMI_IMPLICIT) {
       if (parallelTransientEnabled && unitOperations.size() > 1 && !hasRecycles() && !hasRecycleFlowCoordinators()) {
-        if (!runEquipmentTransientParallel(dt, id)) {
+        if (!runEquipmentTransientParallel(dt, id, true)) {
           return;
         }
       } else {
         for (int i = 0; i < unitOperations.size(); i++) {
-          runUnitTransientSkippingInactive(unitOperations.get(i), dt, id);
+          ProcessEquipmentInterface unit = unitOperations.get(i);
+          if (unit.getCalculateSteadyState()) {
+            runUnitTransientSkippingInactive(unit, dt, id);
+          }
         }
       }
     }
@@ -6071,9 +6074,10 @@ public class ProcessSystem extends SimulationBaseClass {
    *
    * @param dt time step in seconds
    * @param id calculation identifier
+   * @param algebraicOnly skip dynamic units already integrated during the first pass
    * @return {@code true} if the equipment pass completed, or {@code false} if the caller was interrupted
    */
-  private boolean runEquipmentTransientParallel(double dt, UUID id) {
+  private boolean runEquipmentTransientParallel(double dt, UUID id, boolean algebraicOnly) {
     if (Thread.currentThread().isInterrupted()) {
       logger.warn("Parallel transient execution skipped because the caller is interrupted");
       return false;
@@ -6098,7 +6102,10 @@ public class ProcessSystem extends SimulationBaseClass {
               if (stopRequested.get()) {
                 return;
               }
-              runUnitTransientSkippingInactive(node.getEquipment(), stepSize, calcId);
+              ProcessEquipmentInterface unit = node.getEquipment();
+              if (!algebraicOnly || unit.getCalculateSteadyState()) {
+                runUnitTransientSkippingInactive(unit, stepSize, calcId);
+              }
             }
           }
         }));
