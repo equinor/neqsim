@@ -1,7 +1,7 @@
 ---
 name: neqsim-api-patterns
 description: "NeqSim Java/Python API patterns for fluids, flashes, process equipment and units. USE WHEN: selecting EOS/mixing-rule selection and property retrieval, including viscosity, thermal conductivity, binary/effective diffusion, gas-oil-water interfacial tension and black-oil PVT table conversion. Follow linked references for exact model selection, initialization and tested examples."
-last_verified: "2026-12-30"
+last_verified: "2026-12-31"
 ---
 
 # NeqSim API Patterns
@@ -10,6 +10,7 @@ Copy-paste reference for common NeqSim operations. Java code targets Java 17 in 
 
 For shared physical constants outside thermo, use `neqsim.util.constants.PhysicalConstants`;
 the legacy `ThermodynamicConstantsInterface` retains declared compile-time aliases.
+To convert Sm3 (15 °C) or Nm3 (0 °C) of pure CO2 or methane to mass, use `PureGasDensity` in the same package.
 Do not claim unit conversions are fully independent yet: `BaseUnit` keeps the legacy
 thermo interface for type/serialization compatibility. See
 [utilities modularization](../../../docs/util/README.md#shared-constants-and-modularization).
