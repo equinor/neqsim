@@ -285,6 +285,87 @@ class SteadyStateIntakeTest {
     blocked(SteadyStateIntake.prepare(model), "characterizedComponents");
   }
 
+  /**
+   * Routes the entire mixer discharge back to its own tear. Keep an absolute compressor target so that the loop is
+   * fully specified in pressure even though the material balance has no solution.
+   *
+   * @return synthetic total return with positive fresh feed
+   */
+  private JsonObject totalReturn() {
+    JsonObject model = fixture("recycle");
+    JsonArray units = model.getAsJsonArray("process");
+    units.remove(4); // LP
+    units.remove(3); // letdown
+    units.remove(2); // HP
+    JsonObject compressor = units.get(2).getAsJsonObject();
+    compressor.addProperty("inlet", "mix.outlet");
+    compressor.getAsJsonObject("properties").addProperty("outletPressure", 45);
+    return model;
+  }
+
+  /** The tear flow is an initial guess, never a product that balances the fresh feed. */
+  @Test
+  void rejectsTotalReturnWithPressureTarget() {
+    JsonObject model = totalReturn();
+    blocked(SteadyStateIntake.prepare(model), "returnGas: no path to a material outlet");
+    assertEquals(totalReturn(), model);
+  }
+
+  /** A valid product on another feed cannot drain a separate loop. */
+  @Test
+  void rejectsTotalReturnBesideIndependentTrain() {
+    JsonObject model = totalReturn();
+    JsonArray units = model.getAsJsonArray("process");
+    JsonObject other = units.get(0).getAsJsonObject().deepCopy();
+    other.addProperty("name", "other");
+    units.add(other);
+    units.add(JsonParser.parseString("""
+        {"name":"product","type":"Separator","inlet":"other"}
+        """));
+    blocked(SteadyStateIntake.prepare(model), "returnGas: no path to a material outlet");
+  }
+
+  /** The fresh separator can export gas while its liquid feeds a trapped return downstream. */
+  @Test
+  void rejectsTrappedBranchAfterUpstreamProduct() {
+    JsonObject model = totalReturn();
+    JsonArray units = model.getAsJsonArray("process");
+    units.get(1).getAsJsonObject().getAsJsonArray("inlets").set(0, new JsonPrimitive("split.liquidOut"));
+    units.add(JsonParser.parseString("""
+        {"name":"split","type":"Separator","inlet":"feed"}
+        """));
+    blocked(SteadyStateIntake.prepare(model), "returnGas: no path to a material outlet");
+  }
+
+  /** A separator only provides an external product if at least one phase actually leaves the loop. */
+  @Test
+  void distinguishesFreePhaseFromRecombinedProducts() {
+    for (String type : new String[] {"Separator", "ThreePhaseSeparator"}) {
+      JsonObject model = totalReturn();
+      JsonArray units = model.getAsJsonArray("process");
+      JsonObject split = JsonParser.parseString("""
+          {"name":"split","type":"Separator","inlet":"mix.outlet"}
+          """).getAsJsonObject();
+      split.addProperty("type", type);
+      units.add(split);
+      JsonObject boost = units.get(2).getAsJsonObject();
+      boost.addProperty("inlet", "split.gasOut");
+      SimulationResult open = SteadyStateIntake.prepare(model);
+      assertTrue(open.isSuccess(), open::toString);
+
+      JsonObject combine = JsonParser.parseString("""
+          {"name":"combine","type":"Mixer","inlets":["split.gasOut","split.liquidOut"]}
+          """).getAsJsonObject();
+      if ("ThreePhaseSeparator".equals(type)) {
+        combine.getAsJsonArray("inlets").set(1, new JsonPrimitive("split.oilOut"));
+        combine.getAsJsonArray("inlets").add("split.waterOut");
+      }
+      units.add(combine);
+      boost.addProperty("inlet", "combine.outlet");
+      blocked(SteadyStateIntake.prepare(model), "returnGas: no path to a material outlet");
+    }
+  }
+
   /** Rejects a recycle with a disconnected seed and a second consumer of the same material stream. */
   @Test
   void rejectsOpenReturnsAndDuplicatedMaterial() {

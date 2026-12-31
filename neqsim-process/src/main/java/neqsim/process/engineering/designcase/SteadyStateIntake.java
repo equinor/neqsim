@@ -377,6 +377,55 @@ public final class SteadyStateIntake {
     }
     check(reachable(feeds).size() == units.size(), "Disconnected loop without fresh feed");
     checkPressureBasis();
+    if (!tears.isEmpty()) {
+      checkMaterialOutlets();
+    }
+  }
+
+  /**
+   * Every active return needs a path to a product. Summing steady mass balances across a closed region cancels its
+   * internal flows, leaving no way to balance a positive inflow. This necessary condition does not guarantee a nonzero
+   * phase flow or convergence.
+   *
+   * <p>
+   * Walk upstream once from all units with an unused material port, including through restored tears. Any trapped
+   * branch must reach a cycle, and every cycle contains a declared recycle after the cut graph passed the acyclicity
+   * check. Report the affected returns in declaration order.
+   * </p>
+   */
+  private void checkMaterialOutlets() {
+    Set<String> draining = new HashSet<>();
+    ArrayDeque<String> pending = new ArrayDeque<>();
+    for (Map.Entry<String, JsonObject> entry : units.entrySet()) {
+      String name = entry.getKey();
+      // Each consumed phase contributes a separate edge, even when phases enter the same mixer.
+      // A recycle's only outlet is already occupied by its restored edge to the tear stream.
+      int ports = switch (text(entry.getValue(), "type")) {
+      case "ThreePhaseSeparator" -> 3;
+      case "Separator" -> 2;
+      default -> 1;
+      };
+      if (downstream.get(name).size() < ports) {
+        draining.add(name);
+        pending.add(name);
+      }
+    }
+    while (!pending.isEmpty()) {
+      String name = pending.remove();
+      String recycle = tears.get(name);
+      if (recycle != null && draining.add(recycle)) {
+        pending.add(recycle);
+      }
+      for (String ref : inlets.get(name)) {
+        String source = sourceOf(ref);
+        if (draining.add(source)) {
+          pending.add(source);
+        }
+      }
+    }
+    for (String recycle : tears.values()) {
+      check(draining.contains(recycle), recycle + ": no path to a material outlet");
+    }
   }
 
   /**
