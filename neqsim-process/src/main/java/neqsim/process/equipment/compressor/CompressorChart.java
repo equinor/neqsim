@@ -849,18 +849,19 @@ public class CompressorChart implements CompressorChartInterface, java.io.Serial
    * single line or an out-of-range speed uses the closest available endpoint. These limits are independent of the
    * explicit OEM surge curve, which takes head as its argument.
    *
+   * @param speedLines speed lines of the map
    * @param rpm queried speed in rpm
    * @param minimum true for the minimum-flow endpoint, false for maximum flow
    * @param headValue true to return the paired head instead of flow
    * @return interpolated endpoint or NaN without a usable speed line
    */
-  private double mapEndpoint(double rpm, boolean minimum, boolean headValue) {
+  static double mapEndpoint(Iterable<CompressorCurve> speedLines, double rpm, boolean minimum, boolean headValue) {
     if (!Double.isFinite(rpm)) {
       return Double.NaN;
     }
     CompressorCurve lower = null;
     CompressorCurve upper = null;
-    for (CompressorCurve curve : chartValues) {
+    for (CompressorCurve curve : speedLines) {
       if (curve.speed == rpm) {
         return endpointValue(curve, minimum, headValue);
       }
@@ -914,7 +915,7 @@ public class CompressorChart implements CompressorChartInterface, java.io.Serial
    */
   @Override
   public double getSurgeFlowAtSpeed(double speed) {
-    return mapEndpoint(speed, true, false);
+    return mapEndpoint(chartValues, speed, true, false);
   }
 
   /**
@@ -963,19 +964,19 @@ public class CompressorChart implements CompressorChartInterface, java.io.Serial
   /** {@inheritDoc} */
   @Override
   public double getSurgeHeadAtSpeed(double speed) {
-    return mapEndpoint(speed, true, true);
+    return mapEndpoint(chartValues, speed, true, true);
   }
 
   /** {@inheritDoc} */
   @Override
   public double getStoneWallFlowAtSpeed(double speed) {
-    return mapEndpoint(speed, false, false);
+    return mapEndpoint(chartValues, speed, false, false);
   }
 
   /** {@inheritDoc} */
   @Override
   public double getStoneWallHeadAtSpeed(double speed) {
-    return mapEndpoint(speed, false, true);
+    return mapEndpoint(chartValues, speed, false, true);
   }
 
   /** {@inheritDoc} */

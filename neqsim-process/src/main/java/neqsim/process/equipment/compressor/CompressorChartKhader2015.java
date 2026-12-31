@@ -528,6 +528,20 @@ public class CompressorChartKhader2015 extends CompressorChartAlternativeMapLook
   }
 
   /**
+   * The corrected speed lines for the actual fluid, in the form that the base class interpolates between.
+   *
+   * @return one speed line for each speed of the map
+   */
+  private java.util.List<CompressorCurve> realSpeedLines() {
+    java.util.List<CompressorCurve> speedLines = new java.util.ArrayList<>(realCurves.size());
+    for (RealCurve curve : realCurves) {
+      speedLines
+          .add(new CompressorCurve(curve.speed, curve.flow, curve.head, curve.flowPolyEff, curve.polytropicEfficiency));
+    }
+    return speedLines;
+  }
+
+  /**
    * {@inheritDoc}
    *
    * <p>
@@ -536,30 +550,7 @@ public class CompressorChartKhader2015 extends CompressorChartAlternativeMapLook
    */
   @Override
   public double getSurgeFlowAtSpeed(double speed) {
-    if (realCurves.isEmpty()) {
-      return Double.NaN;
-    }
-
-    // Find the curve closest to the specified speed
-    RealCurve closestCurve = realCurves.get(0);
-    double minSpeedDiff = Math.abs(closestCurve.speed - speed);
-
-    for (RealCurve curve : realCurves) {
-      double speedDiff = Math.abs(curve.speed - speed);
-      if (speedDiff < minSpeedDiff) {
-        minSpeedDiff = speedDiff;
-        closestCurve = curve;
-      }
-    }
-
-    // Return the minimum flow on this curve
-    double minFlow = closestCurve.flow[0];
-    for (double flow : closestCurve.flow) {
-      if (flow < minFlow) {
-        minFlow = flow;
-      }
-    }
-    return minFlow;
+    return mapEndpoint(realSpeedLines(), speed, true, false);
   }
 
   /**
@@ -571,32 +562,7 @@ public class CompressorChartKhader2015 extends CompressorChartAlternativeMapLook
    */
   @Override
   public double getSurgeHeadAtSpeed(double speed) {
-    if (realCurves.isEmpty()) {
-      return Double.NaN;
-    }
-
-    // Find the curve closest to the specified speed
-    RealCurve closestCurve = realCurves.get(0);
-    double minSpeedDiff = Math.abs(closestCurve.speed - speed);
-
-    for (RealCurve curve : realCurves) {
-      double speedDiff = Math.abs(curve.speed - speed);
-      if (speedDiff < minSpeedDiff) {
-        minSpeedDiff = speedDiff;
-        closestCurve = curve;
-      }
-    }
-
-    // Find the minimum flow index
-    int minFlowIdx = 0;
-    double minFlow = closestCurve.flow[0];
-    for (int i = 1; i < closestCurve.flow.length; i++) {
-      if (closestCurve.flow[i] < minFlow) {
-        minFlow = closestCurve.flow[i];
-        minFlowIdx = i;
-      }
-    }
-    return closestCurve.head[minFlowIdx];
+    return mapEndpoint(realSpeedLines(), speed, true, true);
   }
 
   /**
@@ -608,30 +574,7 @@ public class CompressorChartKhader2015 extends CompressorChartAlternativeMapLook
    */
   @Override
   public double getStoneWallFlowAtSpeed(double speed) {
-    if (realCurves.isEmpty()) {
-      return Double.NaN;
-    }
-
-    // Find the curve closest to the specified speed
-    RealCurve closestCurve = realCurves.get(0);
-    double minSpeedDiff = Math.abs(closestCurve.speed - speed);
-
-    for (RealCurve curve : realCurves) {
-      double speedDiff = Math.abs(curve.speed - speed);
-      if (speedDiff < minSpeedDiff) {
-        minSpeedDiff = speedDiff;
-        closestCurve = curve;
-      }
-    }
-
-    // Return the maximum flow on this curve
-    double maxFlow = closestCurve.flow[0];
-    for (double flow : closestCurve.flow) {
-      if (flow > maxFlow) {
-        maxFlow = flow;
-      }
-    }
-    return maxFlow;
+    return mapEndpoint(realSpeedLines(), speed, false, false);
   }
 
   /**
@@ -643,31 +586,6 @@ public class CompressorChartKhader2015 extends CompressorChartAlternativeMapLook
    */
   @Override
   public double getStoneWallHeadAtSpeed(double speed) {
-    if (realCurves.isEmpty()) {
-      return Double.NaN;
-    }
-
-    // Find the curve closest to the specified speed
-    RealCurve closestCurve = realCurves.get(0);
-    double minSpeedDiff = Math.abs(closestCurve.speed - speed);
-
-    for (RealCurve curve : realCurves) {
-      double speedDiff = Math.abs(curve.speed - speed);
-      if (speedDiff < minSpeedDiff) {
-        minSpeedDiff = speedDiff;
-        closestCurve = curve;
-      }
-    }
-
-    // Find the maximum flow index
-    int maxFlowIdx = 0;
-    double maxFlow = closestCurve.flow[0];
-    for (int i = 1; i < closestCurve.flow.length; i++) {
-      if (closestCurve.flow[i] > maxFlow) {
-        maxFlow = closestCurve.flow[i];
-        maxFlowIdx = i;
-      }
-    }
-    return closestCurve.head[maxFlowIdx];
+    return mapEndpoint(realSpeedLines(), speed, false, true);
   }
 }
