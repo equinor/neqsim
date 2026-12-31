@@ -45,10 +45,26 @@ import java.util.Map;
  * String eclipse = gen.toEclipseKeyword();
  * </pre>
  *
+ * <p>
+ * <b>Valid input:</b> every saturation and every maximum relative permeability is a fraction from 0 to 1, and every
+ * Corey exponent and LET parameter is positive. The setters refuse other values. The end points must also leave a
+ * mobile saturation range, for example {@code Swc + Sorw < 1}. {@link #generate()} checks this for the end points that
+ * the selected table uses, because the setters can be called in any order.
+ * </p>
+ *
  * @author ESOL
  * @version 1.0
  */
 public class RelativePermeabilityGenerator {
+
+  /**
+   * Smallest saturation interval between two rows. The exported tables have eight decimals, so saturations this far
+   * apart are still different in a deck.
+   */
+  private static final double MIN_SATURATION_INTERVAL = 1.0e-6;
+
+  /** Value of {@link #swcr} that means "same as the connate water saturation". */
+  private static final double SWCR_NOT_SET = -1.0;
 
   /** Number of rows in the output table. */
   private int rows = 20;
@@ -65,7 +81,7 @@ public class RelativePermeabilityGenerator {
   private double swc = 0.0;
 
   /** Critical water saturation (onset of water flow). Defaults to swc if not set. */
-  private double swcr = -1.0;
+  private double swcr = SWCR_NOT_SET;
 
   /** Residual oil saturation to water. */
   private double sorw = 0.0;
@@ -155,13 +171,15 @@ public class RelativePermeabilityGenerator {
    * <ul>
    * <li>SWOF: Sw, Krw, Krow, Pcow</li>
    * <li>SGOF: Sg, Krg, Krog, Pcog</li>
-   * <li>SOF3: So, Krow, Krog</li>
+   * <li>SOF3: So, Krow, Krog. Krow is zero up to Sorw and Krog is zero up to Sorg</li>
    * <li>SLGOF: Sl, Krg, Krog, Pcog</li>
    * </ul>
    *
    * @return Map of column name to double arrays
+   * @throws IllegalStateException if the end points of the selected table leave no mobile saturation range
    */
   public Map<String, double[]> generate() {
+    validateEndPoints();
     switch (tableType) {
     case SWOF:
       return generateSWOF();
@@ -180,6 +198,7 @@ public class RelativePermeabilityGenerator {
    * Generate the table and return it as a formatted Eclipse keyword string.
    *
    * @return Eclipse-format keyword string (e.g., SWOF table)
+   * @throws IllegalStateException if the end points of the selected table leave no mobile saturation range
    */
   public String toEclipseKeyword() {
     Map<String, double[]> table = generate();
@@ -211,6 +230,92 @@ public class RelativePermeabilityGenerator {
     sb.append("/\n");
 
     return sb.toString();
+  }
+
+  // ==================== END POINT CHECKS ====================
+
+  /**
+   * Check that the end points used by the selected table leave a range where the phases can move.
+   *
+   * <p>
+   * Each end point can be valid alone while the combination is impossible, for example Swc 0.70 with Sorw 0.40. Without
+   * this check the saturation column would descend.
+   * </p>
+   *
+   * @throws IllegalStateException if a combination is not physically possible
+   */
+  private void validateEndPoints() {
+    switch (tableType) {
+    case SWOF:
+      requireMobileRange("Swc + Sorw", swc + sorw);
+      if (swcr != SWCR_NOT_SET) {
+        if (swcr < swc) {
+          throw new IllegalStateException("Swcr (" + swcr + ") must not be below Swc (" + swc + ")");
+        }
+        requireMobileRange("Swcr + Sorw", swcr + sorw);
+      }
+      break;
+    case SGOF:
+    case SLGOF:
+      requireMobileRange("Swc + Sorg + Sgcr", swc + sorg + sgcr);
+      break;
+    case SOF3:
+      requireMobileRange("Swc + Sorw", swc + sorw);
+      requireMobileRange("Swc + Sorg", swc + sorg);
+      break;
+    default:
+      break;
+    }
+  }
+
+  /**
+   * Refuse end points whose sum fills the whole pore volume, or leaves too little of it for the number of rows.
+   *
+   * <p>
+   * The rows must be at least {@link #MIN_SATURATION_INTERVAL} apart. Otherwise the eight decimals of an exported table
+   * could show the same saturation twice.
+   * </p>
+   *
+   * @param endPointNames names of the summed end points, for the message
+   * @param immobileSaturation sum of the end points as a fraction of the pore volume
+   * @throws IllegalStateException if the sum leaves no mobile saturation range
+   */
+  private void requireMobileRange(String endPointNames, double immobileSaturation) {
+    if (1.0 - immobileSaturation < (rows - 1) * MIN_SATURATION_INTERVAL) {
+      throw new IllegalStateException(endPointNames + " must be below 1 to leave a mobile saturation range for the "
+          + rows + " rows of the " + tableType + " table, got " + immobileSaturation);
+    }
+  }
+
+  /**
+   * Check that a value is a fraction.
+   *
+   * @param name name of the input, for the message
+   * @param value value to check
+   * @return the value, when it is from 0 to 1
+   * @throws IllegalArgumentException if the value is not a number from 0 to 1
+   */
+  private static double requireFraction(String name, double value) {
+    // Written as a negated range so that NaN is refused too.
+    if (!(value >= 0.0 && value <= 1.0)) {
+      throw new IllegalArgumentException(name + " must be a fraction from 0 to 1, got " + value);
+    }
+    return value;
+  }
+
+  /**
+   * Check that a curve parameter is positive and finite.
+   *
+   * @param name name of the input, for the message
+   * @param value value to check
+   * @return the value, when it is positive and finite
+   * @throws IllegalArgumentException if the value is zero, negative or not finite
+   */
+  private static double requirePositive(String name, double value) {
+    if (!(value > 0.0) || Double.isInfinite(value)) {
+      throw new IllegalArgumentException(name + " must be positive and finite, got " + value);
+    }
+    return value;
   }
 
   // ==================== TABLE GENERATION METHODS ====================
@@ -301,13 +406,17 @@ public class RelativePermeabilityGenerator {
   /**
    * Generate a SOF3 (three-phase oil) table.
    *
+   * <p>
+   * The two oil curves have different residual saturations: Krow is zero up to Sorw and Krog is zero up to Sorg. A
+   * simulator requires zero as the first value of both columns, and takes the critical oil saturation of each column
+   * from its last row with zero. The table therefore starts at the lower residual, where both curves are zero, and has
+   * a row exactly at the higher residual.
+   * </p>
+   *
    * @return map with columns So, Krow, Krog
    */
   private Map<String, double[]> generateSOF3() {
-    double minSo = Math.max(sorw, sorg);
-    double maxSo = 1.0 - swc;
-
-    double[] so = linspace(minSo, maxSo, rows);
+    double[] so = oilSaturationsForSOF3();
     double[] krow = new double[rows];
     double[] krog = new double[rows];
 
@@ -328,6 +437,7 @@ public class RelativePermeabilityGenerator {
       }
     }
 
+    // Both curves are zero in the first row, also when the residuals differ by less than the smallest interval.
     krow[0] = 0.0;
     krog[0] = 0.0;
     krow[rows - 1] = kroMax;
@@ -338,6 +448,32 @@ public class RelativePermeabilityGenerator {
     result.put("Krow", krow);
     result.put("Krog", krog);
     return result;
+  }
+
+  /**
+   * Oil saturations of the SOF3 table: evenly spaced from the lower residual to 1 - Swc, with the nearest inner row
+   * moved to the higher residual.
+   *
+   * <p>
+   * Only one row is moved, and never the first or the last, so the number of rows is kept and the column always
+   * ascends. Residuals that are equal in practice give an even spacing from that residual.
+   * </p>
+   *
+   * @return ascending oil saturations, one for each table row
+   */
+  private double[] oilSaturationsForSOF3() {
+    double lowerResidual = Math.min(sorw, sorg);
+    double higherResidual = Math.max(sorw, sorg);
+    double maxSo = 1.0 - swc;
+    if (higherResidual - lowerResidual < MIN_SATURATION_INTERVAL) {
+      return linspace(higherResidual, maxSo, rows);
+    }
+    double[] so = linspace(lowerResidual, maxSo, rows);
+    double spacing = (maxSo - lowerResidual) / (rows - 1);
+    int nearestRow = (int) Math.round((higherResidual - lowerResidual) / spacing);
+    int innerRow = Math.max(1, Math.min(rows - 2, nearestRow));
+    so[innerRow] = higherResidual;
+    return so;
   }
 
   /**
@@ -611,9 +747,10 @@ public class RelativePermeabilityGenerator {
    * Set connate (irreducible) water saturation.
    *
    * @param swc Connate water saturation [0, 1]
+   * @throws IllegalArgumentException if the value is not from 0 to 1
    */
   public void setSwc(double swc) {
-    this.swc = swc;
+    this.swc = requireFraction("Swc", swc);
   }
 
   /**
@@ -628,10 +765,11 @@ public class RelativePermeabilityGenerator {
   /**
    * Set critical water saturation (onset of water flow). If not set, defaults to Swc.
    *
-   * @param swcr Critical water saturation [0, 1]
+   * @param swcr Critical water saturation [0, 1], or -1 to use Swc again
+   * @throws IllegalArgumentException if the value is neither from 0 to 1 nor -1
    */
   public void setSwcr(double swcr) {
-    this.swcr = swcr;
+    this.swcr = swcr == SWCR_NOT_SET ? SWCR_NOT_SET : requireFraction("Swcr", swcr);
   }
 
   /**
@@ -647,9 +785,10 @@ public class RelativePermeabilityGenerator {
    * Set residual oil saturation to water.
    *
    * @param sorw Residual oil saturation to water [0, 1]
+   * @throws IllegalArgumentException if the value is not from 0 to 1
    */
   public void setSorw(double sorw) {
-    this.sorw = sorw;
+    this.sorw = requireFraction("Sorw", sorw);
   }
 
   /**
@@ -665,9 +804,10 @@ public class RelativePermeabilityGenerator {
    * Set residual oil saturation to gas.
    *
    * @param sorg Residual oil saturation to gas [0, 1]
+   * @throws IllegalArgumentException if the value is not from 0 to 1
    */
   public void setSorg(double sorg) {
-    this.sorg = sorg;
+    this.sorg = requireFraction("Sorg", sorg);
   }
 
   /**
@@ -683,9 +823,10 @@ public class RelativePermeabilityGenerator {
    * Set critical gas saturation.
    *
    * @param sgcr Critical gas saturation [0, 1]
+   * @throws IllegalArgumentException if the value is not from 0 to 1
    */
   public void setSgcr(double sgcr) {
-    this.sgcr = sgcr;
+    this.sgcr = requireFraction("Sgcr", sgcr);
   }
 
   /**
@@ -701,9 +842,10 @@ public class RelativePermeabilityGenerator {
    * Set maximum oil relative permeability.
    *
    * @param kroMax Maximum oil relative permeability [0, 1]
+   * @throws IllegalArgumentException if the value is not from 0 to 1
    */
   public void setKroMax(double kroMax) {
-    this.kroMax = kroMax;
+    this.kroMax = requireFraction("KroMax", kroMax);
   }
 
   /**
@@ -719,9 +861,10 @@ public class RelativePermeabilityGenerator {
    * Set maximum water relative permeability.
    *
    * @param krwMax Maximum water relative permeability [0, 1]
+   * @throws IllegalArgumentException if the value is not from 0 to 1
    */
   public void setKrwMax(double krwMax) {
-    this.krwMax = krwMax;
+    this.krwMax = requireFraction("KrwMax", krwMax);
   }
 
   /**
@@ -737,9 +880,10 @@ public class RelativePermeabilityGenerator {
    * Set maximum gas relative permeability.
    *
    * @param krgMax Maximum gas relative permeability [0, 1]
+   * @throws IllegalArgumentException if the value is not from 0 to 1
    */
   public void setKrgMax(double krgMax) {
-    this.krgMax = krgMax;
+    this.krgMax = requireFraction("KrgMax", krgMax);
   }
 
   /**
@@ -755,9 +899,10 @@ public class RelativePermeabilityGenerator {
    * Set oil Corey exponent (for water-oil system).
    *
    * @param no Oil Corey exponent (typically 1-6)
+   * @throws IllegalArgumentException if the value is not positive and finite
    */
   public void setNo(double no) {
-    this.no = no;
+    this.no = requirePositive("no", no);
   }
 
   /**
@@ -773,9 +918,10 @@ public class RelativePermeabilityGenerator {
    * Set water Corey exponent.
    *
    * @param nw Water Corey exponent (typically 1-6)
+   * @throws IllegalArgumentException if the value is not positive and finite
    */
   public void setNw(double nw) {
-    this.nw = nw;
+    this.nw = requirePositive("nw", nw);
   }
 
   /**
@@ -791,9 +937,10 @@ public class RelativePermeabilityGenerator {
    * Set gas Corey exponent.
    *
    * @param ng Gas Corey exponent (typically 1-6)
+   * @throws IllegalArgumentException if the value is not positive and finite
    */
   public void setNg(double ng) {
-    this.ng = ng;
+    this.ng = requirePositive("ng", ng);
   }
 
   /**
@@ -809,9 +956,10 @@ public class RelativePermeabilityGenerator {
    * Set oil Corey exponent (for gas-oil system).
    *
    * @param nog Oil Corey exponent for gas-oil system (typically 1-6)
+   * @throws IllegalArgumentException if the value is not positive and finite
    */
   public void setNog(double nog) {
-    this.nog = nog;
+    this.nog = requirePositive("nog", nog);
   }
 
   /**
@@ -827,9 +975,10 @@ public class RelativePermeabilityGenerator {
    * Set oil L parameter (LET model, water-oil system).
    *
    * @param lo Oil L parameter (positive)
+   * @throws IllegalArgumentException if the value is not positive and finite
    */
   public void setLo(double lo) {
-    this.Lo = lo;
+    this.Lo = requirePositive("Lo", lo);
   }
 
   /**
@@ -845,9 +994,10 @@ public class RelativePermeabilityGenerator {
    * Set oil E parameter (LET model, water-oil system).
    *
    * @param eo Oil E parameter (positive)
+   * @throws IllegalArgumentException if the value is not positive and finite
    */
   public void setEo(double eo) {
-    this.Eo = eo;
+    this.Eo = requirePositive("Eo", eo);
   }
 
   /**
@@ -863,9 +1013,10 @@ public class RelativePermeabilityGenerator {
    * Set oil T parameter (LET model, water-oil system).
    *
    * @param to Oil T parameter (positive)
+   * @throws IllegalArgumentException if the value is not positive and finite
    */
   public void setTo(double to) {
-    this.To = to;
+    this.To = requirePositive("To", to);
   }
 
   /**
@@ -881,9 +1032,10 @@ public class RelativePermeabilityGenerator {
    * Set water L parameter (LET model).
    *
    * @param lw Water L parameter (positive)
+   * @throws IllegalArgumentException if the value is not positive and finite
    */
   public void setLw(double lw) {
-    this.Lw = lw;
+    this.Lw = requirePositive("Lw", lw);
   }
 
   /**
@@ -899,9 +1051,10 @@ public class RelativePermeabilityGenerator {
    * Set water E parameter (LET model).
    *
    * @param ew Water E parameter (positive)
+   * @throws IllegalArgumentException if the value is not positive and finite
    */
   public void setEw(double ew) {
-    this.Ew = ew;
+    this.Ew = requirePositive("Ew", ew);
   }
 
   /**
@@ -917,9 +1070,10 @@ public class RelativePermeabilityGenerator {
    * Set water T parameter (LET model).
    *
    * @param tw Water T parameter (positive)
+   * @throws IllegalArgumentException if the value is not positive and finite
    */
   public void setTw(double tw) {
-    this.Tw = tw;
+    this.Tw = requirePositive("Tw", tw);
   }
 
   /**
@@ -935,9 +1089,10 @@ public class RelativePermeabilityGenerator {
    * Set gas L parameter (LET model).
    *
    * @param lg Gas L parameter (positive)
+   * @throws IllegalArgumentException if the value is not positive and finite
    */
   public void setLg(double lg) {
-    this.Lg = lg;
+    this.Lg = requirePositive("Lg", lg);
   }
 
   /**
@@ -953,9 +1108,10 @@ public class RelativePermeabilityGenerator {
    * Set gas E parameter (LET model).
    *
    * @param eg Gas E parameter (positive)
+   * @throws IllegalArgumentException if the value is not positive and finite
    */
   public void setEg(double eg) {
-    this.Eg = eg;
+    this.Eg = requirePositive("Eg", eg);
   }
 
   /**
@@ -971,9 +1127,10 @@ public class RelativePermeabilityGenerator {
    * Set gas T parameter (LET model).
    *
    * @param tg Gas T parameter (positive)
+   * @throws IllegalArgumentException if the value is not positive and finite
    */
   public void setTg(double tg) {
-    this.Tg = tg;
+    this.Tg = requirePositive("Tg", tg);
   }
 
   /**
@@ -989,9 +1146,10 @@ public class RelativePermeabilityGenerator {
    * Set oil L parameter (LET model, gas-oil system).
    *
    * @param log Oil L parameter for gas-oil (positive)
+   * @throws IllegalArgumentException if the value is not positive and finite
    */
   public void setLog(double log) {
-    this.Log = log;
+    this.Log = requirePositive("Log", log);
   }
 
   /**
@@ -1007,9 +1165,10 @@ public class RelativePermeabilityGenerator {
    * Set oil E parameter (LET model, gas-oil system).
    *
    * @param eog Oil E parameter for gas-oil (positive)
+   * @throws IllegalArgumentException if the value is not positive and finite
    */
   public void setEog(double eog) {
-    this.Eog = eog;
+    this.Eog = requirePositive("Eog", eog);
   }
 
   /**
@@ -1025,8 +1184,9 @@ public class RelativePermeabilityGenerator {
    * Set oil T parameter (LET model, gas-oil system).
    *
    * @param tog Oil T parameter for gas-oil (positive)
+   * @throws IllegalArgumentException if the value is not positive and finite
    */
   public void setTog(double tog) {
-    this.Tog = tog;
+    this.Tog = requirePositive("Tog", tog);
   }
 }

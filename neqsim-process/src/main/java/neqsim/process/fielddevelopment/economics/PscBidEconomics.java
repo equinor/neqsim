@@ -685,6 +685,12 @@ public class PscBidEconomics implements Serializable {
   /**
    * Summary of a Monte Carlo run on a PSC bid. Money is in million USD net to the working interest.
    *
+   * <p>
+   * P90 and P10 follow SPE-PRMS: P90 is the low case, exceeded with 90 % probability. {@link SensitivityAnalyzer} uses
+   * statistical percentiles, where P10 is the low case. Use {@link #getEmvLow()} and {@link #getEmvHigh()} to be
+   * independent of the naming.
+   * </p>
+   *
    * @author ESOL
    * @version 1.0
    */
@@ -741,6 +747,25 @@ public class PscBidEconomics implements Serializable {
      * @return P10 EMV
      */
     public double getEmvP10() {
+      return emvP10;
+    }
+
+    /**
+     * Gets the low EMV case, exceeded with 90 percent probability. The name is the same in every percentile convention.
+     *
+     * @return low EMV, the same value as {@link #getEmvP90()}
+     */
+    public double getEmvLow() {
+      return emvP90;
+    }
+
+    /**
+     * Gets the high EMV case, exceeded with 10 percent probability. The name is the same in every percentile
+     * convention.
+     *
+     * @return high EMV, the same value as {@link #getEmvP10()}
+     */
+    public double getEmvHigh() {
       return emvP10;
     }
 

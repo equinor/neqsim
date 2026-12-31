@@ -36,8 +36,19 @@ public class TwoFluidPipeResponse extends BaseResponse {
   public Double erosionalVelocityRatio;
   /** Erosional velocity limit where the velocity is highest compared with it. */
   public Double erosionalVelocityLimitMS;
+  /** True when a hydrate formation temperature was given. When false, the hydrate results have no value. */
+  public Boolean hydrateRiskAssessed;
+  /** Hydrate formation temperature that the sections are compared with, or null when it was not given. */
+  public Double hydrateFormationTemperatureC;
+  /** Number of sections below the hydrate formation temperature, or null when the risk was not assessed. */
   public Integer hydrateRiskSectionCount;
+  /** Distance to the first of these sections, -1 when there is none, or null when the risk was not assessed. */
   public Double distanceToHydrateRiskM;
+  /** True when a wax appearance temperature was given. When false, hasWaxRisk has no value. */
+  public Boolean waxRiskAssessed;
+  /** Wax appearance temperature that the sections are compared with, or null when it was not given. */
+  public Double waxAppearanceTemperatureC;
+  /** Whether a section is below the wax appearance temperature, or null when the risk was not assessed. */
   public Boolean hasWaxRisk;
   public Integer outletSlugCount;
   public Double totalSlugVolumeAtOutletM3;
@@ -70,14 +81,43 @@ public class TwoFluidPipeResponse extends BaseResponse {
     erosionalVelocityMargin = pipe.getErosionalVelocityMargin(122.0);
     erosionalVelocityRatio = erosionalVelocityMargin;
     erosionalVelocityLimitMS = erosionalVelocityRatio > 0.0 ? maximumMixtureVelocityMS / erosionalVelocityRatio : null;
-    hydrateRiskSectionCount = pipe.getHydrateRiskSectionCount();
-    distanceToHydrateRiskM = pipe.getDistanceToHydrateRisk();
-    hasWaxRisk = pipe.hasWaxRisk();
+    addHydrateAndWaxRisk(pipe);
     outletSlugCount = pipe.getOutletSlugCount();
     totalSlugVolumeAtOutletM3 = pipe.getTotalSlugVolumeAtOutlet();
     maxSlugLengthAtOutletM = pipe.getMaxSlugLengthAtOutlet();
     maxSlugVolumeAtOutletM3 = pipe.getMaxSlugVolumeAtOutlet();
     profile = new Profile(pipe);
+  }
+
+  /**
+   * Copies the hydrate and wax results that were assessed. A pipe without a threshold flags no section, which is not
+   * the same as a pipe without risk, so the results then stay null.
+   *
+   * @param pipe solved multiphase pipe
+   */
+  private void addHydrateAndWaxRisk(TwoFluidPipe pipe) {
+    hydrateRiskAssessed = pipe.hasHydrateFormationTemperature();
+    if (hydrateRiskAssessed) {
+      hydrateFormationTemperatureC = pipe.getHydrateFormationTemperature() - 273.15;
+      hydrateRiskSectionCount = pipe.getHydrateRiskSectionCount();
+      distanceToHydrateRiskM = pipe.getDistanceToHydrateRisk();
+    }
+    waxRiskAssessed = pipe.hasWaxAppearanceTemperature();
+    if (waxRiskAssessed) {
+      waxAppearanceTemperatureC = pipe.getWaxAppearanceTemperature() - 273.15;
+      hasWaxRisk = pipe.hasWaxRisk();
+    }
+  }
+
+  /** Removes the hydrate and wax results from the response. */
+  private void clearHydrateAndWaxRisk() {
+    hydrateRiskAssessed = null;
+    hydrateFormationTemperatureC = null;
+    hydrateRiskSectionCount = null;
+    distanceToHydrateRiskM = null;
+    waxRiskAssessed = null;
+    waxAppearanceTemperatureC = null;
+    hasWaxRisk = null;
   }
 
   /** {@inheritDoc} */
@@ -101,9 +141,7 @@ public class TwoFluidPipeResponse extends BaseResponse {
       erosionalVelocityMargin = null;
       erosionalVelocityRatio = null;
       erosionalVelocityLimitMS = null;
-      hydrateRiskSectionCount = null;
-      distanceToHydrateRiskM = null;
-      hasWaxRisk = null;
+      clearHydrateAndWaxRisk();
       outletSlugCount = null;
       totalSlugVolumeAtOutletM3 = null;
       maxSlugLengthAtOutletM = null;
@@ -122,9 +160,7 @@ public class TwoFluidPipeResponse extends BaseResponse {
       erosionalVelocityMargin = null;
       erosionalVelocityRatio = null;
       erosionalVelocityLimitMS = null;
-      hydrateRiskSectionCount = null;
-      distanceToHydrateRiskM = null;
-      hasWaxRisk = null;
+      clearHydrateAndWaxRisk();
       outletSlugCount = null;
       totalSlugVolumeAtOutletM3 = null;
       maxSlugLengthAtOutletM = null;

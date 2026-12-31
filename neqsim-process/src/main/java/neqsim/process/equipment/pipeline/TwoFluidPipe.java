@@ -2600,10 +2600,6 @@ public class TwoFluidPipe extends Pipeline {
     }
     steadyThermalCalls++;
 
-    // Initialize hydrate/wax risk arrays
-    hydrateRiskSections = new boolean[numberOfSections];
-    waxRiskSections = new boolean[numberOfSections];
-
     // March through pipe solving energy equation
     for (int i = 1; i < numberOfSections; i++) {
       TwoFluidSection sec = sections[i];
@@ -2696,14 +2692,6 @@ public class TwoFluidPipe extends Pipeline {
       T_new = Math.max(T_new, 100.0); // Never below 100K (absolute minimum)
 
       sec.setTemperature(T_new);
-
-      // Check hydrate/wax risk
-      if (hydrateFormationTemperature > 0 && T_new < hydrateFormationTemperature) {
-        hydrateRiskSections[i] = true;
-      }
-      if (waxAppearanceTemperature > 0 && T_new < waxAppearanceTemperature) {
-        waxRiskSections[i] = true;
-      }
 
       P_prev = sec.getPressure();
     }
@@ -9975,6 +9963,28 @@ public class TwoFluidPipe extends Pipeline {
       gasVelocityProfile[i] = sec.getGasVelocity();
       liquidVelocityProfile[i] = sec.getLiquidVelocity();
     }
+    refreshThermalRiskFlags();
+  }
+
+  /**
+   * Compare the published temperature of every section with the hydrate and wax thresholds.
+   *
+   * <p>
+   * The energy sweep starts at the second section and is skipped when no thermal mechanism is active. Deriving the
+   * flags from the published profile covers the inlet section and isothermal lines too, and keeps the flags valid when
+   * a threshold is set after the calculation.
+   * </p>
+   */
+  private void refreshThermalRiskFlags() {
+    if (temperatureProfile == null || temperatureProfile.length != numberOfSections) {
+      return;
+    }
+    // New arrays, so that flags a caller has read from an earlier calculation stay unchanged.
+    hydrateRiskSections = new boolean[numberOfSections];
+    waxRiskSections = new boolean[numberOfSections];
+    for (int section = 0; section < numberOfSections; section++) {
+      updateThermalRiskFlags(section, temperatureProfile[section]);
+    }
   }
 
   // ============ Result access methods ============
@@ -14761,6 +14771,7 @@ public class TwoFluidPipe extends Pipeline {
     } else {
       throw new IllegalArgumentException("Unsupported unit: " + unit);
     }
+    refreshThermalRiskFlags();
   }
 
   /**
@@ -14855,6 +14866,16 @@ public class TwoFluidPipe extends Pipeline {
     } else {
       throw new IllegalArgumentException("Unsupported unit: " + unit);
     }
+    refreshThermalRiskFlags();
+  }
+
+  /**
+   * Distinguish missing wax input from an assessed line with no flagged sections.
+   *
+   * @return true when a positive threshold in kelvin has been supplied
+   */
+  public boolean hasWaxAppearanceTemperature() {
+    return waxAppearanceTemperature > 0.0;
   }
 
   /**
@@ -14890,6 +14911,11 @@ public class TwoFluidPipe extends Pipeline {
   /**
    * Check if any section has hydrate risk.
    *
+   * <p>
+   * Without a threshold the answer is false because nothing was assessed. Check
+   * {@link #hasHydrateFormationTemperature()} first.
+   * </p>
+   *
    * @return true if any section temperature is below hydrate formation temperature
    */
   public boolean hasHydrateRisk() {
@@ -14906,6 +14932,11 @@ public class TwoFluidPipe extends Pipeline {
 
   /**
    * Check if any section has wax risk.
+   *
+   * <p>
+   * Without a threshold the answer is false because nothing was assessed. Check {@link #hasWaxAppearanceTemperature()}
+   * first.
+   * </p>
    *
    * @return true if any section temperature is below wax appearance temperature
    */

@@ -181,4 +181,62 @@ class BioprocessRunnerTest {
     String reply = BioprocessRunner.run("{\"reactorType\":\"anaerobicDigester\",\"feedRate_kgPerHr\":5000}");
     assertTrue(reply.contains("INPUT_ERROR") && reply.contains("totalSolidsFraction"), reply);
   }
+
+  /**
+   * Runs the shipped digester example with other values.
+   *
+   * @param changes JSON object with the properties to replace
+   * @return reply
+   */
+  private static JsonObject runDigester(String changes) {
+    JsonObject input = JsonParser.parseString(ExampleCatalog.bioprocessAnaerobicDigestion()).getAsJsonObject();
+    JsonParser.parseString(changes).getAsJsonObject().entrySet().forEach(e -> input.add(e.getKey(), e.getValue()));
+    return JsonParser.parseString(BioprocessRunner.run(input.toString())).getAsJsonObject();
+  }
+
+  /** The shipped digester example names its model and limits, and passes without warnings. */
+  @Test
+  void testDigesterReplyNamesModel() {
+    JsonObject reply = runDigester("{}");
+    JsonObject data = reply.getAsJsonObject("data");
+    assertEquals("anaerobic-digestion-empirical-yield-v1", data.get("digestionModel").getAsString());
+    assertTrue(data.getAsJsonArray("modelLimitations").toString().contains("do not change with digester temperature"));
+    assertEquals(500.0 / 48.0, data.get("hydraulicRetentionTime_days").getAsDouble(), 1.0e-9);
+    assertFalse(reply.has("qualityGate"));
+  }
+
+  /** Solids in percent give an error that states the fraction. */
+  @Test
+  void testDigesterSolidsInPercentAreRefused() {
+    JsonObject reply = runDigester("{\"totalSolidsFraction\": 8.0}");
+    assertEquals("error", reply.get("status").getAsString());
+    assertTrue(reply.toString().contains("For 8.0 % give 0.08"), reply.toString());
+  }
+
+  /** A temperature that the default yield does not cover lowers the gate; the first-order model responds to it. */
+  @Test
+  void testDigesterTemperature() {
+    JsonObject cold = runDigester("{\"temperature_C\": 20.0}");
+    assertEquals("warning", cold.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertEquals(1, cold.getAsJsonArray("warnings").size());
+    String firstOrder = "\"digestionModel\": \"FIRST_ORDER_HYDROLYSIS\"}";
+    double warmFlow = runDigester("{" + firstOrder).getAsJsonObject("data").get("biogasFlowRate_Nm3PerDay")
+        .getAsDouble();
+    JsonObject coldKinetic = runDigester("{\"temperature_C\": 20.0, " + firstOrder);
+    assertTrue(coldKinetic.getAsJsonObject("data").get("biogasFlowRate_Nm3PerDay").getAsDouble() < 0.5 * warmFlow);
+    assertFalse(coldKinetic.has("qualityGate"));
+  }
+
+  /** The first-order model needs the volume, and an unknown model name is refused. */
+  @Test
+  void testDigesterModelSelectionIsChecked() {
+    JsonObject noVolume = JsonParser
+        .parseString(BioprocessRunner.run("{\"reactorType\":\"anaerobicDigester\",\"feedRate_kgPerHr\":2000,"
+            + "\"totalSolidsFraction\":0.08,\"digestionModel\":\"FIRST_ORDER_HYDROLYSIS\"}"))
+        .getAsJsonObject();
+    assertEquals("error", noVolume.get("status").getAsString());
+    assertTrue(noVolume.toString().contains("volume_m3"));
+    assertEquals("error", runDigester("{\"digestionModel\": \"ADM1\"}").get("status").getAsString());
+    assertEquals("success", runDigester("{\"digestionModel\": \"PRESCRIBED_YIELD\"}").get("status").getAsString());
+  }
 }

@@ -240,6 +240,7 @@ public class PropertyTableRunner {
 
         row.addProperty("numberOfPhases", fluid.getNumberOfPhases());
         row.add("phases", phaseNames(fluid));
+        row.add("denseFluid", GSON.toJsonTree(FlashRunner.denseFluidFlags(fluid)));
         row.add("transportModels", transport.describe(fluid, modelWarnings));
 
         for (String prop : requestedProps) {

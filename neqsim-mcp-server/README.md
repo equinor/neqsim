@@ -694,10 +694,17 @@ into the task-solving format for report generation:
 }
 ```
 
-The bridge extracts runner-specific key results (flash properties, process
-equipment data, PVT measurements, pipeline profiles, economics, standards
-compliance) and maps them into the standard `results.json` structure with
-`key_results`, `validation`, `approach`, and `conclusions` sections.
+The bridge takes key results from the replies of `runFlash`, `runProcess`,
+`runPVT`, `runPipeline`, `calculateStandard` and `runFieldEconomics` and maps
+them into the standard `results.json` structure with `key_results`,
+`validation`, `approach`, and `conclusions` sections. `taskTitle` is written to
+`task_title`.
+
+The names state the unit. A flowsheet gives flow, temperature and pressure of its
+streams and equipment outlets, and duty and power of the equipment, for example
+`K-101.power_kW` or `HP Sep.gas.temperature_C`. The curves of a PVT experiment go
+to `tables`. When no number is found, as for the other tools, the `qualityGate`
+is `warning` and `warnings` says so; add the results yourself.
 
 Send the whole reply of the calculation tool as `toolOutput`, not only its `data`. The bridge does not check the
 results, but it repeats what the source says about them:
@@ -711,6 +718,10 @@ results, but it repeats what the source says about them:
 
 The `status` of the reply is `success` when the conversion worked, also for a failed source. Your own `conclusions`
 are used unchanged, so write them yourself for anything that goes into a report.
+
+`toolOutput`, and `data` of `generateReport`, can be the reply as a JSON object or the JSON text of that object. When
+the request cannot be read, the `status` is `error` and the `qualityGate` names the argument and says that no
+calculation was judged.
 
 ---
 

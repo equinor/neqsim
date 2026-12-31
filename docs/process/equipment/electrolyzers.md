@@ -95,9 +95,24 @@ System.out.println("Stack power:   " + power / 1.0e3 + " kW");
 | `setCellVoltage(double)` / `getCellVoltage()` | Fixed operating cell voltage (V) |
 | `setCurrentDensity(double)` / `getCurrentDensity()` | Current density (A/cm²), used with an I-V model |
 | `setFaradaicEfficiency(double)` / `getFaradaicEfficiency()` | Current efficiency (0..1] |
+| `getVoltageFinding()` | Text when the last run was below the thermoneutral voltage, otherwise empty |
 | `getStackPower()` | Stack (DC) power from the last run (W) |
 | `getSpecificEnergyConsumption_kWh_per_kg_H2()` | Stack specific energy (kWh/kg H₂) |
+| `getStackEfficiencyHHV()` | Higher heating value of the hydrogen divided by stack power (fraction) |
 | `getMassBalance(String unit)` | Mass balance check |
+
+### Valid range of the cell voltage
+
+| Cell voltage | Result |
+|---|---|
+| Below the reversible voltage: 1.23 V at 25 °C, 1.18 V at 80 °C, 0.98 V for steam at 800 °C | Refused by `run()`. Water cannot be split |
+| Up to the thermoneutral voltage: 1.48 V for liquid water, 1.29 V for steam at 800 °C | Calculated, with the warning `ELECTROLYZER_NEEDS_HEAT`. The reaction takes up heat, from current losses in the stack or from outside, that is not in the stack power |
+| Above the thermoneutral voltage | Normal operation. PEM and alkaline cells typically use 1.6–2.2 V |
+
+The default of 1.23 V is the theoretical minimum, so a stack without a technology or a voltage of its own gets the
+warning. The limits are for 1 bar. A higher pressure raises the real reversible voltage by some hundredths of a volt,
+which is not included. The limit does not go above 1.229 V for water colder than 25 °C.
+An efficiency above 100 % on the HHV basis is only possible when heat is supplied too.
 
 ---
 
@@ -112,7 +127,8 @@ mixing rule so their model metadata is defined when a report is exported.
 
 The MCP operating report includes the actual stack electrical power in kW,
 hydrogen and oxygen production in kg/h, and stack-specific energy in kWh/kg H₂
-when hydrogen production is positive. This is not total plant energy including
+when hydrogen production is positive. It also has `cellVoltage_V` and
+`stackEfficiencyHHV_percent`. This is not total plant energy including
 balance-of-plant duties. In power mode the inlet records the consumed-water
 demand; there is no residual-water product.
 
@@ -180,6 +196,11 @@ electrolyzer.setIVCharacteristic(
 electrolyzer.run();
 double v = electrolyzer.getCellVoltage();   // e.g. ~1.85 V for PEM at 2 A/cm2, 80 C
 ```
+
+The curve starts at the reversible voltage. Liquid water uses 1.229 V at 25 °C and -0.85 mV/K. Above 100 °C the water
+is taken as steam, with a line through the JANAF Gibbs energies of formation at 400 and 1000 K. The `SOEC` curve
+therefore starts at 0.978 V at 800 °C. Versions that used the liquid line there started at 0.570 V, which is not
+possible, and gave a stack power that was too low.
 
 ---
 

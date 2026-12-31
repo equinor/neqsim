@@ -363,7 +363,14 @@ def test_bridge_repeats_source_verdict(client):
             "failed",
         ),
         ({"status": "success", "qualityGate": {"verdict": "warning"}}, "warning"),
-        ({"status": "success", "qualityGate": {"verdict": "passed"}}, "passed"),
+        (
+            {
+                "status": "success",
+                "fluid": {"conditions": {"temperature_K": 300.0}},
+                "qualityGate": {"verdict": "passed"},
+            },
+            "passed",
+        ),
     ):
         result = payload(
             client.bridge({"sourceRunner": "runFlash", "toolOutput": source})
@@ -388,6 +395,31 @@ def test_bridge_repeats_source_verdict(client):
         )
 
 
+def test_bridge_warns_without_results(client):
+    """A passed source without numbers must not give a passed handoff."""
+    source = {"status": "success", "qualityGate": {"verdict": "passed"}}
+    result = payload(
+        client.bridge(
+            {
+                "sourceRunner": "runProcess",
+                "taskTitle": "Export compression",
+                "toolOutput": source,
+            }
+        )
+    )
+    require(
+        result.get("qualityGate", {}).get("verdict") == "warning"
+        and "no numerical results" in str(result.get("warnings")),
+        "missing key results are not reported",
+        result,
+    )
+    require(
+        result.get("resultsJson", {}).get("task_title") == "Export compression",
+        "task title is lost",
+        result,
+    )
+
+
 def test_bridge_schema(client):
     result = payload(client.bridge({"action": "getSchema"}))
     require(result.get("status") == "success", "bridge schema failed", result)
@@ -408,6 +440,44 @@ def test_bridge_schema(client):
     }
     require(expected.issubset(fields), "bridge schema is incomplete", result)
     require(result.get("schema") == fields, "schema alias drifted", result)
+
+
+def test_reply_as_json_text(client):
+    """A tool reply means the same as an object and as its JSON text."""
+    source = {"status": "success", "temperature_K": 300.0}
+    source["qualityGate"] = {"verdict": "passed"}
+    request = {"action": "toResultsJson", "sourceRunner": "runFlash"}
+    require(
+        payload(client.bridge({**request, "toolOutput": json.dumps(source)}))
+        == payload(client.bridge({**request, "toolOutput": source})),
+        "bridge result depends on the form of toolOutput",
+        source,
+    )
+    from_text = payload(client.report({"data": json.dumps(source)}))
+    from_object = payload(client.report({"data": source}))
+    require(
+        from_text.get("status") == "success"
+        and from_text.get("tables") == from_object.get("tables"),
+        "report depends on the form of data",
+        from_text,
+    )
+
+
+def test_unreadable_reply_is_not_a_failed_calculation(client):
+    """A cut-off argument is named, and the calculation is not blamed."""
+    for reply, name in (
+        (client.bridge({"toolOutput": '{"status": "succ'}), "toolOutput"),
+        (client.report({"data": '{"status": "succ'}), "data"),
+    ):
+        text = json.dumps(reply)
+        require(
+            reply.get("status") == "error"
+            and f"{name} is not valid JSON" in reply["qualityGate"]["summary"]
+            and "Calculation failed" not in text
+            and "com.google.gson" not in text,
+            "unreadable argument is reported as a failed calculation",
+            reply,
+        )
 
 
 def test_bridge_fail_closed_input(client):
@@ -489,7 +559,13 @@ def main():
         ),
         ("results.json bridge", test_bridge_results_json),
         ("bridge repeats source verdict", test_bridge_repeats_source_verdict),
+        ("bridge warns without results", test_bridge_warns_without_results),
         ("bridge schema", test_bridge_schema),
+        ("reply as JSON text", test_reply_as_json_text),
+        (
+            "unreadable reply is not a failed calculation",
+            test_unreadable_reply_is_not_a_failed_calculation,
+        ),
         ("bridge fail-closed input", test_bridge_fail_closed_input),
         (
             "Phase 0 reporting promotion",

@@ -188,6 +188,11 @@ psa.run();
   over the rich and lean amine (Kent-Eisenberg, within about a factor of two) with the gas. H2S is
   only checked against 1 mol acid gas per mol amine.
 - Both units accept `MEA`, `DEA`, `MDEA` and `AMDEA`. Other names throw `IllegalArgumentException`.
+- A fluid model without the amine reactions sees the bound CO2 as free gas and flashes it out of the hot lean
+  amine. Hold such a solvent as liquid with `fluid.setForceSinglePhase("AQUEOUS")` after `setMixingRule` (JSON fluid:
+  `"forceSinglePhase": "aqueous"`). It then stays liquid through the loop, except in a mixer or separator with an inlet
+  that is not held, on a column tray and in the acid gas of the regenerator. Do not hold it into a flash drum, which
+  would give no gas. A held liquid has no bubble point, so NPSHa is NaN; `setForcePhaseTypes(false)` releases it.
 - `SimpleAmineRegenerator` counts CO2 and H2S together in loadings and duty. `setLeanLoadingTarget`
   limits CO2 stripping only; H2S is stripped with the regeneration efficiency. The heating term is
   present whenever solvent flows. `getSpecificReboilerDutyMJperKgCO2()` is NaN when no CO2 is stripped;

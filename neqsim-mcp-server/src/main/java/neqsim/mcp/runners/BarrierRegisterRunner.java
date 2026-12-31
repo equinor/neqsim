@@ -15,6 +15,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.model.ApiEnvelope;
 import neqsim.process.safety.barrier.BarrierRegister;
 import neqsim.process.safety.barrier.DocumentEvidence;
 import neqsim.process.safety.barrier.PerformanceStandard;
@@ -46,6 +47,7 @@ public final class BarrierRegisterRunner {
   private static final int MAX_TEXT_CHARS = 4096;
   /** Maximum nesting depth accepted in request JSON. */
   private static final int MAX_NESTING_DEPTH = 12;
+  private static final String UNRESOLVED_REFERENCE = "is not defined in";
   /** JSON fields whose values are arrays of objects. */
   private static final Set<String> OBJECT_ARRAY_FIELDS = new HashSet<String>(
       Arrays.asList("evidence", "performanceStandards", "barriers", "safetyCriticalElements"));
@@ -99,7 +101,9 @@ public final class BarrierRegisterRunner {
       out.addProperty("advisoryBoundary",
           "Caller-supplied barrier evidence is screened for software-contract consistency only; qualified process-safety review and accountable approval remain required.");
       out.add("summary", buildSummary(parsed));
-      out.add("validation", buildValidation(parsed.register));
+      JsonObject validation = buildValidation(parsed);
+      out.add("validation", validation);
+      addQualityGate(out, validation.getAsJsonArray("findings"));
       out.add("impairedBarriers", buildImpairedBarriers(parsed.register));
       out.add("equipmentBarrierMap", buildEquipmentBarrierMap(parsed.register));
       out.add("lopaHandoff", buildLopaHandoff(parsed.register));
@@ -299,6 +303,11 @@ public final class BarrierRegisterRunner {
       if (barrier.has("id")) {
         location += " (barrier " + barrier.get("id") + ")";
       }
+      // The type decides whether the QRA handoff lowers the event frequency or the consequence, so it is never guessed.
+      if (!barrier.has("type") || barrier.get("type").isJsonNull()) {
+        violations.add(location + ": type is missing. It must be one of "
+            + Arrays.toString(SafetyBarrier.BarrierType.values()) + ".");
+      }
       checkBarrierEnum(barrier, "type", SafetyBarrier.BarrierType.class, location, violations);
       checkBarrierEnum(barrier, "status", SafetyBarrier.BarrierStatus.class, location, violations);
       if (hasNumber(barrier, "pfd") && !isFiniteProbability(barrier.get("pfd").getAsDouble())) {
@@ -308,7 +317,8 @@ public final class BarrierRegisterRunner {
   }
 
   /**
-   * Rejects invalid explicit enum values; omitted/null fields retain the documented incomplete-register defaults.
+   * Rejects invalid explicit enum values. Omitted/null fields are left to the caller: a missing status is UNKNOWN and
+   * gives a finding, and a missing type is refused separately.
    *
    * @param <E> enum type
    * @param barrier barrier definition
@@ -352,7 +362,7 @@ public final class BarrierRegisterRunner {
       JsonObject finding = new JsonObject();
       finding.addProperty("severity", "error");
       finding.addProperty("message", violation);
-      finding.addProperty("remediation", "Correct the explicit barrier field before requesting safety handoffs.");
+      finding.addProperty("remediation", "Correct or supply the barrier field before requesting safety handoffs.");
       findings.add(finding);
     }
     validation.add("findings", findings);
@@ -442,6 +452,8 @@ public final class BarrierRegisterRunner {
         SafetyBarrier barrier = parsed.barriersById.get(value);
         if (barrier != null) {
           sce.addBarrier(barrier);
+        } else {
+          parsed.addUnresolvedReference("SCE " + sce.getId(), "barrierRefs", value, "barriers");
         }
       }
     });
@@ -473,6 +485,11 @@ public final class BarrierRegisterRunner {
       parsed.register.addPerformanceStandard(standard);
       barrier.setPerformanceStandard(standard);
     }
+    // Checked last, because the embedded standard may be the one that the identifier names.
+    if (!standardId.isEmpty() && !parsed.standardsById.containsKey(standardId)) {
+      parsed.addUnresolvedReference("Barrier " + barrier.getId(), "performanceStandardId", standardId,
+          "performanceStandards");
+    }
   }
 
   /**
@@ -495,6 +512,7 @@ public final class BarrierRegisterRunner {
         standard.addEvidence(evidence);
       }
     });
+    reportUnresolvedEvidence(input, "Performance standard " + standard.getId(), parsed);
   }
 
   /**
@@ -517,6 +535,7 @@ public final class BarrierRegisterRunner {
         barrier.addEvidence(evidence);
       }
     });
+    reportUnresolvedEvidence(input, "Barrier " + barrier.getId(), parsed);
   }
 
   /**
@@ -539,6 +558,7 @@ public final class BarrierRegisterRunner {
         element.addEvidence(evidence);
       }
     });
+    reportUnresolvedEvidence(input, "SCE " + element.getId(), parsed);
   }
 
   /**
@@ -577,6 +597,22 @@ public final class BarrierRegisterRunner {
   }
 
   /**
+   * Records evidence references that name no known evidence. Called after the embedded evidence is read, because a
+   * record may refer to evidence that it carries itself.
+   *
+   * @param input JSON object carrying evidenceRefs
+   * @param owner name of the record that holds the references
+   * @param parsed parsed register context
+   */
+  private static void reportUnresolvedEvidence(JsonObject input, String owner, ParsedRegister parsed) {
+    for (JsonElement ref : optArray(input, "evidenceRefs")) {
+      if (!parsed.evidenceById.containsKey(ref.getAsString())) {
+        parsed.addUnresolvedReference(owner, "evidenceRefs", ref.getAsString(), "evidence");
+      }
+    }
+  }
+
+  /**
    * Builds top-level summary metrics.
    *
    * @param parsed parsed register context
@@ -607,15 +643,18 @@ public final class BarrierRegisterRunner {
   }
 
   /**
-   * Builds validation findings.
+   * Builds validation findings. References that name nothing come first, because a misspelled identifier is often the
+   * cause of the missing link that the register reports after it.
    *
-   * @param register barrier register
+   * @param parsed parsed register context
    * @return validation JSON
    */
-  private static JsonObject buildValidation(BarrierRegister register) {
+  private static JsonObject buildValidation(ParsedRegister parsed) {
     JsonObject validation = new JsonObject();
     JsonArray findings = new JsonArray();
-    for (String finding : register.validate()) {
+    List<String> messages = new ArrayList<String>(parsed.unresolvedReferences);
+    messages.addAll(parsed.register.validate());
+    for (String finding : messages) {
       JsonObject row = new JsonObject();
       row.addProperty("severity", severityForFinding(finding));
       row.addProperty("message", finding);
@@ -626,6 +665,41 @@ public final class BarrierRegisterRunner {
     validation.addProperty("findingCount", findings.size());
     validation.add("findings", findings);
     return validation;
+  }
+
+  /**
+   * Makes the quality gate follow the validation findings, so that the gate never passes a register that the validation
+   * calls invalid. The verdict is that of the most severe finding: {@code failed} for an error, {@code warning} for a
+   * warning, and {@code passed} only without findings. The summary quotes the first finding of that severity.
+   *
+   * @param out response to change
+   * @param findings validation findings with severity and message
+   */
+  private static void addQualityGate(JsonObject out, JsonArray findings) {
+    JsonObject worst = null;
+    for (JsonElement element : findings) {
+      JsonObject finding = element.getAsJsonObject();
+      boolean isError = "error".equals(finding.get("severity").getAsString());
+      if (worst == null || isError) {
+        worst = finding;
+      }
+      if (isError) {
+        break;
+      }
+    }
+    if (worst == null) {
+      out.add("qualityGate", ApiEnvelope.qualityGate("passed", "Calculation completed", true));
+      return;
+    }
+    String summary = worst.get("message").getAsString();
+    if (findings.size() > 1) {
+      summary += " See validation.findings for all " + findings.size() + " findings.";
+    }
+    String verdict = "error".equals(worst.get("severity").getAsString()) ? "failed" : "warning";
+    out.add("qualityGate", ApiEnvelope.qualityGate(verdict, summary, true));
+    JsonArray warnings = new JsonArray();
+    warnings.add(summary);
+    out.add("warnings", warnings);
   }
 
   /**
@@ -1071,6 +1145,9 @@ public final class BarrierRegisterRunner {
    */
   private static String remediationForFinding(String finding) {
     String text = finding.toLowerCase();
+    if (text.contains(UNRESOLVED_REFERENCE)) {
+      return "Correct the identifier, or define the referenced record in the register before it is used.";
+    }
     if (text.contains("traceable")) {
       return "Link a DocumentEvidence item with documentId/sourceReference and excerpt.";
     }
@@ -1196,11 +1273,19 @@ public final class BarrierRegisterRunner {
 
     /** Safety barriers indexed by barrier ID. */
     final Map<String, SafetyBarrier> barriersById = new LinkedHashMap<String, SafetyBarrier>();
+    final List<String> unresolvedReferences = new ArrayList<String>();
 
     /**
-     * Creates an empty parsed register context.
+     * Records a reference that names nothing in the register. The link is left out, so it has to be reported.
+     *
+     * @param owner name of the record that holds the reference
+     * @param field field with the reference
+     * @param reference identifier that was not found
+     * @param collection register collection that should define it
      */
-    ParsedRegister() {
+    void addUnresolvedReference(String owner, String field, String reference, String collection) {
+      unresolvedReferences
+          .add(owner + ": " + field + " " + reference + " " + UNRESOLVED_REFERENCE + " " + collection + ".");
     }
   }
 

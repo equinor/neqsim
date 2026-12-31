@@ -112,7 +112,7 @@ economic basis. A `REJECT_OPTION` product-quality policy makes an off-spec route
 ```java
 CashFlowEngine engine = new CashFlowEngine("NO");  // Norwegian tax regime
 engine.setCapex(5000.0, 2025);       // MUSD, year
-engine.setOpexPercentOfCapex(0.04);  // 4% of CAPEX/year
+engine.setOpexPercentOfCapex(0.04);  // fraction, 4% of CAPEX/year; added to fixed and variable OPEX, default 0.04
 engine.setOilPrice(70.0);           // USD/bbl
 engine.setGasPrice(0.30);           // USD/Sm3
 
@@ -258,15 +258,14 @@ double[] profile = gen.generate();  // Annual production (boe)
 ### Tornado Diagram (One-at-a-Time)
 
 ```java
-SensitivityAnalyzer sensitivity = new SensitivityAnalyzer(engine);
-sensitivity.addParameter("oilPrice", 50.0, 70.0, 90.0);     // low, base, high
-sensitivity.addParameter("capex", 4000.0, 5000.0, 7000.0);
-sensitivity.addParameter("recoveryFactor", 0.45, 0.55, 0.65);
-sensitivity.addParameter("opexRate", 0.03, 0.04, 0.06);
-
-Map<String, double[]> tornado = sensitivity.runTornado();
-// Returns: {"oilPrice": [npv_low, npv_base, npv_high], ...}
+SensitivityAnalyzer sensitivity = new SensitivityAnalyzer(engine, 0.08);           // discount rate
+SensitivityAnalyzer.TornadoResult tornado = sensitivity.tornadoAnalysis(0.20);     // fraction, +/-20%
+System.out.println(tornado.toMarkdownTable());
 ```
+
+It varies the oil price, the gas price, the CAPEX and the complete OPEX, one at a time and by the same fraction. The
+OPEX row names the terms in use, for example `OPEX (%CAPEX + MUSD/yr)`. If `%CAPEX` appears there and you did not mean
+it, call `setOpexPercentOfCapex(0.0)`. For other parameters or unequal ranges, change an `engine.copy()` and compare NPV.
 
 ### Monte Carlo
 
@@ -280,7 +279,7 @@ mc.run();
 
 double p10 = mc.getP10("npv");                            // low case
 double p50 = mc.getP50("npv");
-double p90 = mc.getP90("npv");                            // high case
+double p90 = mc.getP90("npv");                            // high case; SPE-PRMS and PscBidEconomics call it P10
 double probabilityOfLoss = 1.0 - mc.getProbabilityPositiveNpv();
 ```
 

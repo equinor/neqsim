@@ -280,6 +280,10 @@ public class SimpleTray extends neqsim.process.equipment.mixer.Mixer implements 
       throw new IllegalStateException("Tray " + getName() + " has no inlet streams");
     }
     SystemInterface thermoSystem2 = streams.get(0).getThermoSystem().clone();
+    if (thermoSystem2.getForcedSinglePhaseType() != null) {
+      // A tray needs vapour and liquid, so a feed that is held as one phase may split here.
+      thermoSystem2.setForcePhaseTypes(false);
+    }
     if (thermoSystem2.doMultiPhaseCheck()) {
       changeTo2Phase = true;
       thermoSystem2.setMultiPhaseCheck(false);

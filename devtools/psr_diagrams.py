@@ -26,6 +26,8 @@ import os
 import unicodedata
 from xml.sax.saxutils import escape as _xml_escape
 
+import psr_symbols
+
 log = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -463,6 +465,7 @@ LEGEND_NAMES = {
     "recycle": "Numerical recycle element, not physical equipment",
     "pipe": "Pipe",
     "reactor": "Reactor",
+    **{key: shape.legend for key, shape in psr_symbols.SHAPES.items()},
     "generic": "Equipment type without a dedicated symbol (generic box; NeqSim class under the tag)",
 }
 
@@ -476,8 +479,17 @@ class _Sym:
         self.h = h
         self.shape = shape
         self.extra = extra  # 'heating utility' | 'cooling utility' | 'utility side' | 'power' | None
-        self.shaft_label = "driver (not modelled)"
+        self.shaft_label = (
+            "load (not modelled)" if key == "expander" else "driver (not modelled)"
+        )
         self.loads = []
+        # Set for the symbols that psr_symbols.SHAPES describes as data.
+        self.described = psr_symbols.SHAPES.get(key)
+
+    @property
+    def side(self):
+        """Width (mm) of the parts drawn to the right of the outline."""
+        return self.described.side if self.described else 0.0
 
     def edge_half(self, dy):
         """Half-width of the symbol outline at vertical offset ``dy`` from its centre."""
@@ -500,6 +512,10 @@ class _Sym:
             return math.sqrt(max(r * r - d * d, 0.0)) if d < r else 0.0
         if s == "bus":
             return 0.0
+        if s == "ellipse":
+            return w / 2.0 * math.sqrt(max(1.0 - (2.0 * dy / h) ** 2, 0.0))
+        if self.described:
+            return w / 2.0 * self.described.port_width
         return w / 2.0
 
     def offsets(self, side, ranks):
@@ -512,6 +528,8 @@ class _Sym:
                 return [-0.25 * self.h if ranks[0] == 0 else 0.25 * self.h]
             top = self.h / 2.0 - 2.5
             return [-top + i * (2 * top) / (m - 1) for i in range(m)]
+        if side == "in" and any(rank != 1 for rank in ranks):
+            return self._column_inlet_offsets(ranks)
         if self.key == "exchanger" and m > 1:
             # two-stream exchanger: spread the hot and cold side ports over the shell height so that they do not
             # crowd (pfd-check PORT_CROWDED needs > 5.1 units; PORT_PITCH alone gives 4.5)
@@ -523,8 +541,63 @@ class _Sym:
             return [-3.0, 3.0]
         return [(i - (m - 1) / 2.0) * PORT_PITCH for i in range(m)]
 
+    def _column_inlet_offsets(self, ranks):
+        """Column inlets: rank 0 near the top, rank 2 near the bottom, rank 1 around mid height.
+
+        ``ranks`` is sorted from top to bottom. When the groups would come closer than one port pitch, as on a small
+        column with many inlets, all inlets are spread evenly instead. The order is then still right.
+        """
+        limit = 0.36 * self.h
+        top, middle, bottom = (ranks.count(r) for r in (0, 1, 2))
+        offsets = [-limit + i * PORT_PITCH for i in range(top)]
+        offsets += [(i - (middle - 1) / 2.0) * PORT_PITCH for i in range(middle)]
+        offsets += [limit - (bottom - 1 - i) * PORT_PITCH for i in range(bottom)]
+        if all(b - a >= PORT_PITCH - 1e-9 for a, b in zip(offsets, offsets[1:])):
+            return offsets
+        step = 2 * limit / (len(ranks) - 1)
+        return [-limit + i * step for i in range(len(ranks))]
+
+    def _draw_described(self, cx, cy):
+        """Draw a symbol of ``psr_symbols.SHAPES``: scale every part from fractions to mm."""
+        hw, hh = self.w / 2.0, self.h / 2.0
+
+        def points(fractions):
+            return [(cx + x * hw, cy + y * hh) for x, y in fractions]
+
+        els = []
+        for kind, *args in self.described.parts:
+            if kind == "outline":
+                if self.shape == "circle":
+                    els.append(_circle(cx, cy, hw))
+                else:
+                    radius = {"capv": hw, "caph": hh}.get(self.shape, 1.0)
+                    els.append(_rect(cx - hw, cy - hh, self.w, self.h, rx=radius))
+            elif kind == "poly":
+                els.append(_polygon(points(args[0])))
+            elif kind == "solid":
+                els.append(_polygon(points(args[0]), fill=INK))
+            elif kind == "line":
+                els.append(_polyline(points(args[0])))
+            elif kind == "dashed":
+                els.append(_dashed_poly(points(args[0])))
+            elif kind == "text":
+                els.append(_text(cx, cy + 1.4, args[0], 4.0, "middle", bold=True))
+            else:
+                # Circles have a radius in fractions of the half width, so that they stay round.
+                (x, y), r = points([args[0]])[0], args[1] * hw
+                if kind == "disc":
+                    els.append(_circle(x, y, r))
+                elif kind == "dot":
+                    els.append(_circle(x, y, r, fill=INK))
+                else:  # coil
+                    zigzag = ((-1, 0), (-0.4, -0.5), (0.4, 0.5), (1, 0))
+                    els.append(_polyline([(x + a * r, y + b * r) for a, b in zigzag]))
+        return els
+
     def draw(self, cx, cy):
         """Return SVG strings drawing the symbol centred at (cx, cy)."""
+        if self.described:
+            return self._draw_described(cx, cy)
         w, h, k = self.w, self.h, self.key
         e = []
         if k in ("sep2", "sep3"):
@@ -752,7 +825,23 @@ class _Sym:
         return self.edge_below(dx)
 
 
-def make_symbol(category, java_class="", scale=1.0, n_in=1, n_out=1):
+def _described_symbol(key, category, scale, n_ports):
+    """Symbol of ``psr_symbols.SHAPES``, with the utility or shaft interface that the category has."""
+    shape = psr_symbols.SHAPES[key]
+    height = shape.height * scale
+    if shape.grows:
+        height = max(height, (n_ports - 1) * PORT_PITCH + 5.0)
+    utility = {
+        "heater": "heating utility",
+        "cooler": "cooling utility",
+        "compressor": "power",
+        "expander": "power",
+        "pump": "power",
+    }.get(category)
+    return _Sym(key, shape.width * scale, height, shape.outline, utility)
+
+
+def make_symbol(category, java_class="", scale=1.0, n_in=1, n_out=1, symbol=None):
     """Create the schematic symbol for an equipment category.
 
     Args:
@@ -761,10 +850,22 @@ def make_symbol(category, java_class="", scale=1.0, n_in=1, n_out=1):
         scale: symbol scale factor (0.6 .. 1.0).
         n_in: number of inlet streams (drives mixer bar height).
         n_out: number of outlet streams.
+        symbol: symbol from ``psr_symbols.find_symbol``; None derives it from the category and the class name.
 
     Returns:
         A ``_Sym`` instance.
     """
+    if symbol in psr_symbols.SHAPES:
+        return _described_symbol(symbol, category, scale, max(n_in, n_out, 1))
+    if symbol in ("sep2", "sep3", "scrubber"):
+        category = "separator"
+        java_class = {"sep3": "ThreePhase", "scrubber": "Scrubber"}.get(symbol, "")
+    elif symbol is not None and symbol != category:
+        # A dedicated symbol for a unit without the matching calculations: no utility or shaft results to show.
+        sym = make_symbol("other" if symbol == "generic" else symbol, "", scale, n_in, n_out)
+        if not (sym.extra == "power" and category in ("compressor", "expander", "pump")):
+            sym.extra = None
+        return sym
     s = scale
     cat = category
     jc = java_class or ""
@@ -838,6 +939,8 @@ class _Node:
         self.cy = 0.0
         self.fixed_out = False
         self.out_rank = {}
+        # Column inlets: 0 near the top, 1 at mid height, 2 near the bottom.
+        self.in_rank = {}
         # Signed vertical nozzle direction. The layout routes from the elbow,
         # while the drawing and layout spec start at the physical nozzle.
         self.vertical_out = {}
@@ -1116,6 +1219,12 @@ def _frac(node, key, side):
     if side == "out" and node.fixed_out:
         ranked = sorted(keys, key=lambda k: (node.out_rank.get(k, 1), keys.index(k)))
         r = ranked.index(key)
+    elif side == "in":
+        # Only columns have inlets with a fixed height. Elsewhere the inlets are free and follow the layer order.
+        if not node.in_rank:
+            return 0.0
+        ranked = sorted(keys, key=lambda k: (node.in_rank.get(k, 1), keys.index(k)))
+        r = ranked.index(key)
     else:
         r = keys.index(key) if key in keys else 0
     return ((r + 0.5) / len(keys) - 0.5) * 0.8
@@ -1145,7 +1254,9 @@ def _gap_crossings(segs, pos, nl):
     """Exact number of segment crossings between adjacent layers for the current order."""
     by_gap = [[] for _ in range(max(nl - 1, 0))]
     for a, b, e in segs:
-        by_gap[a.layer].append((pos[a.id] + _frac(a, e.key, "out"), pos[b.id]))
+        by_gap[a.layer].append(
+            (pos[a.id] + _frac(a, e.key, "out"), pos[b.id] + _frac(b, e.key, "in"))
+        )
     return _count_crossings(None, None, by_gap)
 
 
@@ -1242,7 +1353,7 @@ def _order_layers(layout, sweeps=12, mode="refined"):
     up = {}
     down = {}
     for a, b, e in segs:
-        down.setdefault(a.id, []).append((b, 0))
+        down.setdefault(a.id, []).append((b, _frac(b, e.key, "in")))
         up.setdefault(b.id, []).append((a, _frac(a, e.key, "out")))
     pos = _layer_positions(layers)
     initial = [list(layer) for layer in layers]
@@ -1353,17 +1464,17 @@ def _assign_ports(layout, final=False):
                     ny = (e.chain[1] if side == "out" else e.chain[-2]).cy
                 ys.setdefault(e.key, []).append(ny)
             base = list(n.order[side])
-            if side == "out" and n.fixed_out:
-                order = sorted(
-                    base, key=lambda k: (n.out_rank.get(k, 1), base.index(k))
-                )
+            fixed = n.fixed_out if side == "out" else bool(n.in_rank)
+            rank = n.out_rank if side == "out" else n.in_rank
+            if fixed:
+                order = sorted(base, key=lambda k: (rank.get(k, 1), base.index(k)))
             else:
                 order = sorted(
                     base, key=lambda k: (_mean(ys.get(k, [n.cy])), base.index(k))
                 )
             n.order[side] = order
             if n.sym is not None:
-                ranks = [n.out_rank.get(k, 1) for k in order]
+                ranks = [rank.get(k, 1) for k in order]
                 offs = n.sym.offsets(side, ranks)
             elif len(order) > 1:
                 pitch = n.payload.get("pitch", PORT_PITCH)
@@ -2117,6 +2228,14 @@ class _Unit:
         self.ins = list(e.get("inlet_streams") or [])
         self.outs = list(e.get("outlet_streams") or [])
         self.outlet_phases = e.get("outlet_phases") or {}
+        self.inlet_phases = e.get("inlet_phases") or {}
+        # Data files from before the "symbol" field: use the class name.
+        self.symbol = e.get("symbol") or psr_symbols.find_symbol(
+            [self.java_class], self.category
+        )
+        self.equipment_type = e.get("equipment_type") or psr_symbols.equipment_type(
+            [self.java_class]
+        )
         self.loads = e.get("driven_tags") or []
 
 
@@ -2276,6 +2395,11 @@ class _Plan:
 
 
 def _desc_word(u):
+    if u.equipment_type and (
+        u.symbol in psr_symbols.SHAPES
+        or (u.category == "other" and u.symbol != psr_symbols.GENERIC)
+    ):
+        return _short(u.equipment_type, 34)
     if u.category == "separator":
         if "ThreePhase" in u.java_class:
             return "3-phase separator"
@@ -2316,6 +2440,27 @@ def _clean_equipment_data(equipment_data):
 
 
 NOZZLE_STUB = 3.0
+
+
+def _column_inlet_ranks(model, u):
+    """Height of the column inlets: ``{stream: 0 near the top, 2 near the bottom}``.
+
+    Gas and liquid flow against each other: gas enters an absorber or stripper at the bottom and the solvent at the
+    top. A regenerator gets its rich solvent near the top. Feeds of other tray columns enter at a tray that the data
+    do not name, so they stay at mid height.
+    """
+    inlets = model.unit_in[u.tag]
+    ranks = {}
+    for sid in inlets:
+        phase = u.inlet_phases.get(sid)
+        if phase is None and u.symbol == "column_packed":
+            # No nozzle information. A single inlet says nothing about the other one, so it is not moved.
+            phase = model.outlet_phase(u, sid)[0] if len(inlets) > 1 else None
+        if phase == "gas":
+            ranks[sid] = 2
+        elif phase in ("liquid", "oil", "aqueous"):
+            ranks[sid] = 0
+    return ranks
 
 
 def _vessel_ports(model, u, n):
@@ -2368,6 +2513,7 @@ def _unit_node(model, u, scale):
         scale,
         len(model.unit_in[u.tag]),
         len(model.unit_out[u.tag]),
+        u.symbol,
     )
     if u.tag in model.shaft_labels:
         sym.shaft_label = model.shaft_labels[u.tag]
@@ -2377,7 +2523,8 @@ def _unit_node(model, u, scale):
     desc = _desc_word(u)
     data_lines = (getattr(model, "eq_data", None) or {}).get(u.tag, [])
     data_w = max([text_w(t, EQ_FS) for t in data_lines], default=0.0)
-    w = max(sym.w, tag_w, text_w(desc, DESC_FS), sym.extra_width(), data_w) + 2.0
+    symbol_w = sym.w + 2.0 * sym.side
+    w = max(symbol_w, tag_w, text_w(desc, DESC_FS), sym.extra_width(), data_w) + 2.0
     above = sym.h / 2.0 + len(lines) * 3.1 + 0.9
     below = (
         sym.h / 2.0
@@ -2404,6 +2551,8 @@ def _unit_node(model, u, scale):
     )
     if u.category in ("separator", "column"):
         _vessel_ports(model, u, n)
+    if u.category == "column":
+        n.in_rank = _column_inlet_ranks(model, u)
     return n
 
 
@@ -2950,6 +3099,12 @@ def _mini_symbol(key):
     """Small symbol for the legend (cached)."""
     if key in _MINI:
         return _MINI[key]
+    if key in psr_symbols.SHAPES:
+        big = _described_symbol(key, None, 1.0, 1)
+        full_width = big.w + 2.0 * big.side
+        _MINI[key] = _described_symbol(key, None, min(0.5, 6.4 / max(full_width, big.h)), 1)
+        _MINI[key].h = big.h * _MINI[key].w / big.w
+        return _MINI[key]
     spec = {
         "sep2": ("separator", ""),
         "sep3": ("separator", "ThreePhaseSeparator"),
@@ -3013,7 +3168,8 @@ def _render_unit(n):
     sym = n.sym
     cx, cy = n.cx, n.cy
     els = sym.draw(cx, cy)
-    rects = [(cx - sym.w / 2, cy - sym.h / 2, cx + sym.w / 2, cy + sym.h / 2)]
+    right = cx + sym.w / 2 + sym.side
+    rects = [(cx - sym.w / 2, cy - sym.h / 2, right, cy + sym.h / 2)]
     lines = n.payload["lines"]
     y_last = cy - sym.h / 2.0 - 0.9 - n.top_clearance
     y0 = y_last - (len(lines) - 1) * 3.1

@@ -316,6 +316,36 @@ def test_unqualified_barrier_is_not_credited(client):
         "missing evidence was not reported",
         result,
     )
+    require(
+        result.get("qualityGate", {}).get("verdict") == "warning",
+        "the gate passed a register that is not valid",
+        result,
+    )
+
+
+def test_gate_follows_validation_findings(client):
+    request = valid_register()
+    request["register"]["barriers"][0]["performanceStandardId"] = "PS-UNKNOWN"
+    response = client.call_barriers(request)
+    result = payload(response)
+    gate = response.get("qualityGate", {})
+    require(
+        result.get("status") == "success", "advisory finding became an error", result
+    )
+    require(
+        response.get("validation", {}).get("valid") is False, "finding lost", result
+    )
+    require(gate.get("verdict") == "warning", "gate ignored the finding", result)
+    require(
+        "B-1" in gate.get("summary", "") and "PS-UNKNOWN" in gate.get("summary", ""),
+        "gate summary does not name the barrier and the reference",
+        gate,
+    )
+    require(response.get("warnings"), "the finding is not in warnings", response)
+
+    request = valid_register()
+    request["register"]["barriers"][0].pop("type")
+    assert_error(client.call_barriers(request), "INVALID_INPUT")
 
 
 def test_fail_closed_types_and_numbers(client):
@@ -405,6 +435,7 @@ def main():
             test_catalog_schema_and_example,
             test_traceable_and_impaired_accounting,
             test_unqualified_barrier_is_not_credited,
+            test_gate_follows_validation_findings,
             test_fail_closed_types_and_numbers,
             test_invalid_barrier_values_fail_quality_gate,
             test_collection_text_and_request_bounds,
@@ -414,7 +445,7 @@ def main():
             scenario(client)
     finally:
         client.close()
-    print("PASS: bounded barrier-register packaged-MCP qualification (8 scenarios)")
+    print("PASS: bounded barrier-register packaged-MCP qualification (9 scenarios)")
 
 
 if __name__ == "__main__":

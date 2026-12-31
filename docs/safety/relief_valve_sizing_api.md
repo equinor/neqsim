@@ -239,8 +239,38 @@ $K_v$, and overpressure correction before selecting a standard orifice.
 `getVolumeFlowRate()`, `getRecommendedOrifice()`, `getSelectedAreaIn2()`, `getDischargeCoefficient()`,
 `getBackPressureCorrectionFactor()`, and `getViscosityCorrectionFactor()`. It does not contain a $K_c$ field.
 `getMassFlowRate()` is the required flow. The number of valves and the capacity getters are the same as for gas.
-For several valves the viscosity correction is calculated again for the flow through one valve, because a smaller
-orifice has a lower Reynolds number.
+
+### Viscosity correction
+
+The correction factor is
+
+$$K_v=\left(0.9935+\frac{2.878}{Re^{0.5}}+\frac{342.75}{Re^{1.5}}\right)^{-1}$$
+
+API 520 takes the Reynolds number from the **selected standard orifice**, not from the calculated area. The method does
+this in three steps:
+
+1. Calculate the required area without $K_v$.
+2. Take the smallest standard orifice that covers it, and calculate $Re$ and $K_v$ for the flow in that orifice.
+3. Divide the area from step 1 by $K_v$. If the result is larger than the orifice, repeat step 2 with the next size.
+
+If no orifice is large enough, one more valve is added, and each valve gets an equal share of the flow.
+`getViscosityCorrectionFactor()`, `getReynoldsNumber()`, `getSelectedAreaIn2()` and the required area belong together, so
+the correction can be checked by hand. For several valves the required area is the sum for all valves.
+
+Example: 0.012 m³/s of oil with 900 kg/m³, 10 bara set pressure, 10 % overpressure and 1.013 bara back pressure.
+
+| Viscosity [Pa·s] | $K_v$ | Required area [mm²] | Orifice |
+| --- | --- | --- | --- |
+| 0.001 | 1.000 | 393.8 | H |
+| 1 | 0.874 | 450.7 | H |
+| 2 | 0.803 | 490.4 | H |
+| 5 | 0.572 | 688.0 | J |
+
+$K_v$ is not taken below 0.2 ($Re$ about 22). `isViscosityCorrectionAtLimit()` is then true and `validateSizing(...)`
+says that the area can be too small. A viscosity of zero or less means no correction.
+
+NeqSim 3.32.0 and earlier took the Reynolds number from the calculated area. This gave 592.7 mm² instead of 688.0 mm² for
+the 5 Pa·s oil. Calculate areas for thick liquids again.
 
 ## Two-phase omega-method screening
 

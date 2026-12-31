@@ -206,9 +206,23 @@ double radiation = flare.getRadiationAtDistance(100.0);  // W/m² at 100m
 // Set tip diameter for velocity calculations
 flare.setTipDiameter(0.5);  // m
 
-// Get tip velocity
-double tipVelocity = flare.getTipVelocity();  // m/s
+// Get tip velocity and the state used for dispersion screening
+var tip = flare.getDispersionSurrogate();
+double tipVelocity = tip.getExitVelocityMs();  // m/s
+Double tipPressure = tip.getTipExitPressureBar();  // bara; null without flow
+Double tipMach = tip.getTipMachNumber();  // null if no gas or no flow
 ```
+
+For the simple `Flare`, the inlet fluid is cloned and flashed at its supplied temperature and standard
+atmospheric pressure (1.01325 bara), using the same tip-state calculation as `FlareStack`. The velocity and
+momentum flux use the density in the opening, not the density at header pressure. If the specified rate
+would exceed the gas speed of sound at atmospheric pressure, the screening calculation increases opening
+pressure until Mach is one.
+The result reports the opening density, gas-phase Mach number and whether the flashed state is all gas.
+The inlet-pressure comparison is only a necessary pressure check; it does not account for tip or header losses.
+A diameter must be finite and strictly positive. With zero flow, the velocity and momentum flux are zero and
+the opening-state fields are absent. The assumed temperature, multiphase mean density and isothermal
+sonic calculation are screening approximations, not a validated expansion, capacity or dispersion design.
 
 ---
 

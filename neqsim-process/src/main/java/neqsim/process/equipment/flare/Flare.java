@@ -46,6 +46,9 @@ public class Flare extends TwoPortEquipment {
   private double radiantFraction = 0.18; // fraction of heat to radiation
   private double tipDiameter = 0.3; // m, used for dispersion surrogate
 
+  /** Standard atmospheric pressure for the simple flare tip screening. */
+  private static final double TIP_AMBIENT_PRESSURE_BARA = 1.01325;
+
   private double designHeatDutyCapacityW = Double.NaN;
   private double designMassFlowCapacityKgS = Double.NaN;
   private double designMolarFlowCapacityMoleS = Double.NaN;
@@ -301,9 +304,13 @@ public class Flare extends TwoPortEquipment {
    * Set flare tip diameter used for exit velocity and dispersion surrogate estimates.
    *
    * @param tipDiameter tip diameter in meters
+   * @throws IllegalArgumentException if the diameter is not finite and positive
    */
   public void setTipDiameter(double tipDiameter) {
-    this.tipDiameter = Math.max(1.0e-4, tipDiameter);
+    if (!Double.isFinite(tipDiameter) || tipDiameter <= 0.0) {
+      throw new IllegalArgumentException("Flare: tip diameter must be finite and positive, got " + tipDiameter);
+    }
+    this.tipDiameter = tipDiameter;
   }
 
   /**
@@ -411,19 +418,25 @@ public class Flare extends TwoPortEquipment {
   }
 
   /**
-   * Build a dispersion surrogate descriptor for a specified mass and molar rate.
+   * Build a dispersion surrogate descriptor for a specified mass and molar rate. The inlet fluid is cloned and flashed
+   * at its temperature and 1.01325 bara, or at the sonic opening pressure if required. This is an isothermal screening
+   * estimate, not a relief-path expansion or vendor capacity calculation.
    *
    * @param massRateKgS mass flow in kg/s
    * @param molarRateMoleS molar flow in mole/s
    * @return surrogate DTO with momentum-like metrics
    */
   public FlareDispersionSurrogateDTO getDispersionSurrogate(double massRateKgS, double molarRateMoleS) {
-    double density = (inStream != null) ? inStream.getThermoSystem().getDensity("kg/m3") : 1.0;
-    density = Math.max(1.0e-3, density);
-    double area = Math.PI * tipDiameter * tipDiameter / 4.0;
-    area = Math.max(1.0e-6, area);
-    double velocity = Math.max(0.0, massRateKgS / (density * area));
-    double momentumFlux = density * velocity * velocity;
+    if (!Double.isFinite(massRateKgS) || massRateKgS < 0.0) {
+      throw new IllegalArgumentException("Flare: mass rate must be finite and nonnegative");
+    }
+    if (massRateKgS > 0.0 && inStream == null) {
+      throw new IllegalStateException("Flare " + getName() + ": an inlet fluid is required for tip flow screening");
+    }
+    FlareTipFlow.State state = massRateKgS > 0.0 ? FlareTipFlow.calculate(inStream.getThermoSystem(), massRateKgS,
+        tipDiameter, TIP_AMBIENT_PRESSURE_BARA, "Flare " + getName()) : null;
+    double velocity = state == null ? 0.0 : state.velocity();
+    double momentumFlux = state == null ? 0.0 : state.density() * velocity * velocity;
     double massPerMomentum = (massRateKgS > 1.0e-12) ? momentumFlux / massRateKgS : 0.0;
     double referenceMassRate = inStream != null ? inStream.getFlowRate("kg/sec") : 0.0;
     double standardVolumeRate = 0.0;
@@ -433,7 +446,9 @@ public class Flare extends TwoPortEquipment {
     }
 
     return new FlareDispersionSurrogateDTO(massRateKgS, molarRateMoleS, velocity, momentumFlux, massPerMomentum,
-        standardVolumeRate);
+        standardVolumeRate, state == null ? null : state.pressureBar(), state == null ? null : state.density(),
+        state == null || Double.isNaN(state.mach()) ? null : state.mach(), state == null ? null : state.gasOnly(),
+        state == null ? null : inStream.getPressure("bara") >= state.pressureBar());
   }
 
   /**

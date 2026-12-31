@@ -13,6 +13,8 @@ import neqsim.mcp.model.FieldUnits;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonNull;
+import com.google.gson.JsonPrimitive;
 import com.google.gson.JsonParser;
 
 /**
@@ -420,6 +422,100 @@ class ReportRunnerTest {
   }
 
   @Test
+  void bridgeAndReportReadTheReplyAsObjectOrAsText() {
+    for (String reply : new String[] {
+        "{\"status\":\"success\",\"fluid\":{\"conditions\":{\"temperature_K\":300.0,\"pressure_bara\":42.0}},"
+            + "\"qualityGate\":{\"verdict\":\"passed\"}}",
+        "{\"status\":\"error\",\"errors\":[{\"code\":\"X\",\"message\":\"Negative temperature\"}]}"}) {
+      assertEquals(TaskWorkflowBridge.run(requestWith("toolOutput", JsonParser.parseString(reply))),
+          TaskWorkflowBridge.run(requestWith("toolOutput", new JsonPrimitive(reply))));
+      JsonObject fromObject = report(requestWith("data", JsonParser.parseString(reply)));
+      JsonObject fromText = report(requestWith("data", new JsonPrimitive(reply)));
+      fromObject.remove("generatedAt");
+      fromText.remove("generatedAt");
+      // The Markdown text has the time of the report too.
+      fromObject.remove("markdown");
+      fromText.remove("markdown");
+      assertEquals(fromObject, fromText);
+    }
+    // A failed source given as text is still told apart from an argument that could not be read.
+    JsonObject failed = JsonParser
+        .parseString(TaskWorkflowBridge.run(requestWith("toolOutput", new JsonPrimitive("{\"status\":\"error\"}"))))
+        .getAsJsonObject();
+    assertHandoff(failed, "failed", false, "failed: status error.");
+  }
+
+  @Test
+  void unreadableReplyIsNotReportedAsAFailedCalculation() {
+    JsonArray list = new JsonArray();
+    list.add(1);
+    JsonElement[] values = {new JsonPrimitive("{\"status\":\"success\",\"flu"), new JsonPrimitive(" "),
+        new JsonPrimitive("[1]"), new JsonPrimitive("hello"), new JsonPrimitive("null"), new JsonPrimitive("5"),
+        new JsonPrimitive("true"), list, new JsonPrimitive(5), new JsonPrimitive(true)};
+    String[] reasons = {"is not valid JSON", "is empty", "it is an array", "it is a text", "it is null",
+        "it is a number", "it is true or false", "it is an array", "it is a number", "it is true or false"};
+    for (int i = 0; i < values.length; i++) {
+      assertRefusal(TaskWorkflowBridge.run(requestWith("toolOutput", values[i])), "toolOutput", reasons[i]);
+      assertRefusal(ReportRunner.run(requestWith("data", values[i])), "data", reasons[i]);
+    }
+    assertRefusal(TaskWorkflowBridge.run(requestWith("toolOutput", JsonNull.INSTANCE)), "toolOutput", "No toolOutput");
+    assertRefusal(ReportRunner.run(requestWith("data", JsonNull.INSTANCE)), "data", "No results found");
+  }
+
+  @Test
+  void unreadableRequestIsNotReportedAsAFailedCalculation() {
+    assertRefusal(TaskWorkflowBridge.run("{bad json}"), "bridgeJson", "is not valid JSON");
+    assertRefusal(TaskWorkflowBridge.run("[]"), "bridgeJson", "it is an array");
+    assertRefusal(TaskWorkflowBridge.run(null), "input", "null or empty");
+    assertRefusal(TaskWorkflowBridge.run("{\"action\":\"unknown\"}"), "action", "Use toResultsJson");
+    assertRefusal(TaskWorkflowBridge.run("{\"action\":{}}"), "field", "expected JSON type");
+    assertRefusal(ReportRunner.run("{bad json}"), "reportJson", "is not valid JSON");
+    assertRefusal(ReportRunner.run("[]"), "reportJson", "it is an array");
+    assertRefusal(ReportRunner.run("{\"title\":{}}"), "field", "expected JSON type");
+  }
+
+  @Test
+  void failedSourceOfAReportKeepsTheGateOfAFailedCalculation() {
+    JsonObject error = report("{\"data\":\"{\\\"status\\\":\\\"error\\\"}\"}");
+    assertEquals("SOURCE_FAILED", error.getAsJsonArray("errors").get(0).getAsJsonObject().get("code").getAsString());
+    // The server adds "Calculation failed", which is right here.
+    assertFalse(error.has("qualityGate"));
+  }
+
+  /**
+   * Writes a request with a tool reply.
+   *
+   * @param field name of the field with the reply
+   * @param reply reply in any JSON form
+   * @return request as JSON text
+   */
+  private static String requestWith(String field, JsonElement reply) {
+    JsonObject request = new JsonObject();
+    request.addProperty("sourceRunner", "runFlash");
+    request.add(field, reply);
+    return request.toString();
+  }
+
+  /**
+   * Checks that a refusal names the argument and the reason, and does not blame the calculation.
+   *
+   * @param reply reply of the bridge or of the report
+   * @param argument name that the refusal must have
+   * @param reason text that the refusal must have
+   */
+  private static void assertRefusal(String reply, String argument, String reason) {
+    JsonObject error = JsonParser.parseString(reply).getAsJsonObject();
+    assertEquals("error", error.get("status").getAsString());
+    assertEquals("failed", error.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertFalse(error.getAsJsonObject("validation").get("valid").getAsBoolean());
+    String summary = error.getAsJsonObject("qualityGate").get("summary").getAsString();
+    assertTrue(summary.startsWith("No calculation was judged."), summary);
+    assertTrue(summary.contains(argument) && summary.contains(reason), summary);
+    assertEquals(summary, error.getAsJsonObject("validation").get("message").getAsString());
+    assertFalse(reply.contains("com.google.gson") || reply.contains("Calculation failed"), reply);
+  }
+
+  @Test
   void taskWorkflowBridgeSaysThatTheSourceFailed() {
     JsonObject response = bridge("{\"status\":\"error\",\"error\":\"Flash did not converge\",\"data\":{}}", "");
     assertEquals("success", response.get("status").getAsString());
@@ -475,17 +571,17 @@ class ReportRunnerTest {
   @Test
   void taskWorkflowBridgeAlwaysSetsAcceptanceForAPassedSource() {
     String clean = "Results generated via runFlash tool.";
-    JsonObject response = bridge(
-        "{\"status\":\"success\",\"validation\":{\"valid\":true,\"phase\":\"input_and_flash\"},"
-            + "\"qualityGate\":{\"verdict\":\"passed\"}}",
-        "");
+    JsonObject response = bridge("{\"status\":\"success\",\"fluid\":{\"conditions\":{\"temperature_K\":300.0}},"
+        + "\"validation\":{\"valid\":true,\"phase\":\"input_and_flash\"},"
+        + "\"qualityGate\":{\"verdict\":\"passed\"}}", "");
     assertHandoff(response, "passed", true, clean);
     JsonObject validation = response.getAsJsonObject("resultsJson").getAsJsonObject("validation");
     assertEquals("input_and_flash", validation.get("phase").getAsString());
     assertFalse(validation.has("acceptance_note"));
 
     // Fields of an unexpected type must not stop the conversion.
-    response = bridge("{\"status\":\"success\",\"validation\":\"PASS\",\"qualityGate\":{\"verdict\":null}}", "");
+    response = bridge("{\"status\":\"success\",\"fluid\":{\"conditions\":{\"temperature_K\":300.0}},"
+        + "\"validation\":\"PASS\",\"qualityGate\":{\"verdict\":null}}", "");
     assertHandoff(response, "passed", true, clean);
     assertEquals("PASS",
         response.getAsJsonObject("resultsJson").getAsJsonObject("validation").get("source_validation").getAsString());

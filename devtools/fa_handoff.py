@@ -187,7 +187,11 @@ def two_fluid_profile(response, segments_in_order, name="TwoFluidPipe"):
                     "simulationTimeSeconds",
                     "inletPressureBara",
                     "outletPressureBara",
+                    "hydrateRiskAssessed",
+                    "hydrateFormationTemperatureC",
                     "hydrateRiskSectionCount",
+                    "waxRiskAssessed",
+                    "waxAppearanceTemperatureC",
                     "hasWaxRisk",
                     "outletSlugCount",
                 )

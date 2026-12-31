@@ -716,6 +716,9 @@ public class JsonProcessExporter {
     if (fluid.doSolidPhaseCheck()) {
       exportSelectedSolid(fluid, fluidJson);
     }
+    if (fluid.getForcedSinglePhaseType() != null) {
+      fluidJson.addProperty("forceSinglePhase", fluid.getForcedSinglePhaseType().getDesc());
+    }
 
     if (fluid.getPhase(0) != null) {
       fluidJson.addProperty("useVolumeCorrection", fluid.getPhase(0).useVolumeCorrection());
@@ -1591,6 +1594,13 @@ public class JsonProcessExporter {
       if (pipe.getSurfaceTemperatureProfile() != null) {
         props.add("surfaceTemperatureProfile", toJsonArray(pipe.getSurfaceTemperatureProfile()));
       }
+      // Without its thresholds a restored pipe would report the hydrate and wax risk as not assessed.
+      if (pipe.hasHydrateFormationTemperature()) {
+        props.add("hydrateFormationTemperature", temperatureInKelvin(pipe.getHydrateFormationTemperature()));
+      }
+      if (pipe.hasWaxAppearanceTemperature()) {
+        props.add("waxAppearanceTemperature", temperatureInKelvin(pipe.getWaxAppearanceTemperature()));
+      }
     } else if (unit instanceof PipeLineInterface) {
       PipeLineInterface pipe = (PipeLineInterface) unit;
       double length = pipe.getLength();
@@ -1967,6 +1977,19 @@ public class JsonProcessExporter {
       calculatorJson.addProperty("calculationType", "antiSurge");
     }
     return calculatorJson;
+  }
+
+  /**
+   * Writes a temperature as the value and unit that a setter with a unit reads.
+   *
+   * @param temperature temperature in kelvin
+   * @return array with the value and "K"
+   */
+  private static JsonArray temperatureInKelvin(double temperature) {
+    JsonArray valueAndUnit = new JsonArray();
+    valueAndUnit.add(temperature);
+    valueAndUnit.add("K");
+    return valueAndUnit;
   }
 
   /**
