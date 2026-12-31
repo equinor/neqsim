@@ -11,35 +11,35 @@ REFERENCE_MANUAL_INDEX = DOCS_DIR / "REFERENCE_MANUAL_INDEX.md"
 EQUIPMENT_OVERVIEW = DOCS_DIR / "process" / "equipment" / "README.md"
 EQUIPMENT_INDEX = DOCS_DIR / "process" / "equipment" / "index.md"
 PROCESS_SYSTEM = (
-    REPOSITORY_ROOT / "src/main/java/neqsim/process/processmodel/ProcessSystem.java"
+    REPOSITORY_ROOT / "neqsim-process/src/main/java/neqsim/process/processmodel/ProcessSystem.java"
 )
 PROCESS_EQUIPMENT_INTERFACE = (
     REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/equipment/ProcessEquipmentInterface.java"
+    / "neqsim-process/src/main/java/neqsim/process/equipment/ProcessEquipmentInterface.java"
 )
 PROCESS_EQUIPMENT_BASE = (
     REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/equipment/ProcessEquipmentBaseClass.java"
+    / "neqsim-process/src/main/java/neqsim/process/equipment/ProcessEquipmentBaseClass.java"
 )
 TWO_PORT_INTERFACE = (
-    REPOSITORY_ROOT / "src/main/java/neqsim/process/equipment/TwoPortInterface.java"
+    REPOSITORY_ROOT / "neqsim-process/src/main/java/neqsim/process/equipment/TwoPortInterface.java"
 )
 TWO_PORT_EQUIPMENT = (
-    REPOSITORY_ROOT / "src/main/java/neqsim/process/equipment/TwoPortEquipment.java"
+    REPOSITORY_ROOT / "neqsim-process/src/main/java/neqsim/process/equipment/TwoPortEquipment.java"
 )
 SEPARATOR = (
-    REPOSITORY_ROOT / "src/main/java/neqsim/process/equipment/separator/Separator.java"
+    REPOSITORY_ROOT / "neqsim-process/src/main/java/neqsim/process/equipment/separator/Separator.java"
 )
 SAFETY_VALVE = (
-    REPOSITORY_ROOT / "src/main/java/neqsim/process/equipment/valve/SafetyValve.java"
+    REPOSITORY_ROOT / "neqsim-process/src/main/java/neqsim/process/equipment/valve/SafetyValve.java"
 )
 VALVE_CAPACITY_RESERVE_SOURCE = (
     REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/diagnostics/ValveCapacityReserveAssessment.java"
+    / "neqsim-process/src/main/java/neqsim/process/diagnostics/ValveCapacityReserveAssessment.java"
 )
 VALVE_CAPACITY_RESERVE_TEST = (
     REPOSITORY_ROOT
-    / "src/test/java/neqsim/process/diagnostics/ValveCapacityReserveAssessmentTest.java"
+    / "neqsim-process/src/test/java/neqsim/process/diagnostics/ValveCapacityReserveAssessmentTest.java"
 )
 
 

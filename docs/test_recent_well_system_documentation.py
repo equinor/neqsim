@@ -7,13 +7,13 @@ ROOT = Path(__file__).resolve().parents[1]
 WELLS_GUIDE = ROOT / "docs/process/equipment/wells.md"
 SIMULATION_GUIDE = ROOT / "docs/simulation/well_simulation_guide.md"
 WELL_SYSTEM = (
-    ROOT / "src/main/java/neqsim/process/equipment/reservoir/WellSystem.java"
+    ROOT / "neqsim-process/src/main/java/neqsim/process/equipment/reservoir/WellSystem.java"
 )
 TUBING = (
-    ROOT / "src/main/java/neqsim/process/equipment/reservoir/TubingPerformance.java"
+    ROOT / "neqsim-process/src/main/java/neqsim/process/equipment/reservoir/TubingPerformance.java"
 )
 REGRESSION = (
-    ROOT / "src/test/java/neqsim/process/equipment/reservoir/WellSystemTest.java"
+    ROOT / "neqsim-process/src/test/java/neqsim/process/equipment/reservoir/WellSystemTest.java"
 )
 
 

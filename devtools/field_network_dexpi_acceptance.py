@@ -62,14 +62,15 @@ def build_delivery(project_root: Path, delivery_directory: Path) -> dict:
     """Build the canonical mixed-fidelity field and deliver its assessed BFD.
 
     Args:
-        project_root: NeqSim source checkout containing compiled ``target/classes``.
+        project_root: NeqSim source checkout containing compiled
+            ``neqsim-process/target/classes``.
         delivery_directory: New directory for the controlled diagram delivery.
 
     Returns:
         Delivery report, canonical topology JSON and source code location.
     """
     ns = neqsim_init(project_root=project_root, verbose=False)
-    loaded_source = verify_loaded_source(project_root / "target/classes")
+    loaded_source = verify_loaded_source(project_root / "neqsim-process/target/classes")
     topology_class = ns.JClass("neqsim.process.equipment.network.FieldNetworkTopology")
     topology = topology_class("mixed SURF network")
     network = topology.getHydraulicNetwork()

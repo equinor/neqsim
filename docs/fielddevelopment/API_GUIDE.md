@@ -247,15 +247,15 @@ Keep these boundaries explicit:
 
 ## Source navigation
 
-- [`FieldConcept`](../../src/main/java/neqsim/process/fielddevelopment/concept/FieldConcept.java),
-  [`ReservoirInput`](../../src/main/java/neqsim/process/fielddevelopment/concept/ReservoirInput.java),
-  [`WellsInput`](../../src/main/java/neqsim/process/fielddevelopment/concept/WellsInput.java), and
-  [`InfrastructureInput`](../../src/main/java/neqsim/process/fielddevelopment/concept/InfrastructureInput.java)
-- [`ConceptEvaluator`](../../src/main/java/neqsim/process/fielddevelopment/evaluation/ConceptEvaluator.java) and
-  [`ConceptKPIs`](../../src/main/java/neqsim/process/fielddevelopment/evaluation/ConceptKPIs.java)
-- [`DevelopmentOptionRanker`](../../src/main/java/neqsim/process/fielddevelopment/evaluation/DevelopmentOptionRanker.java)
-- [`ConceptToProcessLinker`](../../src/main/java/neqsim/process/fielddevelopment/facility/ConceptToProcessLinker.java)
-- [`FieldLifecycleConfiguration`](../../src/main/java/neqsim/process/fielddevelopment/lifecycle/FieldLifecycleConfiguration.java)
+- [`FieldConcept`](../../neqsim-process/src/main/java/neqsim/process/fielddevelopment/concept/FieldConcept.java),
+  [`ReservoirInput`](../../neqsim-process/src/main/java/neqsim/process/fielddevelopment/concept/ReservoirInput.java),
+  [`WellsInput`](../../neqsim-process/src/main/java/neqsim/process/fielddevelopment/concept/WellsInput.java), and
+  [`InfrastructureInput`](../../neqsim-process/src/main/java/neqsim/process/fielddevelopment/concept/InfrastructureInput.java)
+- [`ConceptEvaluator`](../../neqsim-process/src/main/java/neqsim/process/fielddevelopment/evaluation/ConceptEvaluator.java) and
+  [`ConceptKPIs`](../../neqsim-process/src/main/java/neqsim/process/fielddevelopment/evaluation/ConceptKPIs.java)
+- [`DevelopmentOptionRanker`](../../neqsim-process/src/main/java/neqsim/process/fielddevelopment/evaluation/DevelopmentOptionRanker.java)
+- [`ConceptToProcessLinker`](../../neqsim-process/src/main/java/neqsim/process/fielddevelopment/facility/ConceptToProcessLinker.java)
+- [`FieldLifecycleConfiguration`](../../neqsim-process/src/main/java/neqsim/process/fielddevelopment/lifecycle/FieldLifecycleConfiguration.java)
 
 ## Verification checklist
 

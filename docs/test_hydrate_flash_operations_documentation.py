@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "thermodynamicoperations" / "hydrate_flash_operations.md"
 OPERATIONS = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "main"
     / "java"
     / "neqsim"
@@ -17,7 +17,7 @@ OPERATIONS = (
 )
 TP_HYDRATE_TEST = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"
@@ -27,7 +27,7 @@ TP_HYDRATE_TEST = (
 )
 TEMPERATURE_TEST = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"
@@ -38,7 +38,7 @@ TEMPERATURE_TEST = (
 )
 PITZER_TEST = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"

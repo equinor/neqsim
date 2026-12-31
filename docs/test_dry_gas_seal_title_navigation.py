@@ -14,10 +14,10 @@ CONDITIONING_GUIDE = (
     ROOT / "docs/process/equipment/dry_gas_seal_conditioning.md"
 )
 COMPRESSOR_SOURCE = (
-    ROOT / "src/main/java/neqsim/process/equipment/compressor"
+    ROOT / "neqsim-process/src/main/java/neqsim/process/equipment/compressor"
 )
 COMPRESSOR_TESTS = (
-    ROOT / "src/test/java/neqsim/process/equipment/compressor"
+    ROOT / "neqsim-process/src/test/java/neqsim/process/equipment/compressor"
 )
 
 

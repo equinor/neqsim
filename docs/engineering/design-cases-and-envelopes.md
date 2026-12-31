@@ -145,6 +145,24 @@ links with role `MATERIAL:liquidOut:inlet`, for example, must match exactly one 
 Inspect `getMetadata().getAsJsonObject("engineeringIntake")` for the graph revision, original sheet,
 bindings and exclusions. Keep the graph as the authoritative drawing record.
 
+With explicit inlets, `engineeringIntake.wiringSource` is `EXPLICIT_INLETS`. The register may
+omit entire units and links. Each supplied material link must identify a distinct canonical
+inlet. Supply both the direct link and its matching endpoints when including a detailed
+segment. Unsupported signal or energy coupling, inconsistent tags and orphan taps block
+preparation. A documented indicator without a tap remains an omission and has no reading.
+
+For example, a tap on a registered feed line can resolve to `feed` even if the downstream
+valve is absent from the register. A tap on the line containing the outlet segment of the
+valve resolves to `letdown.outlet`. At a feed pressure of 40 bara and a letdown setting of
+10 bara, those streams have different pressures. Linking the feed line to that outlet
+segment is a conflict, even if both pressures happen to agree in another case.
+
+On either register route, inspect `measurements` for the canonical stream reference and
+`measurementEvidence` for the supporting tap, line, segment and material edge IDs. These
+describe a location. They do not supply a measured value or validate a controller. Only
+the full graph route reports `wiringSource=REGISTER` and `materialPaths`. See
+`SteadyRegisterEvidenceTest` for both routes at 10 and 12 bara.
+
 The tests in `SteadyStateIntakeTest` cover the synthetic recycle and three-phase examples. They exercise
 a vessel on two sheets, an outlet-pressure valve and an omitted pressure indicator. This route consumes
 already merged inputs. It does not parse native drawings, prove a full equation rank, bind controllers
@@ -320,7 +338,7 @@ The documentation regression compiles this exact fence with `-source 8 -target 8
 enabled. The example uses pressure only to make isolation and governing-case selection explicit; a real design basis
 normally includes flow, composition, ambient, utilities, equipment limits, and credible accidental scenarios.
 The exact example and the policy boundaries below are covered by
-[EngineeringCaseRunnerTest](../../src/test/java/neqsim/process/engineering/designcase/EngineeringCaseRunnerTest.java).
+[EngineeringCaseRunnerTest](../../neqsim-process/src/test/java/neqsim/process/engineering/designcase/EngineeringCaseRunnerTest.java).
 
 ## Minimum controlled case definition
 

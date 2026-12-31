@@ -13,6 +13,7 @@ SCALE = 12
 INK = "#000000"
 LIBRARY = (
     Path(__file__).resolve().parents[4]
+    / "neqsim-process"
     / "src"
     / "main"
     / "resources"
@@ -85,7 +86,7 @@ def library_symbol(node, library):
         return key
     kind = node["kind"]
     text = " ".join(t.get("text", "") for t in node.get("texts", [])).lower()
-    x, y, w, h = node["bbox"]
+    _x, _y, w, h = node["bbox"]
     if kind == "vessel":
         if "scrubber" in text or "knock" in text:
             return "scrubber"
@@ -126,7 +127,10 @@ def equipment_symbol(node, require_reviewed_symbols, catalog=None, library=None)
                 f"Unknown symbol catalogue key {supplied} for {node['id']}"
             ) from exc
         if not isinstance(supplied, dict):
-            raise ValueError(f"Invalid catalogue entry for {node['id']}")
+            # Malformed layout input: callers handle one ValueError for all of it.
+            raise ValueError(  # noqa: TRY004
+                f"Invalid catalogue entry for {node['id']}"
+            )
     if kind not in NON_EQUIPMENT and (require_reviewed_symbols or supplied is not None):
         required = ("standard", "edition", "reference", "source", "reviewed_by")
         if not isinstance(supplied, dict):
@@ -236,7 +240,9 @@ def export_drawio(
         raise ValueError("Duplicate layout node ID")
     catalog = spec.get("drawio_symbol_catalog", {})
     if not isinstance(catalog, dict):
-        raise ValueError("drawio_symbol_catalog must be an object")
+        raise ValueError(  # noqa: TRY004 - malformed layout input, as above
+            "drawio_symbol_catalog must be an object"
+        )
     for identifier, node in nodes.items():
         symbol, reference = equipment_symbol(
             node, require_reviewed_symbols, catalog, library
@@ -257,7 +263,7 @@ def export_drawio(
         if node.get("tag") and not any(
             node["tag"] in label["text"] for label in node.get("texts", [])
         ):
-            x, y, w, h = node["bbox"]
+            x, y, w, _h = node["bbox"]
             text(f"tag-{identifier}", {"text": node["tag"], "bbox": [x, y - 2, w, 2]})
 
     for edge in spec["edges"]:

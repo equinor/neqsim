@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -12,6 +13,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.process.equipment.expander.Expander;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.util.report.ProcessValidator;
@@ -286,6 +288,7 @@ class SolvedProcessChecksTest {
   /**
    * A column that stopped early gives a warning, as in runProcess, because its products can be close to the solution.
    */
+  @Tag("slow")
   @Test
   void columnThatStoppedEarlyOnlyWarns() {
     ProcessSystem process = ProcessSystem.fromJsonAndRun(depropanizer(16.5, 5.0)).getProcessSystem();
@@ -778,6 +781,23 @@ class SolvedProcessChecksTest {
     assertEquals("warning".equals(expected), publicWarning, response::toString);
     assertEquals(dense ? "warning" : expected, verdict(response), response::toString);
     assertTrue(response.toString().contains(String.valueOf(outletTemperature)), response::toString);
+  }
+
+  /** The power of an expander is higher when its dry ice is calculated. */
+  @Test
+  void expanderPowerIncludesDryIce() {
+    double[] power = new double[2];
+    for (int i = 0; i < 2; i++) {
+      String field = i == 1 ? "'solidPhaseCheck':'CO2'," : "";
+      ProcessSystem process = ProcessSystem.fromJsonAndRun(("{'fluid':{'model':'SRK','temperature':[15,'C'],"
+          + "'pressure':100.0,'mixingRule':'classic'," + field + "'components':{'CO2':1.0}},'process':["
+          + "{'type':'Stream','name':'feed','properties':{'flowRate':[1.0,'kg/sec']}},"
+          + "{'type':'Expander','name':'expander','inlet':'feed','properties':{'outletPressure':[1.5,'bara'],"
+          + "'isentropicEfficiency':0.85}}]}").replace('\'', '"')).getProcessSystem();
+      power[i] = Math.abs(((Expander) process.getUnit("expander")).getPower("kW"));
+    }
+    assertEquals(40.26, power[0], 0.1);
+    assertEquals(48.64, power[1], 0.1);
   }
 
   /** Missing dry ice remains prominent when another warning already determines the multi-area quality gate. */

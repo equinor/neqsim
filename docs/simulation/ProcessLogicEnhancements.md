@@ -9,7 +9,7 @@ This document describes the enhancements made to the NeqSim process logic framew
 
 ## New Core Components Added
 
-### 1. Logic Actions (`src/main/java/neqsim/process/logic/action/`)
+### 1. Logic Actions (`neqsim-process/src/main/java/neqsim/process/logic/action/`)
 
 #### `SetValveOpeningAction.java`
 - Sets throttling valve to specific opening percentage (0-100%)
@@ -31,14 +31,14 @@ This document describes the enhancements made to the NeqSim process logic framew
 - Critical for dynamic process simulation during upsets
 - Instantaneous action
 
-### 2. Logic Conditions (`src/main/java/neqsim/process/logic/condition/`)
+### 2. Logic Conditions (`neqsim-process/src/main/java/neqsim/process/logic/condition/`)
 
 #### `ValvePositionCondition.java`
 - Monitors valve opening percentage with comparison operators
 - Supports >, >=, <, <=, ==, != with configurable tolerance
 - Essential for startup permissives and safety interlocks
 
-### 3. Scenario Execution Framework (`src/main/java/neqsim/process/util/scenario/`)
+### 3. Scenario Execution Framework (`neqsim-process/src/main/java/neqsim/process/util/scenario/`)
 
 #### `ProcessScenarioRunner.java`
 - Coordinates process system simulation with logic execution

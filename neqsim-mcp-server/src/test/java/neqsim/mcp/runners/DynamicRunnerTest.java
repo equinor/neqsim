@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -440,6 +441,7 @@ class DynamicRunnerTest {
   }
 
   /** Separate oil and interface loops hold both levels through a feed disturbance (NeqSim-Colab issue 972). */
+  @Tag("slow")
   @Test
   void oilAndInterfaceLoopsHoldBothLevels() {
     String schedule = "'boundarySchedule':{'stream':'Feed','time_seconds':[0,20,60,120],"
@@ -537,6 +539,7 @@ class DynamicRunnerTest {
   }
 
   /** A loop on the fraction gives the same run as a loop in metres with the gains scaled by the diameter. */
+  @Tag("slow")
   @Test
   void levelFractionsMatchMetres() {
     String run = "'duration_seconds':60,'timeStep_seconds':1,"

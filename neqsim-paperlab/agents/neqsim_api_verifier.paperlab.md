@@ -28,8 +28,8 @@ Read these files before analysis when they exist:
 
 - chapter markdown files with NeqSim snippets
 - chapter notebooks
-- relevant Java source files under `src/main/java/neqsim/`
-- relevant tests under `src/test/java/neqsim/`
+- relevant Java source files under `neqsim-process/src/main/java/neqsim/`
+- relevant tests under `neqsim-process/src/test/java/neqsim/`
 
 ## Workflow
 

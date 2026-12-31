@@ -136,7 +136,7 @@ public final class SchemaCatalog {
     properties.put("volume",
         valueWithUnitSchema("Volume spec for TV flash. It is the real volume: mass divided by the density in the reply",
             "Volume unit", Arrays.asList("m3/mol", "m3", "L", "cm3"), "m3/mol"));
-    properties.put("solidPhaseCheck", stringProp(SOLID_PHASE_CHECK + " TP and PH flashes only, not with ions."));
+    properties.put("solidPhaseCheck", stringProp(SOLID_PHASE_CHECK + " TP, PH and PS flashes only, not with ions."));
 
     properties.put("viscosityModel", enumProp("Phase viscosity model", TransportModels.VISCOSITY_MODELS));
     properties.put("conductivityModel",
@@ -259,8 +259,7 @@ public final class SchemaCatalog {
     petroleum.put("binaryInteractionParameters", typedArraySchema("Post-lumping comp1, comp2 and kij overrides"));
     petroleum.put("e300FilePath", stringProp("Alternative E300 fluid file on the server"));
     petroleum.put("solidPhaseCheck", stringProp(SOLID_PHASE_CHECK
-        + " The isentropic step of compressors and expanders is still without solid, "
-        + "and a separator can not separate it. Set multiPhaseCheck to true when the mixture can form two liquids."));
+        + " A separator can not separate the solid. Set multiPhaseCheck to true when the mixture can form two liquids."));
     fluid.put("properties", petroleum);
     properties.put("fluid", fluid);
 

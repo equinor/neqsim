@@ -14,7 +14,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / (
-    "src/test/resources/neqsim/thermo/mixingrule/hv-water-nitrogen"
+    "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-water-nitrogen"
 )
 SHA256 = {
     "water-in-nitrogen": "1bd37fa55ba6999e838017a75599a52d5fc0ec41ab05ab9db4d17e773158ad88",

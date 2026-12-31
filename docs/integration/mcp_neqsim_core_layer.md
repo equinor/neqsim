@@ -533,7 +533,7 @@ DiagnosticIssue issue = DiagnosticIssue.error(
 Provides ready-to-use JSON examples that LLMs use to learn input formats. In addition to
 the base `flash`, `process`, `validation`, and `safety` categories, the `tool` category has one runnable
 call for every MCP tool, with the tool name, its arguments and an optional note. The calls are in
-`src/main/resources/neqsim/mcp/tool-examples.json`. Methods such as `flashTPSimpleGas()` return the
+`neqsim-process/src/main/resources/neqsim/mcp/tool-examples.json`. Methods such as `flashTPSimpleGas()` return the
 input of a runner, while `getExample("flash", "tp-simple-gas")` returns the arguments of the MCP tool.
 
 **Usage:**

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -223,6 +224,7 @@ class ReservoirRunnerTest {
   }
 
   /** Oil in place at standard conditions, next to water given in the reservoir. */
+  @Tag("slow")
   @Test
   void oilInPlaceAtStandardConditions() {
     JsonObject data = runUndersaturatedOil("'oilInPlace_MSm3':40,").getAsJsonObject("data");
@@ -493,6 +495,7 @@ class ReservoirRunnerTest {
         + "'flowRate':{'value':6000,'unit':'Sm3/day'}}" + water + "]" + more + "}")).getAsJsonObject();
   }
 
+  @Tag("slow")
   @Test
   void balancedWaterInjectionHoldsThePressure() {
     JsonObject reply = oilField("", 6800.0);

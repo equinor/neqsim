@@ -236,8 +236,8 @@ results look normal. A `SimpleAmineRegenerator` with a reboiler colder than the 
 
 `SOLID_EXPECTED` gives `warning` when ice or dry ice would form in a stream, but the calculation has no solid. The
 temperature after a valve is then too low, and the liquid in the result does not exist. `runFlash` gives the same
-warning. Set `solidPhaseCheck` to `"CO2"` or `"water"` in the fluid, for one component only. The isentropic step of
-compressors and expanders is still without solid, a separator cannot separate it, and hydrate is not checked.
+warning. Set `solidPhaseCheck` to `"CO2"` or `"water"` in the fluid, for one component only. `runFlash` takes it
+with flash type `TP`, `PH` and `PS`. A separator cannot separate the solid, and hydrate is not checked.
 
 `EMPTY_FEED` names a feed stream without flow while other units carry flow. It is given only when a unit did not
 converge or a mass balance is open, and it does not change the gate. Check the `flowRate` of that stream first,

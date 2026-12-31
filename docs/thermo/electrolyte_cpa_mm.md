@@ -594,7 +594,7 @@ The independent hydrate verification repeats the same fluid calculation. This ma
 CO2 condensation, where switching between metastable roots can interrupt a temperature search.
 
 Measured CO2 hydrate dissociation temperatures in brine: all 57 points of Burgass et al. (2023)
-and Jibril et al. (2025), in `src/test/resources/data/chemistry_benchmarks/pitzer_co2_hydrate_dissociation.csv`.
+and Jibril et al. (2025), in `neqsim-process/src/test/resources/data/chemistry_benchmarks/pitzer_co2_hydrate_dissociation.csv`.
 No parameter was fitted to these data. The five points at 25 wt% NaCl involve salt precipitation,
 which no model here represents.
 

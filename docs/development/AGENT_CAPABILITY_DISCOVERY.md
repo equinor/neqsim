@@ -124,8 +124,12 @@ from its agent's required skills. New top-level domains must receive an explicit
 entry point. New types within existing packages inherit a navigation route only.
 
 Run agent/skill structure, API-reference, routing evaluation, plugin-build and map
-freshness checks. Regenerate the engineering-coverage snapshot after relevant
-agent/skill/source changes. The existing AI lint workflow runs the audit and tests
-so routing drift is reviewable with the code change. Add representative discovery
+freshness checks. CI regenerates the engineering-coverage snapshot when relevant
+inputs change; local regeneration is not a routine requirement. Regenerate locally
+when validating coverage changes, a fresh local MCP inventory is needed, or the
+generated file has a merge conflict. See the
+[coverage maintenance guide](ENGINEERING_CAPABILITY_COVERAGE.md) for the command
+and CI limitations. The existing AI lint workflow runs the audit and tests so
+routing drift is reviewable with the code change. Add representative discovery
 and routing cases when introducing a new capability; avoid duplicating entire
 API manuals in prompts or skills.

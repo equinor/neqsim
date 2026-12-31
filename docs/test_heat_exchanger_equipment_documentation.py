@@ -6,24 +6,24 @@ DOCS_DIR = Path(__file__).resolve().parent
 REPOSITORY_ROOT = DOCS_DIR.parent
 GUIDE = DOCS_DIR / "process" / "equipment" / "heat_exchangers.md"
 HEATER = (
-    REPOSITORY_ROOT / "src/main/java/neqsim/process/equipment/heatexchanger/Heater.java"
+    REPOSITORY_ROOT / "neqsim-process/src/main/java/neqsim/process/equipment/heatexchanger/Heater.java"
 )
 EXCHANGER = (
     REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/equipment/heatexchanger/HeatExchanger.java"
+    / "neqsim-process/src/main/java/neqsim/process/equipment/heatexchanger/HeatExchanger.java"
 )
 SPECIFIED_OUTLET_DUTY_TEST = (
     REPOSITORY_ROOT
-    / "src/test/java/neqsim/process/equipment/heatexchanger/"
+    / "neqsim-process/src/test/java/neqsim/process/equipment/heatexchanger/"
     "HeatExchangerSpecifiedOutletDutyTest.java"
 )
 CONDENSER = (
     REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/equipment/distillation/Condenser.java"
+    / "neqsim-process/src/main/java/neqsim/process/equipment/distillation/Condenser.java"
 )
 SIZING_RESULT = (
     REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/mechanicaldesign/heatexchanger/HeatExchangerSizingResult.java"
+    / "neqsim-process/src/main/java/neqsim/process/mechanicaldesign/heatexchanger/HeatExchangerSizingResult.java"
 )
 
 

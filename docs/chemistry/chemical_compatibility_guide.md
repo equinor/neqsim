@@ -62,7 +62,7 @@ ChemicalCompatibilityAssessor.Verdict verdict = assessor.getVerdict();
 // COMPATIBLE | CAUTION | INCOMPATIBLE
 ```
 
-Rules are loaded from `src/main/resources/data/chemical_compatibility_rules.csv`
+Rules are loaded from `neqsim-process/src/main/resources/data/chemical_compatibility_rules.csv`
 and cover ~30 known interactions: cationic CI + anionic SI (HIGH), CI + acid,
 phosphonate + HCl, phosphonate + high Ca, triazine + high T, etc.
 
@@ -369,4 +369,4 @@ AntiAgglomerantQualification.lookup(records, product, "F1", untested).isEmpty();
 Each condition uses exact equality in the declared units. The protocol identifier covers the loop geometry,
 shear history, cooling and restart ramp. Lookup also checks active ingredient, active percentage and carrier.
 An empty list means evidence is missing. Repeated tests at the same point retain all observations.
-The fixture is [HydrateChemicalManagementTest](../../src/test/java/neqsim/process/chemistry/hydrate/HydrateChemicalManagementTest.java).
+The fixture is [HydrateChemicalManagementTest](../../neqsim-process/src/test/java/neqsim/process/chemistry/hydrate/HydrateChemicalManagementTest.java).

@@ -103,7 +103,7 @@ and compatibility. The second group covers proposal synthesis, controls/safeguar
 study preparation, coordinated packages, and qualification evidence.
 
 The repository also contains deterministic native fixtures under
-`src/test/resources/dexpi/2.0/golden`, including the branching Plant fixture, manifest, semantic
+`neqsim-process/src/test/resources/dexpi/2.0/golden`, including the branching Plant fixture, manifest, semantic
 summary, schema provenance, and a reviewed DEXPIViewer baseline pinned to commit
 `18a17b1e38ba15a1a6ba49dd8265ddcff7c766ad`. That external baseline has eight errors and three warnings. The native
 Plant writer now has additive controlled metadata and export-options overloads. The options path can explicitly

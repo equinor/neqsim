@@ -12,7 +12,7 @@ Use `ProcessResearcher` when the topology is not yet selected and the task start
 
 Use `neqsim-optimization-and-doe` instead when an existing flowsheet topology is fixed and the question is which setpoints, equipment variables, or operating conditions optimize it. A generated candidate's internal bounded decision-variable grid is a screening layer, not the same as a general external optimizer.
 
-The API is documented in `docs/process/optimization/process-researcher.md`, and `ProcessResearcherTest` covers generated candidates, graph paths, the curated conditioning library, pruning, metrics, and exports. No `ProcessResearcher`-named runner was found under `src/main/java/neqsim/mcp`; the entry point is the Java API (also reachable through the Java classes exposed by `neqsim` Python).
+The API is documented in `docs/process/optimization/process-researcher.md`, and `ProcessResearcherTest` covers generated candidates, graph paths, the curated conditioning library, pruning, metrics, and exports. No `ProcessResearcher`-named runner was found under `neqsim-process/src/main/java/neqsim/mcp`; the entry point is the Java API (also reachable through the Java classes exposed by `neqsim` Python).
 
 ### What search means here
 

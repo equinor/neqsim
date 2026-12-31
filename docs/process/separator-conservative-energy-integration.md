@@ -69,7 +69,7 @@ timesteps:
 
 ```sh
 uv run --project devtools --locked python \
-  src/test/resources/neqsim/process/separator-energy-audit/run_energy_audit.py \
+  neqsim-process/src/test/resources/neqsim/process/separator-energy-audit/run_energy_audit.py \
   --case control --duration 300 --dt 0.25 --tracking both --conservative \
   --output target/separator-energy-audit/conservative-control-025
 ```

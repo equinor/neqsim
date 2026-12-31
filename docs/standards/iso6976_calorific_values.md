@@ -822,7 +822,7 @@ $$n_{\mathrm{tot}} = 0.931819 + 0.025618 + 0.010335 + 0.015391 = 0.983163$$
 $$x_i = n_i / n_{\mathrm{tot}}, \qquad \sum_i x_i = 1$$
 
 The component constants are from the repository's
-[ISO6976constants.csv](../../src/main/resources/data/ISO6976constants.csv)
+[ISO6976constants.csv](../../neqsim-process/src/main/resources/data/ISO6976constants.csv)
 columns MolarMass, Hsupmolar15 and srtb15. Fractions are displayed rounded;
 use the original amounts divided by their total for calculation.
 
@@ -865,7 +865,7 @@ The extra digits below support arithmetic reproduction, not measurement accuracy
 Thus this fixture gives approximately **37.54 MJ/m³ GCV** and
 **49.00 MJ/m³ superior Wobbe index**, both on the stated real 15/15 basis.
 The executable regression
-[Iso6976NumericalDocumentationTest](../../src/test/java/neqsim/standards/gasquality/Iso6976NumericalDocumentationTest.java)
+[Iso6976NumericalDocumentationTest](../../neqsim-process/src/test/java/neqsim/standards/gasquality/Iso6976NumericalDocumentationTest.java)
 compares the Java calculator with this formula chain and checks that multiplying
 every input amount by the same positive factor leaves the quality unchanged.
 The Python documentation contract recalculates the published table from the CSV.

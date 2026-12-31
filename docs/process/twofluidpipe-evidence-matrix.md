@@ -132,7 +132,7 @@ not experimental or critical-flow qualification.
 ## Executable steady and transient example
 
 The executable **TwoFluidPipeEvidenceExampleTest** in
-src/test/java/neqsim/process/equipment/pipeline runs a 5 km,
+neqsim-process/src/test/java/neqsim/process/equipment/pipeline runs a 5 km,
 0.30 m liquid-rich gas-condensate line at 50 kg/s, 60 bara and 50 degrees Celsius. It enables the
 opt-in shared slug force balance, interfacial pressure, and coupled pressure/momentum before steady
 initialization. The same object then advances ten one-second outer steps with unchanged boundaries.
@@ -212,7 +212,7 @@ horizontal acoustic pressure response and closed-flux limits. These are numerica
 boundary controls, not qualification of a static two-phase pool or physical
 hydrocarbon transfer rates.
 
-The [closed-wall reproduction record](../../src/test/resources/neqsim/process/equipment/pipeline/closed-wall-pressure/README.md) includes exact source provenance, analytical acceptance, all 12–192-cell operator data, and measured RHS cost with shared-runner limitations.
+The [closed-wall reproduction record](../../neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/closed-wall-pressure/README.md) includes exact source provenance, analytical acceptance, all 12–192-cell operator data, and measured RHS cost with shared-runner limitations.
 
 ### Interior hydrostatic pressure and signed work
 
@@ -234,7 +234,7 @@ mesh and conservation gates without changing that predeclared basis. Signed
 exactly zero, and rollback is exact. This is numerical well-balancing of a common
 mixture pressure, not validation of a stationary two-density pool, a moving
 interface, severe slugging, restart, phase-transfer rates, pigging or commercial
-parity. See the [public analytical record](../../src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-interior-pressure/README.md).
+parity. See the [public analytical record](../../neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-interior-pressure/README.md).
 
 `MultiphaseHydrostaticForceQualificationTest` adds 720 unequal-density controls
 and 48 signed gas/oil/water work controls. At initially zero velocity, a common
@@ -258,7 +258,7 @@ shifts and finite arithmetic. Its mass-positivity control has an explicit Couran
 one-sided oil absence and traces. Its internal-energy reference explicitly accounts for EOS
 versus physical-density volume work. These are API/numerical consistency controls, not independent
 EOS accuracy, translated-EOS thermodynamic qualification or elapsed pool/evaporation evidence.
-The [executed conservative-flux record](../../src/test/resources/neqsim/process/equipment/pipeline/rusanov-total-energy/README.md)
+The [executed conservative-flux record](../../neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/rusanov-total-energy/README.md)
 also records the two nonnegative donor streams, their exact net, pressure-only numerical energy
 term, stage accumulation, donor-volume pressure work and transactional component integration.
 The pipeline can select this operator explicitly on independent phase faces; production default
@@ -272,7 +272,7 @@ are qualified by `StratifiedGravityEnergyTest`: closed circular-segment formula,
 80-digit references including positive phase traces down to 1e-30, equal-density/zero-gravity
 limits, exact absence and invalid inputs, query purity and the unchanged four-field serialized
 contract. No dynamic force, energy-recovery or phase-transfer call site is added. The
-[executed energy budget](../../src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/gravity-energy/README.md)
+[executed energy budget](../../neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/gravity-energy/README.md)
 distinguishes a static potential-energy change from an elapsed drainage or evaporation result.
 Its receipt tests reject incomplete/nonfinite timing and static-budget artifacts, validate the
 fixed work counts/checksum roundoff bound, and compare all three two-cell energies against
@@ -298,7 +298,7 @@ unrepresentable geometry fails explicitly without changing the supplied depth.
 
 `StratifiedPressureMomentsTest` verifies independent angular quadrature, analytical half/full
 sections, trace limits, complement symmetry, area derivatives, serialization and signed
-finite-volume gravity/traction identities. The [executed numerical record](../../src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/README.md)
+finite-volume gravity/traction identities. The [executed numerical record](../../neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/README.md)
 retains every case, refinement and measured opt-in query cost.
 
 The default-off production switch
@@ -314,7 +314,7 @@ gas traces whose complementary liquid fraction rounds to one. Recovered nonnegat
 weights must satisfy the unchanged 1e-10 sum bound; only geometric fractions use weights divided
 by their sum, with no mutation of the conserved state. An independent 80-digit series
 inversion supplies 162 retained controls over six diameters and positive fractions down to `1e-30`.
-The [executed coupling record](../../src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/coupling/README.md)
+The [executed coupling record](../../neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/coupling/README.md)
 states the analytical references, units and commands.
 
 The enabled historical rich-gas 120 s ramp **fails**: last accepted time is 0.25 s on both meshes;

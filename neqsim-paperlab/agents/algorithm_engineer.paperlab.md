@@ -44,7 +44,7 @@ Given a research plan and literature review, you:
 | `RachfordRice` | Phase-split beta solver |
 | `Flash` | Base class with shared parameters |
 
-All in: `src/main/java/neqsim/thermodynamicoperations/flashops/`
+All in: `neqsim-process/src/main/java/neqsim/thermodynamicoperations/flashops/`
 
 Use `ThermodynamicOperations.TPflash()` for application calculations. The legacy
 `SysNewtonRhapsonTPflashNew` and current `SysNewtonRhapsonTPflash` use different
@@ -60,7 +60,7 @@ the legacy public class (issue #4212).
 | `GibbsReactorCO2` | CO2-specialized Gibbs reactor with two-stage oxidation |
 | `SulfurDepositionAnalyser` | Sulfur equilibrium + solid flash + corrosion |
 
-All in: `src/main/java/neqsim/process/equipment/reactor/`
+All in: `neqsim-process/src/main/java/neqsim/process/equipment/reactor/`
 
 **Key Gibbs reactor internals:**
 - Objective: F_i = ΔGf0(T) + RT·ln(φ_i) + RT·ln(n_i/N) + RT·ln(P) - Σλ_k·a_ik

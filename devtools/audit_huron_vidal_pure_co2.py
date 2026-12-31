@@ -8,7 +8,7 @@ import math
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "src/test/resources/neqsim/thermo/mixingrule/hv-co2-source"
+DATA = ROOT / "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-co2-source"
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument(
     "--native", type=Path, help="Native pure-co2.csv produced by the JUnit fixture"
@@ -43,6 +43,16 @@ PROFILES = [
     ),
 ]
 TEMPERATURES = [216.592, 220.0, 230.0, 250.0, 273.15, 290.0, 298.15, 301.0]
+# Recomputed pressures differ from the retained ones in the last digits between
+# platforms (math-library round-off, 8.9e-16 seen on macOS arm64).
+RETAINED_RELATIVE_TOLERANCE = 1e-12
+
+
+def matches_retained(retained, recomputed):
+    """Return whether a retained pressure equals its recomputation within round-off."""
+    return math.isclose(
+        float(retained), recomputed, rel_tol=RETAINED_RELATIVE_TOLERANCE, abs_tol=0.0
+    )
 
 
 def reference(t):
@@ -187,12 +197,12 @@ with (DATA / "pure-co2-reference.csv").open(newline="") as stream:
 assert len(projection) == len(rows) == 24
 for actual, expected in zip(projection, rows):
     assert int(actual["profile"]) == [p[0] for p in PROFILES].index(expected["profile"])
+    assert float(actual["T_K"]) == expected["T_K"], ("T_K", actual, expected)
     for a, e in (
-        ("T_K", "T_K"),
         ("independent_bara", "P_bara"),
         ("reference_bara", "reference_P_bara"),
     ):
-        assert float(actual[a]) == expected[e], (a, actual, expected)
+        assert matches_retained(actual[a], expected[e]), (a, actual, expected)
 native_summary = None
 if args.native:
     with args.native.open(newline="") as stream:
@@ -236,8 +246,15 @@ if args.native:
         assert int(observed["rule"]) in (2, 4)
         assert float(observed["start_bara"]) in (0.1, 100.0)
         assert int(observed["history"]) in range(4)
-        assert float(observed["independent_bara"]) == expected["P_bara"]
-        assert float(observed["reference_bara"]) == expected["reference_P_bara"]
+        for column, key in (
+            ("independent_bara", "P_bara"),
+            ("reference_bara", "reference_P_bara"),
+        ):
+            assert matches_retained(observed[column], expected[key]), (
+                column,
+                observed[column],
+                expected[key],
+            )
         for column, limit in (
             ("max_EOS_pressure_error_bara", 5e-7),
             ("log_fugacity_error", 1e-8),

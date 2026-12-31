@@ -243,7 +243,16 @@ def database_path():
     :return: absolute path to the component database
     """
     here = os.path.dirname(os.path.abspath(__file__))
-    return os.path.join(here, os.pardir, "src", "main", "resources", "data", "COMP.csv")
+    return os.path.join(
+        here,
+        os.pardir,
+        "neqsim-process",
+        "src",
+        "main",
+        "resources",
+        "data",
+        "COMP.csv",
+    )
 
 
 def main(argv=None):

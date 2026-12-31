@@ -16,7 +16,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 def validate_decisions(root):
     """Audit only the synthetic decision fixtures, never infer reviewer authority."""
-    schema = root / "src/main/resources/neqsim/process/safety/release/schema/release-qualification.schema.json"
+    schema = root / "neqsim-process/src/main/resources/neqsim/process/safety/release/schema/release-qualification.schema.json"
     definition = json.loads(schema.read_text(encoding="utf-8"))
     Draft202012Validator.check_schema(definition)
     formats = FormatChecker()
@@ -85,7 +85,7 @@ def main():
     root = Path(__file__).resolve().parents[1]
     validate_decisions(root)
     schema_path = root / (
-        "src/main/resources/neqsim/process/safety/release/schema/"
+        "neqsim-process/src/main/resources/neqsim/process/safety/release/schema/"
         "safety-source-term.schema.json"
     )
     schema = json.loads(schema_path.read_text(encoding="utf-8"))

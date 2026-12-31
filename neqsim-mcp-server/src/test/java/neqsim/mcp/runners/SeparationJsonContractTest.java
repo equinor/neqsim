@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -141,6 +142,7 @@ class SeparationJsonContractTest {
    *
    * @throws Exception if the example cannot be read
    */
+  @Tag("slow")
   @Test
   void transientThreeStageTrainRunsDeclaredPhilosophy() throws Exception {
     JsonObject process = JsonParser

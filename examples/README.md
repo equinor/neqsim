@@ -132,10 +132,10 @@ Have a useful example? Share it with the community:
 ## Related Resources
 
 - **Documentation**: [docs/](../docs/) - Full reference manual
-- **Tests**: [src/test/](../src/test/) - Unit test examples
+- **Tests**: [neqsim-process/src/test/](../neqsim-process/src/test/) - Unit test examples
 - **Task Solving**: [Engineering-task workflow](../docs/tutorials/solve-engineering-task.md) - Setup, analysis, validation, and reporting
 - **Java/API Setup**: [Java getting-started guide](../docs/java-getting-started.md) - Build and run against the selected NeqSim version
-- **API Source**: [Current checkout's Java packages](../src/main/java/neqsim/) - Signatures and Javadoc comments matching this repository revision
+- **API Source**: [Current checkout's Java packages](../neqsim-process/src/main/java/neqsim/) - Signatures and Javadoc comments matching this repository revision
 
 Engineering task output is created in a local output directory under the resolved
 task root (by default `<user-home>/neqsim-agentic-ai/tasks/`), not in this tracked

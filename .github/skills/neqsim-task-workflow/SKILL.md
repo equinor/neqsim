@@ -237,7 +237,7 @@ checks before writing Step 1 content:
    NeqSim codebase to find existing functionality that solves the task:
    - Consult `neqsim-capability-map`, then use
      `semantic_search` / `grep_search` / `file_search` over
-     `src/main/java/neqsim/` for the relevant classes (equipment, EOS,
+     `neqsim-process/src/main/java/neqsim/` for the relevant classes (equipment, EOS,
      standards, mechanical design).
    - Prefer an existing NeqSim class over a simplified Python correlation.
    - Record in `notes.md` which NeqSim classes/methods will be used, and note
@@ -287,7 +287,7 @@ checks before writing Step 1 content:
        --json --out step1_scope_and_research/agent_plan.json
    ```
 
-     Then search `src/main/java/neqsim/`, neighboring
+     Then search `neqsim-process/src/main/java/neqsim/`, neighboring
      JUnit tests, and the locally resolved NeqSim dependency/JAR for the required
      equipment, thermodynamics, standards, safety, mechanical-design, and utility
      functionality. Verify constructors, method signatures, units, limitations,
@@ -706,7 +706,7 @@ notebooks:
      Also use `neqsim tasks index` output (`INDEX.md`/`tasks.json`) when present.
    - **Keyword search** `docs/development/TASK_LOG.md` for task type, equipment, fluid, standards
    - **Search** `docs/development/CODE_PATTERNS.md` for relevant patterns
-   - **Search** `src/test/java/neqsim/` for existing tests covering similar equipment/fluids
+   - **Search** `neqsim-process/src/test/java/neqsim/` for existing tests covering similar equipment/fluids
    - **Search** `examples/notebooks/` for related notebooks
    - If a similar task was solved before, **start from that solution** — adapt rather than rebuild
    - Document what prior work was found (or not found) in `notes.md`
@@ -1870,7 +1870,7 @@ Document the independent check in `step2_analysis/notes.md` under a
     git checkout -b task/TASK_SLUG
 
     # Stage reusable outputs (only files that should be contributed)
-    git add src/test/java/neqsim/...              # tests
+    git add neqsim-process/src/test/java/neqsim/...              # tests
     git add examples/notebooks/...                 # notebooks
     git add docs/...                               # documentation
     # TASK_LOG.md remains local and is ignored by Git; do not stage it.
@@ -1893,9 +1893,9 @@ Document the independent check in `step2_analysis/notes.md` under a
 
     **Important PR rules:**
     - **Never commit task-folder contents** — task output is kept separate from source.
-      Only commit files copied to their proper locations (src/, examples/, docs/).
+      Only commit files copied to their proper locations (neqsim-process/src/, examples/, docs/).
     - **Copy first, then stage** — copy notebooks to `examples/notebooks/`,
-      copy tests to `src/test/java/`, etc. before `git add`.
+      copy tests to `neqsim-process/src/test/java/`, etc. before `git add`.
     - **Ask before pushing** — creating a PR is visible to others. Confirm with
       the user before `git push` and `gh pr create`.
     - **One PR per task** — keep the scope focused.
@@ -2278,7 +2278,7 @@ What it does, and the guardrails that make it safe to offer by default:
   workflow without inspecting local changes. Use `--yes` only under existing
   publication authorization.
 - The PR half (`--pr`) only fires when this checkout actually has changed
-  `.java` files under `src/main/java/neqsim/` or `src/test/java/neqsim/` (the
+  `.java` files under `neqsim-process/src/main/java/neqsim/` or `neqsim-process/src/test/java/neqsim/` (the
   gap was implemented per §6.3) — it will not open an empty PR for a NIP that
   was only documented. It runs `spotless:apply`, `spotless:check` and
   `checkstyle:check` first and aborts the PR if any of them fail, matching the

@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "process" / "H2S_scavenger_guide.md"
 SOURCE = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "main"
     / "java"
     / "neqsim"
@@ -20,7 +20,7 @@ SOURCE = (
 )
 JAVA_TEST = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"
@@ -169,7 +169,7 @@ def test_literal_example_has_one_owner_and_one_marker() -> None:
     assert (
         guide.count(
             "[`H2SScavengerDocumentationTest`]"
-            "(../../src/test/java/neqsim/documentation/"
+            "(../../neqsim-process/src/test/java/neqsim/documentation/"
             "H2SScavengerDocumentationTest.java)"
         )
         == 1

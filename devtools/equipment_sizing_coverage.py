@@ -16,7 +16,7 @@ PREFIX = "neqsim.process.equipment."
 INTERFACE = PREFIX + "ProcessEquipmentInterface"
 OUTPUT = Path("docs/process/mechanical_design/equipment-sizing-coverage.csv")
 NONPHYSICAL = Path(
-    "src/main/resources/neqsim/process/mechanicaldesign/nonphysical-equipment.txt"
+    "neqsim-process/src/main/resources/neqsim/process/mechanicaldesign/nonphysical-equipment.txt"
 )
 FIELDS = (
     "equipment_class",
@@ -243,7 +243,7 @@ class JavaType:
 def source_types(root):
     """Read named top-level declarations and their imported or package-qualified parents."""
     types = {}
-    for path in (root / "src/main/java").rglob("*.java"):
+    for path in (root / "neqsim-process/src/main/java").rglob("*.java"):
         name = path.stem
         if name in {"package-info", "module-info"}:
             continue
