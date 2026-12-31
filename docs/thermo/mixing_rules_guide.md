@@ -423,7 +423,7 @@ reproduces the published mean absolute relative errors of 6.7% for heptane in ME
 and 21.2% for MEG in heptane. That fit requires the published MEG critical pressure
 of 82 bara and Mathias-Copeman alpha coefficients; it does not replace the library
 defaults. The source inventory is in
-`src/test/resources/neqsim/thermo/mixingrule/hv-literature-candidates.json`.
+`neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-literature-candidates.json`.
 Reproducing a published correlation does not establish agreement within the
 measurement uncertainties or justify transferring its parameters to another EOS.
 
@@ -437,7 +437,7 @@ liquids, changed/repeated/reversed-order states and pure coexistence. Pure
 coexistence uses equal phase amounts at the unchanged bubble pressure to avoid
 roundoff in mole differences on the solver's infinitesimal incipient phase;
 mixture phase fractions are retained. The
-[source-compatible assessment protocol and raw results](../../src/test/resources/neqsim/thermo/mixingrule/hv-source-compatible/README.md)
+[source-compatible assessment protocol and raw results](../../neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-source-compatible/README.md)
 record this numerical conditioning limitation and the separate physical errors.
 
 Numerical qualification covers analytical temperature and composition
@@ -536,7 +536,7 @@ parallel lines can give a different, wrong result from one run to the next. Ther
 at a time with `process.runSequential(UUID.randomUUID())`. `UnifacCloneIsolationTest` and
 `ParallelUnifacProcessTest` check the copies and two processes with units in parallel.
 
-See the [clone qualification and raw cost matrix](../../src/test/resources/neqsim/thermo/mixingrule/hv-clone-performance/README.md)
+See the [clone qualification and raw cost matrix](../../neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-clone-performance/README.md)
 for the executed ownership contract and timing limitations. The
 [thermo-fluid agent](../../.github/agents/thermo-fluid.agent.md) carries the same
 worker-setup restrictions.
@@ -553,7 +553,7 @@ component's independently owned composition-derivative vector and clearing it
 at every initialization level. Its derivative matrices remain local to each
 call; flattening their storage avoids separate row objects without retaining
 larger caches on cloned fluids. The equations and arithmetic order are unchanged.
-The [allocation qualification matrix](../../src/test/resources/neqsim/thermo/mixingrule/hv-allocation-performance/README.md)
+The [allocation qualification matrix](../../neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-allocation-performance/README.md)
 records fresh-master comparisons, exact activity/derivative fingerprints,
 classical controls and timing limitations. Lower allocation alone does not
 establish a universal flash speedup or resolve the physical-accuracy gaps above.
@@ -564,7 +564,7 @@ the remaining rows. This reuse is lazy and local to one evaluator call: it
 introduces no retained cache, clone state, allocation or parameter selection.
 The row contributions and their summation order remain unchanged. Fixed-T/P
 alpha-parameter changes are covered by the workspace lifecycle regression.
-See the [column-evaluation protocol and controls](../../src/test/resources/neqsim/thermo/mixingrule/hv-column-performance/README.md)
+See the [column-evaluation protocol and controls](../../neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-column-performance/README.md)
 for matched compiler settings, independent JVMs, identical-binary controls,
 classical-rule comparisons, full equilibrium states and timing limitations.
 Use the saved phase types when interpreting these measurements: the one-phase
@@ -572,14 +572,14 @@ initialization fixtures finish as GAS for 4 components and OIL for 20 components
 despite initially requesting a gas root. They do not establish global one-phase
 stability. The complete-flash fixtures retain gas, oil and aqueous phases.
 
-The [request and selector regression](../../src/test/resources/neqsim/thermo/mixingrule/hv-row-pure/README.md)
+The [request and selector regression](../../neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-row-pure/README.md)
 freezes existing pure-function counts and complete activity/derivative values
 for both EOS families, selected/classical/all-HV cells, every evaluated
 component and padded/distinct raw selector strings. The primary reduction's
 trimmed comparison and the nested reduction's exact comparison remain unchanged.
 These synthetic fixtures do not introduce physical parameter profiles.
 
-The [binary qualification protocol](../../src/test/resources/neqsim/thermo/mixingrule/hv-row-performance/README.md)
+The [binary qualification protocol](../../neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-row-performance/README.md)
 retains warmed independent JVM comparisons, identical-binary controls,
 allocations, full equilibrium vectors and rejected row-cache/selector proposals.
 Those proposals passed numerical checks yet failed the performance gate, so
@@ -591,11 +591,11 @@ complete activity evaluation. Its two arrays are local to that invocation; pure
 and all-HV cases do not allocate them. Standalone component calls and custom
 activity subclasses retain their original entry points. The equations, sums,
 pair selections, EOS/alpha inputs and first/second temperature derivative requests
-are unchanged. See the [phase row-reuse contract and qualification protocol](../../src/test/resources/neqsim/thermo/mixingrule/hv-phase-row-performance/README.md)
+are unchanged. See the [phase row-reuse contract and qualification protocol](../../neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-phase-row-performance/README.md)
 for independent numerical controls, the frozen multi-JVM matrix, allocation
 tradeoffs and the separate legacy-constructor/Wong-Sandler qualification boundary.
 
-The [rejected scratch-allocation trials](../../src/test/resources/neqsim/thermo/mixingrule/hv-phase-scratch/README.md)
+The [rejected scratch-allocation trials](../../neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-phase-scratch/README.md)
 retain complete matched rule2/rule4 initialization and flash measurements.
 Invocation-local storage reuse reduced allocation but reproduced a small-PR
 Java17 latency regression, including after a fixed-field descriptor trial.
@@ -604,7 +604,7 @@ regression preserves exact standalone activity/derivative comparisons; benchmark
 receipts use atomic replacement to protect earlier evidence from failed writes.
 Lower allocation is not experimental accuracy or throughput acceptance.
 
-The [quarantined CO2-in-MEG source receipts](../../src/test/resources/neqsim/thermo/mixingrule/hv-co2-meg-receipts/README.md)
+The [quarantined CO2-in-MEG source receipts](../../neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-co2-meg-receipts/README.md)
 retain both manuscript/archive phase labels and duplicate measurements. Their
 offline audit preserves source identities and uncertainty semantics; it supplies
 no HV fit, measured feed or experimental acceptance threshold.
@@ -1116,7 +1116,7 @@ bisections stop when rounding makes the midpoint equal an endpoint: further
 steps cannot change the returned value. The existing 100-step cap and outer
 pressure tolerance are unchanged. Matched baseline/candidate measurements and
 bitwise pressure comparisons are retained in
-`src/test/resources/neqsim/thermo/phase/cubic-saturation-performance/`.
+`neqsim-process/src/test/resources/neqsim/thermo/phase/cubic-saturation-performance/`.
 
 
 `CubicPureSaturationTest` checks hydrogen at 20.369 K, CO2 at 302 K, methane at
@@ -1124,7 +1124,7 @@ bitwise pressure comparisons are retained in
 Reference pressures come from independently solving the spinodal quartic and
 cubic pressure polynomial with NumPy, then bisecting the log-fugacity difference.
 The complete scalar inputs and results are retained in
-`src/test/resources/neqsim/thermo/mixingrule/hv-pure-cubic-saturation-reference.json`,
+`neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-pure-cubic-saturation-reference.json`,
 with its standalone reproduction script. These are equation-implementation
 checks, not measured vapor-pressure accuracy or a new parameter fit.
 
@@ -1153,7 +1153,7 @@ nearby temperatures, material/volume/pressure/fugacity closure, lower Helmholtz
 energy and residual enthalpy from refined fixed-volume temperature differences.
 Complete molar inventories, pure/cross coefficients, units, protocol and the
 NumPy/SciPy reproduction are under
-`src/test/resources/neqsim/thermodynamicoperations/flashops/tv-helmholtz/`.
+`neqsim-process/src/test/resources/neqsim/thermodynamicoperations/flashops/tv-helmholtz/`.
 These are independent equation-implementation checks, not empirical calibration.
 Remaining stability, process and strict-gradient compatibility is tracked in
 [issue #4579](https://github.com/equinor/neqsim/issues/4579).
@@ -1253,7 +1253,7 @@ A separate 5,110-point panel checks algebraic root counts, including
 roots outside the volume domain. The
 [worked propane example and numerical laboratory](https://github.com/EvenSol/NeqSim-Colab/blob/master/notebooks/thermodynamics/CubicEOSVolumeRoots.ipynb)
 compare pinned historical solver versions. The
-[volume benchmark](../../src/test/resources/neqsim/thermo/phase/cubic-root-deflation/performance/endpoint-selection/README.md)
+[volume benchmark](../../neqsim-process/src/test/resources/neqsim/thermo/phase/cubic-root-deflation/performance/endpoint-selection/README.md)
 measures root selection, full TP flashes and a small flowsheet separately.
 
 `CubicAnalyticalRootPressureTest` checks SRK/PR water, CO2, methane and hexadecane
@@ -1268,7 +1268,7 @@ pressure closure in 25 of 128 direct checks. Backward deflation brought those
 roots into agreement with independent 80-digit Decimal calculations to about
 $3.5\times10^{-15}$ relative volume error for the saved scalar inputs. The
 baseline, inputs, reference data and standalone reproduction script are under
-`src/test/resources/neqsim/thermo/phase/cubic-root-deflation/`.
+`neqsim-process/src/test/resources/neqsim/thermo/phase/cubic-root-deflation/`.
 
 The ordinary branch request needs no root array or shared cache. Ambiguous
 cubics can allocate a three-root workspace and, when necessary, exact
@@ -1283,7 +1283,7 @@ are tracked in [issue #4579](https://github.com/equinor/neqsim/issues/4579).
 For methane hydrate onset with aqueous MEG, see the [PR-HV water–MEG database calibration and its partitioning checks](hydrate_models.md#peng-robinson-huron-vidal-calibration-for-methane-hydrate-with-meg).
 
 The source-transcribed MEG/water/methane and pure-MEG measurements in
-[src/test/resources/neqsim/thermo/mixingrule/hv-meg-qualification/README.md](../../src/test/resources/neqsim/thermo/mixingrule/hv-meg-qualification/README.md)
+[neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-meg-qualification/README.md](../../neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-meg-qualification/README.md)
 are exercised by HuronVidalMegExperimentalAssessmentTest. It asserts native
 fugacity identities and numerical derivatives, balances, distinct pure roots and
 state-history/component-order invariance. The generated CSVs under
@@ -1300,7 +1300,7 @@ missing observations, raw rounded feeds, source uncertainty scales and the disti
 between liquid mass fractions and mole fractions. The fixture does not qualify oil
 partition, hydrate dissociation, brine, ice, clone concurrency or flash throughput.
 
-The separate [MEG/water/natural-gas primary receipts](../../src/test/resources/neqsim/thermo/mixingrule/hv-meg-natural-gas/README.md)
+The separate [MEG/water/natural-gas primary receipts](../../neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-meg-natural-gas/README.md)
 retain 11 multicomponent experiments from Kruger et al., DOI10.1021/acs.jced.8b00495:
 218 observed concentrations/partition coefficients, two missing vapor-MEG cells,
 loading-gas composition and volumes, and original one-sigma repeatability. Apparatus
@@ -1331,11 +1331,11 @@ The staged transfer AARD is8.44% for water in gas and32.02% in the reverse
 direction, over all87 observations. Only11 observations lie inside the source's
 stated T/P emphasis. Numerical consistency and improvement over defaults do
 not establish experimental accuracy or throughput acceptance. See the
-[fixture protocol and raw reports](../../src/test/resources/neqsim/thermo/mixingrule/hv-water-nitrogen/README.md).
+[fixture protocol and raw reports](../../neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-water-nitrogen/README.md).
 The other six cataloged PR pairs, inhibitors, brines, ice and hydrate dissociation
 remain outside this assessment. No source-fit error becomes a test tolerance.
 
-The [staged PR water/propane assessment](../../src/test/resources/neqsim/thermo/mixingrule/hv-water-propane/README.md)
+The [staged PR water/propane assessment](../../neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-water-propane/README.md)
 compares the recovered tuple against 18 aqueous propane measurements. With
 declared NeqSim pure inputs, the five points within the paper’s nominal T/P
 window have 12.62% aqueous AARD. Matching pure-water saturation pressure
@@ -1348,7 +1348,7 @@ These measurements share a literature lineage with the fit. The profile
 remains staged pending independent forward qualification and the original
 water pure inputs.
 
-The [staged PR water/n-butane assessment](../../src/test/resources/neqsim/thermo/mixingrule/hv-water-nbutane/README.md)
+The [staged PR water/n-butane assessment](../../neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-water-nbutane/README.md)
 checks ten paired vapor/liquid or liquid/liquid tabulations and three independent
 in-window aqueous observations. With declared NeqSim pure inputs, AARD is 4.70%
 for water in the n-butane-rich phase and 88.17% for the reverse direction in the
@@ -1358,7 +1358,7 @@ points in either set. Three dense rich roots receive a native `GAS` label in
 the reported two-liquid region. The tuple remains staged.
 
 
-The [nitrogen/water source-version audit](../../src/test/resources/neqsim/thermo/mixingrule/hv-water-nitrogen/thesis-2004/README.md)
+The [nitrogen/water source-version audit](../../neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-water-nitrogen/thesis-2004/README.md)
 preserves 87 image-transcribed primary-thesis observations alongside the unchanged
 compiler fixtures. Its executable Decimal comparison reports all 35 exact gas rows,
 41 liquid concentration differences at common states and two 0.02 K temperature
@@ -1368,7 +1368,7 @@ validation datasets; no parameter, pure input, prediction or physical tolerance 
 
 ### Staged SRK MEG/methane declared-input diagnostic
 
-The [MEG/methane protocol](../../src/test/resources/neqsim/thermo/mixingrule/hv-meg-methane/README.md)
+The [MEG/methane protocol](../../neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-meg-methane/README.md)
 advances six retained liquid-methane observations into native NeqSim checks and
 independent-equation parity. Its test-local Folas6.2 tuple uses declared Derawi
 MEG Mathias-Copeman inputs and declared library methane inputs; original-author
@@ -1394,7 +1394,7 @@ establish experimental accuracy or resolve the remaining primary-source gaps.
 
 ### Bidirectional methane/water and methane/MEG screening
 
-The [Frost protocol](../../src/test/resources/neqsim/thermo/mixingrule/hv-frost/README.md)
+The [Frost protocol](../../neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-frost/README.md)
 preserves separate thesis and journal compiler versions and assesses both
 phase endpoints against independent binary equations. It records the large
 aqueous methane error of the staged PR-HV water tuple and the gas-phase MEG
@@ -1409,7 +1409,7 @@ remain available.
 
 ### Staged CO2/water source configurations
 
-The separate [CO2 fixture protocol](../../src/test/resources/neqsim/thermo/mixingrule/hv-co2-source/README.md)
+The separate [CO2 fixture protocol](../../neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-co2-source/README.md)
 records the recovered2016 PR tuple and paired2017 SRK/PR Twu configurations.
 These are declared-input research diagnostics, not new defaults or an accepted
 public profile. Complete directed tuples and explicit pure critical/cubic inputs
@@ -1435,7 +1435,7 @@ states. It does not qualify multicomponent equilibrium partition. General
 throughput, source/pure-pressure reconciliation,
 light-gas inhibitor partition and independent hydrate accuracy remain open.
 
-The [selected-pair multicomponent cost protocol](../../src/test/resources/neqsim/thermo/mixingrule/hv-selected-pair-performance/README.md)
+The [selected-pair multicomponent cost protocol](../../neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-selected-pair-performance/README.md)
 extends this characterization to five- and fifteen-component synthetic feeds,
 including gas/oil/aqueous flashes and allocation counters. It uses the same staged
 CO2/water profiles; methanol, MEG and all other unselected interactions remain
@@ -1466,7 +1466,7 @@ mixture extrapolation.
 
 ## Aqueous-MEG pressure and stability qualification
 
-The [Fujita/Kikuchi primary assessment](../../src/test/resources/neqsim/thermo/mixingrule/hv-meg-aqueous/README.md)
+The [Fujita/Kikuchi primary assessment](../../neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-meg-aqueous/README.md)
 retains 36 aqueous-MEG total pressures and six pure-water controls, with literal
 mass-percent/Torr units and reported apparatus errors. Source abstract/OCR sign
 errors are recorded separately. These are not pure-MEG or inhibitor-partition data.

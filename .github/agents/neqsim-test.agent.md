@@ -29,7 +29,7 @@ load `neqsim-maven-version-maintenance` and `neqsim-version-bump-decision` on de
 ## Test Conventions
 - **Base class**: Extend `neqsim.NeqSimTest`
 - **Framework**: JUnit 5 — `@Test`, `@BeforeEach`, `@DisplayName`, `@Disabled`
-- **Location**: Mirror production code under `src/test/java/neqsim/<package>/`
+- **Location**: Mirror production code under `neqsim-process/src/test/java/neqsim/<package>/`
 - **Assertions**: Assert on physical outputs (temperature, pressure, flow, density, composition) — NOT on internal arrays or implementation details
 - **Tolerances**: Use `assertEquals(expected, actual, tolerance)` with engineering-appropriate tolerances (e.g., 0.01 for pressures, 0.1 for temperatures, 1e-4 for mole fractions)
 - **Independent numerical repeats**: Investigate exact-equality failures on the failing JDK.
@@ -272,14 +272,14 @@ This is a NeqSim convention; Maven also recognizes other test naming patterns.
 
 | Test Type | Location | Naming |
 |-----------|----------|--------|
-| Thermo | `src/test/java/neqsim/thermo/` | `{ClassName}Test.java` |
-| Process | `src/test/java/neqsim/process/equipment/{type}/` | `{EquipmentName}Test.java` |
-| PVT | `src/test/java/neqsim/pvtsimulation/` | `{SimName}Test.java` |
-| Standards | `src/test/java/neqsim/standards/` | `{StandardName}Test.java` |
-| Mechanical | `src/test/java/neqsim/process/mechanicaldesign/` | `{DesignName}Test.java` |
-| Automation | `src/test/java/neqsim/process/automation/` | `ProcessAutomation*Test.java` |
-| Safety | `src/test/java/neqsim/process/safety/` | `{SafetyClass}Test.java` |
-| Doc examples | `src/test/java/neqsim/` | `DocExamplesCompilationTest.java` |
+| Thermo | `neqsim-process/src/test/java/neqsim/thermo/` | `{ClassName}Test.java` |
+| Process | `neqsim-process/src/test/java/neqsim/process/equipment/{type}/` | `{EquipmentName}Test.java` |
+| PVT | `neqsim-process/src/test/java/neqsim/pvtsimulation/` | `{SimName}Test.java` |
+| Standards | `neqsim-process/src/test/java/neqsim/standards/` | `{StandardName}Test.java` |
+| Mechanical | `neqsim-process/src/test/java/neqsim/process/mechanicaldesign/` | `{DesignName}Test.java` |
+| Automation | `neqsim-process/src/test/java/neqsim/process/automation/` | `ProcessAutomation*Test.java` |
+| Safety | `neqsim-process/src/test/java/neqsim/process/safety/` | `{SafetyClass}Test.java` |
+| Doc examples | `neqsim-process/src/test/java/neqsim/` | `DocExamplesCompilationTest.java` |
 
 ## Common Test Mistakes to Avoid
 

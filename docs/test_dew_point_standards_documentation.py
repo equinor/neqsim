@@ -9,7 +9,7 @@ GUIDE = ROOT / "docs" / "standards" / "dew_point_standards.md"
 REFERENCE_INDEX = ROOT / "docs" / "REFERENCE_MANUAL_INDEX.md"
 STANDARD_WATER_SOURCE = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "main"
     / "java"
     / "neqsim"
@@ -23,7 +23,7 @@ HYDROCARBON_SOURCE = STANDARD_WATER_SOURCE.with_name(
 )
 JAVA_REGRESSION = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"
@@ -42,7 +42,7 @@ INPUT_VALIDATION_SKILL = (
 )
 OPERATIONS_SOURCE = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "main"
     / "java"
     / "neqsim"

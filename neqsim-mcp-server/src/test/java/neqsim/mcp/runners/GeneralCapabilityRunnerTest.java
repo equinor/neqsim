@@ -264,7 +264,7 @@ class GeneralCapabilityRunnerTest {
     for (JsonElement match : first.getAsJsonArray("matches")) {
       JsonObject capability = match.getAsJsonObject();
       assertTrue(capability.has("executionMode"));
-      assertTrue(capability.get("sourcePath").getAsString().startsWith("src/main/java/neqsim/"));
+      assertTrue(capability.get("sourcePath").getAsString().startsWith("neqsim-process/src/main/java/neqsim/"));
     }
   }
 

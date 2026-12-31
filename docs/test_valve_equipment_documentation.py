@@ -4,9 +4,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/process/equipment/valves.md"
-SOURCE = ROOT / "src/main/java/neqsim/process/equipment/valve/ThrottlingValve.java"
+SOURCE = ROOT / "neqsim-process/src/main/java/neqsim/process/equipment/valve/ThrottlingValve.java"
 JAVA_TEST = (
-    ROOT / "src/test/java/neqsim/process/equipment/valve/ThrottlingValveTest.java"
+    ROOT / "neqsim-process/src/test/java/neqsim/process/equipment/valve/ThrottlingValveTest.java"
 )
 
 

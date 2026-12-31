@@ -22,7 +22,7 @@ from the repository root:
 ```
 
 The executable owner is
-`src/test/java/neqsim/blackoil/BlackOilPackageDocumentationTest.java`. Keep
+`neqsim-process/src/test/java/neqsim/blackoil/BlackOilPackageDocumentationTest.java`. Keep
 documentation changes aligned with that test instead of copying an unowned Java
 example into this page.
 

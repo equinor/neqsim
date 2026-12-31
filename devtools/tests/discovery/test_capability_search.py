@@ -13,16 +13,16 @@ def checkout(tmp_path):
         ".github/agents/example.agent.md": "---\nrequired_skills:\n- example\n---\n",
         ".github/skills/example/SKILL.md": "---\nname: example\ndescription: Example\n---\n",
         "docs/example.md": "Example guide",
-        "src/main/java/neqsim/process/Widget.java": "package neqsim.process; public class Widget { public void calculateFrobnication() {} }",
-        "src/main/java/neqsim/process/special/Widget.java": "package neqsim.process.special; public class Widget {}",
-        "src/main/java/neqsim/process/SpecialWidget.java": "package neqsim.process; /* public void fakeMethod() {} */ public class SpecialWidget { "
+        "neqsim-process/src/main/java/neqsim/process/Widget.java": "package neqsim.process; public class Widget { public void calculateFrobnication() {} }",
+        "neqsim-process/src/main/java/neqsim/process/special/Widget.java": "package neqsim.process.special; public class Widget {}",
+        "neqsim-process/src/main/java/neqsim/process/SpecialWidget.java": "package neqsim.process; /* public void fakeMethod() {} */ public class SpecialWidget { "
         'String s = "public void falseMethod() {}"; }',
-        "src/test/java/neqsim/process/WidgetTest.java": "package neqsim.process; class WidgetTest { Widget value; }",
-        "src/test/java/neqsim/other/ImportedTest.java": "package neqsim.other; import neqsim.process.Widget; class ImportedTest { Widget value; }",
-        "src/test/java/neqsim/other/WildcardTest.java": "package neqsim.other; import neqsim.process.*; class WildcardTest { Widget value; }",
-        "src/test/java/neqsim/other/FalseReferenceTest.java": "package neqsim.other; /* neqsim.process.Widget */ class FalseReferenceTest { "
+        "neqsim-process/src/test/java/neqsim/process/WidgetTest.java": "package neqsim.process; class WidgetTest { Widget value; }",
+        "neqsim-process/src/test/java/neqsim/other/ImportedTest.java": "package neqsim.other; import neqsim.process.Widget; class ImportedTest { Widget value; }",
+        "neqsim-process/src/test/java/neqsim/other/WildcardTest.java": "package neqsim.other; import neqsim.process.*; class WildcardTest { Widget value; }",
+        "neqsim-process/src/test/java/neqsim/other/FalseReferenceTest.java": "package neqsim.other; /* neqsim.process.Widget */ class FalseReferenceTest { "
         'String s = "neqsim.process.Widget"; }',
-        "src/test/java/neqsim/other/CollisionTest.java": "package neqsim.other; import neqsim.process.special.Widget; class CollisionTest { Widget value; }",
+        "neqsim-process/src/test/java/neqsim/other/CollisionTest.java": "package neqsim.other; import neqsim.process.special.Widget; class CollisionTest { Widget value; }",
         "devtools/engineering_capabilities.json": json.dumps(
             {
                 "capabilities": [
@@ -68,7 +68,7 @@ def test_exact_fqn_beats_ambiguous_class_name_and_does_not_claim_execution(check
 
 def test_test_references_observe_imports_packages_and_ignore_comments(checkout):
     refs = discovery._test_references(checkout, "neqsim.process.Widget")
-    assert "src/test/java/neqsim/process/WidgetTest.java" == refs[0]
+    assert "neqsim-process/src/test/java/neqsim/process/WidgetTest.java" == refs[0]
     assert {Path(ref).name for ref in refs} == {
         "WidgetTest.java",
         "ImportedTest.java",
@@ -90,7 +90,7 @@ def test_finds_tests_in_mcp_module(checkout):
 def test_batched_references_read_tests_once_and_prefer_each_mirrored_package(
     checkout, monkeypatch
 ):
-    path = checkout / "src/test/java/neqsim/process/special/OwnTest.java"
+    path = checkout / "neqsim-process/src/test/java/neqsim/process/special/OwnTest.java"
     path.parent.mkdir()
     path.write_text("package neqsim.process.special; class OwnTest { Widget value; }")
     read = discovery.read_source
@@ -111,7 +111,7 @@ def test_batched_references_read_tests_once_and_prefer_each_mirrored_package(
 
 
 def test_new_source_and_public_member_are_discoverable_without_snapshot(checkout):
-    path = checkout / "src/main/java/neqsim/process/NewFluid.java"
+    path = checkout / "neqsim-process/src/main/java/neqsim/process/NewFluid.java"
     path.write_text(
         "package neqsim.process; public class NewFluid { public double thermalConductivity() { return 1; } }"
     )
@@ -174,7 +174,7 @@ def test_missing_required_skill_and_duplicate_route_are_rejected(checkout):
 
 
 def test_audit_exposes_unmapped_new_domain_and_empty_route(checkout):
-    new = checkout / "src/main/java/neqsim/newdomain/Feature.java"
+    new = checkout / "neqsim-process/src/main/java/neqsim/newdomain/Feature.java"
     new.parent.mkdir()
     new.write_text("package neqsim.newdomain; public class Feature {}")
     result = discovery.audit(checkout)
@@ -199,7 +199,7 @@ def test_cli_audit_exit_and_json_contract(checkout, monkeypatch, capsys):
     result = json.loads(capsys.readouterr().out)
     assert result["routedTypes"] == 3
     assert result["engineeringQualification"] == "not_assessed"
-    path = checkout / "src/main/java/neqsim/process/Widget.java"
+    path = checkout / "neqsim-process/src/main/java/neqsim/process/Widget.java"
     path.write_text("package neqsim.unmapped; public class Widget {}")
     assert discovery.main(["--audit"]) == 1
 

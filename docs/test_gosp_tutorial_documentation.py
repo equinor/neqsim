@@ -10,7 +10,7 @@ TUTORIAL_INDEX = REPO_ROOT / "docs" / "tutorials" / "index.md"
 REFERENCE_INDEX = REPO_ROOT / "docs" / "REFERENCE_MANUAL_INDEX.md"
 SYSTEM_INTERFACE = (
     REPO_ROOT
-    / "src"
+    / "neqsim-process/src"
     / "main"
     / "java"
     / "neqsim"
@@ -20,7 +20,7 @@ SYSTEM_INTERFACE = (
 )
 STREAM_INTERFACE = (
     REPO_ROOT
-    / "src"
+    / "neqsim-process/src"
     / "main"
     / "java"
     / "neqsim"
@@ -31,7 +31,7 @@ STREAM_INTERFACE = (
 )
 JAVA_TEST = (
     REPO_ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"

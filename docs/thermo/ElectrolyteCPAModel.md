@@ -205,7 +205,7 @@ Run `StatoilChlorideTransferTest` including slow tests to refit the coefficients
 and generate `target/statoil-chloride-transfer.csv`. Source units are
 salt-free mole percent for Mousavi, mol/kg water for Kamps and mol/kg
 solution including dissolved CO₂ for Liu. Source data and preparation
-notes are in `src/test/resources/data/chemistry_benchmarks`.
+notes are in `neqsim-process/src/test/resources/data/chemistry_benchmarks`.
 
 **Liquid check.** In a separate comparison with
 [Rogers and Pitzer (1982), Table A-4](https://doi.org/10.1063/1.555660),

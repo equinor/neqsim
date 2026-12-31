@@ -99,6 +99,7 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
+          cache-read-only: true
       - name: Regenerate engineering capability inventory for this commit
         run: python3 devtools/build_engineering_coverage.py
       - name: Test Java 17 process flash
@@ -132,6 +133,7 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
+          cache-read-only: true
       - name: Regenerate engineering capability inventory for this commit
         run: python3 devtools/build_engineering_coverage.py
       - name: Install MCP server and process dependency

@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "integration" / "QRA_INTEGRATION_GUIDE.md"
 LEAK_MODEL = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "main"
     / "java"
     / "neqsim"
@@ -20,7 +20,7 @@ LEAK_MODEL = (
 SOURCE_TERM = LEAK_MODEL.with_name("SourceTermResult.java")
 RELIEF = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "main"
     / "java"
     / "neqsim"
@@ -31,7 +31,7 @@ RELIEF = (
 )
 RISK_MODEL = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "main"
     / "java"
     / "neqsim"

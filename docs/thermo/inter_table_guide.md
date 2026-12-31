@@ -34,7 +34,7 @@ The INTER table is the central repository for all binary interaction parameters 
 6. **Soreide-Whitson** - Oil-water systems
 7. **Desmukh-Mather** - Amine systems
 
-**Location:** `src/main/resources/data/INTER.csv`
+**Location:** `neqsim-process/src/main/resources/data/INTER.csv`
 
 **Database table name:** `INTER` (or `INTERTEMP` for temporary tables)
 
@@ -457,7 +457,7 @@ where $n$ is configurable (default = 6).
 ## Staged PR-HV water-pair fitting
 
 The next campaign water–TEG and water–DEG fits are retained in
-[`pr-hv-water-fit`](../../src/test/resources/neqsim/thermo/mixingrule/pr-hv-water-fit/README.md).
+[`pr-hv-water-fit`](../../neqsim-process/src/test/resources/neqsim/thermo/mixingrule/pr-hv-water-fit/README.md).
 They use ordinary PR alpha and two bounded directed HV coefficients with fixed
 nonrandomness. Calibration-only boiling-temperature improvements do not qualify
 new `_PR` defaults. Primary-image verification, independent source-family VLE and

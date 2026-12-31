@@ -10,7 +10,7 @@ GUIDE = ROOT / "docs" / "process" / "equipment" / "labyrinth_seal_leakage.md"
 SECTION_INDEX = GUIDE.parent / "README.md"
 REFERENCE_INDEX = ROOT / "docs" / "REFERENCE_MANUAL_INDEX.md"
 JAVA_REGRESSION = (
-    ROOT / "src" / "test" / "java" / "neqsim" / "DocExamplesCompilationTest.java"
+    ROOT / "neqsim-process/src" / "test" / "java" / "neqsim" / "DocExamplesCompilationTest.java"
 )
 LINK = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
 DISPLAY_MATH = re.compile(r"\$\$(.*?)\$\$", re.DOTALL)

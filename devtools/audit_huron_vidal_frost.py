@@ -12,7 +12,7 @@ from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-FIXTURE = ROOT / "src/test/resources/neqsim/thermo/mixingrule"
+FIXTURE = ROOT / "neqsim-process/src/test/resources/neqsim/thermo/mixingrule"
 sys.path.insert(0, str(FIXTURE / "hv-meg-methane"))
 import binary_solver as solver
 

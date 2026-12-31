@@ -69,7 +69,7 @@ close; unsupported or nonfinite states reject instead of reporting successful dr
 ## Configure and inspect a calculation
 
 The executable Java setup is `TwoFluidPipeFilmDryingTest.pipe`, under
-`src/test/java/neqsim/process/equipment/pipeline`. All public methods are also callable through
+`neqsim-process/src/test/java/neqsim/process/equipment/pipeline`. All public methods are also callable through
 the Java bridge from Python. In sequence:
 
 1. Define a CPA gas and a separate 99/1 wt% MEG/water liquid, with mixing rule 10. Both must have

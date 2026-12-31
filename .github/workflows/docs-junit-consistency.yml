@@ -1,0 +1,47 @@
+name: "[Docs] JUnit Consistency"
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-junit-consistency-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test_documentation:
+    name: Assert standalone Markdown examples
+    runs-on: ubuntu-latest
+    env:
+      DOC_TESTS: neqsim.process.equipment.flare.FlareGuideDocumentationTest,neqsim.process.safety.LayeredSafetyArchitectureDocumentationTest,neqsim.thermodynamicoperations.flashops.saturationops.HydrateModelsGuideDocumentationTest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Test documentation routing
+        run: python3 .github/scripts/test_documentation_junit_tests.py
+      - name: Run Markdown example tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./mvnw -B -ntp -pl :neqsim-process test \
+            "-Dtest=$DOC_TESTS" -Dgroups=documentation \
+            "-DtestWorkingDirectory=$GITHUB_WORKSPACE" \
+            "-DexcludedTestGroups=" -Djacoco.skip=true -Dsurefire.failIfNoSpecifiedTests=true
+          python3 -c 'import os, sys; from pathlib import Path; sys.path.insert(0, ".github/scripts"); from documentation_junit_tests import verify_reports; verify_reports(os.environ["DOC_TESTS"].split(","), Path("neqsim-process/target/surefire-reports"))'
+      - name: Retain documentation test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: standalone-markdown-junit-reports
+          path: neqsim-process/target/surefire-reports/
+          if-no-files-found: warn

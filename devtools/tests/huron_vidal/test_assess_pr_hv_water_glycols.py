@@ -68,7 +68,7 @@ class WaterPairScreenTest(unittest.TestCase):
         """Compare complex-step attraction derivatives with 60-digit mole differences."""
         path = (
             screen.ROOT
-            / "src/test/resources/neqsim/thermo/mixingrule/hv-meg-methane/binary_solver.py"
+            / "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-meg-methane/binary_solver.py"
         )
         spec = importlib.util.spec_from_file_location("decimal_hv_reference", path)
         reference = importlib.util.module_from_spec(spec)

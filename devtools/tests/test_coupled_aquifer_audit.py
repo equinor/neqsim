@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-BENCHMARK = ROOT / "src/test/resources/neqsim/pvtsimulation/coupled-aquifer"
+BENCHMARK = ROOT / "neqsim-process/src/test/resources/neqsim/pvtsimulation/coupled-aquifer"
 SPEC = importlib.util.spec_from_file_location(
     "coupled_aquifer_audit", BENCHMARK / "audit.py"
 )

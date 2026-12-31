@@ -17,7 +17,7 @@ SECTION_INDEX = ROOT / "docs" / "thermo" / "characterization" / "README.md"
 REFERENCE_INDEX = ROOT / "docs" / "REFERENCE_MANUAL_INDEX.md"
 INTEGRATION_TEST = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"

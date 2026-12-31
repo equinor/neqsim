@@ -30,9 +30,9 @@ single ALQ axis value must be zero; `GRAT` is also supported.
 
 Executable Java examples, including a pipeline/mixer/export chain and a synthetic
 hand-checkable table, are in
-[`VfpPipelineTest`](https://github.com/equinor/neqsim/blob/master/src/test/java/neqsim/process/equipment/pipeline/VfpPipelineTest.java)
+[`VfpPipelineTest`](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/test/java/neqsim/process/equipment/pipeline/VfpPipelineTest.java)
 and
-[`VfpTableTest`](https://github.com/equinor/neqsim/blob/master/src/test/java/neqsim/process/equipment/pipeline/VfpTableTest.java).
+[`VfpTableTest`](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/test/java/neqsim/process/equipment/pipeline/VfpTableTest.java).
 The same public classes and setters can be called from Python via JPype; a custom
 provider implements the `VfpTableArguments` interface.
 

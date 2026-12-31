@@ -554,7 +554,7 @@ and JSON `viscosityModel.criticalVolumesCm3PerMol` reload without silently
 re-estimating the transport parameter. Configure the same effective volumes and
 LBC coefficients on every phase that may become active. The guarded PVT delivery
 rejects phase-specific settings that one E300 component block cannot represent.
-The enabled [LbcFluidRoundTripTest](../../src/test/java/neqsim/thermo/util/readwrite/LbcFluidRoundTripTest.java)
+The enabled [LbcFluidRoundTripTest](../../neqsim-process/src/test/java/neqsim/thermo/util/readwrite/LbcFluidRoundTripTest.java)
 checks these APIs and actual petroleum-oil viscosity over pressure states.
 
 ### LBC Parameter Tuning

@@ -117,7 +117,7 @@ print(f"Outlet T: {compressor.getOutletStream().getTemperature() - 273.15:.1f} Â
 ```
 
 The two complete Python programs above are owned by
-[`EntryPointExamplesDocumentationTest`](../../src/test/java/neqsim/documentation/EntryPointExamplesDocumentationTest.java).
+[`EntryPointExamplesDocumentationTest`](../../neqsim-process/src/test/java/neqsim/documentation/EntryPointExamplesDocumentationTest.java).
 Run the focused documentation regression with:
 
 ```bash

@@ -247,7 +247,7 @@ and residuals divided by the supplied measurement standard deviations. Residuals
 are **measured minus predicted**. These are laboratory-property residuals, not
 reservoir-pressure likelihoods or parameter confidence intervals.
 Evidence JSON declares `schemaVersion` 1.0 and a `schemaUri` pointing to the
-[versioned schema](../../src/main/resources/neqsim/pvt/calibrated-pvt-evidence-v1.schema.json).
+[versioned schema](../../neqsim-process/src/main/resources/neqsim/pvt/calibrated-pvt-evidence-v1.schema.json).
 Readers must reject unsupported major versions rather than interpreting them as v1.
 
 `compareSeparatorHoldout` replays an entire multi-stage separator/stock-tank train,
@@ -296,7 +296,7 @@ take complete two-phase records; native protocols provide their own
 phase-explicit replay. Critical-degenerate splits and arbitrary single-phase
 history observations remain outside the generalized fit.
 
-The [handoff tests](../../src/test/java/neqsim/pvtsimulation/util/CalibratedPvtModelTest.java)
+The [handoff tests](../../neqsim-process/src/test/java/neqsim/pvtsimulation/util/CalibratedPvtModelTest.java)
 compare full protocol replay with separately executed existing PVT solvers and
 recover an analytically specified synthetic gas inventory. These establish software
 consistency and analytical conservation, not independent laboratory/field accuracy.
@@ -368,10 +368,10 @@ the condition number is a numerical identifiability diagnostic, not a confidence
 interval. A small residual does not establish unique reservoir/aquifer parameters.
 These are in-place volumes, not recoverable reserves.
 
-The [generalized-balance tests](../../src/test/java/neqsim/pvtsimulation/reservoirproperties/materialbalance/GeneralizedMaterialBalanceTest.java)
+The [generalized-balance tests](../../neqsim-process/src/test/java/neqsim/pvtsimulation/reservoirproperties/materialbalance/GeneralizedMaterialBalanceTest.java)
 check independent component inventories, condensate, gas caps, water injection,
 known influx/rock support, scale changes and the zero-`Rv` black-oil limit.
-The [tank/EOS integration test](../../src/test/java/neqsim/process/equipment/reservoir/GeneralizedReservoirSurveillanceTest.java)
+The [tank/EOS integration test](../../neqsim-process/src/test/java/neqsim/process/equipment/reservoir/GeneralizedReservoirSurveillanceTest.java)
 uses original PR-EOS PVT to recover the known gas inventory from a synthetic
 `SimpleReservoir` history. These synthetic checks establish conservation and
 software behavior; they are not a field or laboratory validation.
@@ -446,7 +446,7 @@ rock support, thermal effects or spatial displacement. Optional segregated aquif
 support and explicit joint PVT/history uncertainty scenarios are described below.
 
 The complete example below is executed by
-[`CompositionalReservoirHistoryTest.documentedWorkflow`](../../src/test/java/neqsim/pvtsimulation/util/CompositionalReservoirHistoryTest.java).
+[`CompositionalReservoirHistoryTest.documentedWorkflow`](../../neqsim-process/src/test/java/neqsim/pvtsimulation/util/CompositionalReservoirHistoryTest.java).
 Use the `CompositionalReservoirHistory.Step` and `.Fit` nested types. It generates a
 synthetic 1000 m3 history and recovers that known volume while withholding the third
 pressure. Identical original/tuned models are intentional in this software fixture;
@@ -600,7 +600,7 @@ radius ratio. Use a positive starting time and a grid resolved at the AQUTAB
 export's six-decimal time precision. The `double reD` overloads
 return the same numbers.
 
-The [finite radial qualification](../../src/test/resources/neqsim/pvtsimulation/finite-radial/README.md)
+The [finite radial qualification](../../neqsim-process/src/test/resources/neqsim/pvtsimulation/finite-radial/README.md)
 compares pressure and derivative with independent inverse-Laplace values and
 pressure with a conservative finite-volume reference. The reference uses
 analytical diffusion and synthetic histories. The prepared response uses the
@@ -621,9 +621,9 @@ constant-property and segregated-water assumptions.
 
 The independent references, required regression inputs, generators and compact
 runtime records are retained in
-`src/test/resources/neqsim/pvtsimulation/infinite-radial/`. Bulky historical
+`neqsim-process/src/test/resources/neqsim/pvtsimulation/infinite-radial/`. Bulky historical
 outputs are archived with file hashes and a public pinned revision; see the
-[restoration and checkout-size instructions](../../src/test/resources/neqsim/pvtsimulation/infinite-radial/README.md#historical-outputs-and-checkout-size).
+[restoration and checkout-size instructions](../../neqsim-process/src/test/resources/neqsim/pvtsimulation/infinite-radial/README.md#historical-outputs-and-checkout-size).
 The Java implementation and complete JUnit inputs are unchanged by that cleanup.
 The retained `optimization64/` receipt includes all 51,216 numerical boundary
 states, controlled Taylor/exponential remainder bounds and before/after Java 8

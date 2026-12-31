@@ -404,7 +404,7 @@ process with `runTransient`. Use `setDynamicCoolingUtilityAvailable(false)`
 for complete utility loss. Use the [governed native instrumentation workflow](../../engineering/dexpi-guide.md)
 to materialize instrument functions and signal lines in native DEXPI.
 
-The [executable C3MR example](https://github.com/equinor/neqsim/blob/master/src/test/java/neqsim/process/processmodel/dexpi/RefrigerationPlantProjectionTest.java)
+The [executable C3MR example](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/test/java/neqsim/process/processmodel/dexpi/RefrigerationPlantProjectionTest.java)
 isolates the first feed chiller from the solved three-level model. A 10 °C
 increase in inlet temperature raises it to 35 °C. After 180 s the controller
 holds the outlet at 0.32 °C against a 0 °C setpoint, with the cooling valve

@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 FIXTURE = (
     Path(__file__).resolve().parents[3]
-    / "src/test/resources/neqsim/thermo/mixingrule/hv-meg-methane"
+    / "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-meg-methane"
 )
 spec = importlib.util.spec_from_file_location(
     "meg_methane_replay", FIXTURE / "reproduce_reference.py"

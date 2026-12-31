@@ -12,7 +12,7 @@ This implementation demonstrates a comprehensive Emergency Shutdown (ESD) system
 ## Key Features
 
 ### 1. FireDetector Measurement Device
-**Location:** `src/main/java/neqsim/process/measurementdevice/FireDetector.java`
+**Location:** `neqsim-process/src/main/java/neqsim/process/measurementdevice/FireDetector.java`
 
 A new binary sensor for fire detection with features:
 - Binary state: fire detected (1.0) or no fire (0.0)
@@ -280,13 +280,13 @@ Potential additions:
 - ESD Blowdown System: `docs/ESD_BLOWDOWN_SYSTEM.md`
 - Process Control: `docs/wiki/process_control.md`
 - Test Overview: `docs/wiki/test-overview.md`
-- Alarm System: `src/main/java/neqsim/process/alarm/`
+- Alarm System: `neqsim-process/src/main/java/neqsim/process/alarm/`
 
 ## Files Created/Modified
 
 ### New Files:
-1. `src/main/java/neqsim/process/measurementdevice/FireDetector.java`
-2. `src/test/java/neqsim/process/equipment/valve/ESDFireAlarmSystemTest.java`
+1. `neqsim-process/src/main/java/neqsim/process/measurementdevice/FireDetector.java`
+2. `neqsim-process/src/test/java/neqsim/process/equipment/valve/ESDFireAlarmSystemTest.java`
 3. `docs/wiki/esd_fire_alarm_system.md`
 
 ### Key Dependencies:

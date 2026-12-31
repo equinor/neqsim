@@ -5,14 +5,22 @@ import importlib.util
 import io
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-SCRIPT = Path(__file__).resolve().parents[2] / ".github/scripts/verify_central_bundle.py"
+REPOSITORY = Path(__file__).resolve().parents[2]
+SCRIPT = REPOSITORY / ".github/scripts/verify_central_bundle.py"
 SPEC = importlib.util.spec_from_file_location("verify_central_bundle", SCRIPT)
 VERIFIER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(VERIFIER)
+POM = {"m": "http://maven.apache.org/POM/4.0.0"}
+
+
+def module_path(module: Path, value: str) -> Path:
+    """Resolve a POM path that is relative to the module's base directory."""
+    return (module / value.replace("${project.basedir}/", "")).resolve()
 
 
 def jar(entry: str) -> bytes:
@@ -75,6 +83,26 @@ class ReleaseBundleTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, message):
                         VERIFIER.verify_bundle(bundle, "4.0.0-alpha.1")
         self.assertTrue(verify.called)
+
+
+class ReleaseProfileLayoutTest(unittest.TestCase):
+    """Keep the distribution's source and Javadoc archives tied to the process module."""
+
+    def test_process_documentation_is_copied_from_the_process_build_directory(self):
+        process = REPOSITORY / "neqsim-process"
+        distribution = REPOSITORY / "neqsim-distribution"
+        build_directory = ET.parse(process / "pom.xml").getroot().findtext(
+            "m:build/m:directory", default="target", namespaces=POM
+        )
+        copied_from = ET.parse(distribution / "pom.xml").getroot().findtext(
+            "m:profiles/m:profile[m:id='release']//m:execution"
+            "[m:id='copy-process-documentation']//m:resource/m:directory",
+            namespaces=POM,
+        )
+        self.assertIsNotNone(copied_from, "release profile no longer copies the archives")
+        self.assertEqual(
+            module_path(distribution, copied_from), module_path(process, build_directory)
+        )
 
 
 if __name__ == "__main__":

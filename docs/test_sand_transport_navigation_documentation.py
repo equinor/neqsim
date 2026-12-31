@@ -9,14 +9,14 @@ SURF_GUIDE = ROOT / "docs/fielddevelopment/SURF_NETWORK_INTEGRATION.md"
 REFERENCE_INDEX = ROOT / "docs/REFERENCE_MANUAL_INDEX.md"
 SAND_GUIDE = ROOT / "docs/process/pipeline-sand-transport.md"
 SCREEN_SOURCE = (
-    ROOT / "src/main/java/neqsim/process/equipment/reservoir/SandScreenRetention.java"
+    ROOT / "neqsim-process/src/main/java/neqsim/process/equipment/reservoir/SandScreenRetention.java"
 )
 STUDY_SOURCE = (
     ROOT
-    / "src/main/java/neqsim/process/equipment/pipeline/twophasepipe/SandTransportStudy.java"
+    / "neqsim-process/src/main/java/neqsim/process/equipment/pipeline/twophasepipe/SandTransportStudy.java"
 )
 REGRESSION = (
-    ROOT / "src/test/java/neqsim/process/equipment/pipeline/SandTransportStudyTest.java"
+    ROOT / "neqsim-process/src/test/java/neqsim/process/equipment/pipeline/SandTransportStudyTest.java"
 )
 
 

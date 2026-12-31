@@ -18,11 +18,11 @@ well-deliverability inputs.
 ## Maintained source and executable contract
 
 The example is maintained against the current
-[`OlgaWellGenkeyExporter`](../../src/main/java/neqsim/process/fielddevelopment/olga/OlgaWellGenkeyExporter.java),
-[`SyntheticWellTrajectory`](../../src/main/java/neqsim/process/fielddevelopment/olga/SyntheticWellTrajectory.java), and
-[`InflowPerformance`](../../src/main/java/neqsim/process/equipment/reservoir/InflowPerformance.java)
+[`OlgaWellGenkeyExporter`](../../neqsim-process/src/main/java/neqsim/process/fielddevelopment/olga/OlgaWellGenkeyExporter.java),
+[`SyntheticWellTrajectory`](../../neqsim-process/src/main/java/neqsim/process/fielddevelopment/olga/SyntheticWellTrajectory.java), and
+[`InflowPerformance`](../../neqsim-process/src/main/java/neqsim/process/equipment/reservoir/InflowPerformance.java)
 sources. The
-[guide regression](../../src/test/java/neqsim/documentation/OlgaWellGenkeyExporterGuideDocumentationTest.java)
+[guide regression](../../neqsim-process/src/test/java/neqsim/documentation/OlgaWellGenkeyExporterGuideDocumentationTest.java)
 extracts the complete Java fence, compiles it with Java 17 syntax, enables assertions,
 and executes its `main` method.
 

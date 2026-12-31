@@ -234,9 +234,9 @@ feasibility decisions and model limitations.
 | `resistance` | `effectiveSoilUnitWeightNPerM3`, `effectivePipeWeightNPerM`, `loadFactor` |
 
 Concrete request fixtures are available for
-[crossing](../../../src/test/resources/pipeline/onshore_crossing.json),
-[buoyancy](../../../src/test/resources/pipeline/onshore_buoyancy.json) and
-[upheaval](../../../src/test/resources/pipeline/onshore_upheaval.json). The adapter regression tests
+[crossing](../../../neqsim-process/src/test/resources/pipeline/onshore_crossing.json),
+[buoyancy](../../../neqsim-process/src/test/resources/pipeline/onshore_buoyancy.json) and
+[upheaval](../../../neqsim-process/src/test/resources/pipeline/onshore_upheaval.json). The adapter regression tests
 read these exact files. Discover and inspect the class/method through the active runtime before
 invoking its `static-json` route with `runCapability`. A source checkout or pending pull request
 does not establish that a deployed server contains these APIs.

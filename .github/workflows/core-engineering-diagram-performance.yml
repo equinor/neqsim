@@ -9,9 +9,9 @@ on:
       - "devtools/validate_engineering_diagram_performance.py"
       - "devtools/tests/diagrams/test_validate_engineering_diagram_performance.py"
       - "devtools/tests/test_validate_engineering_diagram_performance.py"
-      - "src/main/java/neqsim/process/engineering/**"
-      - "src/main/java/neqsim/process/processmodel/**"
-      - "src/test/java/neqsim/process/processmodel/dexpi/**"
+      - "neqsim-process/src/main/java/neqsim/process/engineering/**"
+      - "neqsim-process/src/main/java/neqsim/process/processmodel/**"
+      - "neqsim-process/src/test/java/neqsim/process/processmodel/dexpi/**"
 
 permissions:
   contents: read

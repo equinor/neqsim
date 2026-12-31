@@ -80,7 +80,7 @@ exposure at each trial geometry. This fixed-point calculation does not integrate
 
 ## Regression coverage
 
-- [Pipeline inventory and kinetic limits](../../src/test/java/neqsim/process/chemistry/scale/SulfateDepositionTest.java)
-- [Calcite deposition compatibility](../../src/test/java/neqsim/process/chemistry/ChemistryDepositionAccumulatorTest.java)
-- [Closed-loop solver](../../src/test/java/neqsim/process/chemistry/ChemistryCoupledModelsTest.java)
+- [Pipeline inventory and kinetic limits](../../neqsim-process/src/test/java/neqsim/process/chemistry/scale/SulfateDepositionTest.java)
+- [Calcite deposition compatibility](../../neqsim-process/src/test/java/neqsim/process/chemistry/ChemistryDepositionAccumulatorTest.java)
+- [Closed-loop solver](../../neqsim-process/src/test/java/neqsim/process/chemistry/ChemistryCoupledModelsTest.java)
 - [Electrolyte scale prediction](electrolyte_scale.md)

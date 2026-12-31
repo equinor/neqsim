@@ -432,7 +432,7 @@ def _record_issue_url_in_results(task_dir, item, url):
 # --------------------------------------------------------------------------
 
 ALLOWED_PR_FILE_RE = re.compile(
-    r"^(src/main/java/neqsim/.+\.java|src/test/java/neqsim/.+\.java)$"
+    r"^neqsim-process/src/(main|test)/java/neqsim/.+\.java$"
 )
 
 

@@ -4,7 +4,7 @@
 //   node drawio_render.mjs <file.drawio> <out_dir> --viewer <viewer-static.min.js> [--chrome <chrome executable>]
 //
 // Requirements: Node 18+, `npm i puppeteer-core`, a Chrome/Chromium executable, and draw.io's
-// `src/main/webapp/js/viewer-static.min.js` (from https://github.com/jgraph/drawio). This is the authoritative check of
+// `neqsim-process/src/main/webapp/js/viewer-static.min.js` (from https://github.com/jgraph/drawio). This is the authoritative check of
 // how draw.io itself draws the stencils, routes the lines and wraps the text; drawio_preview.py is only an
 // approximation.
 import fs from 'node:fs';

@@ -1,4 +1,4 @@
-"""Run against a compiled checkout, with optional patched classes before target/classes.
+"""Run against a compiled checkout, with optional patched classes before neqsim-process/target/classes.
 
 python repeat_auto_bench.py CHECKOUT [--overlay CLASSES] > results.csv
 Supply --assert-reuse for a patched build (including a directly patched checkout).
@@ -19,7 +19,7 @@ p.add_argument("--assert-reuse", action="store_true")
 p.add_argument("--jfr", type=Path, help="Optional separate profiling run; do not use for timing comparisons")
 a = p.parse_args()
 r = a.checkout.resolve()
-cp = [str(r / "target/classes")] + (r / "target/neqsim-dev-classpath.txt").read_text().strip().split(os.pathsep)
+cp = [str(r / "neqsim-process/target/classes")] + (r / "target/neqsim-dev-classpath.txt").read_text().strip().split(os.pathsep)
 if a.overlay:
     cp.insert(0, str(a.overlay.resolve()))
 jpype.startJVM(classpath=cp, convertStrings=True)
