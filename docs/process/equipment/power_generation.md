@@ -358,11 +358,19 @@ HRSG hrsg = new HRSG("HRSG-1", gasTurbineExhaust);
 |--------|---------|------|
 | `getHeatTransferred()` / `getHeatTransferred("MW")` | Heat to steam | W / MW |
 | `getSteamFlowRate()` / `getSteamFlowRate("kg/hr")` | Steam production | kg/s / kg/hr |
+| `getSteamOutletStream()` | Connectable IF97 water/steam outlet | Stream |
 | `getGasOutletTemperature()` | Gas stack temperature | K |
 | `getSteamSaturationTemperature()` | IF97 saturation temperature at steam pressure | K |
 | `getPinchLimited()` | `true` when the evaporator pinch limits steam production | - |
 | `getActualPinchTemperature()` | Pinch obtained in the run; NaN without steam or at supercritical pressure | K |
 | `getEffectiveSteamTemperature()` | Steam temperature used after capping | K |
+
+Connect `new SteamTurbine("ST-1", hrsg.getSteamOutletStream())` downstream
+of the HRSG in the same `ProcessSystem`. The steam stream retains its identity
+when the gas-turbine load changes. The HRSG publishes zero steam mass flow when
+there is insufficient heat, and the turbine then produces zero shaft power.
+The gas side continues to use `getOutletStream()`. Feedwater is specified by
+temperature and boiler pressure for the IF97 heat balance.
 
 ### Example Usage
 

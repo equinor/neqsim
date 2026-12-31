@@ -218,6 +218,10 @@ double outletT = st.getOutletStream().getTemperature() - 273.15;
 
 ## 3. Heat Recovery Steam Generator (HRSG)
 
+Connect a downstream `SteamTurbine` to `hrsg.getSteamOutletStream()` in the same
+process. The pure-water IF97 stream retains its identity and updates its flow,
+pressure and temperature on each run. Use `getOutletStream()` for cooled gas.
+
 ```java
 // Recover heat from a hot turbine-exhaust gas stream. The HRSG takes a single
 // hot-gas inlet stream; steam conditions are set on the unit.
