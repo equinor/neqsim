@@ -1,7 +1,7 @@
 ---
 name: neqsim-field-development
 description: "Field development workflows, concept selection, and integrated project evaluation using NeqSim. USE WHEN: performing field development studies, concept screening, tieback analysis, production forecasting, or integrated field planning. Covers the full lifecycle from discovery through operations with NeqSim's field development classes."
-last_verified: "2026-12-27"
+last_verified: "2026-12-31"
 ---
 
 # NeqSim Field Development Skill
@@ -391,7 +391,9 @@ scheduler.setWellScheduler(wells);               // before generateSchedule
 ```
 
 Days without production are averaged over the time step, and the gain counts from the day after the intervention.
-`WellScheduler` does not plan rigs or drilling days: give the dates yourself.
+`FieldProductionScheduler` uses the dates you give: it does not plan rigs or drilling days. To fit the jobs to a rig
+limit, call `wells.optimizeSchedule(start, end, maxConcurrentInterventions)` first, check that
+`getUnscheduledInterventions()` is empty, and use the dates of `getOptimizedSchedule()`.
 
 ---
 

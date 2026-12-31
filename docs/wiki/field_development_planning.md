@@ -45,6 +45,15 @@ For generated API details, use the
 - Schedule availability is a fraction from 0 to 1. A concurrency limit constrains
   simultaneous interventions only; real campaigns need resource, weather,
   integrity, barrier, and safety reviews.
+- `optimizeSchedule` places jobs by priority. Each job gets the earliest start, from
+  its requested date, that keeps the concurrency limit on every day of the job. Jobs
+  already placed are not moved, so another plan can be better.
+- `getUnscheduledInterventions()` returns the jobs that are not in the plan, each with
+  a reason: outside the period, longer than the period, or no free slot. Check that
+  the list is empty before using the schedule as a complete plan.
+- `getWellUptime()` and `getDailyFacilityRate()` use the scheduled dates and the
+  recorded well status of each day. `WellRecord.calculateAvailability` uses the
+  requested dates.
 
 ## Executable field-development planning example
 
@@ -112,6 +121,7 @@ public final class FieldDevelopmentPlanningExample {
             LocalDate.of(2027, 1, 1), LocalDate.of(2027, 12, 31), 1);
 
     assert schedule.getOptimizedSchedule().size() == 1;
+    assert schedule.getUnscheduledInterventions().isEmpty();
     assert schedule.getOverallAvailability() > 0.0;
     assert schedule.getOverallAvailability() < 1.0;
     assert schedule.getTotalDeferredProduction() > 0.0;
