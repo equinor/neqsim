@@ -7,7 +7,6 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import neqsim.mcp.model.ApiEnvelope;
 
 /**
@@ -48,7 +47,7 @@ public final class TaskWorkflowBridge {
    * <pre>
    * {
    *   "action": "toResultsJson",
-   *   "toolOutput": { ... },        // Raw output from any MCP tool
+   *   "toolOutput": { ... },        // Raw output from any MCP tool, as an object or as its JSON text
    *   "sourceRunner": "runFlash",    // Which tool produced this
    *   "taskTitle": "Methane density analysis",
    *   "approach": "Used SRK EOS with classic mixing rule",
@@ -70,11 +69,12 @@ public final class TaskWorkflowBridge {
     }
 
     try {
-      JsonObject input = JsonParser.parseString(json).getAsJsonObject();
+      JsonObject input = ToolReplyArgument.parseObject(json, "bridgeJson");
       String action = input.has("action") ? input.get("action").getAsString() : "toResultsJson";
 
       switch (action) {
       case "toResultsJson":
+        ToolReplyArgument.parseInPlace(input, "toolOutput");
         return convertToResultsJson(input);
       case "getSchema":
         return getResultsJsonSchema();
@@ -82,7 +82,7 @@ public final class TaskWorkflowBridge {
         return errorJson("Unknown action: " + action + ". Use toResultsJson or getSchema.");
       }
     } catch (Exception e) {
-      return errorJson("Bridge operation failed: " + e.getMessage());
+      return errorJson("Bridge operation failed: " + ToolReplyArgument.reasonOf(e));
     }
   }
 
@@ -500,7 +500,8 @@ public final class TaskWorkflowBridge {
   }
 
   /**
-   * Formats an error response.
+   * Formats an error response. All errors of the bridge are about the request. A failed source calculation is not one
+   * of them, because it is converted.
    *
    * @param message the error message
    * @return JSON error string
@@ -509,6 +510,7 @@ public final class TaskWorkflowBridge {
     JsonObject error = new JsonObject();
     error.addProperty("status", "error");
     error.addProperty("message", message);
+    ToolReplyArgument.addRefusal(error, message);
     return GSON.toJson(error);
   }
 }
