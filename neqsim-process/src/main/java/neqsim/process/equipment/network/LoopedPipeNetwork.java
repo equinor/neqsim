@@ -2868,6 +2868,8 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
   private final transient Set<String> assignedNodeFluidNames = new HashSet<>();
   private double compositionTolerance = 1.0e-10;
   private double compositionTemperatureToleranceK = 1.0e-5;
+  /** A 0.1 J/kg change resolves latent-energy exchange without requiring a bitwise fixed point. */
+  private static final double MIXED_ENTHALPY_CONVERGENCE_J_KG = 0.1;
   private int compositionMaxIterations = 100;
   private transient NetworkCompositionConvergenceReport compositionConvergenceReport;
   private boolean compositionalHydraulicsEnabled = false;
@@ -5472,6 +5474,9 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     String upstreamNodeName = forward ? pipe.getFromNode() : pipe.getToNode();
     NetworkNode upstreamNode = nodes.get(upstreamNodeName);
     SystemInterface nodeFluid = nodeFluidMap.get(upstreamNodeName);
+    if (isThermalDarcyPipe(pipe) && !assignedNodeFluidNames.contains(upstreamNodeName) && isPureGasLiquid(nodeFluid)) {
+      return flashMixedEnthalpy(nodeFluid, upstreamNode.getPressure(), upstreamNodeName, pipe.getName());
+    }
     SystemInterface localFluid = nodeFluid == null ? fallback.clone() : nodeFluid.clone();
     localFluid.setPressure(upstreamNode.getPressure() / 1.0e5, "bara");
     if (thermalHydraulicsEnabled && nodeFluid == null) {
@@ -5489,6 +5494,60 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
           ex.getMessage());
     }
     return localFluid;
+  }
+
+  /**
+   * Keep the preservation contract on the existing lumped thermal pipe path.
+   *
+   * @param pipe network edge
+   * @return whether this is an explicitly effective Darcy pipe in a thermal solve
+   */
+  private boolean isThermalDarcyPipe(NetworkPipe pipe) {
+    return thermalHydraulicsEnabled
+        && (pipe.getElementType() == NetworkElementType.PIPE
+            || pipe.getElementType() == NetworkElementType.MULTIPHASE_PIPE)
+        && getEffectiveHydraulicModelType(pipe.getName()) == PipeModelType.DARCY_WEISBACH;
+  }
+
+  /**
+   * Identify the pure saturated hydrocarbon-type phase pair where TP does not determine enthalpy.
+   *
+   * @param fluid candidate state, possibly absent
+   * @return true for a single component split between gas and oil phases
+   */
+  private static boolean isPureGasLiquid(SystemInterface fluid) {
+    return fluid != null && fluid.getNumberOfComponents() == 1 && fluid.getNumberOfPhases() == 2
+        && fluid.hasPhaseType("gas") && fluid.hasPhaseType("oil");
+  }
+
+  /**
+   * Prepare an owned mixed donor at a trial pressure without losing latent enthalpy.
+   *
+   * @param donor initialized mixed node state
+   * @param pressurePa trial hydraulic pressure in Pa
+   * @param node node name for error attribution
+   * @param edge edge name or mixing restart label for error attribution
+   * @return detached pressure/enthalpy state
+   */
+  private SystemInterface flashMixedEnthalpy(SystemInterface donor, double pressurePa, String node, String edge) {
+    try {
+      double target = donor.getEnthalpy("J/kg");
+      if (!Double.isFinite(target) || !(pressurePa > 0.0) || !Double.isFinite(pressurePa)) {
+        throw new IllegalStateException("Non-finite mixed donor enthalpy or invalid pressure");
+      }
+      SystemInterface result = donor.clone();
+      if (result.getPressure("Pa") != pressurePa) {
+        result.setPressure(pressurePa, "Pa");
+        new ThermodynamicOperations(result).PHflash(target, "J/kg");
+      }
+      result.initProperties();
+      if (!(Math.abs(result.getEnthalpy("J/kg") - target) <= Math.max(1.0e-6, 1.0e-9 * Math.abs(target)))) {
+        throw new IllegalStateException("Pressure adjustment changed mixed donor enthalpy");
+      }
+      return result;
+    } catch (Exception ex) {
+      throw new NetworkFlashException(edge, node, ex);
+    }
   }
 
   /**
@@ -8126,7 +8185,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       boolean compositionConverged = compositionReport == null || compositionReport.isConverged();
       coupledConverged = outerIteration > 1 && hydraulicConverged && compositionConverged
           && flowResidual <= couplingFlowToleranceKgS && pressureResidual <= couplingPressureTolerancePa
-          && temperatureResidual <= compositionTemperatureToleranceK;
+          && temperatureResidual <= compositionTemperatureToleranceK && darcyMixedDonorsConverged();
       if (coupledConverged) {
         break;
       }
@@ -8144,6 +8203,33 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       logger.warn("{} after {} iterations (flow residual={} kg/s, pressure residual={} Pa, temperature residual={} K)",
           message, completedOuterIterations, flowResidual, pressureResidual, temperatureResidual);
     }
+  }
+
+  /**
+   * Check that the actual inlet used by the last hydraulic pass still matches the newly mixed donor. At saturation a
+   * fixed temperature and composition alone do not imply a fixed energy flux.
+   *
+   * @return whether every flowing thermal Darcy inlet fed by a pure saturated node has settled
+   */
+  private boolean darcyMixedDonorsConverged() {
+    for (NetworkPipe pipe : pipes.values()) {
+      if (!isThermalDarcyPipe(pipe) || Math.abs(pipe.getFlowRate()) <= 1.0e-10) {
+        continue;
+      }
+      boolean forward = pipe.getFlowRate() > 0.0;
+      String upstream = forward ? pipe.getFromNode() : pipe.getToNode();
+      if (assignedNodeFluidNames.contains(upstream)) {
+        continue;
+      }
+      SystemInterface mixed = nodeFluidMap.get(upstream);
+      SystemInterface inlet = pipe.inletFluid;
+      if ((isPureGasLiquid(mixed) || isPureGasLiquid(inlet)) && (mixed == null || inlet == null
+          || pipe.isThermodynamicStateForward() != forward
+          || !(Math.abs(mixed.getEnthalpy("J/kg") - inlet.getEnthalpy("J/kg")) <= MIXED_ENTHALPY_CONVERGENCE_J_KG))) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /**
@@ -8270,13 +8356,21 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     Collections.sort(sortedPipeNames);
 
     Map<String, SystemInterface> current = new LinkedHashMap<String, SystemInterface>();
+    Set<String> mixedNodes = new HashSet<String>();
     for (String nodeName : sortedNodeNames) {
       SystemInterface initialFluid = nodeFluidMap.get(nodeName);
+      boolean ownedMixedState = initialFluid != null && !assignedNodeFluidNames.contains(nodeName);
       if (initialFluid == null) {
         initialFluid = fluidTemplate;
       }
       if (initialFluid != null) {
-        current.put(nodeName, prepareFluidAtNode(nodeName, initialFluid.clone()));
+        if (ownedMixedState) {
+          mixedNodes.add(nodeName);
+        }
+        current.put(nodeName,
+            thermalHydraulicsEnabled && ownedMixedState && isPureGasLiquid(initialFluid)
+                ? flashMixedEnthalpy(initialFluid, nodes.get(nodeName).getPressure(), nodeName, "mixing restart")
+                : prepareFluidAtNode(nodeName, initialFluid.clone()));
       }
     }
 
@@ -8294,6 +8388,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       Map<String, NetworkMixingResult> iterationResults = new LinkedHashMap<String, NetworkMixingResult>();
       double maxCompositionResidual = 0.0;
       double maxTemperatureResidual = 0.0;
+      double maxEnthalpyResidual = 0.0;
       double maxComponentResidual = 0.0;
       double maxComponentMassResidual = 0.0;
 
@@ -8312,14 +8407,18 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
           }
           SystemInterface upstreamFluid = current.get(upstreamNode);
           boolean stateMatchesDirection = pipe.isThermodynamicStateForward() == (pipe.getFlowRate() > 0.0);
+          boolean ownedDonor = mixedNodes.contains(upstreamNode);
           if ((compositionalHydraulicsEnabled || thermalHydraulicsEnabled) && pipe.outletFluid != null
               && stateMatchesDirection) {
             upstreamFluid = pipe.outletFluid;
+            ownedDonor = isThermalDarcyPipe(pipe);
           }
           if (upstreamFluid == null) {
             continue;
           }
-          inflowFluids.add(upstreamFluid);
+          SystemInterface donor = upstreamFluid.clone();
+          inflowFluids.add(thermalHydraulicsEnabled && ownedDonor && isPureGasLiquid(upstreamFluid) ? donor
+              : prepareUncoupledInletFluid(nodeName, donor));
           inflowMassRates.add(Math.abs(pipe.getFlowRate()));
         }
 
@@ -8334,6 +8433,10 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
               calculateCompositionResidual(previousFluid, mixedState.fluid));
           maxTemperatureResidual = Math.max(maxTemperatureResidual,
               Math.abs(previousFluid.getTemperature() - mixedState.fluid.getTemperature()));
+          if (thermalHydraulicsEnabled && (isPureGasLiquid(previousFluid) || isPureGasLiquid(mixedState.fluid))) {
+            maxEnthalpyResidual = Math.max(maxEnthalpyResidual,
+                Math.abs(previousFluid.getEnthalpy("J/kg") - mixedState.fluid.getEnthalpy("J/kg")));
+          }
         }
         next.put(nodeName, mixedState.fluid);
         iterationResults.put(nodeName, mixedState.result);
@@ -8343,6 +8446,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       }
 
       current = next;
+      mixedNodes.addAll(iterationResults.keySet());
       nodeResults = iterationResults;
       completedIterations = iteration;
       finalCompositionResidual = maxCompositionResidual;
@@ -8350,8 +8454,8 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       finalComponentResidual = maxComponentResidual;
       finalComponentMassResidual = maxComponentMassResidual;
 
-      if (maxCompositionResidual <= compositionTolerance
-          && maxTemperatureResidual <= compositionTemperatureToleranceK) {
+      if (maxCompositionResidual <= compositionTolerance && maxTemperatureResidual <= compositionTemperatureToleranceK
+          && maxEnthalpyResidual <= MIXED_ENTHALPY_CONVERGENCE_J_KG) {
         mixingConverged = true;
         break;
       }
@@ -8440,8 +8544,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     double pressureFlow = 0.0;
 
     for (int fluidIndex = 0; fluidIndex < inflowFluids.size(); fluidIndex++) {
-      SystemInterface inletFluid = inflowFluids.get(fluidIndex).clone();
-      inletFluid = prepareUncoupledInletFluid(nodeName, inletFluid);
+      SystemInterface inletFluid = inflowFluids.get(fluidIndex);
       initializedFluids.add(inletFluid);
 
       double massFlow = inflowMassRates.get(fluidIndex);
