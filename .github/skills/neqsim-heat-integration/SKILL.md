@@ -2,7 +2,7 @@
 name: neqsim-heat-integration
 version: "1.0.0"
 description: "Pinch analysis and heat integration — composite curves, ΔTmin selection, MER targeting, grand composite, HEN synthesis, retrofit. USE WHEN: a task involves reducing utility cost, evaluating heat recovery, sizing utility duties, or comparing process alternatives on energy efficiency. Anchors on neqsim.process.equipment.heatexchanger.heatintegration.PinchAnalysis."
-last_verified: "2026-12-26"
+last_verified: "2026-12-31"
 requires:
   java_packages: [neqsim.process.equipment.heatexchanger.heatintegration]
 ---
@@ -87,14 +87,15 @@ Optimum is found from **supertargeting** — sweep ΔTmin and plot total-annual-
 
 ```java
 // (after pinch.run())
-double[] Th  = pinch.getHotCompositeT();
-double[] Qh_ = pinch.getHotCompositeQ();
-double[] Tc  = pinch.getColdCompositeT();
-double[] Qc_ = pinch.getColdCompositeQ();
-// Plot T vs Q → composite curves; the overlap = recoverable, the tails = utility
+double[] hotT  = pinch.getHotCompositeCurve().get("T_K");
+double[] hotQ  = pinch.getHotCompositeCurve().get("Q_kW");
+double[] coldT = pinch.getColdCompositeCurve().get("T_K");
+double[] coldQ = pinch.getColdCompositeCurve().get("Q_kW");
+// Both count heat from the hot end on one axis, so plot T vs Q as returned.
+// The overlap = recoverable, the tails = utility, the smallest vertical distance = ΔTmin.
 ```
 
-Plot the **grand composite curve** (`getGrandCompositeQ/T()`) to choose utility levels (HP/MP/LP steam, CW, refrigeration). Size the refrigeration levels it gives with `RefrigerationSystem` (`neqsim-utility-design`).
+Plot the **grand composite curve** (`getGrandCompositeCurve()`) to choose utility levels (HP/MP/LP steam, CW, refrigeration). Size the refrigeration levels it gives with `RefrigerationSystem` (`neqsim-utility-design`).
 
 ## Pattern 5 — Retrofit Diagnostics
 

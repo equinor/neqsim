@@ -510,7 +510,14 @@ public class PinchAnalysis implements Serializable {
   }
 
   /**
-   * Build hot and cold composite curves for plotting.
+   * Build hot and cold composite curves for plotting on one heat axis.
+   *
+   * <p>
+   * Heat is counted from the hot end. Above the hottest process heat, the heating utility warms the cold streams alone.
+   * The hot curve therefore starts at the heating utility and the cold curve at zero. With these positions, the
+   * horizontal distance between the curves equals the grand composite curve, so the smallest vertical distance is the
+   * minimum approach temperature at the pinch.
+   * </p>
    */
   private void buildCompositeCurves() {
     // Hot composite
@@ -521,11 +528,9 @@ public class PinchAnalysis implements Serializable {
     coldCompositeT = buildCompositeTemperatures(coldStreams, true);
     coldCompositeQ = buildCompositeEnthalpy(coldStreams, coldCompositeT, true);
 
-    // Shift cold composite Q by hot utility for proper overlap
-    if (coldCompositeQ != null && coldCompositeQ.length > 0) {
-      for (int i = 0; i < coldCompositeQ.length; i++) {
-        coldCompositeQ[i] += minimumHeatingUtility;
-      }
+    // The heating utility covers the first part of the heat axis, before any hot stream gives heat
+    for (int i = 0; i < hotCompositeQ.length; i++) {
+      hotCompositeQ[i] += minimumHeatingUtility;
     }
   }
 
@@ -648,7 +653,8 @@ public class PinchAnalysis implements Serializable {
   }
 
   /**
-   * Get the hot composite curve data.
+   * Get the hot composite curve data. Heat is counted from the hot end, on the same axis as the cold composite curve.
+   * The curve starts at the minimum heating utility.
    *
    * @return map with "Q_kW" and "T_K" arrays
    */
@@ -661,7 +667,8 @@ public class PinchAnalysis implements Serializable {
   }
 
   /**
-   * Get the cold composite curve data.
+   * Get the cold composite curve data. Heat is counted from the hot end, on the same axis as the hot composite curve.
+   * The curve starts at zero and ends the minimum cooling utility before the hot curve.
    *
    * @return map with "Q_kW" and "T_K" arrays
    */
