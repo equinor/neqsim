@@ -85,6 +85,8 @@ GasTurbine turbine = new GasTurbine("GT-101", fuelGasStream);
 |----------|-------------|------|
 | `combustionPressure` | Combustor pressure | bara |
 | `airGasRatio` | Air to fuel ratio | - |
+| `expanderIsentropicEfficiency` | Expander efficiency in the detailed cycle, default 0.88 (`setExpanderIsentropicEfficiency`) | 0-1 |
+| `combustorPressureLossFraction` | Combustor pressure loss in the detailed cycle, default 0 (`setCombustorPressureLossFraction`) | 0-1 |
 | `excessAirFactor` | Combustion-air excess over stoichiometric O₂ (`setExcessAirFactor`) | - |
 | `power` | Net electrical power output | W |
 | `heat` | Heat output | W |
@@ -139,9 +141,34 @@ System.out.println("Ideal air/fuel ratio: " + turbine.calcIdealAirFuelRatio());
 > cycle balances inlet sensible enthalpy plus fuel heat against shaft output and
 > hot exhaust enthalpy; do not add recoverable heat again to that balance.
 > It is a simplified complete-combustion
-> model without dissociation, combustor pressure loss or blade cooling.
+> model without dissociation or blade cooling.
 > The optional specified-efficiency and power-demand modes retain their separate
 > fuel-sizing convention and are not detailed-cycle performance predictions.
+
+### Losses in the detailed cycle
+
+The expander has an isentropic efficiency of 0.88 by default. The air compressor is ideal and the combustor has no
+pressure loss until you set them:
+
+```java
+turbine.combustionpressure = 18.0;                     // bara
+turbine.airCompressor.setIsentropicEfficiency(0.86);   // default 1.0
+turbine.setExpanderIsentropicEfficiency(0.88);         // default 0.88
+turbine.setCombustorPressureLossFraction(0.04);        // default 0
+turbine.run();
+```
+
+NeqSim 3.32.0 and older have an ideal expander that cannot be changed. Methane at 1 kg/s, with a compressor efficiency
+of 0.86 and no combustor loss, gives:
+
+| Combustion pressure | Efficiency, ideal expander | Efficiency, expander 0.88 | Exhaust, ideal expander | Exhaust, expander 0.88 |
+|---|---|---|---|---|
+| 10 bara | 42.2 % | 33.9 % | 604 °C | 683 °C |
+| 18 bara | 49.4 % | 39.1 % | 534 °C | 634 °C |
+| 25 bara | 53.0 % | 41.5 % | 500 °C | 611 °C |
+
+These values are not used when a thermal efficiency is specified. Blade cooling is not modelled, so the efficiency at
+a high combustion pressure is still optimistic.
 
 ### Exhaust inventory and heat rate
 

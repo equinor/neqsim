@@ -120,6 +120,9 @@ fuelStream.run();
 GasTurbine gt = new GasTurbine("GT-001", fuelStream);
 gt.combustionpressure = 18.0;      // firing / combustion pressure [bara]
 gt.setExcessAirFactor(2.5);        // excess air over stoichiometric (caps firing temperature)
+gt.airCompressor.setIsentropicEfficiency(0.86);  // default 1.0 (ideal), so set it
+gt.setExpanderIsentropicEfficiency(0.88);        // default 0.88; NeqSim 3.32.0 and older: always 1.0
+gt.setCombustorPressureLossFraction(0.04);       // default 0
 gt.run();
 
 double power_MW = gt.getPower("MW");           // net shaft power (expander - air compressor)

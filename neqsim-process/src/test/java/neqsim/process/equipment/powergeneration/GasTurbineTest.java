@@ -137,6 +137,90 @@ public class GasTurbineTest extends neqsim.NeqSimTest {
     }
   }
 
+  /**
+   * Turbine with 1 kg/s of methane and a compressor efficiency of 0.86, as in issue 1061.
+   *
+   * @param pressure combustion pressure in bara
+   * @return turbine that is not run
+   */
+  private static GasTurbine methaneTurbine(double pressure) {
+    GasTurbine turbine = new GasTurbine("GT", methaneFuel());
+    turbine.combustionpressure = pressure;
+    turbine.airCompressor.setIsentropicEfficiency(0.86);
+    return turbine;
+  }
+
+  /** The expander loss lowers the power by the lost work, and the same energy leaves with a hotter exhaust. */
+  @Test
+  void expanderEfficiencyScalesTheExpanderWork() {
+    for (double pressure : new double[] {10.0, 18.0, 25.0}) {
+      GasTurbine ideal = methaneTurbine(pressure);
+      ideal.setExpanderIsentropicEfficiency(1.0);
+      ideal.run();
+      GasTurbine turbine = methaneTurbine(pressure);
+      assertEquals(0.88, turbine.getExpanderIsentropicEfficiency(), 0.0);
+      turbine.run();
+
+      double compressorPower = ideal.airCompressor.getPower();
+      double expected = 0.88 * (ideal.getPower() + compressorPower) - compressorPower;
+      assertEquals(expected, turbine.getPower(), 1.0e-4 * expected);
+      double exhaustRise = turbine.getOutletStream().getTemperature() - ideal.getOutletStream().getTemperature();
+      Assertions.assertTrue(exhaustRise > 30.0, "exhaust is " + exhaustRise + " K hotter");
+      assertEquals(ideal.getPower() + ideal.getHeat(), turbine.getPower() + turbine.getHeat(),
+          1.0e-4 * ideal.getHeat());
+    }
+  }
+
+  /** A simple cycle at 18 bara has an efficiency of 35 to 42 percent, not 48. */
+  @Test
+  void defaultSimpleCycleEfficiencyIsRealistic() {
+    GasTurbine turbine = methaneTurbine(18.0);
+    turbine.run();
+    assertEquals(0.385, turbine.getThermalEfficiency(), 0.035);
+  }
+
+  /** A combustor loss gives less power, and no loss is the default. */
+  @Test
+  void combustorPressureLossLowersThePower() {
+    GasTurbine turbine = methaneTurbine(18.0);
+    assertEquals(0.0, turbine.getCombustorPressureLossFraction(), 0.0);
+    turbine.run();
+    double withoutLoss = turbine.getPower();
+    turbine.setCombustorPressureLossFraction(0.04);
+    turbine.run();
+    Assertions.assertTrue(turbine.getPower() < 0.995 * withoutLoss && turbine.getPower() > 0.95 * withoutLoss,
+        "power " + turbine.getPower() + " W, without loss " + withoutLoss + " W");
+    turbine.setCombustorPressureLossFraction(0.95);
+    Assertions.assertThrows(IllegalStateException.class, turbine::run);
+  }
+
+  /** The expander does not affect a turbine with a specified thermal efficiency. */
+  @Test
+  void specifiedThermalEfficiencyIgnoresTheExpander() {
+    GasTurbine turbine = methaneTurbine(18.0);
+    turbine.setThermalEfficiency(0.36);
+    turbine.run();
+    double power = turbine.getPower();
+    turbine.setExpanderIsentropicEfficiency(0.7);
+    turbine.run();
+    assertEquals(power, turbine.getPower(), 1.0e-9 * power);
+  }
+
+  /** Values outside the physical range are refused, and the earlier value stays. */
+  @Test
+  void expanderAndCombustorRefuseWrongInput() {
+    GasTurbine turbine = new GasTurbine("GT");
+    for (double efficiency : new double[] {0.0, -0.1, 1.01, 88.0, Double.NaN}) {
+      Assertions.assertThrows(IllegalArgumentException.class,
+          () -> turbine.setExpanderIsentropicEfficiency(efficiency));
+    }
+    for (double loss : new double[] {-0.01, 1.0, 4.0, Double.NaN}) {
+      Assertions.assertThrows(IllegalArgumentException.class, () -> turbine.setCombustorPressureLossFraction(loss));
+    }
+    assertEquals(0.88, turbine.getExpanderIsentropicEfficiency(), 0.0);
+    assertEquals(0.0, turbine.getCombustorPressureLossFraction(), 0.0);
+  }
+
   /** The detailed efficiency is an output and must never turn the next run into a specified-efficiency run. */
   @Test
   void methaneExhaustIncludesAirAndReportsDetailedEfficiency() {
