@@ -11197,6 +11197,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     // For production networks, this creates a reasonable pressure gradient from
     // sources (high P) through junctions to sinks (low P).
     initializeFreeNodePressures(freeNodeList);
+    NetworkLinearSolver.Workspace workspace = new NetworkLinearSolver.Workspace(nn);
 
     iterationCount = 0;
     converged = false;
@@ -11358,7 +11359,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
         rhs[j] = -f2[j] + rhs[j];
       }
 
-      double[] dH = solveLinearSystem(schur, rhs, nn);
+      double[] dH = workspace.solve(schur, rhs);
 
       // --- Step 3: Adaptive relaxation ---
       // Use under-relaxation when residuals are large (early iterations) to prevent
@@ -11476,23 +11477,6 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
   private boolean isClosedScreeningChoke(NetworkPipe pipe, SystemInterface fluid) {
     return pipe.getElementType() == NetworkElementType.CHOKE && !pipe.isChokeUseValveModel() && !pipe.checkValve
         && pipe.liquidKv() == 0.0 && liquidPropertyTable == null && !isLiquidOnly(fluid);
-  }
-
-  /**
-   * Solve a linear system Ax = b using the best available solver.
-   *
-   * <p>
-   * Delegates to {@link NetworkLinearSolver#solve(double[][], double[], int)} which automatically selects sparse CSC LU
-   * (for n &gt; 30), dense EJML LU, or Gaussian elimination with partial pivoting as a fallback.
-   * </p>
-   *
-   * @param matA coefficient matrix (n x n)
-   * @param vecB right-hand side vector (n)
-   * @param n system size
-   * @return solution vector x
-   */
-  private double[] solveLinearSystem(double[][] matA, double[] vecB, int n) {
-    return NetworkLinearSolver.solve(matA, vecB, n);
   }
 
   /**
