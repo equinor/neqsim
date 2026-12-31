@@ -1280,6 +1280,10 @@ public class Validator {
       issues.add(Issue.warning(issue.code, issue.message,
           "Lower the reboiler temperature, for example with a lower pressure or more stripping gas"));
     }
+    for (ProcessValidator.ValidationIssue issue : ProcessValidator.electrolyzerVoltageIssues(process)) {
+      issues.add(Issue.warning(issue.code, issue.message,
+          "Set cellVoltage to the operating voltage of the stack, or supply the heat outside the model"));
+    }
     issues.addAll(solidFormationIssues(process));
     for (ProcessValidator.ValidationIssue issue : ProcessValidator.pumpSuctionIssues(process)) {
       issues.add(Issue.warning(issue.code, issue.message,
