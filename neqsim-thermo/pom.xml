@@ -14,7 +14,8 @@
   <version>${revision}</version>
   <properties>
     <checkstyle.version>14.5.0</checkstyle.version>
-    <excludedTestGroups>slow,benchmark</excludedTestGroups>
+    <excludedTestGroups>slow,benchmark,documentation</excludedTestGroups>
+    <testWorkingDirectory>${project.basedir}/..</testWorkingDirectory>
     <surefire.forkCount>1</surefire.forkCount>
     <skipFlattening>false</skipFlattening>
     <argLine></argLine>
@@ -250,6 +251,10 @@
         <configuration>
           <argLine>@{argLine} -Xmx3g --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED --add-opens=java.base/java.lang.reflect=ALL-UNNAMED</argLine>
           <runOrder>alphabetical</runOrder>
+          <workingDirectory>${testWorkingDirectory}</workingDirectory>
+          <systemPropertyVariables>
+            <neqsim.repositoryRoot>${testWorkingDirectory}</neqsim.repositoryRoot>
+          </systemPropertyVariables>
           <forkCount>${surefire.forkCount}</forkCount>
           <reuseForks>true</reuseForks>
           <excludedGroups>${excludedTestGroups}</excludedGroups>

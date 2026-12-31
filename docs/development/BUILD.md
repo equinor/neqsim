@@ -160,6 +160,28 @@ or changing the signature with a documented migration. The published `neqsim.pro
 exception to preserve their binary names and method descriptors. Only add tracked
 exceptions in the test with a written resolution.
 
+#### Further module split
+
+Thermodynamics-only tests are being moved to `neqsim-thermo`. Tests that still
+depend on process classes, shared test helpers, fixtures, or process-owned
+documentation and evidence workflows remain in `neqsim-process` until their
+dependencies and selectors have been migrated. Test ownership cannot be inferred
+from the Java package name alone.
+
+The prospective extraction order is:
+
+1. Fluid mechanics, then PVT simulation, following the lower-layer dependency
+   direction and resolving the tracked architecture exceptions.
+2. Peripheral capabilities with few inbound dependencies, such as diagnostics,
+   optimization and integration, after verifying their actual dependencies.
+3. More tightly coupled areas such as field development, safety, engineering
+   and diagram export. Mechanical design needs particular attention because
+   process equipment references it directly.
+
+Fluid mechanics remains in `neqsim-process` today. These are candidates, not
+validated independent modules: assess fixtures, runtime dependencies, API
+compatibility and separate-module builds before each extraction.
+
 The black-oil validator now lives in `neqsim.blackoil`; the old PVT utility remains a
 deprecated facade. `BlackOilPVTTable.validateLiveOil()` and
 `BlackOilConverter.Result.liveOilValidation` return the new result type and require
