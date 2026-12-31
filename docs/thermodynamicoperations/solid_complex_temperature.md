@@ -32,7 +32,7 @@ double equilibriumTemperatureC = result.getTemperature("C");
 ```
 
 This example is exercised for both MEG-water and TEG-water in
-[`SolidComplexTemperatureCalcTest`](../../src/test/java/neqsim/thermodynamicoperations/SolidComplexTemperatureCalcTest.java).
+[`SolidComplexTemperatureCalcTest`](../../neqsim-process/src/test/java/neqsim/thermodynamicoperations/SolidComplexTemperatureCalcTest.java).
 The result reports convergence, temperature, number of TP-flash evaluations,
 dimensionless logarithmic equilibrium residual, component names, and a failure
 reason. An unavailable temperature is never returned as a successful result.

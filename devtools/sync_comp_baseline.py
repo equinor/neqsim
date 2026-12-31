@@ -20,7 +20,15 @@ REPORT = (
     / "surefire-reports"
     / "neqsim.thermo.component.ComponentDatabaseIntegrityTest.txt"
 )
-BASELINE = ROOT / "src" / "test" / "resources" / "data" / "comp_known_issues.tsv"
+BASELINE = (
+    ROOT
+    / "neqsim-process"
+    / "src"
+    / "test"
+    / "resources"
+    / "data"
+    / "comp_known_issues.tsv"
+)
 
 STALE_MARKER = "accepts inconsistencies that no longer exist"
 NEW_MARKER = "gained inconsistencies that are not in"

@@ -9,7 +9,7 @@ The black-oil flash workflow is exercised in `SystemBlackOilTest`, which demonst
 
 ## Importing Eclipse PVT decks
 
-`testBasicFlash` constructs a minimal Eclipse deck with metric units, PVTO/PVTG/PVTW tables, and standard-condition densities, then feeds it to `EclipseBlackOilImporter.fromFile(...)`.【F:src/test/java/neqsim/blackoil/SystemBlackOilTest.java†L31-L74】 The importer returns a `BlackOilPVTTable` and an initialized `SystemBlackOil` instance whose bubblepoint is read directly from the tables.
+`testBasicFlash` constructs a minimal Eclipse deck with metric units, PVTO/PVTG/PVTW tables, and standard-condition densities, then feeds it to `EclipseBlackOilImporter.fromFile(...)`.【F:neqsim-process/src/test/java/neqsim/blackoil/SystemBlackOilTest.java†L31-L74】 The importer returns a `BlackOilPVTTable` and an initialized `SystemBlackOil` instance whose bubblepoint is read directly from the tables.
 
 Key steps mirrored from the test:
 
@@ -28,7 +28,7 @@ for each phase $x\in\{o,g,w\}$, with viscosities pulled directly from the tables
 
 ## Building PVT tables in code
 
-`testDirectPVTTable` shows how to bypass deck parsing by interpolating PVTO/PVTG/PVTW data onto a merged pressure grid, then wrapping it in `BlackOilPVTTable.Record` entries.【F:src/test/java/neqsim/blackoil/SystemBlackOilTest.java†L77-L133】 The resulting table is flashed the same way as the imported one.
+`testDirectPVTTable` shows how to bypass deck parsing by interpolating PVTO/PVTG/PVTW data onto a merged pressure grid, then wrapping it in `BlackOilPVTTable.Record` entries.【F:neqsim-process/src/test/java/neqsim/blackoil/SystemBlackOilTest.java†L77-L133】 The resulting table is flashed the same way as the imported one.
 
 When scripting your own tests:
 

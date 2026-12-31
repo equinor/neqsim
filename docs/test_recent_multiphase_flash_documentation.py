@@ -9,15 +9,15 @@ ALGORITHM_GUIDE = ROOT / "docs/thermodynamicoperations/TPflash_algorithm.md"
 WAX_GUIDE = ROOT / "docs/thermo/characterization/wax_characterization.md"
 MULTIFLASH = (
     ROOT
-    / "src/main/java/neqsim/thermodynamicoperations/flashops/TPmultiflash.java"
+    / "neqsim-process/src/main/java/neqsim/thermodynamicoperations/flashops/TPmultiflash.java"
 )
 WAX_FLASH = (
     ROOT
-    / "src/main/java/neqsim/thermodynamicoperations/flashops/TPmultiflashWAX.java"
+    / "neqsim-process/src/main/java/neqsim/thermodynamicoperations/flashops/TPmultiflashWAX.java"
 )
 REGRESSION = (
     ROOT
-    / "src/test/java/neqsim/thermodynamicoperations/flashops/"
+    / "neqsim-process/src/test/java/neqsim/thermodynamicoperations/flashops/"
     / "TPmultiflashTrivialSplitTest.java"
 )
 

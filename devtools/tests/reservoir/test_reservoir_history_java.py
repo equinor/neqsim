@@ -13,10 +13,13 @@ from pvt_data import identity
 from reservoir_history_intake import build_component_history
 
 ROOT = Path(__file__).resolve().parents[3]
-pytestmark = pytest.mark.skipif(
-    os.environ.get("NEQSIM_TEST_RESERVOIR_JAVA") != "1",
-    reason="Explicit compiled-workspace JVM qualification is enabled by the reservoir CI step",
-)
+pytestmark = [
+    pytest.mark.ci,
+    pytest.mark.skipif(
+        os.environ.get("NEQSIM_TEST_RESERVOIR_JAVA") != "1",
+        reason="Explicit compiled-workspace JVM qualification is enabled by the reservoir CI step",
+    ),
+]
 
 
 @pytest.fixture(scope="module")
@@ -38,7 +41,7 @@ def java():
                 .getPath()
             )
         ).resolve()
-        assert location == (ROOT / "target/classes").resolve()
+        assert location == (ROOT / "neqsim-process/target/classes").resolve()
         yield ns
     finally:
         # Shutdown before pytest restores fault handlers during unconfigure.
@@ -46,7 +49,7 @@ def java():
 
 
 def reference():
-    path = ROOT / "src/test/resources/neqsim/pvtsimulation/gas-lab-tank/reference.json"
+    path = ROOT / "neqsim-process/src/test/resources/neqsim/pvtsimulation/gas-lab-tank/reference.json"
     return json.loads(path.read_text(), parse_float=Decimal)
 
 

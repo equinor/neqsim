@@ -71,7 +71,7 @@ of a particular Crane TP-410 edition or table. Radius alone does not specify a f
 connection type, bore, or manufacturing geometry. Use a documented project or manufacturer
 value for the actual fitting when those details matter.
 
-The built-in identifiers and `src/main/resources/designdata/Fittings.csv` are separate catalogues.
+The built-in identifiers and `neqsim-process/src/main/resources/designdata/Fittings.csv` are separate catalogues.
 Their overlapping, radius-qualified elbows use the same defaults:
 
 | Database name | Built-in identifier | L/D |
@@ -453,7 +453,7 @@ For multiphase flow (e.g., PipeBeggsAndBrills):
 ## Database Schema
 
 The bundled `fittings` table is populated from
-`src/main/resources/designdata/Fittings.csv`, with columns `ID`, `Type`, `Name`, `LtoD`,
+`neqsim-process/src/main/resources/designdata/Fittings.csv`, with columns `ID`, `Type`, `Name`, `LtoD`,
 and `Reference`. The exact `Name` is used by `addFittingFromDatabase`.
 
 Use `addFitting(name, LdivD)` for project-specific values without modifying the bundled

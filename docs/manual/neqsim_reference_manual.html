@@ -13591,25 +13591,25 @@ against <code>NaN</code>/non-physical excursions so the solver stays in a physic
 
 <p>title: "Flash calculations validated by tests"</p>
 
-<h2 id="description-neqsims-flash-algorithms-are-exercised-heavily-in-the-junit-suite-under-srctestjavaneqsimthermodynamicoperationsflashops-the-tests-document-how-the-solvers-are-configured-and-what-outputs-the">description: "NeqSim's flash algorithms are exercised heavily in the JUnit suite under <code>src/test/java/neqsim/thermodynamicoperations/flashops</code>. The tests document how the solvers are configured and what outputs the..."</h2>
+<h2 id="description-neqsims-flash-algorithms-are-exercised-heavily-in-the-junit-suite-under-srctestjavaneqsimthermodynamicoperationsflashops-the-tests-document-how-the-solvers-are-configured-and-what-outputs-the">description: "NeqSim's flash algorithms are exercised heavily in the JUnit suite under <code>neqsim-process/src/test/java/neqsim/thermodynamicoperations/flashops</code>. The tests document how the solvers are configured and what outputs the..."</h2>
 
 <h1 id="flash-calculations-validated-by-tests">Flash calculations validated by tests</h1>
 
-<p>NeqSim's flash algorithms are exercised heavily in the JUnit suite under <code>src/test/java/neqsim/thermodynamicoperations/flashops</code>. The tests document how the solvers are configured and what outputs they must reproduce, giving a reproducible view of the underlying theory.</p>
+<p>NeqSim's flash algorithms are exercised heavily in the JUnit suite under <code>neqsim-process/src/test/java/neqsim/thermodynamicoperations/flashops</code>. The tests document how the solvers are configured and what outputs they must reproduce, giving a reproducible view of the underlying theory.</p>
 
 <h2 id="rachford-rice-vapor-fraction-solving">Rachford-Rice vapor fraction solving</h2>
 
-<p><code>RachfordRiceTest</code> switches between the Nielsen (2023) and Michelsen (2001) variants of the Rachford–Rice solver to verify that all implementations converge to the same vapor fraction for the same <code>K</code>-values and overall composition.【F:src/test/java/neqsim/thermodynamicoperations/flashops/RachfordRiceTest.java†L14-L39】 The test uses a binary mixture with <code>z=[0.7, 0.3]</code> and <code>K=[2.0, 0.01]</code> and asserts a vapor fraction ($\beta$) of 0.40707, which is the root of the classic balance equation:</p>
+<p><code>RachfordRiceTest</code> switches between the Nielsen (2023) and Michelsen (2001) variants of the Rachford–Rice solver to verify that all implementations converge to the same vapor fraction for the same <code>K</code>-values and overall composition.【F:neqsim-process/src/test/java/neqsim/thermodynamicoperations/flashops/RachfordRiceTest.java†L14-L39】 The test uses a binary mixture with <code>z=[0.7, 0.3]</code> and <code>K=[2.0, 0.01]</code> and asserts a vapor fraction ($\beta$) of 0.40707, which is the root of the classic balance equation:</p>
 
 <p>$
 \sum_i z_i \frac{K_i - 1}{1 + \beta (K_i - 1)} = 0
 $</p>
 
-<p>The converged solution satisfies material balance between vapor and liquid while honoring the phase equilibrium ratios supplied by the <code>K</code>-values. Switching <code>RachfordRice.setMethod(...)</code> in the test demonstrates that NeqSim exposes multiple solver strategies for the same equation without altering the target root.【F:src/test/java/neqsim/thermodynamicoperations/flashops/RachfordRiceTest.java†L21-L33】 When modeling your own flashes, choose a method that matches your numerical preferences; the test shows that the default and named methods must agree on the fundamental solution.</p>
+<p>The converged solution satisfies material balance between vapor and liquid while honoring the phase equilibrium ratios supplied by the <code>K</code>-values. Switching <code>RachfordRice.setMethod(...)</code> in the test demonstrates that NeqSim exposes multiple solver strategies for the same equation without altering the target root.【F:neqsim-process/src/test/java/neqsim/thermodynamicoperations/flashops/RachfordRiceTest.java†L21-L33】 When modeling your own flashes, choose a method that matches your numerical preferences; the test shows that the default and named methods must agree on the fundamental solution.</p>
 
 <h2 id="tp-flash-energy-consistency">TP flash energy consistency</h2>
 
-<p><code>TPFlashTest</code> configures multicomponent systems with cubic equations of state (Peng–Robinson, UMR-PRU-MC, SRK-CPA) and validates both phase splits and energy properties after a <code>TPflash()</code> call. The tests cover low and high pressure regimes, multi-phase checks, and heavy pseudo-component handling.【F:src/test/java/neqsim/thermodynamicoperations/flashops/TPFlashTest.java†L19-L140】 Assertions include vapor fraction (<code>getBeta()</code>), number of phases, and total enthalpy, confirming that the flash calculation preserves the combined internal energy and molar balance implied by the Rachford–Rice solution and the chosen EOS.</p>
+<p><code>TPFlashTest</code> configures multicomponent systems with cubic equations of state (Peng–Robinson, UMR-PRU-MC, SRK-CPA) and validates both phase splits and energy properties after a <code>TPflash()</code> call. The tests cover low and high pressure regimes, multi-phase checks, and heavy pseudo-component handling.【F:neqsim-process/src/test/java/neqsim/thermodynamicoperations/flashops/TPFlashTest.java†L19-L140】 Assertions include vapor fraction (<code>getBeta()</code>), number of phases, and total enthalpy, confirming that the flash calculation preserves the combined internal energy and molar balance implied by the Rachford–Rice solution and the chosen EOS.</p>
 
 <p>To mirror the test configuration:</p>
 
@@ -13621,7 +13621,7 @@ $</p>
 <li>Reinitialize properties to obtain enthalpy, densities, and phase fractions for validation.</li>
 </ul>
 
-<p>The enthalpy checks in <code>testRun2</code> and <code>testRun3</code> highlight that the flash solution must satisfy both material balance and the caloric EOS relationships at the specified state points.【F:src/test/java/neqsim/thermodynamicoperations/flashops/TPFlashTest.java†L43-L82】 If discrepancies appear in your own models, align your setup with the tested recipe before exploring alternative property packages.</p>
+<p>The enthalpy checks in <code>testRun2</code> and <code>testRun3</code> highlight that the flash solution must satisfy both material balance and the caloric EOS relationships at the specified state points.【F:neqsim-process/src/test/java/neqsim/thermodynamicoperations/flashops/TPFlashTest.java†L43-L82】 If discrepancies appear in your own models, align your setup with the tested recipe before exploring alternative property packages.</p>
 
 <h2 id="q-function-flash-testing">Q-Function Flash Testing</h2>
 
@@ -14159,7 +14159,7 @@ $</p>
 </code></pre>
 </div>
 
-<p>See <a href="https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/thermodynamicoperations/flashops/RachfordRice.java">RachfordRice.java</a> for implementation details.</p>
+<p>See <a href="https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/thermodynamicoperations/flashops/RachfordRice.java">RachfordRice.java</a> for implementation details.</p>
 
 <h3 id="13-successive-substitution">1.3 Successive Substitution</h3>
 
@@ -14259,7 +14259,7 @@ $$\sum_i \left| \ln K_i^{(n+1)} - \ln K_i^{(n)} \right| &lt; \epsilon$$</p></li>
 
 <p><strong>NeqSim Implementation:</strong></p>
 
-<p>See <a href="https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/thermodynamicoperations/flashops/SysNewtonRhapsonTPflash.java">SysNewtonRhapsonTPflash.java</a> for the full implementation.</p>
+<p>See <a href="https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/thermodynamicoperations/flashops/SysNewtonRhapsonTPflash.java">SysNewtonRhapsonTPflash.java</a> for the full implementation.</p>
 
 <hr />
 
@@ -15908,23 +15908,23 @@ $$\frac{\partial^2 Q}{\partial \beta_k \partial \beta_l} = \sum_{i=1}^{N_c} \fra
 </thead>
 <tbody>
 <tr>
-  <td><a href="https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/thermodynamicoperations/flashops/TPflash.java">TPflash.java</a></td>
+  <td><a href="https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/thermodynamicoperations/flashops/TPflash.java">TPflash.java</a></td>
   <td>Two-phase flash with SSI and Newton</td>
 </tr>
 <tr>
-  <td><a href="https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/thermodynamicoperations/flashops/TPmultiflash.java">TPmultiflash.java</a></td>
+  <td><a href="https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/thermodynamicoperations/flashops/TPmultiflash.java">TPmultiflash.java</a></td>
   <td>Multi-phase flash with stability analysis</td>
 </tr>
 <tr>
-  <td><a href="https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/thermodynamicoperations/flashops/RachfordRice.java">RachfordRice.java</a></td>
+  <td><a href="https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/thermodynamicoperations/flashops/RachfordRice.java">RachfordRice.java</a></td>
   <td>Rachford-Rice equation solvers</td>
 </tr>
 <tr>
-  <td><a href="https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/thermodynamicoperations/flashops/SysNewtonRhapsonTPflash.java">SysNewtonRhapsonTPflash.java</a></td>
+  <td><a href="https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/thermodynamicoperations/flashops/SysNewtonRhapsonTPflash.java">SysNewtonRhapsonTPflash.java</a></td>
   <td>Second-order Newton solver</td>
 </tr>
 <tr>
-  <td><a href="https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/chemicalreactions/ChemicalReactionOperations.java">ChemicalReactionOperations.java</a></td>
+  <td><a href="https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/chemicalreactions/ChemicalReactionOperations.java">ChemicalReactionOperations.java</a></td>
   <td>Chemical equilibrium solver</td>
 </tr>
 </tbody>
@@ -43125,7 +43125,7 @@ false)</code>.</p>
 
 <p>This document describes the mathematical model and solver implementations that power the
 <code>DistillationColumn</code> class in NeqSim. The implementation is centered on
-<code>src/main/java/neqsim/process/equipment/distillation/DistillationColumn.java</code> and the
+<code>neqsim-process/src/main/java/neqsim/process/equipment/distillation/DistillationColumn.java</code> and the
 package-local solver and residual helper classes in the same package.</p>
 
 <h2 id="governing-equations">Governing equations</h2>
@@ -59035,7 +59035,7 @@ $$</p>
 <li><strong>dP from Flow</strong>: Calculate differential pressure given mass flow rate (inverse calculation)</li>
 </ol>
 
-<p><strong>Location:</strong> <a href="https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/process/equipment/diffpressure/DifferentialPressureFlowCalculator.java">DifferentialPressureFlowCalculator.java</a></p>
+<p><strong>Location:</strong> <a href="https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/process/equipment/diffpressure/DifferentialPressureFlowCalculator.java">DifferentialPressureFlowCalculator.java</a></p>
 
 <h2 id="supported-flow-meter-types">Supported Flow Meter Types</h2>
 
@@ -59477,8 +59477,8 @@ $$</p>
 <h2 id="related-classes">Related Classes</h2>
 
 <ul>
-<li><a href="https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/process/equipment/diffpressure/Orifice.java">Orifice.java</a> - Equipment class for orifice calculations in process simulations</li>
-<li><a href="https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/process/measurementdevice/vfm/VirtualFlowMeter.java">VirtualFlowMeter.java</a> - Virtual flow meter using differential pressure</li>
+<li><a href="https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/process/equipment/diffpressure/Orifice.java">Orifice.java</a> - Equipment class for orifice calculations in process simulations</li>
+<li><a href="https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/process/measurementdevice/vfm/VirtualFlowMeter.java">VirtualFlowMeter.java</a> - Virtual flow meter using differential pressure</li>
 </ul>
 
 <h2 id="tanks">Tanks</h2>
@@ -74963,17 +74963,17 @@ where:
 <tbody>
 <tr>
   <td><code>LoopedPipeNetwork</code></td>
-  <td><a href="https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/process/equipment/network/LoopedPipeNetwork.java">network/LoopedPipeNetwork.java</a></td>
+  <td><a href="https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/process/equipment/network/LoopedPipeNetwork.java">network/LoopedPipeNetwork.java</a></td>
   <td>Main network class with Hardy Cross solver</td>
 </tr>
 <tr>
   <td><code>LoopDetector</code></td>
-  <td><a href="https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/process/equipment/network/LoopDetector.java">network/LoopDetector.java</a></td>
+  <td><a href="https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/process/equipment/network/LoopDetector.java">network/LoopDetector.java</a></td>
   <td>DFS spanning tree loop detection</td>
 </tr>
 <tr>
   <td><code>NetworkLoop</code></td>
-  <td><a href="https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/process/equipment/network/NetworkLoop.java">network/NetworkLoop.java</a></td>
+  <td><a href="https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/process/equipment/network/NetworkLoop.java">network/NetworkLoop.java</a></td>
   <td>Loop representation with member pipes</td>
 </tr>
 </tbody>
@@ -75006,12 +75006,12 @@ where:
 <tbody>
 <tr>
   <td><code>PipeFlowNetwork</code></td>
-  <td><a href="https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/process/equipment/network/PipeFlowNetwork.java">network/PipeFlowNetwork.java</a></td>
+  <td><a href="https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/process/equipment/network/PipeFlowNetwork.java">network/PipeFlowNetwork.java</a></td>
   <td>Tree topology, TDMA solver, compositional tracking</td>
 </tr>
 <tr>
   <td><code>WellFlowlineNetwork</code></td>
-  <td><a href="https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/process/equipment/network/WellFlowlineNetwork.java">network/WellFlowlineNetwork.java</a></td>
+  <td><a href="https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/process/equipment/network/WellFlowlineNetwork.java">network/WellFlowlineNetwork.java</a></td>
   <td>Well-flowline gathering, Beggs-Brill</td>
 </tr>
 </tbody>
@@ -81496,12 +81496,12 @@ common <code>ControlStructureInterface</code> for multi‑loop coordination.</li
 and sample delay to emulate realistic transmitters.</li>
 </ul>
 
-<p>See the unit tests in <code>src/test/java/neqsim/process/controllerdevice</code> for examples
+<p>See the unit tests in <code>neqsim-process/src/test/java/neqsim/process/controllerdevice</code> for examples
 of how the controllers and control structures are used in simulations.</p>
 
 <h2 id="model-predictive-control">Model predictive control</h2>
 
-<p>The <a href="https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/process/controllerdevice/ModelPredictiveController.java"><code>ModelPredictiveController</code></a>
+<p>The <a href="https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/process/controllerdevice/ModelPredictiveController.java"><code>ModelPredictiveController</code></a>
 class adds multivariable model predictive control (MPC) to the framework. The
 controller uses a first-order process model with configurable gain, time
 constant, bias and prediction horizon to calculate an optimal control move that
@@ -82595,7 +82595,7 @@ surface with radiation and convection:</p>
 
 <h2 id="minimal-transient-loop-with-flow-control">Minimal transient loop with flow control</h2>
 
-<p>The first scenario creates a single feed stream, lets it down through a valve into a separator, and attaches a flow controller to the inlet valve based on a volume-flow transmitter.【F:src/test/java/neqsim/process/processmodel/ProcessSystemRunTransientTest.java†L58-L120】 Key steps reproduced below:</p>
+<p>The first scenario creates a single feed stream, lets it down through a valve into a separator, and attaches a flow controller to the inlet valve based on a volume-flow transmitter.【F:neqsim-process/src/test/java/neqsim/process/processmodel/ProcessSystemRunTransientTest.java†L58-L120】 Key steps reproduced below:</p>
 
 <ol>
 <li>Build a thermodynamic system with SRK EOS and set a mixing rule.</li>
@@ -82606,11 +82606,11 @@ surface with radiation and convection:</p>
 <li>Run a steady-state initialization (<code>p.run()</code>), choose a transient timestep, and iterate <code>runTransient()</code> to observe controller action converging toward the setpoint (73.5 kg/hr in the test).</li>
 </ol>
 
-<p>The assertions in the test check that every unit operation shares the same calculation identifier during the loop and that the transmitter stabilizes near the requested flow, confirming correct coupling of controller logic and transport equations.【F:src/test/java/neqsim/process/processmodel/ProcessSystemRunTransientTest.java†L106-L120】 Use this template when debugging control loops or valve responses in your own cases.</p>
+<p>The assertions in the test check that every unit operation shares the same calculation identifier during the loop and that the transmitter stabilizes near the requested flow, confirming correct coupling of controller logic and transport equations.【F:neqsim-process/src/test/java/neqsim/process/processmodel/ProcessSystemRunTransientTest.java†L106-L120】 Use this template when debugging control loops or valve responses in your own cases.</p>
 
 <h2 id="level-and-pressure-controlled-separator-case">Level- and pressure-controlled separator case</h2>
 
-<p>A second scenario adds a purge stream to the separator, introduces level and pressure transmitters, and binds each to a dedicated controller that manipulates the liquid and gas outlet valves respectively.【F:src/test/java/neqsim/process/processmodel/ProcessSystemRunTransientTest.java†L122-L232】 After a steady-state start, the process is marched forward with a 10-second timestep and the level transmitter reading is checked against the 0.45 m setpoint, demonstrating how controller gains drive the separator toward balanced holdup.</p>
+<p>A second scenario adds a purge stream to the separator, introduces level and pressure transmitters, and binds each to a dedicated controller that manipulates the liquid and gas outlet valves respectively.【F:neqsim-process/src/test/java/neqsim/process/processmodel/ProcessSystemRunTransientTest.java†L122-L232】 After a steady-state start, the process is marched forward with a 10-second timestep and the level transmitter reading is checked against the 0.45 m setpoint, demonstrating how controller gains drive the separator toward balanced holdup.</p>
 
 <p>When replicating this pattern:</p>
 
@@ -82622,7 +82622,7 @@ surface with radiation and convection:</p>
 
 <h2 id="why-calculation-identifiers-matter">Why calculation identifiers matter</h2>
 
-<p>Throughout the transient loops the test asserts that each unit operation's <code>getCalculationIdentifier()</code> matches the process system's identifier.【F:src/test/java/neqsim/process/processmodel/ProcessSystemRunTransientTest.java†L114-L118】【F:src/test/java/neqsim/process/processmodel/ProcessSystemRunTransientTest.java†L221-L229】 This guards against stale states or partial updates when complex equipment is added. If you see divergence, reinitialize the process system or inspect units for disabled steady-state flags.</p>
+<p>Throughout the transient loops the test asserts that each unit operation's <code>getCalculationIdentifier()</code> matches the process system's identifier.【F:neqsim-process/src/test/java/neqsim/process/processmodel/ProcessSystemRunTransientTest.java†L114-L118】【F:neqsim-process/src/test/java/neqsim/process/processmodel/ProcessSystemRunTransientTest.java†L221-L229】 This guards against stale states or partial updates when complex equipment is added. If you see divergence, reinitialize the process system or inspect units for disabled steady-state flags.</p>
 
 </div>
 <div class="section-divider" id="chapter-22:-mechanical-design">
@@ -85589,7 +85589,7 @@ EquipmentDesignReport (aggregator)
 <h2 id="see-also-2">See Also</h2>
 
 <ul>
-<li><a href="https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/process/design/AutoSizeable.java">AutoSizeable Interface</a></li>
+<li><a href="https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/process/design/AutoSizeable.java">AutoSizeable Interface</a></li>
 <li><a href="CAPACITY_CONSTRAINT_FRAMEWORK">Capacity Constraint Framework</a></li>
 <li><a href="mechanical_design">Mechanical Design Framework</a></li>
 <li><a href="optimization/OPTIMIZATION_AND_CONSTRAINTS">Optimization &amp; Constraints Guide</a></li>
@@ -96199,7 +96199,7 @@ See detailed validation report for warning details.
                             │
                             ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│          Database Tables (src/main/resources/designdata/)       │
+│          Database Tables (neqsim-process/src/main/resources/designdata/)       │
 │  ┌──────────────────────────────────────────────────────────┐  │
 │  │ TechnicalRequirements_Process.csv                        │  │
 │  │ - Equipment-specific parameters by Company               │  │
@@ -99696,8 +99696,8 @@ $$\frac{\partial (\alpha_k \rho_k h_k)}{\partial t} + \frac{\partial (\alpha_k \
 └── util/                             # Utilities
     ├── timeseries/
     │   └── TimeSeries.java
-    └── fluidmechanicsvisualization/
-        └── flowsystemvisualization/
+    └── visualization/
+        └── flowsystem/
             └── FlowSystemVisualization.java
 </code></pre>
 
@@ -106391,17 +106391,17 @@ CO₂ + OH⁻ ⇌ HCO₃⁻                   (parallel)
 <tbody>
 <tr>
   <td><code>FluidBoundary</code></td>
-  <td><code>flownode.fluidboundary.heatmasstransfercalc</code></td>
+  <td><code>flownode.fluidboundary.heatmasstransfer</code></td>
   <td>Base class for interphase calculations</td>
 </tr>
 <tr>
   <td><code>NonEquilibriumFluidBoundary</code></td>
-  <td><code>...nonequilibriumfluidboundary</code></td>
+  <td><code>...nonequilibriumfluid</code></td>
   <td>Non-equilibrium base</td>
 </tr>
 <tr>
   <td><code>KrishnaStandartFilmModel</code></td>
-  <td><code>...filmmodelboundary</code></td>
+  <td><code>...filmmodel</code></td>
   <td>Multicomponent film model</td>
 </tr>
 <tr>
@@ -111774,7 +111774,7 @@ $$</p>
 
 <p><strong>Example file:</strong> <code>examples/neqsim/process/pipeline/SlugPipelineToSeparatorExample.java</code></p>
 
-<p><strong>Test file:</strong> <code>src/test/java/neqsim/process/equipment/pipeline/SlugPipelineToSeparatorTest.java</code></p>
+<p><strong>Test file:</strong> <code>neqsim-process/src/test/java/neqsim/process/equipment/pipeline/SlugPipelineToSeparatorTest.java</code></p>
 
 <h3 id="system-configuration">System Configuration</h3>
 
@@ -114293,7 +114293,7 @@ $$v_g = C_0 v_m + v_{drift}$$</p>
 
 <h2 id="proposed-class-structure">Proposed Class Structure</h2>
 
-<pre><code>src/main/java/neqsim/process/equipment/pipeline/
+<pre><code>neqsim-process/src/main/java/neqsim/process/equipment/pipeline/
 ├── MultiphasePipe.java              # Main transient solver
 ├── MultiphasePipeSection.java       # Single pipe section state
 ├── transient/
@@ -116756,59 +116756,59 @@ $$d_{max} = \frac{We_{crit} \cdot \sigma}{\rho_G \cdot u_G^2}$$</p>
 <tbody>
 <tr>
   <td>Main class</td>
-  <td><code>src/main/java/neqsim/fluidmechanics/flowsystem/twophaseflowsystem/twophasepipeflowsystem/TwoPhasePipeFlowSystem.java</code></td>
+  <td><code>neqsim-process/src/main/java/neqsim/fluidmechanics/flowsystem/twophaseflowsystem/twophasepipeflowsystem/TwoPhasePipeFlowSystem.java</code></td>
 </tr>
 <tr>
   <td>Builder</td>
-  <td><code>src/main/java/neqsim/fluidmechanics/flowsystem/twophaseflowsystem/twophasepipeflowsystem/TwoPhasePipeFlowSystemBuilder.java</code></td>
+  <td><code>neqsim-process/src/main/java/neqsim/fluidmechanics/flowsystem/twophaseflowsystem/twophasepipeflowsystem/TwoPhasePipeFlowSystemBuilder.java</code></td>
 </tr>
 <tr>
   <td>Solver</td>
-  <td><code>src/main/java/neqsim/fluidmechanics/flowsolver/twophaseflowsolver/twophasepipeflowsolver/TwoPhaseFixedStaggeredGridSolver.java</code></td>
+  <td><code>neqsim-process/src/main/java/neqsim/fluidmechanics/flowsolver/twophaseflowsolver/twophasepipeflowsolver/TwoPhaseFixedStaggeredGridSolver.java</code></td>
 </tr>
 <tr>
   <td>Flow nodes</td>
-  <td><code>src/main/java/neqsim/fluidmechanics/flownode/twophasenode/twophasepipeflownode/</code></td>
+  <td><code>neqsim-process/src/main/java/neqsim/fluidmechanics/flownode/twophasenode/twophasepipeflownode/</code></td>
 </tr>
 <tr>
   <td>Flow pattern enum</td>
-  <td><code>src/main/java/neqsim/fluidmechanics/flownode/FlowPattern.java</code></td>
+  <td><code>neqsim-process/src/main/java/neqsim/fluidmechanics/flownode/FlowPattern.java</code></td>
 </tr>
 <tr>
   <td>Flow pattern model</td>
-  <td><code>src/main/java/neqsim/fluidmechanics/flownode/FlowPatternModel.java</code></td>
+  <td><code>neqsim-process/src/main/java/neqsim/fluidmechanics/flownode/FlowPatternModel.java</code></td>
 </tr>
 <tr>
   <td>Flow pattern detector</td>
-  <td><code>src/main/java/neqsim/fluidmechanics/flownode/FlowPatternDetector.java</code></td>
+  <td><code>neqsim-process/src/main/java/neqsim/fluidmechanics/flownode/FlowPatternDetector.java</code></td>
 </tr>
 <tr>
   <td>Wall heat transfer model</td>
-  <td><code>src/main/java/neqsim/fluidmechanics/flownode/WallHeatTransferModel.java</code></td>
+  <td><code>neqsim-process/src/main/java/neqsim/fluidmechanics/flownode/WallHeatTransferModel.java</code></td>
 </tr>
 <tr>
   <td>Interfacial area model</td>
-  <td><code>src/main/java/neqsim/fluidmechanics/flownode/InterfacialAreaModel.java</code></td>
+  <td><code>neqsim-process/src/main/java/neqsim/fluidmechanics/flownode/InterfacialAreaModel.java</code></td>
 </tr>
 <tr>
   <td>Interfacial area calculator</td>
-  <td><code>src/main/java/neqsim/fluidmechanics/flownode/InterfacialAreaCalculator.java</code></td>
+  <td><code>neqsim-process/src/main/java/neqsim/fluidmechanics/flownode/InterfacialAreaCalculator.java</code></td>
 </tr>
 <tr>
   <td>Mass transfer calculator</td>
-  <td><code>src/main/java/neqsim/fluidmechanics/flownode/MassTransferCoefficientCalculator.java</code></td>
+  <td><code>neqsim-process/src/main/java/neqsim/fluidmechanics/flownode/MassTransferCoefficientCalculator.java</code></td>
 </tr>
 <tr>
   <td>Fluid boundary</td>
-  <td><code>src/main/java/neqsim/fluidmechanics/flownode/fluidboundary/</code></td>
+  <td><code>neqsim-process/src/main/java/neqsim/fluidmechanics/flownode/fluidboundary/</code></td>
 </tr>
 <tr>
   <td>Tests</td>
-  <td><code>src/test/java/neqsim/fluidmechanics/flowsystem/twophaseflowsystem/twophasepipeflowsystem/</code></td>
+  <td><code>neqsim-process/src/test/java/neqsim/fluidmechanics/flowsystem/twophaseflowsystem/twophasepipeflowsystem/</code></td>
 </tr>
 <tr>
   <td>Tests (flow node)</td>
-  <td><code>src/test/java/neqsim/fluidmechanics/flownode/</code></td>
+  <td><code>neqsim-process/src/test/java/neqsim/fluidmechanics/flownode/</code></td>
 </tr>
 </tbody>
 </table>
@@ -121826,7 +121826,7 @@ Layer 5 (PSV - Mechanical):
 
 <h3 id="1-firedetector-measurement-device">1. FireDetector Measurement Device</h3>
 
-<p><strong>Location:</strong> <code>src/main/java/neqsim/process/measurementdevice/FireDetector.java</code></p>
+<p><strong>Location:</strong> <code>neqsim-process/src/main/java/neqsim/process/measurementdevice/FireDetector.java</code></p>
 
 <p>A new binary sensor for fire detection with features:</p>
 
@@ -122159,7 +122159,7 @@ Process Flow:
 <li>ESD Blowdown System: <code>docs/ESD_BLOWDOWN_SYSTEM.md</code></li>
 <li>Process Control: <code>docs/wiki/process_control.md</code></li>
 <li>Test Overview: <code>docs/wiki/test-overview.md</code></li>
-<li>Alarm System: <code>src/main/java/neqsim/process/alarm/</code></li>
+<li>Alarm System: <code>neqsim-process/src/main/java/neqsim/process/alarm/</code></li>
 </ul>
 
 <h2 id="files-createdmodified">Files Created/Modified</h2>
@@ -122167,8 +122167,8 @@ Process Flow:
 <h3 id="new-files">New Files:</h3>
 
 <ol>
-<li><code>src/main/java/neqsim/process/measurementdevice/FireDetector.java</code></li>
-<li><code>src/test/java/neqsim/process/equipment/valve/ESDFireAlarmSystemTest.java</code></li>
+<li><code>neqsim-process/src/main/java/neqsim/process/measurementdevice/FireDetector.java</code></li>
+<li><code>neqsim-process/src/test/java/neqsim/process/equipment/valve/ESDFireAlarmSystemTest.java</code></li>
 <li><code>docs/wiki/esd_fire_alarm_system.md</code></li>
 </ol>
 
@@ -122433,9 +122433,9 @@ Process Flow:
 <h2 id="related-examples">Related Examples</h2>
 
 <ul>
-<li><a href="../../src/test/java/neqsim/process/equipment/separator/SeparatorTest.java">Separator Test</a></li>
-<li><a href="../../src/test/java/neqsim/process/equipment/valve/ThrottlingValveTest.java">Throttling Valve Test</a></li>
-<li><a href="../../src/test/java/neqsim/process/processmodel/ProcessSystemRunTransientTest.java">Process System Transient Test</a></li>
+<li><a href="../../neqsim-process/src/test/java/neqsim/process/equipment/separator/SeparatorTest.java">Separator Test</a></li>
+<li><a href="../../neqsim-process/src/test/java/neqsim/process/equipment/valve/ThrottlingValveTest.java">Throttling Valve Test</a></li>
+<li><a href="../../neqsim-process/src/test/java/neqsim/process/processmodel/ProcessSystemRunTransientTest.java">Process System Transient Test</a></li>
 </ul>
 
 <h2 id="references">References</h2>
@@ -122632,7 +122632,7 @@ Process Flow:
 
 <ul>
 <li>Test implementation: <code>SafetyValveDynamicSizingTest.java</code></li>
-<li>SafetyValve class: <code>src/main/java/neqsim/process/equipment/valve/SafetyValve.java</code></li>
+<li>SafetyValve class: <code>neqsim-process/src/main/java/neqsim/process/equipment/valve/SafetyValve.java</code></li>
 <li>API 520 - Sizing, Selection, and Installation of Pressure-relieving Devices</li>
 </ul>
 
@@ -123286,7 +123286,7 @@ Time: 200-300s: PCV reopens, pressure drops to 30 bara
 
 <h3 id="1-core-implementation">1. Core Implementation</h3>
 
-<p><strong>File:</strong> <code>src/main/java/neqsim/process/equipment/valve/HIPPSValve.java</code></p>
+<p><strong>File:</strong> <code>neqsim-process/src/main/java/neqsim/process/equipment/valve/HIPPSValve.java</code></p>
 
 <ul>
 <li>Complete HIPPS valve class extending <code>ThrottlingValve</code></li>
@@ -123310,7 +123310,7 @@ Time: 200-300s: PCV reopens, pressure drops to 30 bara
 
 <h3 id="2-test-suite">2. Test Suite</h3>
 
-<p><strong>File:</strong> <code>src/test/java/neqsim/process/equipment/valve/HIPPSValveTest.java</code></p>
+<p><strong>File:</strong> <code>neqsim-process/src/test/java/neqsim/process/equipment/valve/HIPPSValveTest.java</code></p>
 
 <ul>
 <li>~550 lines of comprehensive test coverage</li>
@@ -123359,7 +123359,7 @@ Time: 200-300s: PCV reopens, pressure drops to 30 bara
 
 <h3 id="4-example-code">4. Example Code</h3>
 
-<p><strong>File:</strong> <code>src/test/java/neqsim/process/util/example/HIPPSExample.java</code></p>
+<p><strong>File:</strong> <code>neqsim-process/src/test/java/neqsim/process/util/example/HIPPSExample.java</code></p>
 
 <ul>
 <li>~300 lines of runnable demonstration code</li>
@@ -123928,7 +123928,7 @@ Time: 200-300s: PCV reopens, pressure drops to 30 bara
 
 <h3 id="1-hippsvalve-class">1. HIPPSValve Class</h3>
 
-<p><strong>Location:</strong> <code>src/main/java/neqsim/process/equipment/valve/HIPPSValve.java</code></p>
+<p><strong>Location:</strong> <code>neqsim-process/src/main/java/neqsim/process/equipment/valve/HIPPSValve.java</code></p>
 
 <p><strong>Key Features:</strong></p>
 
@@ -124366,7 +124366,7 @@ Maintenance:
 <h2 id="testing">Testing</h2>
 
 <p>Comprehensive test suite located at:
-<code>src/test/java/neqsim/process/equipment/valve/HIPPSValveTest.java</code></p>
+<code>neqsim-process/src/test/java/neqsim/process/equipment/valve/HIPPSValveTest.java</code></p>
 
 <p>Tests cover:</p>
 
@@ -125041,7 +125041,7 @@ Result:
 
 <h3 id="1-blowdownvalve-class">1. BlowdownValve Class</h3>
 
-<p><strong>Location:</strong> <code>src/main/java/neqsim/process/equipment/valve/BlowdownValve.java</code></p>
+<p><strong>Location:</strong> <code>neqsim-process/src/main/java/neqsim/process/equipment/valve/BlowdownValve.java</code></p>
 
 <p><strong>Key Features:</strong></p>
 
@@ -125072,7 +125072,7 @@ Result:
 
 <h3 id="2-pushbutton-instrument">2. PushButton Instrument</h3>
 
-<p><strong>Location:</strong> <code>src/main/java/neqsim/process/measurementdevice/PushButton.java</code></p>
+<p><strong>Location:</strong> <code>neqsim-process/src/main/java/neqsim/process/measurementdevice/PushButton.java</code></p>
 
 <p><strong>Key Features:</strong></p>
 
@@ -125105,7 +125105,7 @@ Result:
 
 <h3 id="3-orifice-class-transient-mode">3. Orifice Class (Transient Mode)</h3>
 
-<p><strong>Location:</strong> <code>src/main/java/neqsim/process/equipment/diffpressure/Orifice.java</code></p>
+<p><strong>Location:</strong> <code>neqsim-process/src/main/java/neqsim/process/equipment/diffpressure/Orifice.java</code></p>
 
 <p><strong>Key Features:</strong></p>
 
@@ -125167,7 +125167,7 @@ In dynamic/transient mode, the orifice acts as a pressure-driven flow restrictio
 
 <h3 id="4-complete-esd-system-test">4. Complete ESD System Test</h3>
 
-<p><strong>Location:</strong> <code>src/test/java/neqsim/process/equipment/valve/BlowdownValveESDSystemTest.java</code></p>
+<p><strong>Location:</strong> <code>neqsim-process/src/test/java/neqsim/process/equipment/valve/BlowdownValveESDSystemTest.java</code></p>
 
 <p><strong>Test Coverage:</strong></p>
 
@@ -125195,7 +125195,7 @@ In dynamic/transient mode, the orifice acts as a pressure-driven flow restrictio
 
 <h3 id="5-demonstration-example">5. Demonstration Example</h3>
 
-<p><strong>Location:</strong> <code>src/test/java/neqsim/process/util/example/ESDBlowdownSystemExample.java</code></p>
+<p><strong>Location:</strong> <code>neqsim-process/src/test/java/neqsim/process/util/example/ESDBlowdownSystemExample.java</code></p>
 
 <p>A standalone runnable example showing:</p>
 
@@ -125823,7 +125823,7 @@ correct temperature profiles</li>
 
 <h2 id="separator-fire-blowdown-worked-example">Separator fire blowdown worked example</h2>
 
-<p>The runnable <code>SeparatorFireDepressurizationExample</code> (<code>src/test/java/neqsim/process/util/example/SeparatorFireDepressurizationExample.java</code>)
+<p>The runnable <code>SeparatorFireDepressurizationExample</code> (<code>neqsim-process/src/test/java/neqsim/process/util/example/SeparatorFireDepressurizationExample.java</code>)
 illustrates how to couple a separator depressurization to the flare with the fire utilities:</p>
 
 <ul>
@@ -127212,7 +127212,7 @@ falls while flare flow rises once ESD starts depressurizing.</li>
 </code></pre>
 </div>
 
-<p>The test lives at <code>src/test/java/neqsim/process/util/scenario/IntegratedSafetyChainTransientTest.java</code>
+<p>The test lives at <code>neqsim-process/src/test/java/neqsim/process/util/scenario/IntegratedSafetyChainTransientTest.java</code>
 and uses <code>ProcessScenarioRunner</code> to coordinate logic execution with the process model.</p>
 
 <h2 id="scenario-generation">Scenario Generation</h2>
@@ -134707,7 +134707,7 @@ parent: Risk Framework</p>
 <p>For comprehensive examples, see:</p>
 
 <ul>
-<li><a href="https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/process/safety/risk/examples/RiskFrameworkQuickStart.java">RiskFrameworkQuickStart.java</a></li>
+<li><a href="https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/process/safety/risk/examples/RiskFrameworkQuickStart.java">RiskFrameworkQuickStart.java</a></li>
 <li><a href="https://github.com/equinor/neqsim/blob/master/docs/examples/AdvancedRiskFramework_Tutorial.ipynb">Advanced Risk Framework Tutorial</a></li>
 </ul>
 
@@ -136626,11 +136626,11 @@ parent: Risk Framework</p>
 
 <p>title: "PVT Simulation Workflows"</p>
 
-<h2 id="description-this-guide-covers-pvt-simulation-workflows-in-neqsim-backed-by-regression-tests-under-srctestjavaneqsimpvtsimulationsimulation-use-these-tested-setups-to-reproduce-experiments-in-your-own-stu">description: "This guide covers PVT simulation workflows in NeqSim, backed by regression tests under <code>src/test/java/neqsim/pvtsimulation/simulation</code>. Use these tested setups to reproduce experiments in your own stu..."</h2>
+<h2 id="description-this-guide-covers-pvt-simulation-workflows-in-neqsim-backed-by-regression-tests-under-srctestjavaneqsimpvtsimulationsimulation-use-these-tested-setups-to-reproduce-experiments-in-your-own-stu">description: "This guide covers PVT simulation workflows in NeqSim, backed by regression tests under <code>neqsim-process/src/test/java/neqsim/pvtsimulation/simulation</code>. Use these tested setups to reproduce experiments in your own stu..."</h2>
 
 <h1 id="pvt-simulation-workflows">PVT Simulation Workflows</h1>
 
-<p>This guide covers PVT simulation workflows in NeqSim, backed by regression tests under <code>src/test/java/neqsim/pvtsimulation/simulation</code>. Use these tested setups to reproduce experiments in your own studies.</p>
+<p>This guide covers PVT simulation workflows in NeqSim, backed by regression tests under <code>neqsim-process/src/test/java/neqsim/pvtsimulation/simulation</code>. Use these tested setups to reproduce experiments in your own studies.</p>
 
 <hr />
 
@@ -138014,7 +138014,7 @@ Saturation Pressure: 248 bara (Bubble Point)
 
 <h2 id="complete-example">Complete Example</h2>
 
-<p>See <a href="https://github.com/equinor/neqsim/blob/master/src/test/java/neqsim/pvtsimulation/regression/PVTRegressionTest.java">PVTRegressionTest.java</a> for working examples.</p>
+<p>See <a href="https://github.com/equinor/neqsim/blob/master/neqsim-process/src/test/java/neqsim/pvtsimulation/regression/PVTRegressionTest.java">PVTRegressionTest.java</a> for working examples.</p>
 
 <h2 id="related-documentation-3">Related Documentation</h2>
 
@@ -138038,26 +138038,26 @@ Saturation Pressure: 248 bara (Bubble Point)
 
 <h2 id="pt-vs-tp-flash-symmetry">PT vs TP flash symmetry</h2>
 
-<p><code>testFlash</code> creates a binary methane/ethane SRK system and runs both <code>flash(FlashType.PT, P, T, unitP, unitT)</code> and <code>flash(FlashType.TP, T, P, unitT, unitP)</code> on the same state, then compares all returned properties for equality.【F:src/test/java/neqsim/thermodynamicoperations/ThermodynamicOperationsTest.java†L25-L48】 The test verifies that property flashes are order-invariant when pressure and temperature units are supplied explicitly.</p>
+<p><code>testFlash</code> creates a binary methane/ethane SRK system and runs both <code>flash(FlashType.PT, P, T, unitP, unitT)</code> and <code>flash(FlashType.TP, T, P, unitT, unitP)</code> on the same state, then compares all returned properties for equality.【F:neqsim-process/src/test/java/neqsim/thermodynamicoperations/ThermodynamicOperationsTest.java†L25-L48】 The test verifies that property flashes are order-invariant when pressure and temperature units are supplied explicitly.</p>
 
 <p><strong>Takeaway:</strong> You can interchange PT and TP flash modes without changing results, as long as you reinitialize (<code>init(2)</code> and <code>initPhysicalProperties()</code>) before reading properties.</p>
 
 <h2 id="validating-request-inputs">Validating request inputs</h2>
 
-<p><code>testFluidDefined</code> builds several SRK air mixtures and calls <code>propertyFlash</code> with streaming pressure/temperature vectors and optional online compositions to mimic live analyzers.【F:src/test/java/neqsim/thermodynamicoperations/ThermodynamicOperationsTest.java†L50-L119】 The test first omits <code>init(0)</code> to prove the API returns a descriptive error (<code>"Sum of fractions must be approximately to 1 or 100..."</code>), then reinitializes and confirms all calculation errors are null.</p>
+<p><code>testFluidDefined</code> builds several SRK air mixtures and calls <code>propertyFlash</code> with streaming pressure/temperature vectors and optional online compositions to mimic live analyzers.【F:neqsim-process/src/test/java/neqsim/thermodynamicoperations/ThermodynamicOperationsTest.java†L50-L119】 The test first omits <code>init(0)</code> to prove the API returns a descriptive error (<code>"Sum of fractions must be approximately to 1 or 100..."</code>), then reinitializes and confirms all calculation errors are null.</p>
 
 <p><strong>Setup checklist from the test:</strong></p>
 
 <ol>
 <li>Add components and set a mixing rule plus any volume corrections.</li>
 <li>Call <code>init(0)</code> before requesting properties to normalize molar fractions.</li>
-<li>Pass <code>FlashMode</code> 1, 2, or 3; any other mode yields the explicit error asserted in <code>testNeqSimPython</code>.【F:src/test/java/neqsim/thermodynamicoperations/ThermodynamicOperationsTest.java†L120-L152】</li>
+<li>Pass <code>FlashMode</code> 1, 2, or 3; any other mode yields the explicit error asserted in <code>testNeqSimPython</code>.【F:neqsim-process/src/test/java/neqsim/thermodynamicoperations/ThermodynamicOperationsTest.java†L120-L152】</li>
 <li>When streaming online composition updates, make sure each inner list matches the length of the pressure/temperature vectors.</li>
 </ol>
 
 <h2 id="integration-pattern-for-external-clients">Integration pattern for external clients</h2>
 
-<p><code>testNeqSimPython</code> and <code>testNeqSimPython2</code> illustrate how property flashes can be called from foreign interfaces (e.g., Python bindings) while maintaining result integrity.【F:src/test/java/neqsim/thermodynamicoperations/ThermodynamicOperationsTest.java†L120-L209】 The tests check that:</p>
+<p><code>testNeqSimPython</code> and <code>testNeqSimPython2</code> illustrate how property flashes can be called from foreign interfaces (e.g., Python bindings) while maintaining result integrity.【F:neqsim-process/src/test/java/neqsim/thermodynamicoperations/ThermodynamicOperationsTest.java†L120-L209】 The tests check that:</p>
 
 <ul>
 <li>Returned <code>CalculationResult</code> objects are stable under equality and <code>hashCode()</code> comparisons.</li>
@@ -139749,7 +139749,7 @@ $$R_{sw,pure} = A + B \cdot P + C \cdot P^2$$</p>
 
 <h2 id="importing-eclipse-pvt-decks">Importing Eclipse PVT decks</h2>
 
-<p><code>testBasicFlash</code> constructs a minimal Eclipse deck with metric units, PVTO/PVTG/PVTW tables, and standard-condition densities, then feeds it to <code>EclipseBlackOilImporter.fromFile(...)</code>.【F:src/test/java/neqsim/blackoil/SystemBlackOilTest.java†L31-L74】 The importer returns a <code>BlackOilPVTTable</code> and an initialized <code>SystemBlackOil</code> instance whose bubblepoint is read directly from the tables.</p>
+<p><code>testBasicFlash</code> constructs a minimal Eclipse deck with metric units, PVTO/PVTG/PVTW tables, and standard-condition densities, then feeds it to <code>EclipseBlackOilImporter.fromFile(...)</code>.【F:neqsim-process/src/test/java/neqsim/blackoil/SystemBlackOilTest.java†L31-L74】 The importer returns a <code>BlackOilPVTTable</code> and an initialized <code>SystemBlackOil</code> instance whose bubblepoint is read directly from the tables.</p>
 
 <p>Key steps mirrored from the test:</p>
 
@@ -139770,7 +139770,7 @@ $$</p>
 
 <h2 id="building-pvt-tables-in-code">Building PVT tables in code</h2>
 
-<p><code>testDirectPVTTable</code> shows how to bypass deck parsing by interpolating PVTO/PVTG/PVTW data onto a merged pressure grid, then wrapping it in <code>BlackOilPVTTable.Record</code> entries.【F:src/test/java/neqsim/blackoil/SystemBlackOilTest.java†L77-L133】 The resulting table is flashed the same way as the imported one.</p>
+<p><code>testDirectPVTTable</code> shows how to bypass deck parsing by interpolating PVTO/PVTG/PVTW data onto a merged pressure grid, then wrapping it in <code>BlackOilPVTTable.Record</code> entries.【F:neqsim-process/src/test/java/neqsim/blackoil/SystemBlackOilTest.java†L77-L133】 The resulting table is flashed the same way as the imported one.</p>
 
 <p>When scripting your own tests:</p>
 
@@ -144908,7 +144908,7 @@ mvn<span class="w"> </span><span class="nb">test</span><span class="w"> </span>-
 
 <h2 id="base-iso-6976-calculation">Base ISO 6976 calculation</h2>
 
-<p><code>testCalculate</code> initializes a dry natural gas at 20 °C and 1 bar with a classic mixing rule and executes <code>Standard_ISO6976.calculate()</code> using volume-based reference conditions (0 °C volume base, 15.55 °C energy base).【F:src/test/java/neqsim/standards/gasquality/Standard_ISO6976Test.java†L23-L47】 The test confirms the gross calorific value (GCV) of 39,614.57 kJ/Sm³ and Wobbe index (WI) of 44.61 MJ/Sm³.</p>
+<p><code>testCalculate</code> initializes a dry natural gas at 20 °C and 1 bar with a classic mixing rule and executes <code>Standard_ISO6976.calculate()</code> using volume-based reference conditions (0 °C volume base, 15.55 °C energy base).【F:neqsim-process/src/test/java/neqsim/standards/gasquality/Standard_ISO6976Test.java†L23-L47】 The test confirms the gross calorific value (GCV) of 39,614.57 kJ/Sm³ and Wobbe index (WI) of 44.61 MJ/Sm³.</p>
 
 <p>The Wobbe index relation checked in the test is</p>
 
@@ -144920,15 +144920,15 @@ $</p>
 
 <h2 id="handling-reference-condition-overrides">Handling reference condition overrides</h2>
 
-<p><code>testCalculateWithWrongReferenceState</code> shows that if non-standard reference temperatures are provided, the standard falls back to defined bases (15 °C for energy, 0 °C for volume) while still computing GCV and WI.【F:src/test/java/neqsim/standards/gasquality/Standard_ISO6976Test.java†L49-L73】 Use this behavior to guard against user input errors without failing calculations.</p>
+<p><code>testCalculateWithWrongReferenceState</code> shows that if non-standard reference temperatures are provided, the standard falls back to defined bases (15 °C for energy, 0 °C for volume) while still computing GCV and WI.【F:neqsim-process/src/test/java/neqsim/standards/gasquality/Standard_ISO6976Test.java†L49-L73】 Use this behavior to guard against user input errors without failing calculations.</p>
 
 <h2 id="including-pseudo-components">Including pseudo-components</h2>
 
-<p><code>testCalculateWithPSeudo</code> adds a TBP pseudo-fraction to the gas and re-runs the calculation to verify heavier fractions contribute to higher heating value (GCV ≈ 42,378 kJ/Sm³).【F:src/test/java/neqsim/standards/gasquality/Standard_ISO6976Test.java†L75-L96】 The setup demonstrates that ISO 6976 evaluation tolerates lumped heavy ends when a classic mixing rule and full flash initialization are applied.</p>
+<p><code>testCalculateWithPSeudo</code> adds a TBP pseudo-fraction to the gas and re-runs the calculation to verify heavier fractions contribute to higher heating value (GCV ≈ 42,378 kJ/Sm³).【F:neqsim-process/src/test/java/neqsim/standards/gasquality/Standard_ISO6976Test.java†L75-L96】 The setup demonstrates that ISO 6976 evaluation tolerates lumped heavy ends when a classic mixing rule and full flash initialization are applied.</p>
 
 <h2 id="full-property-audit">Full-property audit</h2>
 
-<p><code>testCalculate2</code> and <code>testCalculate3</code> sweep alternative temperatures and reference pairs to assert a complete property set: compression factor, superior/inferior calorific values, Wobbe indices, relative density, and molar mass.【F:src/test/java/neqsim/standards/gasquality/Standard_ISO6976Test.java†L98-L200】 The tests also run a process <code>Stream</code> to ensure downstream WI reporting matches the standard calculation.</p>
+<p><code>testCalculate2</code> and <code>testCalculate3</code> sweep alternative temperatures and reference pairs to assert a complete property set: compression factor, superior/inferior calorific values, Wobbe indices, relative density, and molar mass.【F:neqsim-process/src/test/java/neqsim/standards/gasquality/Standard_ISO6976Test.java†L98-L200】 The tests also run a process <code>Stream</code> to ensure downstream WI reporting matches the standard calculation.</p>
 
 <p>When configuring your own gas-quality evaluations:</p>
 
@@ -162822,7 +162822,7 @@ fluids, or setpoints) where each scenario is its own multi-area plant:</p>
 
 <p>This guide explains how to make <strong>capacity utilization</strong> available for <em>any</em> piece of
 NeqSim equipment by setting design limits on its
-<a href="../../src/main/java/neqsim/process/mechanicaldesign/MechanicalDesign.java"><code>MechanicalDesign</code></a>
+<a href="../../neqsim-process/src/main/java/neqsim/process/mechanicaldesign/MechanicalDesign.java"><code>MechanicalDesign</code></a>
 object. It complements the
 <a href="CAPACITY_CONSTRAINT_FRAMEWORK.md">Capacity Constraint Framework</a>, which describes the
 constraint model and the equipment-specific strategy library.</p>
@@ -171030,8 +171030,8 @@ allocation, and choke optimisation, is provided at
 well-test round-trip accuracy, profile decline, and capacity-constrained optimisation:</p>
 
 <ul>
-<li><code>src/test/java/neqsim/process/fielddevelopment/integrated/IntegratedProductionTest.java</code></li>
-<li><code>src/test/java/neqsim/process/equipment/pump/ArtificialLiftPumpTest.java</code></li>
+<li><code>neqsim-process/src/test/java/neqsim/process/fielddevelopment/integrated/IntegratedProductionTest.java</code></li>
+<li><code>neqsim-process/src/test/java/neqsim/process/equipment/pump/ArtificialLiftPumpTest.java</code></li>
 </ul>
 
 <hr />
@@ -188524,19 +188524,19 @@ For additional details see the <a href="https://github.com/equinor/neqsim/wiki/G
 
 <h2 id="thermodynamic-operations">Thermodynamic operations</h2>
 
-<p>Directory: <code>src/test/java/neqsim/thermodynamicoperations</code></p>
+<p>Directory: <code>neqsim-process/src/test/java/neqsim/thermodynamicoperations</code></p>
 
 <p>Tests for the core thermodynamic calculation utilities. The <code>flashops</code> package verifies different flash calculations (TP, PH, PS etc.) while <code>phaseenvelopeops</code> checks phase envelope algorithms. Utilities and common operations are tested under <code>util</code>.</p>
 
 <h2 id="pvt-simulations">PVT simulations</h2>
 
-<p>Directory: <code>src/test/java/neqsim/pvtsimulation/simulation</code></p>
+<p>Directory: <code>neqsim-process/src/test/java/neqsim/pvtsimulation/simulation</code></p>
 
 <p>Covers simulation models used for PVT studies such as constant volume depletion, differential liberation and slim‑tube simulations. These tests ensure that the simulation workflow and calculated properties are consistent.</p>
 
 <h2 id="process-modelling">Process modelling</h2>
 
-<p>Directory: <code>src/test/java/neqsim/process</code></p>
+<p>Directory: <code>neqsim-process/src/test/java/neqsim/process</code></p>
 
 <p>Tests of the dynamic process models and process equipment. Examples include separator, compressor and process controller behaviour.</p>
 
@@ -188594,8 +188594,8 @@ For additional details see the <a href="https://github.com/equinor/neqsim/wiki/G
 <p>Directories:</p>
 
 <ul>
-<li><code>src/test/java/neqsim/physicalproperties</code></li>
-<li><code>src/test/java/neqsim/fluidmechanics</code></li>
+<li><code>neqsim-process/src/test/java/neqsim/physicalproperties</code></li>
+<li><code>neqsim-process/src/test/java/neqsim/fluidmechanics</code></li>
 </ul>
 
 <p>Focus on methods for viscosity, density and other property models together with flow system calculations.</p>
@@ -188642,8 +188642,8 @@ For additional details see the <a href="https://github.com/equinor/neqsim/wiki/G
 <p>Directories:</p>
 
 <ul>
-<li><code>src/test/java/neqsim/chemicalreactions</code></li>
-<li><code>src/test/java/neqsim/thermo</code></li>
+<li><code>neqsim-process/src/test/java/neqsim/chemicalreactions</code></li>
+<li><code>neqsim-process/src/test/java/neqsim/thermo</code></li>
 </ul>
 
 <p>Verify reaction models and the underlying thermodynamic phase implementations.</p>
@@ -188653,9 +188653,9 @@ For additional details see the <a href="https://github.com/equinor/neqsim/wiki/G
 <p>Directories:</p>
 
 <ul>
-<li><code>src/test/java/neqsim/util</code></li>
-<li><code>src/test/java/neqsim/statistics</code></li>
-<li><code>src/test/java/neqsim/standards</code></li>
+<li><code>neqsim-process/src/test/java/neqsim/util</code></li>
+<li><code>neqsim-process/src/test/java/neqsim/statistics</code></li>
+<li><code>neqsim-process/src/test/java/neqsim/standards</code></li>
 </ul>
 
 <p>Contain unit tests for helper utilities (database connectors, units), statistical calculations and implementation of industry standards.</p>
@@ -188691,25 +188691,25 @@ For additional details see the <a href="https://github.com/equinor/neqsim/wiki/G
 
 <p>title: "Flash calculations validated by tests"</p>
 
-<h2 id="description-neqsims-flash-algorithms-are-exercised-heavily-in-the-junit-suite-under-srctestjavaneqsimthermodynamicoperationsflashops-the-tests-document-how-the-solvers-are-configured-and-what-outputs-the">description: "NeqSim's flash algorithms are exercised heavily in the JUnit suite under <code>src/test/java/neqsim/thermodynamicoperations/flashops</code>. The tests document how the solvers are configured and what outputs the..."</h2>
+<h2 id="description-neqsims-flash-algorithms-are-exercised-heavily-in-the-junit-suite-under-srctestjavaneqsimthermodynamicoperationsflashops-the-tests-document-how-the-solvers-are-configured-and-what-outputs-the">description: "NeqSim's flash algorithms are exercised heavily in the JUnit suite under <code>neqsim-process/src/test/java/neqsim/thermodynamicoperations/flashops</code>. The tests document how the solvers are configured and what outputs the..."</h2>
 
 <h1 id="flash-calculations-validated-by-tests">Flash calculations validated by tests</h1>
 
-<p>NeqSim's flash algorithms are exercised heavily in the JUnit suite under <code>src/test/java/neqsim/thermodynamicoperations/flashops</code>. The tests document how the solvers are configured and what outputs they must reproduce, giving a reproducible view of the underlying theory.</p>
+<p>NeqSim's flash algorithms are exercised heavily in the JUnit suite under <code>neqsim-process/src/test/java/neqsim/thermodynamicoperations/flashops</code>. The tests document how the solvers are configured and what outputs they must reproduce, giving a reproducible view of the underlying theory.</p>
 
 <h2 id="rachford-rice-vapor-fraction-solving">Rachford-Rice vapor fraction solving</h2>
 
-<p><code>RachfordRiceTest</code> switches between the Nielsen (2023) and Michelsen (2001) variants of the Rachford–Rice solver to verify that all implementations converge to the same vapor fraction for the same <code>K</code>-values and overall composition.【F:src/test/java/neqsim/thermodynamicoperations/flashops/RachfordRiceTest.java†L14-L39】 The test uses a binary mixture with <code>z=[0.7, 0.3]</code> and <code>K=[2.0, 0.01]</code> and asserts a vapor fraction ($\beta$) of 0.40707, which is the root of the classic balance equation:</p>
+<p><code>RachfordRiceTest</code> switches between the Nielsen (2023) and Michelsen (2001) variants of the Rachford–Rice solver to verify that all implementations converge to the same vapor fraction for the same <code>K</code>-values and overall composition.【F:neqsim-process/src/test/java/neqsim/thermodynamicoperations/flashops/RachfordRiceTest.java†L14-L39】 The test uses a binary mixture with <code>z=[0.7, 0.3]</code> and <code>K=[2.0, 0.01]</code> and asserts a vapor fraction ($\beta$) of 0.40707, which is the root of the classic balance equation:</p>
 
 <p>$
 \sum_i z_i \frac{K_i - 1}{1 + \beta (K_i - 1)} = 0
 $</p>
 
-<p>The converged solution satisfies material balance between vapor and liquid while honoring the phase equilibrium ratios supplied by the <code>K</code>-values. Switching <code>RachfordRice.setMethod(...)</code> in the test demonstrates that NeqSim exposes multiple solver strategies for the same equation without altering the target root.【F:src/test/java/neqsim/thermodynamicoperations/flashops/RachfordRiceTest.java†L21-L33】 When modeling your own flashes, choose a method that matches your numerical preferences; the test shows that the default and named methods must agree on the fundamental solution.</p>
+<p>The converged solution satisfies material balance between vapor and liquid while honoring the phase equilibrium ratios supplied by the <code>K</code>-values. Switching <code>RachfordRice.setMethod(...)</code> in the test demonstrates that NeqSim exposes multiple solver strategies for the same equation without altering the target root.【F:neqsim-process/src/test/java/neqsim/thermodynamicoperations/flashops/RachfordRiceTest.java†L21-L33】 When modeling your own flashes, choose a method that matches your numerical preferences; the test shows that the default and named methods must agree on the fundamental solution.</p>
 
 <h2 id="tp-flash-energy-consistency">TP flash energy consistency</h2>
 
-<p><code>TPFlashTest</code> configures multicomponent systems with cubic equations of state (Peng–Robinson, UMR-PRU-MC, SRK-CPA) and validates both phase splits and energy properties after a <code>TPflash()</code> call. The tests cover low and high pressure regimes, multi-phase checks, and heavy pseudo-component handling.【F:src/test/java/neqsim/thermodynamicoperations/flashops/TPFlashTest.java†L19-L140】 Assertions include vapor fraction (<code>getBeta()</code>), number of phases, and total enthalpy, confirming that the flash calculation preserves the combined internal energy and molar balance implied by the Rachford–Rice solution and the chosen EOS.</p>
+<p><code>TPFlashTest</code> configures multicomponent systems with cubic equations of state (Peng–Robinson, UMR-PRU-MC, SRK-CPA) and validates both phase splits and energy properties after a <code>TPflash()</code> call. The tests cover low and high pressure regimes, multi-phase checks, and heavy pseudo-component handling.【F:neqsim-process/src/test/java/neqsim/thermodynamicoperations/flashops/TPFlashTest.java†L19-L140】 Assertions include vapor fraction (<code>getBeta()</code>), number of phases, and total enthalpy, confirming that the flash calculation preserves the combined internal energy and molar balance implied by the Rachford–Rice solution and the chosen EOS.</p>
 
 <p>To mirror the test configuration:</p>
 
@@ -188721,7 +188721,7 @@ $</p>
 <li>Reinitialize properties to obtain enthalpy, densities, and phase fractions for validation.</li>
 </ul>
 
-<p>The enthalpy checks in <code>testRun2</code> and <code>testRun3</code> highlight that the flash solution must satisfy both material balance and the caloric EOS relationships at the specified state points.【F:src/test/java/neqsim/thermodynamicoperations/flashops/TPFlashTest.java†L43-L82】 If discrepancies appear in your own models, align your setup with the tested recipe before exploring alternative property packages.</p>
+<p>The enthalpy checks in <code>testRun2</code> and <code>testRun3</code> highlight that the flash solution must satisfy both material balance and the caloric EOS relationships at the specified state points.【F:neqsim-process/src/test/java/neqsim/thermodynamicoperations/flashops/TPFlashTest.java†L43-L82】 If discrepancies appear in your own models, align your setup with the tested recipe before exploring alternative property packages.</p>
 
 <h2 id="q-function-flash-testing">Q-Function Flash Testing</h2>
 
@@ -188890,7 +188890,7 @@ falls while flare flow rises once ESD starts depressurizing.</li>
 </code></pre>
 </div>
 
-<p>The test lives at <code>src/test/java/neqsim/process/util/scenario/IntegratedSafetyChainTransientTest.java</code>
+<p>The test lives at <code>neqsim-process/src/test/java/neqsim/process/util/scenario/IntegratedSafetyChainTransientTest.java</code>
 and uses <code>ProcessScenarioRunner</code> to coordinate logic execution with the process model.</p>
 
 </div>
@@ -194202,7 +194202,7 @@ Time: 0.0s  → Valve: 0%     → Progress: 100% (all actions accelerated)
 <li><a href="../safety/sis_logic_implementation">SIS Logic Implementation</a> - Safety systems</li>
 <li><a href="../safety/hipps_safety_logic">HIPPS Safety Logic</a> - Pressure protection</li>
 <li><a href="../safety/layered_safety_architecture">Layered Safety Architecture</a> - Defense in depth</li>
-<li><a href="https://github.com/equinor/neqsim/blob/master/src/test/java/neqsim/process/util/example/AdvancedProcessLogicExample.java">Advanced Process Logic Example</a> - Complete code example</li>
+<li><a href="https://github.com/equinor/neqsim/blob/master/neqsim-process/src/test/java/neqsim/process/util/example/AdvancedProcessLogicExample.java">Advanced Process Logic Example</a> - Complete code example</li>
 </ul>
 
 <hr />
@@ -194473,29 +194473,29 @@ Time: 0.0s  → Valve: 0%     → Progress: 100% (all actions accelerated)
 <h3 id="core-framework">Core Framework</h3>
 
 <ul>
-<li><code>src/main/java/neqsim/process/logic/ProcessLogic.java</code></li>
-<li><code>src/main/java/neqsim/process/logic/LogicState.java</code></li>
-<li><code>src/main/java/neqsim/process/logic/LogicAction.java</code></li>
+<li><code>neqsim-process/src/main/java/neqsim/process/logic/ProcessLogic.java</code></li>
+<li><code>neqsim-process/src/main/java/neqsim/process/logic/LogicState.java</code></li>
+<li><code>neqsim-process/src/main/java/neqsim/process/logic/LogicAction.java</code></li>
 </ul>
 
 <h3 id="actions">Actions</h3>
 
 <ul>
-<li><code>src/main/java/neqsim/process/logic/action/TripValveAction.java</code></li>
-<li><code>src/main/java/neqsim/process/logic/action/ActivateBlowdownAction.java</code></li>
-<li><code>src/main/java/neqsim/process/logic/action/SetSplitterAction.java</code></li>
+<li><code>neqsim-process/src/main/java/neqsim/process/logic/action/TripValveAction.java</code></li>
+<li><code>neqsim-process/src/main/java/neqsim/process/logic/action/ActivateBlowdownAction.java</code></li>
+<li><code>neqsim-process/src/main/java/neqsim/process/logic/action/SetSplitterAction.java</code></li>
 </ul>
 
 <h3 id="esd-implementation">ESD Implementation</h3>
 
 <ul>
-<li><code>src/main/java/neqsim/process/logic/esd/ESDLogic.java</code></li>
+<li><code>neqsim-process/src/main/java/neqsim/process/logic/esd/ESDLogic.java</code></li>
 </ul>
 
 <h3 id="examples">Examples</h3>
 
 <ul>
-<li><code>src/test/java/neqsim/process/util/example/ESDLogicExample.java</code></li>
+<li><code>neqsim-process/src/test/java/neqsim/process/util/example/ESDLogicExample.java</code></li>
 </ul>
 
 <h3 id="documentation">Documentation</h3>
@@ -194507,7 +194507,7 @@ Time: 0.0s  → Valve: 0%     → Progress: 100% (all actions accelerated)
 <h3 id="modified-files">Modified Files</h3>
 
 <ul>
-<li><code>src/main/java/neqsim/process/measurementdevice/PushButton.java</code> - Added logic linking</li>
+<li><code>neqsim-process/src/main/java/neqsim/process/measurementdevice/PushButton.java</code> - Added logic linking</li>
 </ul>
 
 <h2 id="testing-recommendations">Testing Recommendations</h2>
@@ -194563,7 +194563,7 @@ Time: 0.0s  → Valve: 0%     → Progress: 100% (all actions accelerated)
 
 <h2 id="new-core-components-added">New Core Components Added</h2>
 
-<h3 id="1-logic-actions-srcmainjavaneqsimprocesslogicaction">1. Logic Actions (<code>src/main/java/neqsim/process/logic/action/</code>)</h3>
+<h3 id="1-logic-actions-srcmainjavaneqsimprocesslogicaction">1. Logic Actions (<code>neqsim-process/src/main/java/neqsim/process/logic/action/</code>)</h3>
 
 <h4 id="setvalveopeningactionjava"><code>SetValveOpeningAction.java</code></h4>
 
@@ -194597,7 +194597,7 @@ Time: 0.0s  → Valve: 0%     → Progress: 100% (all actions accelerated)
 <li>Instantaneous action</li>
 </ul>
 
-<h3 id="2-logic-conditions-srcmainjavaneqsimprocesslogiccondition">2. Logic Conditions (<code>src/main/java/neqsim/process/logic/condition/</code>)</h3>
+<h3 id="2-logic-conditions-srcmainjavaneqsimprocesslogiccondition">2. Logic Conditions (<code>neqsim-process/src/main/java/neqsim/process/logic/condition/</code>)</h3>
 
 <h4 id="valvepositionconditionjava"><code>ValvePositionCondition.java</code></h4>
 
@@ -194607,7 +194607,7 @@ Time: 0.0s  → Valve: 0%     → Progress: 100% (all actions accelerated)
 <li>Essential for startup permissives and safety interlocks</li>
 </ul>
 
-<h3 id="3-scenario-execution-framework-srcmainjavaneqsimprocessutilscenario">3. Scenario Execution Framework (<code>src/main/java/neqsim/process/util/scenario/</code>)</h3>
+<h3 id="3-scenario-execution-framework-srcmainjavaneqsimprocessutilscenario">3. Scenario Execution Framework (<code>neqsim-process/src/main/java/neqsim/process/util/scenario/</code>)</h3>
 
 <h4 id="processscenariorunnerjava"><code>ProcessScenarioRunner.java</code></h4>
 

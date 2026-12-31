@@ -7,7 +7,7 @@ GUIDE = ROOT / "docs" / "simulation" / "process_serialization.md"
 PROCESS_GUIDE = ROOT / "docs" / "process" / "processmodel" / "process_system.md"
 PROCESS_SOURCE = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "main"
     / "java"
     / "neqsim"
@@ -17,7 +17,7 @@ PROCESS_SOURCE = (
 )
 XSTREAM_SOURCE = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "main"
     / "java"
     / "neqsim"
@@ -27,7 +27,7 @@ XSTREAM_SOURCE = (
 )
 PORTABILITY_TEST = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"

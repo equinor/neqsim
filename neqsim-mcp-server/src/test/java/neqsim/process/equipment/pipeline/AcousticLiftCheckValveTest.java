@@ -233,8 +233,8 @@ class AcousticLiftCheckValveTest {
   @Test
   void independentCoupledCharacteristicOracle() throws Exception {
     JsonObject reference = JsonParser.parseString(new String(
-        Files.readAllBytes(
-            Paths.get("src/test/resources/neqsim/process/pipeline/safety-shutdown-lift/coupled-oracle.json")),
+        Files.readAllBytes(Paths
+            .get("neqsim-process/src/test/resources/neqsim/process/pipeline/safety-shutdown-lift/coupled-oracle.json")),
         StandardCharsets.UTF_8)).getAsJsonObject().getAsJsonObject("result");
     double expectedTime = reference.get("contactTime_s").getAsDouble();
     double expectedImpact = reference.get("inelasticImpactEnergy_J").getAsDouble();

@@ -33,8 +33,16 @@ def print(*args, **kwargs):
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-DATABASE = ROOT / "src" / "main" / "resources" / "data" / "COMP.csv"
-BASELINE = ROOT / "src" / "test" / "resources" / "data" / "comp_known_issues.tsv"
+DATABASE = ROOT / "neqsim-process" / "src" / "main" / "resources" / "data" / "COMP.csv"
+BASELINE = (
+    ROOT
+    / "neqsim-process"
+    / "src"
+    / "test"
+    / "resources"
+    / "data"
+    / "comp_known_issues.tsv"
+)
 
 ATOMIC_MASS = {
     "C": 12.011,

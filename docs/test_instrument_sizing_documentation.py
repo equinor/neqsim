@@ -35,7 +35,7 @@ class InstrumentSizingDocumentationTest(unittest.TestCase):
     def test_javadoc_matches_card_capacities_and_minimums(self):
         path = (
             ROOT
-            / "src/main/java/neqsim/process/instrumentdesign/system/SystemInstrumentDesign.java"
+            / "neqsim-process/src/main/java/neqsim/process/instrumentdesign/system/SystemInstrumentDesign.java"
         )
         source = path.read_text(encoding="utf-8")
         javadoc = source.split("public class SystemInstrumentDesign", 1)[0]

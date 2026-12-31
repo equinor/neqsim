@@ -920,7 +920,7 @@ For normal-depth gravitational energy, query the existing immutable pressure-mom
 `getGravityPotentialEnergyPerLength(gasDensity, liquidDensity, normalGravity)` [J/m]. This is a
 read-only cross-sectional budget relative to the pipe centre, with no change to the transient
 energy state. Its analytical and high-precision evidence is in the
-[gravity-energy record](../../src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/gravity-energy/README.md).
+[gravity-energy record](../../neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-pressure-moments/gravity-energy/README.md).
 
 `GeometryCalculator` computes for stratified flow:
 - Liquid level from holdup
@@ -1185,7 +1185,7 @@ with constant, smooth and alternating density over 12--192 cells; a separate 45-
 extension passes the same gates. This is not qualification of a
 stationary multiphase pool with different phase densities or moving-interface dynamics; see the
 [explicit face contract](../process/TWOFLUIDPIPE_MODEL.md#explicit-cell-face-terrain) and
-[analytical record](../../src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-interior-pressure/README.md).
+[analytical record](../../neqsim-process/src/test/resources/neqsim/process/equipment/pipeline/hydrostatic-interior-pressure/README.md).
 The separately named corrected-face riser represents the same 13.9032247068273 m rise on both
 meshes and passes three 0.1 s preparations. Its five-second attempts at `477964b5` rejected at
 0.8875/0.8014/0.5801 s; those results are kept separate from historical geometry measurements.
@@ -1423,7 +1423,7 @@ initializes all of that cell's radial layers uniformly; the layers then evolve i
 new steady run clears the prior evolved radial state. The wall-coupled 12/24-cell 780 s screening
 comparison now uses the same final 1250 m level outlet at -333.5 m elevation on both meshes.
 The previous "last three cells" rule compared different terrains. See the
-[executed receipt](../../src/test/resources/neqsim/process/pipeline/hydrocarbon-pool-transfer/README.md)
+[executed receipt](../../neqsim-process/src/test/resources/neqsim/process/pipeline/hydrocarbon-pool-transfer/README.md)
 for the corrected inventory, wall and unfiltered pressure diagnostics. The current flowing-area
 run passes the original 10% peak/final inventory gates at 0.791%/0.791%. The historical per-cell
 stationary-puddle model still fails at 11.21%/10.86%; the new area assumption predicts different
@@ -2180,7 +2180,7 @@ A complete example demonstrating a slugging pipeline connected to a choke valve 
 
 **Example file:** `examples/neqsim/process/pipeline/SlugPipelineToSeparatorExample.java`
 
-**Test file:** `src/test/java/neqsim/process/equipment/pipeline/SlugPipelineToSeparatorTest.java`
+**Test file:** `neqsim-process/src/test/java/neqsim/process/equipment/pipeline/SlugPipelineToSeparatorTest.java`
 
 ### System Configuration
 

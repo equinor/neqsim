@@ -541,8 +541,8 @@ The stack is covered by JUnit tests asserting monotonic deliverability curves, n
 (Newton vs. successive substitution), reservoir depletion, budget-honouring gas-lift allocation,
 well-test round-trip accuracy, profile decline, and capacity-constrained optimisation:
 
-- `src/test/java/neqsim/process/fielddevelopment/integrated/IntegratedProductionTest.java`
-- `src/test/java/neqsim/process/equipment/pump/ArtificialLiftPumpTest.java`
+- `neqsim-process/src/test/java/neqsim/process/fielddevelopment/integrated/IntegratedProductionTest.java`
+- `neqsim-process/src/test/java/neqsim/process/equipment/pump/ArtificialLiftPumpTest.java`
 
 ---
 

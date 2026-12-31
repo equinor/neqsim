@@ -67,7 +67,7 @@ is calculated on demand, so it adds no work to ordinary Pitzer properties or non
 For the carbonate reproducer, the legacy dataset lacks important reaction-ion interactions.
 Automatic reactive selection maps NeqSim H3O+ to the source H+ identity and uses the finite
 reviewed definitions in
-`src/main/resources/neqsim/thermo/phase/phreeqc/reactive-carbonate-source-zeros.csv`.
+`neqsim-process/src/main/resources/neqsim/thermo/phase/phreeqc/reactive-carbonate-source-zeros.csv`.
 A source-omitted row is usable only if that exact family/species tuple appears in this
 version-pinned list; a general missing row is still an error. These source-defined zeros
 reproduce PHREEQC executable semantics, rather than experimental measurements of zero.
@@ -142,7 +142,7 @@ states: 298.15, 313.15 and 323.15 K; 0.1, 1 and 3 mol/kg total chloride; NaCl, K
 50/50 mixture; and 0.001 or 0.1 mol/kg total dissolved inorganic carbon. MacInnes scaling is
 explicitly disabled. Frozen species molalities, unscaled pH, water activity and individual
 activity coefficients are stored with their reproducible generator under
-`src/test/resources/neqsim/thermo/phase/reactive-carbonate/`. The exact full database input is
+`neqsim-process/src/test/resources/neqsim/thermo/phase/reactive-carbonate/`. The exact full database input is
 Git blob `324f852784be84650b77bd7f07f8316aafd8188b`; the older reference executable omits only
 unused gas-EOS and mean-gamma reporting blocks, leaving all aqueous reactions and interactions
 unchanged. The frozen regression limits are 0.001 pH unit, 0.00005 water activity and

@@ -9,10 +9,10 @@ ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/thermodynamicoperations/TPflash_algorithm.md"
 JAVA_TEST = (
     ROOT
-    / "src/test/java/neqsim/documentation/"
+    / "neqsim-process/src/test/java/neqsim/documentation/"
     / "TPflashAlgorithmDocumentationTest.java"
 )
-SYSTEM_INTERFACE = ROOT / "src/main/java/neqsim/thermo/system/SystemInterface.java"
+SYSTEM_INTERFACE = ROOT / "neqsim-process/src/main/java/neqsim/thermo/system/SystemInterface.java"
 
 
 def resolve_internal_target(source, destination):

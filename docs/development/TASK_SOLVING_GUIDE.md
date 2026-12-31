@@ -67,9 +67,9 @@ HTML reports — all in one session.
 2. **Open the generated README** — it has AI prompts ready to paste for each step
 3. **Work through Steps 1–3**, saving artifacts in the corresponding subfolder
 4. **When done**, promote reusable outputs and optionally create a PR:
-   - Tests → `src/test/java/neqsim/`
+   - Tests → `neqsim-process/src/test/java/neqsim/`
    - Notebooks → `examples/notebooks/`
-   - API extensions → `src/main/java/neqsim/`
+   - API extensions → `neqsim-process/src/main/java/neqsim/`
    - Task log entry → `docs/development/TASK_LOG.md`
    - **Documentation fixes and improvements** → include in the same PR
      (wrong API signatures, missing docs, better examples, new warnings)
@@ -479,8 +479,8 @@ AI reads:  CONTEXT.md           → repo map, build commands, constraints
 ### Phase 2: Investigate (2–5 minutes)
 
 ```
-AI searches:  src/test/java/neqsim/     → existing tests doing similar things
-              src/main/java/neqsim/     → actual API methods available
+AI searches:  neqsim-process/src/test/java/neqsim/     → existing tests doing similar things
+              neqsim-process/src/main/java/neqsim/     → actual API methods available
               examples/notebooks/        → Python examples
               docs/wiki/                 → explanations of the physics
 ```
@@ -514,9 +514,9 @@ the real Java files.
           ▼
   ┌───────────────────────────────────────────┐
   │ EXTEND THE API:                           │
-  │ 1. Find the right class in src/main/      │
+  │ 1. Find the right class in neqsim-process/src/main/      │
   │ 2. Add the method / model / equipment     │
-  │ 3. Write a test in src/test/              │
+  │ 3. Write a test in neqsim-process/src/test/              │
   │ 4. mvnw compile → mvnw test              │
   │ 5. Return to the original task            │
   └───────────────────────────────────────────┘
@@ -549,7 +549,7 @@ offshore gas platform`, `private task folder (redacted)`, or
 ### 2026-03-01 — Joule-Thomson cooling for rich gas at 200 bar
 **Type:** A (Property)
 **Keywords:** JT, Joule-Thomson, cooling, isenthalpic, rich gas, high pressure
-**Solution:** src/test/java/neqsim/thermo/JouleThomsonTest.java
+**Solution:** neqsim-process/src/test/java/neqsim/thermo/JouleThomsonTest.java
 **Notes:** Used SystemPrEos with PR78 alpha function for better accuracy
 at high pressure. JT coefficient = 0.35 K/bar at 200 bar, 40°C.
 CPA not needed since no water in this case.
@@ -611,7 +611,7 @@ point, verification strategy, and AI agent.
 |--------|--------|
 | Start from | Fluid creation pattern in `CONTEXT.md` |
 | EOS choice | See EOS Selection table in `CONTEXT.md` |
-| Code goes in | Test (`src/test/`) or notebook (`examples/notebooks/`) |
+| Code goes in | Test (`neqsim-process/src/test/`) or notebook (`examples/notebooks/`) |
 | Verify by | Compare against NIST, experiment, or published correlations |
 | AI agent | `@thermo-fluid` |
 
@@ -636,7 +636,7 @@ System.out.println("Density: " + fluid.getDensity("kg/m3"));
 | Aspect | Detail |
 |--------|--------|
 | Start from | Process pattern in `CONTEXT.md` |
-| Look at | `src/test/java/neqsim/process/` for similar flowsheets |
+| Look at | `neqsim-process/src/test/java/neqsim/process/` for similar flowsheets |
 | Code goes in | Notebook (best for presentation) or test (best for regression) |
 | Verify by | Mass/energy balance, physical reasonableness |
 | AI agent | `@solve-process` or `@process-model` |
@@ -658,7 +658,7 @@ Key patterns:
 
 | Aspect | Detail |
 |--------|--------|
-| Start from | `src/main/java/neqsim/pvtsimulation/simulation/` |
+| Start from | `neqsim-process/src/main/java/neqsim/pvtsimulation/simulation/` |
 | Experiments | CME, CVD, DL, SaturationPressure, GOR, SwellingTest, MMP |
 | Verify by | Compare against lab data |
 | AI agent | `@pvt-simulation` |
@@ -671,7 +671,7 @@ Key patterns:
 
 | Aspect | Detail |
 |--------|--------|
-| Start from | `src/main/java/neqsim/standards/gasquality/` |
+| Start from | `neqsim-process/src/main/java/neqsim/standards/gasquality/` |
 | Verify by | Standard reference values, round-robin test results |
 | AI agent | `@gas-quality` |
 
@@ -683,9 +683,9 @@ Key patterns:
 
 | Aspect | Detail |
 |--------|--------|
-| Find the class | `src/main/java/neqsim/process/equipment/<package>/` |
+| Find the class | `neqsim-process/src/main/java/neqsim/process/equipment/<package>/` |
 | Read the interface | `*Interface.java` for method contracts |
-| Write tests first | Mirror location in `src/test/java/neqsim/` |
+| Write tests first | Mirror location in `neqsim-process/src/test/java/neqsim/` |
 | Verify by | `.\mvnw.cmd test -Dtest=YourTest` then `checkstyle:check` |
 | AI agent | `@neqsim-test` for test writing |
 
@@ -698,7 +698,7 @@ Key patterns:
 | Aspect | Detail |
 |--------|--------|
 | Pattern | [Mechanical Design & Well Design](AGENT_REFERENCE.md#mechanical-design--well-design-mandatory) |
-| Design data | `src/main/resources/designdata/` |
+| Design data | `neqsim-process/src/main/resources/designdata/` |
 | AI agent | `@mechanical-design` |
 
 ---
@@ -885,7 +885,7 @@ The JT effect is a thermodynamic property; the valve is process equipment.
 
 AI searches for existing valve tests:
 ```
-grep_search: "ThrottlingValve" in src/test/java/neqsim/
+grep_search: "ThrottlingValve" in neqsim-process/src/test/java/neqsim/
 → finds ValveTest.java with basic valve operations
 ```
 
@@ -961,7 +961,7 @@ Add to `TASK_LOG.md`:
 ### 2026-03-01 — JT cooling for rich gas across valve
 **Type:** A+B (Property + Process)
 **Keywords:** Joule-Thomson, JT, valve, isenthalpic, cooling, rich gas
-**Solution:** src/test/java/neqsim/process/equipment/valve/ValveJTTest.java
+**Solution:** neqsim-process/src/test/java/neqsim/process/equipment/valve/ValveJTTest.java
 **Notes:** Used SystemPrEos. JT coefficient ≈ 0.30 K/bar at 200 bar.
 Rich gas (C1-C5 + CO2) cools from 40°C to -5°C expanding to 50 bar.
 ```
@@ -974,7 +974,7 @@ Before writing anything, search for prior solutions:
 
 ```
 1. TASK_LOG.md     → keyword search for the topic
-2. Tests           → grep in src/test/java/neqsim/
+2. Tests           → grep in neqsim-process/src/test/java/neqsim/
 3. Notebooks       → ls examples/notebooks/
 4. Wiki            → docs/wiki/ (60+ topic files)
 5. Reference index → docs/REFERENCE_MANUAL_INDEX.md
@@ -1263,7 +1263,7 @@ Choose one or more of these output formats:
 
 ### Option 1: Write a Test (always do this)
 
-Put a test in `src/test/java/neqsim/<matching_package>/`. Tests are:
+Put a test in `neqsim-process/src/test/java/neqsim/<matching_package>/`. Tests are:
 - Searchable (grep finds them)
 - Runnable (proof the solution works)
 - Regression-proof (CI catches breakage)
@@ -1775,10 +1775,10 @@ Instructions:
 7. Update and run step3_report/generate_report.py
 8. Copy reusable outputs to proper locations:
    - Notebook → examples/notebooks/
-   - Tests → src/test/java/neqsim/
+   - Tests → neqsim-process/src/test/java/neqsim/
 9. Create a PR:
    git checkout -b task/[slug]
-   git add examples/notebooks/ src/test/java/
+   git add examples/notebooks/ neqsim-process/src/test/java/
    git commit -m "Add [description] from task: [title]"
    git push -u origin task/[slug]
    gh pr create --title "Add [description]" --body "From task-solving workflow"
@@ -1812,7 +1812,7 @@ extensions), contribute them back via PR:
 git checkout -b task/your-task-name
 
 # Copy and stage reusable outputs (don't commit task_solve/ contents)
-git add src/test/java/neqsim/...              # tests
+git add neqsim-process/src/test/java/neqsim/...              # tests
 git add examples/notebooks/...                 # notebooks
 # TASK_LOG.md remains local and is ignored by Git; do not stage it.
 

@@ -23,7 +23,7 @@ zero binary interaction coefficient. The Java flash evaluates the actual fluid-p
 water and guest fugacities. The promoter parameters are effective Langmuir constants
 conditional on the host reference and methane parameters. No EOS interaction parameters
 were adjusted. The original numerical tables are identified per row in the
-[measurement data](../../src/test/resources/data/chemistry_benchmarks/structure_h_methane_promoters.csv).
+[measurement data](../../neqsim-process/src/test/resources/data/chemistry_benchmarks/structure_h_methane_promoters.csv).
 [Fit data](https://doi.org/10.1021/je00012a027) ·
 [Neohexane validation data](https://doi.org/10.1021/je034086y) ·
 [Methylcyclohexane validation and methane cage data](https://doi.org/10.1021/je500675q).
@@ -111,7 +111,7 @@ and legend circles were excluded. These are reconstructed observations from
 a published figure, rather than author-supplied numerical table entries.
 
 The frozen files are
-`src/test/resources/data/chemistry_benchmarks/structure_h_jin2023_digitized.csv`
+`neqsim-process/src/test/resources/data/chemistry_benchmarks/structure_h_jin2023_digitized.csv`
 and its adjacent `.json` provenance record. They retain source DOI, figure/page,
 source-PDF and derived-CSV SHA-256 checksums, marker coordinates, calibration,
 chemical names, counts, and unresolved qualification details. Decimal digits in

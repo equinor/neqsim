@@ -53,7 +53,7 @@ specifications are `MaxPressure`, `MinPressure`, `MaxTemperature`, `MinTemperatu
 `CorrosionAllowance`, and `JointEfficiency`. When both numeric values are present, this
 reader uses their average; use equal minimum and maximum values for a single fixed limit.
 
-The bundled table is in `src/main/resources/designdata/TechnicalRequirements_Process.csv`.
+The bundled table is in `neqsim-process/src/main/resources/designdata/TechnicalRequirements_Process.csv`.
 The former generic `CATEGORY` / `PARAMETER_NAME` schema does not match this reader.
 
 ### Querying the Database

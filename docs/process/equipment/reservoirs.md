@@ -103,7 +103,7 @@ with these versions.
 
 With volume translation enabled, mass divided by density and stream rates in m³/day use the corrected
 volume. The correction differs by phase. For example, the Peng–Robinson case in
-[LiquidWellRateTest](../../../src/test/java/neqsim/process/equipment/reservoir/LiquidWellRateTest.java)
+[LiquidWellRateTest](../../../neqsim-process/src/test/java/neqsim/process/equipment/reservoir/LiquidWellRateTest.java)
 has 5.00 million EOS m³ of water but about 4.34 million m³ from mass and density at 90 °C and 180 bara.
 Matching corrected production and injection rates can therefore raise the tank pressure.
 

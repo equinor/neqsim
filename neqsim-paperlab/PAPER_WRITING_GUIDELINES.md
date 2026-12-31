@@ -10,7 +10,7 @@ better than before. The paper process drives:
 
 | What the paper does | What NeqSim gains |
 |--------------------|-------------------|
-| Benchmarks an algorithm across 1000+ cases | New test suite permanently in `src/test/` |
+| Benchmarks an algorithm across 1000+ cases | New test suite permanently in `neqsim-process/src/test/` |
 | Validates against experimental data | Calibrated model with known accuracy bounds |
 | Compares methods (A vs B) | Performance-optimized implementation |
 | Applies to an engineering problem | Documented, tested workflow |
@@ -21,9 +21,9 @@ this paper is accepted?"** If the answer is "nothing," the paper is out of scope
 
 ### NeqSim Improvement Checklist (per paper)
 
-- [ ] At least one new or improved Java class in `src/main/java/neqsim/`
-- [ ] New JUnit tests validating the paper's claims in `src/test/java/neqsim/`
-- [ ] Benchmark data stored as test fixtures in `src/test/resources/` or `examples/`
+- [ ] At least one new or improved Java class in `neqsim-process/src/main/java/neqsim/`
+- [ ] New JUnit tests validating the paper's claims in `neqsim-process/src/test/java/neqsim/`
+- [ ] Benchmark data stored as test fixtures in `neqsim-process/src/test/resources/` or `examples/`
 - [ ] Updated JavaDoc on modified classes
 - [ ] Entry in `docs/development/TASK_LOG.md`
 

@@ -19,7 +19,7 @@ diagram exporters.
 The shared test fixture is `EngineeringDiagramReferenceFixtures`. It uses the SRK equation of state
 with the classic mixing rule, a synthetic methane/ethane/n-heptane fluid, kg/h material flow, bara
 pressure, and degree Celsius temperature specifications. The committed
-`src/test/resources/dexpi/reference-cases/reference-case-manifest.json` pins those assumptions,
+`neqsim-process/src/test/resources/dexpi/reference-cases/reference-case-manifest.json` pins those assumptions,
 provenance, expected counts, engineering state, and qualification boundaries.
 
 ## Executable evidence

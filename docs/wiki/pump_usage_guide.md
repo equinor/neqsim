@@ -26,6 +26,7 @@ The program is a screening example, not a vendor selection. Run it with assertio
 
 ## Executable Java example
 
+{% raw %}
 ```java
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -90,6 +91,7 @@ public final class PumpUsageGuideExample {
   }
 }
 ```
+{% endraw %}
 
 ## What the example verifies
 

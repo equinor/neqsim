@@ -9,13 +9,13 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = (
     (
         REPO_ROOT
-        / "src/main/java/neqsim/process/util/optimizer/ProductionOptimizationSpecLoader.java",
+        / "neqsim-process/src/main/java/neqsim/process/util/optimizer/ProductionOptimizationSpecLoader.java",
         "Python Usage Example",
         "ProductionOptimizationSpecLoader",
     ),
     (
         REPO_ROOT
-        / "src/main/java/neqsim/process/util/optimizer/CompressorOptimizationHelper.java",
+        / "neqsim-process/src/main/java/neqsim/process/util/optimizer/CompressorOptimizationHelper.java",
         "Usage Example (Python via JPype)",
         "CompressorOptimizationHelper",
     ),
@@ -40,7 +40,7 @@ def _extract_python_example(source, heading):
 
 
 PRODUCTION_OPTIMIZER = (
-    REPO_ROOT / "src/main/java/neqsim/process/util/optimizer/ProductionOptimizer.java"
+    REPO_ROOT / "neqsim-process/src/main/java/neqsim/process/util/optimizer/ProductionOptimizer.java"
 )
 
 

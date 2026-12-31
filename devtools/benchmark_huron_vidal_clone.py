@@ -21,13 +21,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline-classes", type=Path, required=True)
     parser.add_argument(
-        "--candidate-classes", type=Path, default=Path("target/classes")
+        "--candidate-classes",
+        type=Path,
+        default=Path("neqsim-process/target/classes"),
     )
     parser.add_argument(
-        "--test-classes", type=Path, default=Path("target/test-classes")
+        "--test-classes",
+        type=Path,
+        default=Path("neqsim-process/target/test-classes"),
     )
     parser.add_argument(
-        "--classpath-file", type=Path, default=Path("target/hv-classpath.txt")
+        "--classpath-file",
+        type=Path,
+        default=Path("neqsim-process/target/hv-classpath.txt"),
     )
     parser.add_argument(
         "--output", type=Path, default=Path("target/hv-clone-performance/full")
@@ -78,12 +84,12 @@ def main():
     if not harness.is_file():
         parser.error("Missing compiled benchmark harness: " + str(harness))
     fixture_paths = [
-        "src/main/java/neqsim/thermo/component/ComponentGENRTLmodifiedHV.java",
-        "src/main/java/neqsim/thermo/component/attractiveeosterm/AttractiveTermBaseClass.java",
-        "src/main/java/neqsim/thermo/mixingrule/EosMixingRuleHandler.java",
-        "src/main/java/neqsim/thermo/phase/PhaseEos.java",
-        "src/main/java/neqsim/thermo/phase/PhaseGENRTLmodifiedHV.java",
-        "src/test/java/neqsim/thermo/mixingrule/HuronVidalClonePerformanceBenchmark.java",
+        "neqsim-process/src/main/java/neqsim/thermo/component/ComponentGENRTLmodifiedHV.java",
+        "neqsim-process/src/main/java/neqsim/thermo/component/attractiveeosterm/AttractiveTermBaseClass.java",
+        "neqsim-process/src/main/java/neqsim/thermo/mixingrule/EosMixingRuleHandler.java",
+        "neqsim-process/src/main/java/neqsim/thermo/phase/PhaseEos.java",
+        "neqsim-process/src/main/java/neqsim/thermo/phase/PhaseGENRTLmodifiedHV.java",
+        "neqsim-process/src/test/java/neqsim/thermo/mixingrule/HuronVidalClonePerformanceBenchmark.java",
     ]
     manifest = {
         "baseline": args.baseline_label,

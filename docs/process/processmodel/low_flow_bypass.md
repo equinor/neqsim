@@ -407,7 +407,7 @@ plant.run()
 ```
 
 A unit test mirroring this exact dual-train + manifold structure lives in
-[ProcessModelLowFlowBypassParallelTrainsTest.java](../../../src/test/java/neqsim/process/processmodel/ProcessModelLowFlowBypassParallelTrainsTest.java)
+[ProcessModelLowFlowBypassParallelTrainsTest.java](../../../neqsim-process/src/test/java/neqsim/process/processmodel/ProcessModelLowFlowBypassParallelTrainsTest.java)
 under `dualHtTrainsMirrorsPlatformProcessModelStructure()`.
 
 ## End-to-end example (parallel compressor trains)
@@ -447,9 +447,9 @@ assert  exportTrain.getUnit("export_K2").isActive();
 ```
 
 The runnable counterpart of this snippet lives in
-[ProcessModelLowFlowBypassParallelTrainsTest.java](../../../src/test/java/neqsim/process/processmodel/ProcessModelLowFlowBypassParallelTrainsTest.java)
+[ProcessModelLowFlowBypassParallelTrainsTest.java](../../../neqsim-process/src/test/java/neqsim/process/processmodel/ProcessModelLowFlowBypassParallelTrainsTest.java)
 and the single-area suite in
-[ProcessSystemLowFlowBypassTest.java](../../../src/test/java/neqsim/process/processmodel/ProcessSystemLowFlowBypassTest.java).
+[ProcessSystemLowFlowBypassTest.java](../../../neqsim-process/src/test/java/neqsim/process/processmodel/ProcessSystemLowFlowBypassTest.java).
 
 ## Limitations and gotchas
 
@@ -517,7 +517,7 @@ to log or assert what the engine actually skipped on a given run. On a
 `ProcessModel`, the same method returns `area::unit` qualified names.
 
 This behaviour is covered by
-[ProcessSystemBypassRecycleTest.java](../../../src/test/java/neqsim/process/processmodel/ProcessSystemBypassRecycleTest.java).
+[ProcessSystemBypassRecycleTest.java](../../../neqsim-process/src/test/java/neqsim/process/processmodel/ProcessSystemBypassRecycleTest.java).
 
 ## Per-unit and fractional thresholds
 

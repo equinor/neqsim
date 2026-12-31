@@ -31,7 +31,15 @@ import csv
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-TABLE = ROOT / "src" / "main" / "resources" / "data" / "UNIFACcompUMRPRU.csv"
+TABLE = (
+    ROOT
+    / "neqsim-process"
+    / "src"
+    / "main"
+    / "resources"
+    / "data"
+    / "UNIFACcompUMRPRU.csv"
+)
 
 SUBGROUP_COLUMNS = 140
 

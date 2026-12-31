@@ -15,8 +15,8 @@ At one-second intervals a NeqSim compressor raises the withdrawn gas to 100 bara
 Use the NeqSim checkout being qualified, JDK 17, Python 3.10 or later and JPype1. From the repository root, create a classpath with the current compiled classes and the Maven runtime dependencies. On POSIX systems:
 
 ```sh
-./mvnw -DskipTests compile dependency:build-classpath -Dmdep.outputFile=target/restart-classpath.txt
-export NEQSIM_CLASSPATH="$PWD/target/classes:$(cat target/restart-classpath.txt)"
+./mvnw -pl :neqsim-process -DskipTests compile dependency:build-classpath -Dmdep.outputFile=target/restart-classpath.txt
+export NEQSIM_CLASSPATH="$PWD/neqsim-process/target/classes:$(cat neqsim-process/target/restart-classpath.txt)"
 python examples/production-decision/matrix.py restart-runs --revision "$(git rev-parse HEAD)"
 ```
 

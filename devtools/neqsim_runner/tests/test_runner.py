@@ -1,6 +1,8 @@
 """Tests for neqsim_runner package — covers critical fixes and core logic."""
 
+import importlib
 import json
+from pathlib import Path
 
 import pytest
 
@@ -584,3 +586,18 @@ class TestDefaultPaths:
 
         monkeypatch.setenv("NEQSIM_TASK_ROOT", str(tmp_path / "configured"))
         assert paths._task_root() == tmp_path / "configured"
+
+    @pytest.mark.parametrize(
+        "module_name, finder",
+        [("paths", "_checkout_root"), ("cli", "_detect_project_root")],
+    )
+    def test_checkout_root_is_found_in_module_layout(
+        self, tmp_path, monkeypatch, module_name, finder
+    ):
+        module = importlib.import_module("neqsim_runner." + module_name)
+        (tmp_path / "pom.xml").write_text("<project/>", encoding="utf-8")
+        (tmp_path / "neqsim-process/src/main/java/neqsim").mkdir(parents=True)
+        package = tmp_path / "devtools/neqsim_runner"
+        package.mkdir(parents=True)
+        monkeypatch.setattr(module, "__file__", str(package / (module_name + ".py")))
+        assert Path(getattr(module, finder)()) == tmp_path.resolve()

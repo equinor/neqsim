@@ -679,6 +679,21 @@ class FlashRunnerTest {
     assertEquals(Collections.singletonList("solid"), typed.getData().getPhases());
   }
 
+  /** An entropy flash gives dry ice when it is asked for, and a warning when it is not. */
+  @Test
+  void entropyFlashCalculatesDryIce() {
+    String input = "{\"components\":{\"CO2\":1.0},\"flashType\":\"PS\",\"entropy\":{\"value\":-30.0,\"unit\":\"J/molK\"},"
+        + "\"temperature\":250.0,\"pressure\":1.5";
+    JsonObject solid = json(FlashRunner.run(input + ",\"solidPhaseCheck\":\"CO2\"}"));
+    assertEquals("success", solid.get("status").getAsString(), solid.toString());
+    assertEquals("passed", solid.getAsJsonObject("qualityGate").get("verdict").getAsString(), solid.toString());
+    assertTrue(solid.getAsJsonObject("flash").getAsJsonArray("phases").toString().contains("solid"), solid.toString());
+
+    JsonObject fluidOnly = json(FlashRunner.run(input + "}"));
+    assertEquals("warning", fluidOnly.getAsJsonObject("qualityGate").get("verdict").getAsString(),
+        fluidOnly.toString());
+  }
+
   /**
    * A solid check that cannot be used is an error and is not ignored.
    *
@@ -687,7 +702,7 @@ class FlashRunnerTest {
    * @param expected part of the message
    */
   @ParameterizedTest
-  @CsvSource({"PS, CO2, not with PS", "bubblePointT, CO2, not with bubblePointT", "TP, water, one component"})
+  @CsvSource({"TV, CO2, not with TV", "bubblePointT, CO2, not with bubblePointT", "TP, water, one component"})
   void solidCheckThatCanNotBeUsedIsRefused(String flashType, String solid, String expected) {
     JsonObject reply = json(FlashRunner.run("{\"components\":{\"CO2\":1.0},\"flashType\":\"" + flashType
         + "\",\"entropy\":100.0,\"temperature\":250.0," + "\"pressure\":10.0,\"solidPhaseCheck\":\"" + solid + "\"}"));

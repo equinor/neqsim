@@ -7,10 +7,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/process/process_json_export_and_e300_fluids.md"
-BUILDER = ROOT / "src/main/java/neqsim/process/processmodel/JsonProcessBuilder.java"
+BUILDER = ROOT / "neqsim-process/src/main/java/neqsim/process/processmodel/JsonProcessBuilder.java"
 REGRESSION = (
     ROOT
-    / "src/test/java/neqsim/process/processmodel/PipeThermalUnitsTest.java"
+    / "neqsim-process/src/test/java/neqsim/process/processmodel/PipeThermalUnitsTest.java"
 )
 EXAMPLE = re.compile(
     r"<!-- pipe-thermal-json-example:start -->\s*"

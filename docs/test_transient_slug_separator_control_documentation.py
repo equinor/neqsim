@@ -110,7 +110,7 @@ class TransientSlugSeparatorControlDocumentationContractTest(unittest.TestCase):
             "10 transient steps at 0.5 s",
             "peaks above 120 bara",
             "TransientSlugSeparatorControlExampleTest",
-            "src/main/java/neqsim/process/controllerdevice/TransientSlugSeparatorControlExample.java",
+            "neqsim-process/src/main/java/neqsim/process/controllerdevice/TransientSlugSeparatorControlExample.java",
         )
         for pattern in rejected:
             self.assertNotIn(pattern, self.doc)
