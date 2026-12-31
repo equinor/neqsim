@@ -230,6 +230,18 @@ class DynamicAntiSurgeLoopsTest {
         "the hot valve moves with its default stroke time of 2 s");
   }
 
+  /** A padded name must report the same applied controller as the steady-state binding. */
+  @Test
+  void whitespaceInCompressorNameKeepsAppliedStatus() {
+    String stage = block("").replace("coldRecycle", "hotRecycle");
+    JsonObject expected = run(model(400.0, stage), 5, 0.25, "");
+    JsonObject padded = run(model(400.0, stage.replace("'compressor':'Comp'", "'compressor':' Comp '")), 5, 0.25, "");
+    assertTrue(system(padded).get("appliedInTransient").getAsBoolean());
+    assertEquals(gate(expected), gate(padded));
+    assertEquals(loop(expected), loop(padded));
+    assertEquals(expected.get("warnings"), padded.get("warnings"));
+  }
+
   /** An event on the recycle valve holds its opening, also in surge, and ends the control with a warning. */
   @Test
   void anEventOnTheRecycleValveEndsTheControl() {

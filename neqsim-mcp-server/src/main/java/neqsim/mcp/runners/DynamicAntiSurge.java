@@ -163,7 +163,11 @@ final class DynamicAntiSurge {
     if (system.has("stages") && system.get("stages").isJsonArray()) {
       for (JsonElement stage : system.getAsJsonArray("stages")) {
         if (stage.isJsonObject() && isText(stage.getAsJsonObject(), "compressor")) {
-          names.add(stage.getAsJsonObject().get("compressor").getAsString());
+          // Steady-state binding trims equipment names before connecting the stage.
+          String compressor = stage.getAsJsonObject().get("compressor").getAsString().trim();
+          if (!compressor.isEmpty()) {
+            names.add(compressor);
+          }
         }
       }
     }
