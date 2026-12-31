@@ -16,6 +16,7 @@ public class AbsorptionColumnDesignStandard extends DesignStandard {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(AbsorptionColumnDesignStandard.class);
 
+  /** Default molecular sieve water capacity used by the absorber design standard. */
   private double molecularSieveWaterCapacity = 20;
 
   /**
