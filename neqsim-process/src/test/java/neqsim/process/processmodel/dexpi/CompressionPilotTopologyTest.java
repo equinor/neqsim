@@ -32,9 +32,10 @@ class CompressionPilotTopologyTest {
       assertEquals("eq3", topology.getNozzleToEquipment().get("eProduct"));
       assertEquals(2, topology.getEdges().size());
       assertEquals(Set.of("L-101:eq1:vGas:eq2:kIn", "L-102:eq2:kOut:eq3:eIn"),
-          topology.getEdges().stream().map(edge -> String.join(":", edge.getPipingSegmentId(),
-              edge.getSourceEquipmentId(), edge.getSourceNozzleId(), edge.getTargetEquipmentId(),
-              edge.getTargetNozzleId())).collect(Collectors.toSet()));
+          topology.getEdges().stream()
+              .map(edge -> String.join(":", edge.getPipingSegmentId(), edge.getSourceEquipmentId(),
+                  edge.getSourceNozzleId(), edge.getTargetEquipmentId(), edge.getTargetNozzleId()))
+              .collect(Collectors.toSet()));
     }
   }
 }
