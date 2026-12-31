@@ -187,6 +187,10 @@ psa.run();
   rate that is far too low still gives the requested sweet gas. The warnings compare the CO2 pressure
   over the rich and lean amine (Kent-Eisenberg, within about a factor of two) with the gas. H2S is
   only checked against 1 mol acid gas per mol amine.
+- `SystemElectrolyteCPAstatoil` has no reactions for MEA and piperazine and no carbamate for DEA. Its CO2 pressure over
+  MEA is 1,000 to 100,000 times too high. `chemicalReactionInit()` logs a warning, and
+  `getChemicalReactionOperations().getMissingAmineReactions()` lists what is missing. For MEA use
+  `AmineSystem.getCO2PartialPressure()` or `AmineKentEisenberg`; `getCO2PartialPressureRigorous()` returns NaN.
 - Both units accept `MEA`, `DEA`, `MDEA` and `AMDEA`. Other names throw `IllegalArgumentException`.
 - A fluid model without the amine reactions sees the bound CO2 as free gas and flashes it out of the hot lean
   amine. Hold such a solvent as liquid with `fluid.setForceSinglePhase("AQUEOUS")` after `setMixingRule` (JSON fluid:

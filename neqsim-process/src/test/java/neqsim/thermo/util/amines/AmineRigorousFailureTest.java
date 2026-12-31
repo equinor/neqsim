@@ -1,9 +1,12 @@
 package neqsim.thermo.util.amines;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.lang.reflect.Field;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 
@@ -61,6 +64,26 @@ class AmineRigorousFailureTest {
 
     assertTrue(Double.isFinite(pressure) && pressure > 0.0 && pressure < fluid.getPressure());
     assertEquals(fluid.getPhase(0).getComponent("CO2").getx() * fluid.getPressure(), pressure, 1.0e-12);
+  }
+
+  /**
+   * Without the amine reactions the pressure over MEA was 1,000 to 100,000 times too high. No number is better, and the
+   * correlation remains available.
+   *
+   * @param amineType amine with missing reactions
+   */
+  @ParameterizedTest
+  @EnumSource(value = AmineSystem.AmineType.class, names = {"MEA", "DEA", "AMDEA"})
+  void missingAmineReactionsGiveNoRigorousPressure(AmineSystem.AmineType amineType) {
+    AmineSystem amine = new AmineSystem(amineType, 313.15, 1.0);
+    amine.setAmineConcentration(0.30);
+    amine.setPiperazineConcentration(0.05);
+    amine.setCO2Loading(0.252);
+
+    assertTrue(Double.isNaN(amine.getCO2PartialPressureRigorous()));
+    assertFalse(amine.getSystem().getChemicalReactionOperations().getMissingAmineReactions().isEmpty());
+    double correlation = amine.getCO2PartialPressure();
+    assertTrue(correlation > 0.0 && correlation < 0.5, "Correlation gives " + correlation + " bara");
   }
 
   /**

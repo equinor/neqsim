@@ -6,16 +6,19 @@
 
 package neqsim.chemicalreactions;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.chemicalreactions.chemicalequilibrium.ChemicalEquilibrium;
 import neqsim.chemicalreactions.chemicalequilibrium.LinearProgrammingChemicalEquilibrium;
+import neqsim.chemicalreactions.chemicalreaction.AmineReactionCoverage;
 import neqsim.chemicalreactions.chemicalreaction.ChemicalReaction;
 import neqsim.chemicalreactions.chemicalreaction.ChemicalReactionList;
 import neqsim.chemicalreactions.kinetics.Kinetics;
@@ -693,6 +696,21 @@ public class ChemicalReactionOperations implements neqsim.thermo.ThermodynamicCo
    */
   public ChemicalReactionList getReactionList() {
     return reactionList;
+  }
+
+  /**
+   * Lists the amine reactions with CO2 and H2S that this fluid needs, but that the model does not have.
+   *
+   * <p>
+   * The calculated acid gas pressure is far too high when the list is not empty, because the acid gas that the missing
+   * reactions would bind stays as dissolved gas.
+   * </p>
+   *
+   * @return one text for each missing reaction, for example "MEA carbamate (MEACOO-)"; empty when nothing is missing
+   */
+  public List<String> getMissingAmineReactions() {
+    return AmineReactionCoverage.findMissing(Arrays.asList(system.getComponentNames()),
+        reactionList.getChemicalReactionList());
   }
 
   /**

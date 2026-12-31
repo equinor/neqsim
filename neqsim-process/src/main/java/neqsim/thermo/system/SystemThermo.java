@@ -13,6 +13,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.google.gson.GsonBuilder;
 import neqsim.chemicalreactions.ChemicalReactionOperations;
+import neqsim.chemicalreactions.chemicalreaction.AmineReactionCoverage;
 import neqsim.physicalproperties.PhysicalPropertyType;
 import neqsim.physicalproperties.interfaceproperties.InterfaceProperties;
 import neqsim.physicalproperties.interfaceproperties.InterphasePropertiesInterface;
@@ -1704,6 +1705,7 @@ public abstract class SystemThermo implements SystemInterface {
     chemicalReactionStateStale = false;
     chemicalReactionOperations = new ChemicalReactionOperations(this);
     chemicalSystem = chemicalReactionOperations.hasReactions();
+    AmineReactionCoverage.warnOnce(chemicalReactionOperations.getMissingAmineReactions());
   }
 
   /** {@inheritDoc} */

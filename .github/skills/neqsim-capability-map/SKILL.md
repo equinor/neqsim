@@ -643,7 +643,7 @@ skill/agent orchestrates these APIs. See `docs/process/onshore_pipeline_design.m
 | Heavy HCs (C11-C36) | ✅ Good (TBP fractions) |
 | Common gases (N2, CO2, H2S, H2, O2) | ✅ Excellent |
 | Water, MEG, methanol, TEG | ✅ Good (CPA parameterized) |
-| Amines (MEA, DEA, MDEA) | ⚠️ Limited |
+| Amines (MEA, DEA, MDEA) | ⚠️ Limited; electrolyte models lack the MEA and piperazine reactions and the DEA carbamate, so use `AmineKentEisenberg` for CO2 pressure over MEA |
 | Sulfur species (S8, SO2, COS) | ⚠️ Partial |
 | Ionic species | ⚠️ Limited database |
 | Polymers | ⚠️ Few PC-SAFT parameters |
