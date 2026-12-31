@@ -24,6 +24,7 @@ import com.google.gson.JsonObject;
  */
 public final class PluginRegistry {
 
+  /** Shared Gson mapper used to serialize plugin metadata and results. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /** Registered plugins keyed by name. */

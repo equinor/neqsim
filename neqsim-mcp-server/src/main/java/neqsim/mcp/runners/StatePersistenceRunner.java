@@ -38,6 +38,7 @@ import com.google.gson.JsonParser;
  */
 public final class StatePersistenceRunner {
 
+  /** Shared Gson mapper used to serialize and restore persisted simulation state. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /** Default root directory for NeqSim MCP state files. */

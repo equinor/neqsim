@@ -33,6 +33,7 @@ import neqsim.util.NeqSimVersion;
  */
 public final class VisualizationRunner {
 
+  /** Shared Gson mapper used to parse visualization inputs and serialize rendered output. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /**

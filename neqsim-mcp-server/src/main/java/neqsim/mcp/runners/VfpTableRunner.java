@@ -44,6 +44,7 @@ import neqsim.thermo.system.SystemSrkEos;
  * @version 1.0
  */
 public class VfpTableRunner {
+  /** Shared Gson mapper used to parse well inputs and serialize lift-curve results. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /** Utility class; not instantiable. */

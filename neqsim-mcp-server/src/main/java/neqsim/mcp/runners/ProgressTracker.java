@@ -35,6 +35,7 @@ import com.google.gson.JsonObject;
  */
 public final class ProgressTracker {
 
+  /** Shared Gson mapper used to serialize progress responses. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /** Active progress trackers keyed by operation ID. */

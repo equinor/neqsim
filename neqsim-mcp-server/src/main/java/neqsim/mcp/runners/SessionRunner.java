@@ -33,6 +33,7 @@ import neqsim.process.processmodel.SimulationResult;
  */
 public final class SessionRunner {
 
+  /** Shared Gson mapper used for session JSON conversion. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /** Max sessions to prevent unbounded memory growth. */

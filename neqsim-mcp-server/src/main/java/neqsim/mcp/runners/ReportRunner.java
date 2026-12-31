@@ -30,6 +30,7 @@ import neqsim.mcp.model.MarkdownResults;
  */
 public final class ReportRunner {
 
+  /** Shared Gson mapper used to parse report inputs and serialize report responses. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /** Highest number of field names in one warning. */

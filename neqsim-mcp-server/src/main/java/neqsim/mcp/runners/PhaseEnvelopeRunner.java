@@ -31,6 +31,7 @@ import neqsim.thermodynamicoperations.phaseenvelopeops.multicomponentenvelopeops
  */
 public class PhaseEnvelopeRunner {
 
+  /** Shared Gson mapper used for runner JSON conversion. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /**
