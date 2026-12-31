@@ -286,6 +286,10 @@ public class TwoFluidPipe extends Pipeline {
   /** Optional phase-resolved compressible volume supplying the inlet pressure boundary. */
   private UpstreamCompressibleVolume upstreamCompressibleVolume = null;
 
+  private boolean staggeredMomentum;
+  private double additionalGasVolumeM3;
+  private StaggeredPipeStep staggeredStep;
+
   /** Default closed-flow fluid-side heat-transfer coefficient in W/(m2 K). */
   private static final double DEFAULT_STAGNANT_INNER_HEAT_TRANSFER_COEFFICIENT = 50.0;
 
@@ -1277,6 +1281,8 @@ public class TwoFluidPipe extends Pipeline {
     }
     sections = new TwoFluidSection[numberOfSections];
 
+    staggeredStep = null;
+    isTransientMode = false;
     // Reset slug tracking state on re-initialization
     outletSlugCount = 0;
     totalSlugVolumeAtOutlet = 0;
@@ -5728,6 +5734,11 @@ public class TwoFluidPipe extends Pipeline {
       componentTransport = null;
     }
 
+    if (staggeredMomentum) {
+      validateStaggeredConfiguration();
+      staggeredStep = new StaggeredPipeStep(sections, additionalGasVolumeM3);
+    }
+
     // Set up outlet stream
     updateOutletStream(true);
     steadyCalibrationInletFlow = getInletStream().getFlowRate("kg/sec");
@@ -6045,6 +6056,9 @@ public class TwoFluidPipe extends Pipeline {
   @Override
   public synchronized void runTransient(double dt, UUID id) {
     validateOutletTakeoffCompatibility();
+    if (staggeredMomentum) {
+      validateStaggeredConfiguration();
+    }
     warnIfClosedBoundaryWithoutCompressiblePressure();
     if (useConservativeEnergyRecovery) {
       validateConservativeEnergyConfiguration();
@@ -6052,7 +6066,7 @@ public class TwoFluidPipe extends Pipeline {
     if (transactionalTransientEnabled || useConservativeEnergyRecovery || unsplitTransientSolver != null) {
       runTransactionalTransient(dt, id);
     } else {
-      runTransientCandidate(dt, id);
+      runTransientCandidate(dt, id, 0.0);
     }
   }
 
@@ -6641,7 +6655,7 @@ public class TwoFluidPipe extends Pipeline {
   private void runDetachedSubcycles(double subcycleInterval, int subcycles, UUID id) {
     if (subcycles == 1) {
       if (unsplitTransientSolver == null) {
-        runTransientCandidate(subcycleInterval, id);
+        runTransientCandidate(subcycleInterval, id, 0.0);
       } else {
         runUnsplitTransientCandidate(subcycleInterval, id);
       }
@@ -6657,7 +6671,7 @@ public class TwoFluidPipe extends Pipeline {
         subcycles);
     for (int subcycle = 0; subcycle < subcycles; subcycle++) {
       if (unsplitTransientSolver == null) {
-        runTransientCandidate(subcycleInterval, id);
+        runTransientCandidate(subcycleInterval, id, subcycle * subcycleInterval);
       } else {
         runUnsplitTransientCandidate(subcycleInterval, id);
       }
@@ -6667,6 +6681,10 @@ public class TwoFluidPipe extends Pipeline {
       thermalEnergyReports.add(lastThermalEnergyBalanceReport);
     }
     lastMassBalanceReport = aggregateMassReports(massReports);
+    if (staggeredMomentum) {
+      // The downstream stream and cycle history must cover the same window as the mass ledger.
+      updateOutletStream();
+    }
     lastComponentConservationReport = aggregateComponentReports(componentReports);
     lastConservativeEnergyReport = aggregateConservativeEnergyReports(conservativeEnergyReports);
     lastThermalEnergyBalanceReport = aggregateThermalEnergyReports(thermalEnergyReports);
@@ -6686,6 +6704,8 @@ public class TwoFluidPipe extends Pipeline {
     TwoFluidMassBalanceReport last = reports.get(reports.size() - 1);
     double elapsed = 0.0;
     int acceptedSubsteps = 0;
+    int rejected = 0;
+    long evaluations = 0;
     double[] initial = massPhaseValues(first, true);
     double[] finalMass = massPhaseValues(last, false);
     double[] inlet = new double[3];
@@ -6697,6 +6717,10 @@ public class TwoFluidPipe extends Pipeline {
       }
       elapsed += report.getElapsedTimeSeconds();
       acceptedSubsteps = Math.addExact(acceptedSubsteps, report.getAcceptedSubsteps());
+      rejected = rejected < 0 || report.getRejectedAttempts() < 0 ? -1
+          : Math.addExact(rejected, report.getRejectedAttempts());
+      evaluations = evaluations < 0 || report.getModelEvaluations() < 0 ? -1
+          : Math.addExact(evaluations, report.getModelEvaluations());
       for (int phase = 0; phase < 3; phase++) {
         TwoFluidMassBalanceReport.Phase identity = massPhase(phase);
         inlet[phase] += report.getInletMassKg(identity);
@@ -6704,7 +6728,8 @@ public class TwoFluidPipe extends Pipeline {
         source[phase] += report.getSourceMassKg(identity);
       }
     }
-    return new TwoFluidMassBalanceReport(elapsed, acceptedSubsteps, initial, finalMass, inlet, outlet, source);
+    return new TwoFluidMassBalanceReport(elapsed, acceptedSubsteps, initial, finalMass, inlet, outlet, source, rejected,
+        evaluations);
   }
 
   /** Extract gas, oil, and water inventory from one mass report. */
@@ -7158,6 +7183,9 @@ public class TwoFluidPipe extends Pipeline {
     transientCoupledPressureMomentumRejectedSubsteps = candidate.transientCoupledPressureMomentumRejectedSubsteps;
     transientCoupledPressureMomentumFailureDiagnostic = candidate.transientCoupledPressureMomentumFailureDiagnostic;
     upstreamCompressibleVolume = candidate.upstreamCompressibleVolume;
+    staggeredMomentum = candidate.staggeredMomentum;
+    additionalGasVolumeM3 = candidate.additionalGasVolumeM3;
+    staggeredStep = candidate.staggeredStep;
     length = candidate.length;
     diameter = candidate.diameter;
     roughness = candidate.roughness;
@@ -7316,8 +7344,14 @@ public class TwoFluidPipe extends Pipeline {
     calcIdentifier = candidate.calcIdentifier;
   }
 
-  /** Execute the existing numerical route on its owning graph. */
-  private void runTransientCandidate(double dt, UUID id) {
+  /**
+   * Execute the numerical route on its owning graph.
+   *
+   * @param dt subinterval duration in seconds
+   * @param id calculation identifier
+   * @param intervalOffset elapsed time within the outer interval, for contiguous cycle measurements
+   */
+  private void runTransientCandidate(double dt, UUID id, double intervalOffset) {
     if (useConservativeEnergyRecovery) {
       validateConservativeEnergyConfiguration();
     }
@@ -7368,6 +7402,12 @@ public class TwoFluidPipe extends Pipeline {
     if (equations.isMaterialWaveRusanovEnabled() && !coupledPressureMomentumEnabled) {
       throw new IllegalStateException("Material-wave Rusanov requires coupled pressure-momentum");
     }
+    if (staggeredMomentum) {
+      validateStaggeredConfiguration();
+      if (staggeredStep == null) {
+        throw new IllegalStateException("Call run() after configuring severe slugging");
+      }
+    }
     isTransientMode = true;
     transientIntervalIncomplete = true;
     selectCoupledPressureForLiquidFullLine();
@@ -7413,7 +7453,9 @@ public class TwoFluidPipe extends Pipeline {
     // Boundary changes must affect the first accepted finite-volume step. With the
     // conservative state initialized by run(), this updates flux primitives and
     // momenta only; it does not replace cell phase inventory.
-    applyBoundaryConditions();
+    if (!staggeredMomentum) {
+      applyBoundaryConditions();
+    }
     validateSectionStates();
     beginIntervalPressureEnvelope(true);
     equations.setConservativeSlugs(enableSlugTracking && slugTrackingMode == SlugTrackingMode.CONSERVATIVE_LAGRANGIAN
@@ -7435,7 +7477,7 @@ public class TwoFluidPipe extends Pipeline {
         && !includeEnergyEquation;
     double boundaryMassFlow = inletBCType == BoundaryCondition.CONSTANT_FLOW && inletMassFlowSet ? inletMassFlow
         : getInletStream().getFlowRate("kg/sec");
-    if (steadyConsistentTransient && !steadyConsistencyCalibrated
+    if (!staggeredMomentum && steadyConsistentTransient && !steadyConsistencyCalibrated
         && (!coupledPressureMomentumEnabled || calibrateCoupledMomentum)) {
       // Calibrate only while the boundaries still carry the steady state; a boundary change made
       // before the first step is the disturbance to simulate, not part of the steady residual.
@@ -7454,8 +7496,19 @@ public class TwoFluidPipe extends Pipeline {
       equations.setSteadyMomentumCorrectionScale(flowRatio * flowRatio);
     }
 
+    double[] staggeredFeed = null;
+    int rejectedSteps = 0;
+    if (staggeredMomentum) {
+      if (intervalOffset == 0.0) {
+        staggeredStep.beginInterval();
+      }
+      staggeredFeed = calculateInletPhaseMassFractions(getInletStream().getFluid());
+      for (int phase = 0; phase < staggeredFeed.length; phase++) {
+        staggeredFeed[phase] *= boundaryMassFlow;
+      }
+    }
     // Calculate initial stable time step from the current-velocity CFL limit
-    double dtCFL = isIMEX ? calcConvectiveTimeStep() : calcStableTimeStep();
+    double dtCFL = staggeredMomentum ? dt : isIMEX ? calcConvectiveTimeStep() : calcStableTimeStep();
     if (enableAdaptiveTimestepping) {
       dtCFL *= adaptiveDtFactor;
     }
@@ -7485,6 +7538,33 @@ public class TwoFluidPipe extends Pipeline {
     while (timeRemaining > completionTolerance && stepCount < maxSubSteps) {
       stepCount++;
 
+      if (staggeredMomentum) {
+        double stable = staggeredStep.stableStep(Math.min(cflNumber, 0.4));
+        dtActual = Math.min(stable, timeRemaining);
+        if (!(dtActual > 0.0) || !Double.isFinite(dtActual) || simulationTime + dtActual <= simulationTime) {
+          lastStepRejection = "staggered time step cannot advance the clock";
+          break;
+        }
+        if (!staggeredStep.advance(sections, staggeredFeed, outletPressure, adaptiveMaxPressure, dtActual,
+            integratedInletMassKg, integratedOutletMassKg)) {
+          rejectedSteps++;
+          lastStepRejection = "inadmissible staggered phase transport";
+          continue;
+        }
+        double corrected = dtActual - acceptedElapsedCompensation;
+        double elapsed = acceptedElapsedTime + corrected;
+        acceptedElapsedCompensation = (elapsed - acceptedElapsedTime) - corrected;
+        acceptedElapsedTime = elapsed;
+        staggeredStep.observe(intervalOffset + elapsed);
+        acceptedSubsteps++;
+        currentStep++;
+        simulationTime += dtActual;
+        increaseTime(dtActual);
+        timeRemaining = dt - acceptedElapsedTime;
+        timeIntegrator.advanceTime(dtActual);
+        observeIntervalPressureEnvelope(simulationTime);
+        continue;
+      }
       // Recompute CFL even without rejection control: a transient can accelerate
       // after its first step, particularly at valve changes and moving slug fronts.
       dtCFL = isIMEX ? calcConvectiveTimeStep() : calcStableTimeStep();
@@ -8089,7 +8169,8 @@ public class TwoFluidPipe extends Pipeline {
     }
 
     lastMassBalanceReport = new TwoFluidMassBalanceReport(acceptedElapsedTime, acceptedSubsteps, initialMassKg,
-        getPhaseMassInventoriesKg(), integratedInletMassKg, integratedOutletMassKg, integratedSourceMassKg);
+        getPhaseMassInventoriesKg(), integratedInletMassKg, integratedOutletMassKg, integratedSourceMassKg,
+        staggeredMomentum ? rejectedSteps : -1, staggeredMomentum ? acceptedSubsteps + rejectedSteps : -1);
     if (useConservativeEnergyRecovery) {
       conservativeInletEnergyJ = conservativeInletPhaseEnergyJ[0] + conservativeInletPhaseEnergyJ[1]
           + conservativeInletPhaseEnergyJ[2];
@@ -8123,7 +8204,7 @@ public class TwoFluidPipe extends Pipeline {
     }
     updateResultArrays();
 
-    if (equations.isOutletBackflowClamped() && !transientOutletBackflowClamped) {
+    if (!staggeredMomentum && equations.isOutletBackflowClamped() && !transientOutletBackflowClamped) {
       transientOutletBackflowClamped = true;
       logger.warn("{}: a phase reversed at the outlet, where the transmissive boundary can only carry mass out, so its "
           + "outflow is clamped at zero while the inlet keeps feeding it. Liquid inventory will grow without "
@@ -9890,6 +9971,36 @@ public class TwoFluidPipe extends Pipeline {
     updateOutletStream(false);
   }
 
+  /**
+   * Recombine actual outward phase transfers using the frozen feed phase compositions. A signed gas return belongs to
+   * the pressure reservoir and cannot contribute moles to outgoing liquid.
+   *
+   * @param outlet fluid to flash at the accepted interval-average net flow
+   */
+  private void applyFrozenOutletComposition(SystemInterface outlet) {
+    double[] moles = new double[referenceFluid.getNumberOfComponents()];
+    double total = 0.0;
+    for (TwoFluidMassBalanceReport.Phase phase : Arrays.asList(TwoFluidMassBalanceReport.Phase.GAS,
+        TwoFluidMassBalanceReport.Phase.OIL, TwoFluidMassBalanceReport.Phase.WATER)) {
+      double mass = lastMassBalanceReport.getOutletMassKg(phase);
+      if (mass <= 0.0) {
+        continue;
+      }
+      String name = phase == TwoFluidMassBalanceReport.Phase.GAS ? "gas"
+          : phase == TwoFluidMassBalanceReport.Phase.OIL ? "oil" : "aqueous";
+      neqsim.thermo.phase.PhaseInterface donor = referenceFluid.getPhase(name);
+      double amount = mass / donor.getMolarMass();
+      for (int i = 0; i < moles.length; i++) {
+        moles[i] += amount * donor.getComponent(i).getx();
+      }
+      total += amount;
+    }
+    for (int i = 0; i < moles.length; i++) {
+      moles[i] /= total;
+    }
+    outlet.setMolarComposition(moles);
+  }
+
   /** Publish with an explicit steady-state context so transient pressure never uses a steady-gradient extrapolation. */
   private void updateOutletStream(boolean steadyPublication) {
     if (sections == null || sections.length == 0) {
@@ -9923,7 +10034,8 @@ public class TwoFluidPipe extends Pipeline {
       getOutletStream().setFluid(componentOutlet);
       return;
     }
-    SystemInterface outFluid = getInletStream().getFluid().clone();
+    SystemInterface outFluid = (staggeredMomentum && !steadyPublication ? referenceFluid : getInletStream().getFluid())
+        .clone();
 
     outFluid.setPressure(publishedPressure / 1e5, "bara");
     outFluid.setTemperature(outlet.getTemperature(), "K");
@@ -9966,6 +10078,9 @@ public class TwoFluidPipe extends Pipeline {
     if (massFlowOut > 0.0) {
       // setTotalFlowRate calls init(0), which discards the equilibrium phase split.
       // Complete every rate mutation before initializing the published state.
+      if (staggeredMomentum && !steadyPublication) {
+        applyFrozenOutletComposition(outFluid);
+      }
       outFluid.setTotalFlowRate(massFlowOut, "kg/sec");
       try {
         new ThermodynamicOperations(outFluid).TPflash();
@@ -9991,6 +10106,9 @@ public class TwoFluidPipe extends Pipeline {
    * </p>
    */
   private double outletStreamPressure(TwoFluidSection outlet, boolean steadyPublication) {
+    if (staggeredMomentum && outletBCType == BoundaryCondition.CONSTANT_PRESSURE) {
+      return outletPressure;
+    }
     if (cellFaceElevationProfile != null) {
       if (outletBCType == BoundaryCondition.CONSTANT_PRESSURE) {
         return outletPressure;
@@ -11074,9 +11192,10 @@ public class TwoFluidPipe extends Pipeline {
    * Get the most recent explicit severe-slugging system classification as a section profile.
    *
    * <p>
-   * The profile is all false until {@link #evaluateSevereSluggingSystem(int)} is called. An applicable unstable result
-   * marks only the selected riser-base section. Each subsequent {@link #runTransient(double, UUID)} call invalidates
-   * and clears the classification because the section state has changed.
+   * The profile is all false until {@link #evaluateSevereSluggingSystem()} or an indexed overload is called. An
+   * applicable unstable result marks only the selected riser-base section. Each subsequent
+   * {@link #runTransient(double, UUID)} call invalidates and clears the classification because the section state has
+   * changed.
    * </p>
    *
    * @return explicit system-classification flags
@@ -11090,6 +11209,148 @@ public class TwoFluidPipe extends Pipeline {
       profile[i] = sections[i].isSevereSlugPotential();
     }
     return profile;
+  }
+
+  /**
+   * Settled-window measurements of an interval. A pressure crossing alone does not establish severe slugging. Check
+   * sustained pressure swing and repeated unloading against the feed and riser head.
+   *
+   * @param inletPressure first-cell pressure metrics in Pa and seconds
+   * @param minimumLiquidRateKgPerS minimum liquid flow through the outlet in kg/s
+   * @param maximumLiquidRateKgPerS maximum liquid flow through the outlet in kg/s
+   * @param peakLiquidSurgeKg maximum accumulated excess liquid in kg for a receiver initially empty draining at the
+   * inlet liquid rate whenever inventory is available
+   * @param liquidBlowouts count of outlet transitions from at most 75% to at least 125% of positive liquid feed
+   */
+  public record SluggingCycleReport(TwoFluidBenchmarkMetrics.LimitCycleMetrics inletPressure,
+      double minimumLiquidRateKgPerS, double maximumLiquidRateKgPerS, double peakLiquidSurgeKg, int liquidBlowouts) {
+  }
+
+  /**
+   * Analyze the most recent complete staggered interval without rerunning the pipe or flashing intermediate states. Use
+   * a single long call to {@link #runTransient(double, UUID)} for a fixed-boundary study.
+   *
+   * @param warmUpSeconds elapsed seconds to discard from the start of this interval
+   * @return inlet pressure cycle statistics, liquid rates and peak excess liquid mass
+   * @throws IllegalStateException if no complete staggered interval is available
+   * @throws IllegalArgumentException if warm-up is invalid or fewer than three accepted samples remain
+   */
+  public synchronized SluggingCycleReport analyzeSevereSlugging(double warmUpSeconds) {
+    if (staggeredStep == null || transientIntervalIncomplete || lastMassBalanceReport == null) {
+      throw new IllegalStateException("Complete a staggered transient interval before analyzing cycles");
+    }
+    return staggeredStep.analyze(warmUpSeconds);
+  }
+
+  /**
+   * Select the staggered isothermal two-fluid step with no gas storage beyond the pipe. Call before {@link #run()} and
+   * use the ordinary transient API.
+   */
+  public void configureSevereSlugging() {
+    configureSevereSlugging(0.0);
+  }
+
+  /**
+   * Select staggered momentum for a rate-fed line discharging into a constant-pressure gas space. This selects the
+   * stream phase split, frozen phase masses, signed gas return, and resolved liquid motion in place of empirical slug
+   * tracking. Call run() to initialize from the steady solution. A positive gas volume is external to the mesh and
+   * shares the pressure of the first cell.
+   *
+   * @param upstreamGasVolumeM3 additional gas-only storage at actual conditions in m3, zero for none
+   * @throws IllegalArgumentException if gas volume is negative or nonfinite
+   */
+  public void configureSevereSlugging(double upstreamGasVolumeM3) {
+    if (!Double.isFinite(upstreamGasVolumeM3) || upstreamGasVolumeM3 < 0.0) {
+      throw new IllegalArgumentException("Additional gas volume must be finite and nonnegative");
+    }
+    additionalGasVolumeM3 = upstreamGasVolumeM3;
+    staggeredMomentum = true;
+    staggeredStep = null;
+    setUseStreamPhaseSplit(true);
+    setIncludeMassTransfer(false);
+    setEnableSlugTracking(false);
+    setAllowOutletPhaseBackflow(true);
+    setEnableAdaptiveTimestepping(true);
+    clearSevereSluggingSystemClassification();
+  }
+
+  /**
+   * Check whether the staggered momentum step takes precedence over the collocated time integrator.
+   *
+   * @return true after configuring severe slugging
+   */
+  public boolean isSevereSluggingConfigured() {
+    return staggeredMomentum;
+  }
+
+  /**
+   * Allow changes in rate while preserving each phase composition used to publish the frozen outlet.
+   *
+   * @param feed current flashed inlet fluid
+   */
+  private void validateFrozenFeed(SystemInterface feed) {
+    if (!Arrays.equals(referenceFluid.getComponentNames(), feed.getComponentNames())) {
+      throw new IllegalStateException("Reinitialize staggered transport after a feed component change");
+    }
+    for (String name : Arrays.asList("gas", "oil", "aqueous")) {
+      if (!feed.hasPhaseType(name)) {
+        continue;
+      }
+      if (!referenceFluid.hasPhaseType(name)) {
+        throw new IllegalStateException("Reinitialize staggered transport for a new " + name + " phase");
+      }
+      var original = referenceFluid.getPhase(name);
+      var current = feed.getPhase(name);
+      for (int i = 0; i < feed.getNumberOfComponents(); i++) {
+        double change = current.getComponent(i).getx() - original.getComponent(i).getx();
+        if (!Double.isFinite(change) || Math.abs(change) > 1.0e-8) {
+          throw new IllegalStateException(
+              "Reinitialize staggered transport after a change in " + name + " composition");
+        }
+      }
+    }
+  }
+
+  /** Reject incompatible physics instead of silently dropping their contributions. */
+  private void validateStaggeredConfiguration() {
+    double rate = inletBCType == BoundaryCondition.CONSTANT_FLOW ? inletMassFlow
+        : getInletStream().getFlowRate("kg/sec");
+    if (!Double.isFinite(rate) || rate < 0.0 || !Double.isFinite(outletPressure) || !outletPressureSet
+        || outletBoundaryFluid != null || equations.isGasOnlyOutletTakeoffEnabled()
+        || (inletBCType != BoundaryCondition.STREAM_CONNECTED
+            && !(inletBCType == BoundaryCondition.CONSTANT_FLOW && inletMassFlowSet))
+        || outletBCType != BoundaryCondition.CONSTANT_PRESSURE || !(outletPressure > 0.0)
+        || !equations.isOutletPhaseBackflowAllowed() || upstreamCompressibleVolume != null) {
+      throw new IllegalStateException("Severe slugging requires a rate inlet and a fixed-pressure gas outlet");
+    }
+    if (referenceFluid != null) {
+      validateFrozenFeed(getInletStream().getFluid());
+    }
+    if (includeMassTransfer || !useStreamPhaseSplit || enableSlugTracking || includeEnergyEquation
+        || !enableAdaptiveTimestepping || !(cflNumber > 0.0) || !Double.isFinite(cflNumber)
+        || sharedSlugForceBalanceEnabled || equations.isStiffBubbleDragEnabled() || enableHeatTransfer
+        || componentTransportEnabled || useConservativeEnergyRecovery || unsplitTransientSolver != null
+        || directElectricalHeatingPowerPerMeter != 0.0) {
+      throw new IllegalStateException("Staggered momentum requires isothermal frozen phases without separate tracking");
+    }
+  }
+
+  /**
+   * Screen the solved line at the start of its continuous terminal rise.
+   *
+   * @return Taitel stability and pressure build-up diagnostics or an explicit inapplicability status
+   * @throws IllegalStateException if the pipe has not been initialized
+   */
+  public SevereSluggingSystemDiagnostic.Result evaluateSevereSluggingSystem() {
+    if (sections == null || sections.length != numberOfSections || staggeredMomentum && staggeredStep == null) {
+      throw new IllegalStateException("Run the pipe before evaluating flowline-riser stability");
+    }
+    int base = SevereSluggingSystemDiagnostic.findRiserBase(sections);
+    if (base < 0) {
+      clearSevereSluggingSystemClassification();
+      return SevereSluggingSystemDiagnostic.invalidTopology();
+    }
+    return evaluateSevereSluggingSystem(base);
   }
 
   /**
@@ -11152,7 +11413,7 @@ public class TwoFluidPipe extends Pipeline {
    */
   public SevereSluggingSystemDiagnostic.Result evaluateSevereSluggingSystem(int riserBaseSection,
       double gasCapVoidFraction, double staticChokePressureDropPa, boolean treatLiquidsAsMixture) {
-    if (sections == null || sections.length != numberOfSections) {
+    if (sections == null || sections.length != numberOfSections || staggeredMomentum && staggeredStep == null) {
       throw new IllegalStateException("Run the pipe before evaluating flowline-riser stability");
     }
     if (riserBaseSection <= 0 || riserBaseSection >= sections.length) {
@@ -11160,7 +11421,9 @@ public class TwoFluidPipe extends Pipeline {
     }
 
     SevereSluggingSystemDiagnostic.Input input = SevereSluggingSystemDiagnostic.fromSections(sections, riserBaseSection,
-        gasCapVoidFraction, staticChokePressureDropPa, treatLiquidsAsMixture);
+        gasCapVoidFraction, staticChokePressureDropPa, treatLiquidsAsMixture,
+        upstreamCompressibleVolume == null ? additionalGasVolumeM3 : upstreamCompressibleVolume.getGasVolumeM3(),
+        outletStreamPressure(sections[sections.length - 1], !isTransientMode));
     SevereSluggingSystemDiagnostic.Result result = SevereSluggingSystemDiagnostic.evaluate(input);
 
     clearSevereSluggingSystemClassification();
@@ -11480,6 +11743,7 @@ public class TwoFluidPipe extends Pipeline {
    */
   @Override
   public void setLength(double length) {
+    staggeredStep = null;
     this.length = length;
   }
 
@@ -11500,6 +11764,7 @@ public class TwoFluidPipe extends Pipeline {
    */
   @Override
   public void setDiameter(double diameter) {
+    staggeredStep = null;
     this.diameter = diameter;
   }
 
@@ -11519,6 +11784,7 @@ public class TwoFluidPipe extends Pipeline {
    * @param roughness Roughness (m)
    */
   public void setRoughness(double roughness) {
+    staggeredStep = null;
     this.roughness = roughness;
   }
 
@@ -11537,6 +11803,7 @@ public class TwoFluidPipe extends Pipeline {
    * @param numberOfSections Number of sections
    */
   public void setNumberOfSections(int numberOfSections) {
+    staggeredStep = null;
     this.numberOfSections = numberOfSections;
   }
 
@@ -11561,6 +11828,7 @@ public class TwoFluidPipe extends Pipeline {
     if (lengths == null || lengths.length < 2) {
       throw new IllegalArgumentException("Section lengths array must have at least 2 elements");
     }
+    staggeredStep = null;
     this.sectionLengths = lengths.clone();
     this.numberOfSections = lengths.length;
   }
@@ -11598,7 +11866,7 @@ public class TwoFluidPipe extends Pipeline {
     }
     if (elevationProfile == null || elevationProfile.length < 2) {
       // No elevation profile, use uniform mesh
-      this.numberOfSections = baseSections;
+      setNumberOfSections(baseSections);
       this.sectionLengths = null;
       return;
     }
@@ -11623,7 +11891,7 @@ public class TwoFluidPipe extends Pipeline {
 
     if (maxGrad < 0.01) {
       // Essentially flat, use uniform mesh
-      this.numberOfSections = baseSections;
+      setNumberOfSections(baseSections);
       this.sectionLengths = null;
       return;
     }
@@ -11691,6 +11959,7 @@ public class TwoFluidPipe extends Pipeline {
    * @param elevations Elevation at each section (m)
    */
   public void setElevationProfile(double[] elevations) {
+    staggeredStep = null;
     this.elevationProfile = elevations.clone();
     this.cellFaceElevationProfile = null;
   }
@@ -11728,6 +11997,7 @@ public class TwoFluidPipe extends Pipeline {
    */
   public void setCellFaceElevationProfile(double[] elevations) {
     validateCellFaceElevationProfile(elevations);
+    staggeredStep = null;
     cellFaceElevationProfile = elevations.clone();
     elevationProfile = null;
   }
@@ -12135,7 +12405,9 @@ public class TwoFluidPipe extends Pipeline {
   }
 
   /**
-   * Set the time integration method.
+   * Set the collocated time integration method. Selecting a method after configuring severe slugging clears the
+   * staggered history and additional gas volume. Other settings such as the feed phase split remain unchanged.
+   * Reinitialize with {@link #run()} before stepping again.
    *
    * <p>
    * {@link TimeIntegrator.Method#IMEX_PRESSURE_CORRECTION} provides a semi-implicit momentum correction while retaining
@@ -12147,13 +12419,20 @@ public class TwoFluidPipe extends Pipeline {
    * @param method integration method (RK4, EULER, IMEX_PRESSURE_CORRECTION, etc.)
    */
   public void setTimeIntegrationMethod(TimeIntegrator.Method method) {
+    if (staggeredMomentum) {
+      staggeredMomentum = false;
+      additionalGasVolumeM3 = 0.0;
+      staggeredStep = null;
+      lastMassBalanceReport = null;
+      sections = null;
+    }
     if (timeIntegrator != null) {
       timeIntegrator.setMethod(method);
     }
   }
 
   /**
-   * Get the current time integration method.
+   * Get the collocated integration method. This is inactive while {@link #isSevereSluggingConfigured()} is true.
    *
    * @return current integration method
    */

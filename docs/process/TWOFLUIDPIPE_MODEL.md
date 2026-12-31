@@ -1501,6 +1501,112 @@ reserved for the explicit system result and is cleared by the next transient ste
 Reference: Taitel, Y. (1986), *Stability of Severe Slugging*, International Journal of
 Multiphase Flow 12(2), 203–217, [doi:10.1016/0301-9322(86)90026-1](https://doi.org/10.1016/0301-9322(86)90026-1).
 
+#### Resolved severe slugging with TwoFluidPipe
+
+Use the same stream, geometry, steady solution and transient loop for a rate-fed flowline
+discharging into a fixed-pressure gas space. Put a cell face at the low point. For a line
+that already has lengths, elevations and feed defined, the following runs one fixed-boundary
+experiment. The 0.0784 m³ value belongs to the laboratory example below.
+
+```java
+pipe.setOutletPressure(1.01325, "bara");
+pipe.configureSevereSlugging(0.0784);
+pipe.run();
+var screen = pipe.evaluateSevereSluggingSystem();
+double pressureRateRatio = screen.getPressureBuildUpRatio();
+pipe.runTransient(600.0, java.util.UUID.randomUUID());
+var cycles = pipe.analyzeSevereSlugging(20.0);
+double periodSeconds = cycles.inletPressure().getPeriodSeconds();
+double swingPa = cycles.inletPressure().getMedianCyclePeakToPeak();
+int unloadingEvents = cycles.liquidBlowouts();
+double peakExcessKg = cycles.peakLiquidSurgeKg();
+```
+
+**Steady screening.** Call `evaluateSevereSluggingSystem()` after an ordinary steady
+run to screen a line without enabling the transient option. It finds one continuous terminal
+rise above 1° with constant area after a level or descending feeder. The indexed overload
+is still available. The comparison uses the outlet boundary pressure when prescribed at
+the face and includes connected upstream gas storage once.
+
+For applicable states with forward flow, the independent pressure build-up ratio compares
+blocked gas compression with the growth of hydrostatic head during riser filling,
+
+$$
+\Pi = \frac{p_{in} Q_G / V_G}{\rho_L g H Q_L / V_r}.
+$$
+
+Here $Q_G$ and $Q_L$ are actual inlet volume rates and $V_r$ is the riser volume.
+A ratio below one indicates that the liquid head can grow faster than upstream gas
+pressure. `getRiserFillingTimeSeconds()` gives $V_r/Q_L$, the time to supply one empty
+riser volume. Neither value sets the transient period. Missing forward rates or an
+inapplicable screen give NaN. See [Malekzadeh (2012), Eq. 10.2 and §10.5](https://repository.tudelft.nl/record/uuid:b034c1e8-4226-4355-8fce-6f5ae642a5c0).
+The Taitel status and the rate ratio are independent. Neither switches on oscillations.
+
+**Transient calculation.** `configureSevereSlugging()` assumes zero extra gas space.
+Its overload takes the actual gas volume outside the mesh at first-cell pressure.
+Do not count gas already present in the flowline or combine this with a separate
+`UpstreamCompressibleVolume` boundary. The preset uses the stream phase split, enables
+adaptive stepping and gas return, and disables mass transfer and empirical slug tracking.
+Call `run()` after configuration, geometry or feed composition changes to initialize the face state and clear
+interval history. Selecting a standard time integration method exits this mode. Review the
+other preset switches when changing methods.
+
+The internal step requires a constant bore and stores velocity at faces. It eliminates the two phase momenta to obtain
+one tridiagonal pressure solve per donor iteration, transports each phase with a shared
+signed face flux and recovers pressure from the transported masses. The time step is
+limited by material motion and reduced on inadmissible trials. Gas density scales with
+absolute pressure at fixed temperature and compressibility factor. The liquid has a
+linear bulk response. Oil and water have separate mass balances and share a velocity.
+This is an isothermal, frozen-composition calculation without interphase transfer,
+heat input or liquid return from the separator.
+
+**Reading results.** For changing boundaries, use successive `runTransient` calls.
+Analysis covers only the last complete call, with warm-up relative to its start.
+It resamples first-cell pressure from accepted steps for the existing cycle analysis.
+Small residual oscillations can cross the mean. Check pressure swing together with
+repeated liquid unloading from at most 75% to at least 125% of the inlet liquid rate.
+Peak surge is the maximum mass in an initially empty receiver draining at that feed
+rate whenever liquid is available. It depends on the selected observation window.
+
+`getLastMassBalanceReport()` gives signed transfers across the pipe faces. For a
+feed-to-outlet balance, add the change in external gas mass to the pipe inventory change.
+The outlet stream represents the net interval rate, with composition from forward phase
+transfers and a flash at outlet pressure. Use the report for signed phase amounts when
+gas returns from the pressure boundary.
+
+#### Staggered-step benchmark and limits
+
+`TwoFluidPipeSevereSluggingTest` uses the 19.81 m flowline and 14.94 m riser with
+76.2 mm bore, nitrogen and a 220 g/mol oil surrogate at 25 °C. Additional gas space
+of 78.4 L was fitted to Test 3 in [PR #6320](https://github.com/equinor/neqsim/pull/6320)
+and held fixed for Tests 2 and 4. Reference values are the digitized traces from
+[Tengesdal (2002)](https://www.bsee.gov/sites/bsee.gov/files/tap-technical-assessment-program/397aa.pdf),
+Figures 5-5 to 5-7, recorded in `tengesdal_2002_cycles.csv` in that PR at `8049717`.
+The table compares the first-cell pressure after discarding 20 s of a 600 s run on 24 cells.
+
+| Test | Slope | Liquid / standard gas (m/s) | Measured / simulated period (s) | Measured / simulated swing (kPa) | Simulated pressure cycles |
+|---|---:|---:|---:|---:|---:|
+| 2 | −1° | 0.20 / 0.68 | 63.9 / 66.3 | 95.1 / 92.3 | 8 |
+| 3 | −3° | 0.50 / 1.00 | 37.4 / 42.6 | 94.8 / 109.7 | 13 |
+| 4 | −5° | 0.51 / 1.01 | 38.4 / 44.9 | 97.9 / 111.6 | 12 |
+
+For Test 3, Taitel gives a stable margin of 5.45 kPa while the pressure-rate ratio
+is 0.724. Both screens miss Test 2. With no extra volume, the 16-cell Test 3 control
+settles without repeated unloading. The fitted result is sensitive to the connected
+volume. The 24-cell initial flowline holdup of 0.3371 still falls below the original
+0.33858 lower limit in #3298. The original qualification below remains open.
+
+| Test 3 cells | Period (s) | Swing (kPa) | Peak excess (kg) | Peak liquid rate (kg/s) | Accepted steps | Rejected |
+|---:|---:|---:|---:|---:|---:|---:|
+| 16 | 43.64 | 108.1 | 55.62 | 14.69 | 12,017 | 0 |
+| 24 | 42.61 | 109.7 | 55.80 | 17.26 | 12,132 | 0 |
+| 32 | 42.44 | 111.0 | 56.07 | 19.44 | 12,424 | 0 |
+
+The largest relative phase mass residual across these three meshes was below
+$4\times10^{-14}$. The instantaneous peak liquid rate is still mesh sensitive.
+The additional water test checks conservation only. These measurements cover
+a low-pressure laboratory rig and do not qualify field-scale or three-phase predictions.
+
 ### Public severe-slugging benchmark
 
 The diagnostic and transient solver are checked against Tengesdal's public 2002 air–mineral-oil

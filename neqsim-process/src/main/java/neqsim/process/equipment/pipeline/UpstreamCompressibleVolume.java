@@ -237,6 +237,15 @@ public final class UpstreamCompressibleVolume implements Serializable {
     }
   }
 
+  /**
+   * Gas space available for compression at the accepted pressure.
+   *
+   * @return actual gas volume in m3
+   */
+  public double getGasVolumeM3() {
+    return phaseMassKg[0] / phaseDensityKgM3[0];
+  }
+
   public double getVolumeM3() {
     return volumeM3;
   }
