@@ -30,6 +30,7 @@ import neqsim.process.equipment.EquipmentFactory;
  */
 public final class McpImplementationInventory {
 
+  /** Package prefix containing the implementations of published MCP tools. */
   private static final String RUNNER_PACKAGE = "neqsim.mcp.runners.";
 
   /** Exact implementation class used by each published MCP tool. */

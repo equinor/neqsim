@@ -32,6 +32,7 @@ public final class FlowsheetStudy {
 
   /** A product property that has no result, for a flowsheet that is solved. The other properties can still be read. */
   private static final class PropertyNotCalculatedException extends IllegalArgumentException {
+    /** Serialization identifier for property-calculation failures. */
     private static final long serialVersionUID = 1L;
 
     /**

@@ -25,6 +25,7 @@ import neqsim.process.safety.processsafetysystem.ProcessSafetySystemReviewReport
  * @version 1.0
  */
 public final class NorsokS001Clause10ReviewRunner {
+  /** Shared Gson instance used to parse review inputs and serialize reports. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /**

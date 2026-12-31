@@ -25,6 +25,9 @@ import com.google.gson.JsonParser;
  */
 public final class SchemaChecker {
 
+  /**
+   * Prevents instantiation of this utility class.
+   */
   private SchemaChecker() {
   }
 

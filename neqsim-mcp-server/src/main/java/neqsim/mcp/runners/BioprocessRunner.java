@@ -32,7 +32,7 @@ import neqsim.thermo.system.SystemSrkEos;
  */
 public class BioprocessRunner {
 
-  /** JSON serializer configured for bioprocess results. */
+  /** Shared Gson instance used to parse bioprocess inputs and serialize results. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /**
