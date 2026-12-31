@@ -32,6 +32,7 @@ import com.google.gson.JsonParser;
  */
 public final class ValidationProfileRunner {
 
+  /** Shared Gson mapper used to parse profile inputs and serialize results. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /** Custom profiles created by users. */

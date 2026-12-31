@@ -26,6 +26,9 @@ import neqsim.process.processmodel.diagram.DrawioPfdExporter;
  * @version 1.0
  */
 final class ProcessDrawing {
+  /**
+   * Prevents instantiation of this utility class.
+   */
   private ProcessDrawing() {
   }
 

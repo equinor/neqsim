@@ -48,6 +48,7 @@ public final class WellIntegrityRunner {
   /** Schema name and version for the emitted JSON. */
   public static final String SCHEMA = "neqsim.well_integrity.v1";
 
+  /** Shared Gson mapper used to parse screening inputs and serialize handoff results. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /**

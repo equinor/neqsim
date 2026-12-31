@@ -44,6 +44,7 @@ import com.google.gson.JsonObject;
  */
 public final class ResponseSizeGuard {
 
+  /** Gson mapper used to serialize responses when measuring their size. */
   private static final Gson GSON = new GsonBuilder().serializeSpecialFloatingPointValues().create();
 
   /**

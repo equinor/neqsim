@@ -116,6 +116,16 @@ final class ProductSpecifications {
     return limits;
   }
 
+  /**
+   * Creates one named product constraint with optional minimum and maximum bounds.
+   *
+   * @param name display name of the constraint
+   * @param method property-calculation identifier
+   * @param min minimum allowed value, omitted when {@code NaN}
+   * @param max maximum allowed value, omitted when {@code NaN}
+   * @param source source and basis description for the constraint
+   * @return JSON object containing the constraint metadata
+   */
   private static JsonObject limit(String name, String method, double min, double max, String source) {
     JsonObject limit = new JsonObject();
     limit.addProperty("name", name);

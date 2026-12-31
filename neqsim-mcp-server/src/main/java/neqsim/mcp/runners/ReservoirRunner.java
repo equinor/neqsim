@@ -40,6 +40,7 @@ import neqsim.thermo.system.SystemSrkEos;
  */
 public class ReservoirRunner {
 
+  /** Shared Gson mapper used to parse reservoir inputs and serialize results. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /**
