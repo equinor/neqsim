@@ -91,8 +91,9 @@ final class DynamicAntiSurgeLoops {
       JsonArray stageReports = report.getAsJsonArray("stages");
       for (int j = 0; j < stageReports.size(); j++) {
         // A failed stage has its own error in the binding report.
-        if ("bound".equals(stageReports.get(j).getAsJsonObject().get("status").getAsString())) {
-          connect(systems.get(i).getAsJsonObject().getAsJsonArray("stages").get(j).getAsJsonObject());
+        JsonObject boundStage = stageReports.get(j).getAsJsonObject();
+        if ("bound".equals(boundStage.get("status").getAsString())) {
+          connect(systems.get(i).getAsJsonObject().getAsJsonArray("stages").get(j).getAsJsonObject(), boundStage);
         }
       }
     }
@@ -102,9 +103,10 @@ final class DynamicAntiSurgeLoops {
    * Connects the controller of one stage, or keeps the reason why it has none.
    *
    * @param stage stage definition that passed the steady-state check
+   * @param boundStage normalized equipment names from the steady-state binding report
    */
-  private void connect(JsonObject stage) {
-    String name = stage.get("compressor").getAsString();
+  private void connect(JsonObject stage, JsonObject boundStage) {
+    String name = boundStage.get("compressor").getAsString();
     if (controlledElsewhere.contains(name)) {
       return;
     }
@@ -113,8 +115,8 @@ final class DynamicAntiSurgeLoops {
       return;
     }
     // The cold valve does the normal control. A hot valve is used when it is the only complete recycle path.
-    boolean cold = stage.has("coldRecycleValve") && stage.has("coldRecycle");
-    String valveName = stage.get(cold ? "coldRecycleValve" : "hotRecycleValve").getAsString();
+    boolean cold = boundStage.has("coldRecycleValve") && boundStage.has("coldRecycle");
+    String valveName = boundStage.get(cold ? "coldRecycleValve" : "hotRecycleValve").getAsString();
     ThrottlingValve valve = (ThrottlingValve) process.getUnit(valveName);
     double setPoint = nested(stage, "recycleDesign", "controlMargin", DEFAULT_CONTROL_MARGIN);
     String reason = obstacle(valve, setPoint);
@@ -133,9 +135,10 @@ final class DynamicAntiSurgeLoops {
     controller.setSurgeMarginSetPoint(setPoint);
     valve.setController(controller);
     loops.put(name, new Loop(compressor, valve, controller));
-    if (cold && stage.has("hotRecycleValve") && process.getUnit(stage.get("hotRecycleValve").getAsString()) != valve) {
+    if (cold && boundStage.has("hotRecycleValve")
+        && process.getUnit(boundStage.get("hotRecycleValve").getAsString()) != valve) {
       notes.add(name + ": the cold recycle valve " + valveName + " controls the surge margin. The hot recycle valve "
-          + stage.get("hotRecycleValve").getAsString() + " keeps its opening.");
+          + boundStage.get("hotRecycleValve").getAsString() + " keeps its opening.");
     }
     if (stage.has("speedControl") && stage.get("speedControl").isJsonObject()) {
       notes.add(name + ": speedControl of antiSurgeSystems does not act in a dynamic run. Add a controlPhilosophy loop "

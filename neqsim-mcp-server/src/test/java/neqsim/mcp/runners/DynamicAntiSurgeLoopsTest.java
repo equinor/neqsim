@@ -209,6 +209,17 @@ class DynamicAntiSurgeLoopsTest {
     assertTrue(warnings.contains("Split prescribes the split, so Cold ASV cannot set"), warnings);
   }
 
+  /** Empty cold equipment names must not hide a complete hot path. */
+  @Test
+  void blankColdNamesUseBoundHotPath() {
+    String stage = block("").replace("coldRecycle", "hotRecycle").replace("'hotRecycleValve'",
+        "'coldRecycleValve':'  ','coldRecycle':'','hotRecycleValve'");
+    JsonObject reply = run(model(400.0, stage), 5, 0.25, "");
+    assertTrue(system(reply).get("appliedInTransient").getAsBoolean());
+    JsonArray opening = loop(reply).getAsJsonArray("recycleValveOpening_percent");
+    assertEquals(12.5, opening.get(0).getAsDouble() - opening.get(1).getAsDouble(), 1.0e-9);
+  }
+
   /** A hot recycle valve is used when the stage has no cold recycle path. */
   @Test
   void aHotRecycleValveIsUsedAlone() {
