@@ -87,6 +87,18 @@ Darcy/hydrostatic screening calculation and reports `ZERO_FLOW_STATIC`.
 Legacy Beggs-Brill fallback remains available and reports `BEGGS_BRILL_FALLBACK_DARCY`.
 Inspect this status before accepting an engineering result.
 
+For a converged, thermally or compositionally coupled network with a flowing host
+sink, a mixed pure-fluid gas/liquid state is delivered at its accepted specific
+enthalpy and the solved sink pressure. The outlet stream uses the PH specification
+so rerunning it does not discard latent heat by flashing only pressure and
+temperature. Publication checks specific enthalpy rather than requiring an
+identical phase count: a vanishing phase can disappear without losing energy.
+Phase inventory and enthalpy delivery into a connected `ProcessSystem` stream are
+verified with synthetic SRK CO₂ from a cold liquid feeder and a physically
+reversed hot-gas feeder. Other outlet
+states retain TP publication. This does not add enthalpy-specified inlet
+boundaries or qualify the hydraulic correlations at saturation.
+
 ### Tested Java example
 
 This synthetic four-source template example is exercised by

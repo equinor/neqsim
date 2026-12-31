@@ -11576,8 +11576,9 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
    *
    * <p>
    * For each sink node, creates a {@link Stream} containing the fluid at the solved pressure, temperature, and flow
-   * rate. These streams can be connected to downstream process equipment in a
-   * {@link neqsim.process.processmodel.ProcessSystem}.
+   * rate. A converged coupled sink's mixed pure gas/liquid state uses its accepted enthalpy rather than a new TP flash,
+   * which cannot determine pure-fluid phase amounts at saturation. These streams can be connected to downstream process
+   * equipment in a {@link neqsim.process.processmodel.ProcessSystem}.
    * </p>
    */
   private void updateOutletStreams() {
@@ -11604,13 +11605,29 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
         totalFlowKgs = 0.0;
       }
 
+      // The coupled solve PH-flashes the mixed node at this already-solved pressure. Reflashing pure gas/liquid
+      // at the same P and T can choose one phase and lose the enthalpy carried by the other phase.
+      SystemInterface nodeFluid = nodeFluidMap.get(node.getName());
+      boolean preserveMixedEnthalpy = converged && networkCouplingReport != null && totalFlowKgs > 0.0
+          && nodeFluid != null && !assignedNodeFluidNames.contains(node.getName())
+          && nodeFluid.getNumberOfComponents() == 1 && nodeFluid.getNumberOfPhases() == 2
+          && nodeFluid.hasPhaseType("gas") && nodeFluid.hasPhaseType("oil");
       try {
-        // Preserve the solved node composition and temperature when compositional tracking is used.
-        SystemInterface nodeFluid = nodeFluidMap.get(node.getName());
+        double acceptedSpecificEnthalpy = preserveMixedEnthalpy ? nodeFluid.getEnthalpy("J/kg") : 0.0;
         SystemInterface outFluid = (nodeFluid == null ? fluidTemplate : nodeFluid).clone();
         outFluid.setPressure(node.getPressure() / 1e5, "bara");
         if (nodeFluid == null) {
           outFluid.setTemperature(node.getTemperature(), "K");
+        }
+        if (preserveMixedEnthalpy) {
+          if (!Double.isFinite(acceptedSpecificEnthalpy)) {
+            throw new IllegalStateException("Accepted sink specific enthalpy is not finite");
+          }
+          outFluid.setTotalFlowRate(totalFlowKgs, "kg/sec");
+          // The mixed fluid was solved on a composition basis, whereas the outlet owns the delivered rate.
+          // Convert accepted J/kg and delivered kg/s to the extensive enthalpy rate expected by this PH overload.
+          new ThermodynamicOperations(outFluid).PHflash(acceptedSpecificEnthalpy * totalFlowKgs, 0);
+          outFluid.initProperties();
         }
         StreamInterface outStream = outletStreams.get(node.getName());
         if (outStream == null) {
@@ -11619,12 +11636,30 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
         } else {
           outStream.setThermoSystem(outFluid);
         }
-        outStream.setFlowRate(totalFlowKgs * 3600.0, "kg/hr");
+        if (!preserveMixedEnthalpy) {
+          outStream.setFlowRate(totalFlowKgs * 3600.0, "kg/hr");
+        }
+        outStream.setSpecification(preserveMixedEnthalpy ? "PH" : "TP");
         outStream.run();
+        if (preserveMixedEnthalpy) {
+          double publishedSpecificEnthalpy = outStream.getFluid().getEnthalpy("J/kg");
+          // A numerically vanishing phase can disappear at saturation without losing enthalpy. Use a small
+          // combined J/kg floor and relative tolerance for flash roundoff instead of testing the phase count.
+          double enthalpyTolerance = Math.max(1.0e-6, 1.0e-9 * Math.abs(acceptedSpecificEnthalpy));
+          if (!Double.isFinite(publishedSpecificEnthalpy)
+              || Math.abs(publishedSpecificEnthalpy - acceptedSpecificEnthalpy) > enthalpyTolerance) {
+            throw new IllegalStateException("Publishing the host stream changed the accepted specific enthalpy");
+          }
+        }
 
         // Also store on the node for direct access
         node.setStream(outStream);
       } catch (Exception ex) {
+        if (preserveMixedEnthalpy) {
+          converged = false;
+          throw new IllegalStateException("Unable to publish the accepted mixed state at sink '" + node.getName() + "'",
+              ex);
+        }
         logger.warn("Failed to create outlet stream for node " + node.getName() + ": " + ex.getMessage());
       }
     }
