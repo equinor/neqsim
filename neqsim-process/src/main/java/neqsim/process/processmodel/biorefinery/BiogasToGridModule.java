@@ -148,11 +148,12 @@ public class BiogasToGridModule extends ProcessModule {
   /**
    * Sets the as-received total-solids fraction for legacy substrate-family scenarios.
    *
-   * @param fraction total-solids mass fraction between zero and one
+   * @param fraction total-solids mass fraction above zero and below one, for example 0.08 for 8 %
+   * @throws IllegalArgumentException if the fraction is not above zero and below one
    */
   public void setTotalSolidsFraction(double fraction) {
-    if (fraction <= 0.0 || fraction > 1.0) {
-      throw new IllegalArgumentException("Total-solids fraction must be greater than zero and at most one");
+    if (!(fraction > 0.0 && fraction < 1.0)) {
+      throw new IllegalArgumentException("Total-solids fraction must be above zero and below one");
     }
     totalSolidsFraction = fraction;
   }
@@ -385,6 +386,7 @@ public class BiogasToGridModule extends ProcessModule {
       results.put("modelEvidenceReference", digester.getDigestionResult().getModelEvidenceReference());
       results.put("dryMassClosureFraction", digester.getDigestionResult().getMassClosureFraction());
       results.put("carbonClosureFraction", digester.getDigestionResult().getCarbonClosureFraction());
+      results.put("calculationWarnings", digester.getCalculationWarnings());
     }
     return results;
   }

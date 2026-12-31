@@ -189,6 +189,9 @@ public final class OverpressureProtectionStudy implements Serializable {
       requiredAreaM2 = liquidSizing.getRequiredAreaM2();
       requiredAreaIn2 = liquidSizing.getRequiredAreaIn2();
       selection = liquidSizing.getOrificeSelection();
+      if (liquidSizing.isViscosityCorrectionAtLimit()) {
+        warnings.add(ReliefValveSizing.viscosityLimitMessage(liquidSizing).trim());
+      }
     } else {
       // TWO_PHASE governing case sized with the Leung omega method (API 520 Appendix D).
       double temperatureK = governing.getReliefTemperatureK();

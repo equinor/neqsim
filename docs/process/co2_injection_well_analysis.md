@@ -248,7 +248,7 @@ double holdupFactor  = CO2FlowCorrections.getLiquidHoldupCorrectionFactor(system
 double frictionFactor = CO2FlowCorrections.getFrictionCorrectionFactor(system);      // 0.85-0.95
 
 // Phase state
-boolean dense = CO2FlowCorrections.isDensePhase(system);           // T>Tc AND P>Pc
+boolean aboveCritical = CO2FlowCorrections.isDensePhase(system);   // T>Tc AND P>Pc, the density is not checked
 double Tr     = CO2FlowCorrections.getReducedTemperature(system);  // T/Tc
 double Pr     = CO2FlowCorrections.getReducedPressure(system);     // P/Pc
 

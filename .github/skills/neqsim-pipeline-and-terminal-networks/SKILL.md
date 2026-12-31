@@ -58,7 +58,9 @@ stand-alone `PipeHagedornBrown` within 0.5 bar; linear VFP table reproduced to 0
 
 ## Well networks: solver rules and the JSON entry point
 
-- Set `fluid.temperature_C` even in isothermal mode. For thermal networks,
+- Set `fluid.temperature_C` even in isothermal mode: every JSON node without its own `temperature_C`
+  is solved at it. Up to 3.32.0, Beggs-Brill pipes and tubing used 15 C instead, so set `temperature_C`
+  on every source and junction there, with `settings.thermal: false`. For thermal networks,
   prefer `streamSimulation` (`startWellNetwork` then `pollResults`) or request
   a cooperative `settings.timeout_ms` below the transport limit. Inspect
   element/node diagnostics and never use the last unconverged iterate.

@@ -2,6 +2,7 @@ package neqsim.process.equipment.network;
 
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -17,6 +18,7 @@ import neqsim.process.equipment.network.LoopedPipeNetwork.NetworkPipe;
 import neqsim.process.equipment.network.LoopedPipeNetwork.PipeModelType;
 import neqsim.process.equipment.network.LoopedPipeNetwork.SolverType;
 import neqsim.process.equipment.network.LoopedPipeNetwork.TubingModel;
+import neqsim.process.equipment.pipeline.PipeBeggsAndBrills.FlowRegime;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPrEos;
@@ -76,6 +78,9 @@ public final class WellNetworkJsonSolver {
 
   /** Kelvin offset of the Celsius scale. */
   private static final double KELVIN_OFFSET = 273.15;
+
+  /** Largest difference between a node and the fluid temperature that counts as equal, in Celsius. */
+  private static final double TEMPERATURE_MATCH_C = 1.0e-6;
 
   /** Utility class; do not instantiate. */
   private WellNetworkJsonSolver() {
@@ -263,8 +268,6 @@ public final class WellNetworkJsonSolver {
       SystemInterface sourceFluid = network.getFluidTemplate().clone();
       if (node.has("temperature_C")) {
         sourceFluid.setTemperature(finiteNumber(node, "temperature_C") + KELVIN_OFFSET);
-      } else {
-        network.getNode(name).setTemperature(sourceFluid.getTemperature());
       }
       network.setNodeFluid(name, sourceFluid);
     }
@@ -300,9 +303,10 @@ public final class WellNetworkJsonSolver {
           "Node '" + name + "' has type '" + type + "'; use source, junction, template, manifold, plem or sink");
     }
     network.getNode(name).setElevation(elevation);
-    if (node.has("temperature_C")) {
-      network.getNode(name).setTemperature(finiteNumber(node, "temperature_C") + KELVIN_OFFSET);
-    }
+    // Multiphase pipes and tubing start from the temperature of their upstream node, not from that of the fluid. A node
+    // without its own temperature therefore takes the fluid temperature. The node default of 15 C would ignore it.
+    network.getNode(name).setTemperature(node.has("temperature_C") ? finiteNumber(node, "temperature_C") + KELVIN_OFFSET
+        : network.getFluidTemplate().getTemperature());
     if (node.has("fluid")) {
       String fluidName = node.get("fluid").getAsString();
       SystemInterface fluid = namedFluids.get(fluidName);
@@ -312,6 +316,8 @@ public final class WellNetworkJsonSolver {
       SystemInterface nodeFluid = fluid.clone();
       if (node.has("temperature_C")) {
         nodeFluid.setTemperature(finiteNumber(node, "temperature_C") + KELVIN_OFFSET);
+      } else {
+        network.getNode(name).setTemperature(nodeFluid.getTemperature());
       }
       network.setNodeFluid(name, nodeFluid);
       return true;
@@ -648,12 +654,9 @@ public final class WellNetworkJsonSolver {
     }
     boolean coupled = network.isThermalHydraulicsEnabled() || network.isCompositionalHydraulicsEnabled();
     if (!coupled) {
-      result.addProperty("fluidTemplateTemperature_C", network.getFluidTemplate().getTemperature() - KELVIN_OFFSET);
-      warnings.add("Fluid template temperature affects hydraulic properties even when thermal coupling is off. "
-          + "Set fluid.temperature_C explicitly and check temperature sensitivity.");
-      warnings.add("Isothermal single-fluid calculation: source temperature and composition are not carried "
-          + "downstream, and multiphase elements use each node's own temperature, 15 C by default. Set "
-          + "settings.thermal or settings.compositional for a well-to-host temperature and composition profile.");
+      double fluidTemperatureC = network.getFluidTemplate().getTemperature() - KELVIN_OFFSET;
+      result.addProperty("fluidTemplateTemperature_C", fluidTemperatureC);
+      addIsothermalWarnings(warnings, definition, fluidTemperatureC);
     }
 
     Map<String, Double> temperatures = new LinkedHashMap<>();
@@ -668,7 +671,7 @@ public final class WellNetworkJsonSolver {
       node.addProperty("name", name);
       node.addProperty("pressure_bara", network.getNodePressure(name));
       SystemInterface nodeFluid = coupled ? network.getNodeFluid(name) : null;
-      double temperatureK = nodeFluid != null ? nodeFluid.getTemperature() : network.getNode(name).getTemperature();
+      double temperatureK = nodeTemperature(network, name);
       node.addProperty("temperature_C", temperatureK - KELVIN_OFFSET);
       temperatures.put(name, temperatureK - KELVIN_OFFSET);
       String kind = element.getAsJsonObject().get("type").getAsString();
@@ -704,7 +707,7 @@ public final class WellNetworkJsonSolver {
       element.addProperty("to", pipe.getToNode());
       element.addProperty("flow_kg_s", pipe.getFlowRate());
       element.addProperty("pressureDrop_bar", pipe.getHeadLoss() / 1.0e5);
-      element.addProperty("flowRegime", pipe.getFlowRegime());
+      element.addProperty("flowRegime", flowRegime(pipe));
       if (converged && network.isThermalHydraulicsEnabled() && Math.abs(pipe.getFlowRate()) > 1e-9) {
         double cold = Math.min(temperatures.get(pipe.getFromNode()), temperatures.get(pipe.getToNode()));
         for (String threshold : new String[] {"hydrate", "wax"}) {
@@ -804,7 +807,7 @@ public final class WellNetworkJsonSolver {
         SystemInterface fluid = network.getNodeFluid(upstream);
         fluid = (fluid == null ? network.getFluidTemplate() : fluid).clone();
         fluid.setPressure(network.getNodePressure(upstream), "bara");
-        fluid.setTemperature(elementTemperature(network, upstream));
+        fluid.setTemperature(nodeTemperature(network, upstream));
         new neqsim.thermodynamicoperations.ThermodynamicOperations(fluid).TPflash();
         fluid.initPhysicalProperties();
         density = fluid.getDensity("kg/m3");
@@ -824,15 +827,71 @@ public final class WellNetworkJsonSolver {
   }
 
   /**
-   * Get the local temperature for a mixture speed estimate.
+   * Name the flow regime of an element, and tell when a Beggs-Brill pipe carries only one phase.
+   *
+   * <p>
+   * The network labels every Beggs-Brill pipe as multiphase, after the model and not after the flow. The correlation
+   * itself finds one phase in each increment where only gas or only liquid is present, and then uses ordinary pipe
+   * friction there.
+   * </p>
+   *
+   * @param pipe solved element
+   * @return {@code BB-SinglePhase} if all increments have one phase, otherwise the label of the network
+   */
+  private static String flowRegime(NetworkPipe pipe) {
+    String label = pipe.getFlowRegime();
+    if (!"BB-Multiphase".equals(label) || pipe.getBBModel() == null) {
+      return label;
+    }
+    List<FlowRegime> increments = pipe.getBBModel().getFlowRegimeProfileList();
+    boolean onePhase = !increments.isEmpty() && increments.stream().allMatch(FlowRegime.SINGLE_PHASE::equals);
+    return onePhase ? "BB-SinglePhase" : label;
+  }
+
+  /**
+   * Get the temperature that multiphase elements use at a node.
+   *
+   * <p>
+   * A coupled run mixes a fluid for the nodes that flow reaches, and its temperature is the solved one. A node without
+   * its own fluid gets the shared template from {@code getNodeFluid}. The elements then start from the temperature of
+   * the node, so the template temperature must not be reported for it.
+   * </p>
    *
    * @param network solved network
-   * @param name upstream node
-   * @return local temperature in K
+   * @param name node name
+   * @return temperature at the node in K
    */
-  private static double elementTemperature(LoopedPipeNetwork network, String name) {
+  private static double nodeTemperature(LoopedPipeNetwork network, String name) {
     SystemInterface local = network.getNodeFluid(name);
-    return local == null ? network.getNode(name).getTemperature() : local.getTemperature();
+    boolean ownFluid = local != null && local != network.getFluidTemplate();
+    return ownFluid ? local.getTemperature() : network.getNode(name).getTemperature();
+  }
+
+  /**
+   * Explain which temperature an uncoupled network was solved at.
+   *
+   * @param warnings warnings of the result
+   * @param definition definition the network was built from
+   * @param fluidTemperatureC temperature of the network fluid in Celsius
+   */
+  private static void addIsothermalWarnings(JsonArray warnings, JsonObject definition, double fluidTemperatureC) {
+    warnings.add(String.format(Locale.ROOT, "Isothermal single-fluid calculation at the fluid temperature of %.2f C. "
+        + "Temperature and composition are not carried downstream. Set settings.thermal or settings.compositional for "
+        + "a well-to-host temperature and composition profile.", fluidTemperatureC));
+    JsonObject fluid = definition.getAsJsonObject("fluid");
+    if (!fluid.has("temperature_C") || fluid.get("temperature_C").isJsonNull()) {
+      warnings.add("fluid.temperature_C is missing, so 15 C is used. The temperature changes density, viscosity and "
+          + "the calculated rates.");
+    }
+    for (JsonElement element : definition.getAsJsonArray("nodes")) {
+      JsonObject node = element.getAsJsonObject();
+      if (node.has("temperature_C")
+          && Math.abs(finiteNumber(node, "temperature_C") - fluidTemperatureC) > TEMPERATURE_MATCH_C) {
+        warnings.add("Node '" + node.get("name").getAsString() + "' has another temperature than the fluid. Without "
+            + "thermal coupling, only Beggs-Brill and two-fluid pipes and tubing that start at the node use it. "
+            + "Darcy-Weisbach pipes and chokes use fluid.temperature_C.");
+      }
+    }
   }
 
   /**

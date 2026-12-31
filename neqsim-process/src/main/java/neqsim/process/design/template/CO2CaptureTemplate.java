@@ -1,5 +1,9 @@
 package neqsim.process.design.template;
 
+import java.util.Arrays;
+import java.util.Locale;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import neqsim.process.design.ProcessBasis;
 import neqsim.process.design.ProcessTemplate;
 import neqsim.process.equipment.absorber.SimpleTEGAbsorber;
@@ -10,6 +14,7 @@ import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.system.SystemInterface;
 
 /**
@@ -53,6 +58,19 @@ import neqsim.thermo.system.SystemInterface;
  * capture.run();
  * }</pre>
  *
+ * <h2>Solvent composition</h2>
+ * <p>
+ * {@code amineConcentration} is the mass of amine divided by the mass of amine and water (the CO2-free solvent). For
+ * MDEA+PZ it is the total of MDEA and piperazine, and piperazine is one eighth of that mass: 35 wt% MDEA and 5 wt%
+ * piperazine at the default 40 wt%.
+ * </p>
+ *
+ * <h2>Limitation</h2>
+ * <p>
+ * The absorber is a {@link SimpleTEGAbsorber}, which has no amine reactions. The process gives a flowsheet and a
+ * solvent circulation estimate, but the treated gas stream does not show the CO2 removal in {@code co2RemovalTarget}.
+ * </p>
+ *
  * <h2>Design Standards</h2>
  * <ul>
  * <li>GPSA Engineering Data Book - Chapter 21</li>
@@ -65,14 +83,23 @@ import neqsim.thermo.system.SystemInterface;
  */
 public class CO2CaptureTemplate implements ProcessTemplate {
 
+  /** Logger object for class. */
+  private static final Logger logger = LogManager.getLogger(CO2CaptureTemplate.class);
+
   /** Default number of theoretical stages in absorber. */
   private static final int DEFAULT_ABSORBER_STAGES = 20;
 
   /** Default reboiler temperature in Celsius. */
   private static final double DEFAULT_REBOILER_TEMP_C = 120.0;
 
-  /** Default amine concentration (mass fraction). */
-  private static final double DEFAULT_AMINE_CONCENTRATION = 0.30;
+  /** Piperazine share of the total amine mass in MDEA+PZ (5 wt% of the solvent at 40 wt% total amine). */
+  private static final double PIPERAZINE_SHARE_OF_AMINE_MASS = 0.125;
+
+  /** Moles of CO2 per mole of amine and water, a trace that puts CO2 in the solvent component list. */
+  private static final double TRACE_CO2_MOLE_RATIO = 0.001;
+
+  /** CO2 mass fraction assumed for the circulation estimate when the feed gas has no CO2. */
+  private static final double FALLBACK_CO2_MASS_FRACTION = 0.15;
 
   /** Default lean amine temperature in Celsius. */
   private static final double DEFAULT_LEAN_AMINE_TEMP_C = 40.0;
@@ -164,7 +191,12 @@ public class CO2CaptureTemplate implements ProcessTemplate {
     this.amineType = amineType;
   }
 
-  /** {@inheritDoc} */
+  /**
+   * {@inheritDoc}
+   *
+   * @throws IllegalArgumentException if the feed fluid is missing, the amine type is unknown, or the amine
+   * concentration or CO2 removal target is not a fraction
+   */
   @Override
   public ProcessSystem create(ProcessBasis basis) {
     ProcessSystem process = new ProcessSystem();
@@ -193,6 +225,8 @@ public class CO2CaptureTemplate implements ProcessTemplate {
     double reboilerTemp = basis.getParameter("reboilerTemperature", amineType.getReboilerTemp());
     double leanAmineTemp = basis.getParameter("leanAmineTemperature", DEFAULT_LEAN_AMINE_TEMP_C);
     double co2RemovalTarget = basis.getParameter("co2RemovalTarget", 0.90);
+    requireFraction("amineConcentration", amineConcentration, false);
+    requireFraction("co2RemovalTarget", co2RemovalTarget, true);
     int absorberStages = (int) basis.getParameter("absorberStages", DEFAULT_ABSORBER_STAGES);
 
     // Get flow rate
@@ -200,9 +234,6 @@ public class CO2CaptureTemplate implements ProcessTemplate {
     if (gasFlowRate <= 0) {
       gasFlowRate = 100000.0; // Default 100000 kg/hr
     }
-
-    // Estimate amine circulation rate
-    double amineRate = estimateAmineCirculationRate(feedFluid, gasFlowRate, amineConcentration, co2RemovalTarget);
 
     // Create feed gas stream
     SystemInterface feedGas = feedFluid.clone();
@@ -215,6 +246,7 @@ public class CO2CaptureTemplate implements ProcessTemplate {
     // Create lean amine stream
     SystemInterface leanAmine = createAmineFluid(amineType, amineConcentration, feedPressure);
     leanAmine.setTemperature(leanAmineTemp + 273.15, "K");
+    double amineRate = estimateAmineCirculationRate(feedFluid, gasFlowRate, leanAmine, co2RemovalTarget);
     Stream leanAmineStream = new Stream("Lean Amine", leanAmine);
     leanAmineStream.setFlowRate(amineRate, "kg/hr");
     process.add(leanAmineStream);
@@ -265,10 +297,27 @@ public class CO2CaptureTemplate implements ProcessTemplate {
   }
 
   /**
+   * Checks that a design parameter is a fraction, so that a percentage such as 45 is refused.
+   *
+   * @param name parameter name used in the error message
+   * @param value parameter value
+   * @param oneAllowed whether exactly 1 is valid
+   * @throws IllegalArgumentException if the value is not finite, not positive, or too large
+   */
+  private static void requireFraction(String name, double value, boolean oneAllowed) {
+    boolean belowUpperLimit = oneAllowed ? value <= 1.0 : value < 1.0;
+    // Written as a positive test, so that NaN is refused too.
+    if (!(value > 0.0 && belowUpperLimit)) {
+      throw new IllegalArgumentException(
+          name + " must be a fraction above 0 and " + (oneAllowed ? "at most 1" : "below 1") + ", but was " + value);
+    }
+  }
+
+  /**
    * Creates an amine solvent fluid.
    *
    * @param type amine type
-   * @param concentration amine mass fraction
+   * @param concentration total amine mass fraction of the CO2-free solvent
    * @param pressure system pressure in bara
    * @return amine fluid system
    */
@@ -283,102 +332,143 @@ public class CO2CaptureTemplate implements ProcessTemplate {
   }
 
   /**
-   * Adds amine components to fluid.
+   * Adds amine, water and a trace of CO2 to the fluid.
+   *
+   * <p>
+   * The components are added as masses for 1 kg/sec of CO2-free solvent. NeqSim divides each mass by the molar mass of
+   * the component, which gives the mole fractions that match the requested mass fraction.
+   * </p>
    *
    * @param fluid fluid system
    * @param type amine type
-   * @param concentration amine mass fraction
+   * @param concentration total amine mass fraction of the CO2-free solvent
    */
   private void addAmineComponents(SystemInterface fluid, AmineType type, double concentration) {
-    switch (type) {
-    case MEA:
-      fluid.addComponent("MEA", concentration);
-      break;
-    case DEA:
-      fluid.addComponent("DEA", concentration);
-      break;
-    case MDEA:
-    case MDEA_PZ:
-      fluid.addComponent("MDEA", concentration);
-      if (type == AmineType.MDEA_PZ) {
-        // Add piperazine for activated MDEA
-        fluid.addComponent("piperazine", 0.05);
-      }
-      break;
-    default:
-      fluid.addComponent("MDEA", concentration);
+    if (type == AmineType.MDEA_PZ) {
+      fluid.addComponent("MDEA", concentration * (1.0 - PIPERAZINE_SHARE_OF_AMINE_MASS), "kg/sec");
+      fluid.addComponent("Piperazine", concentration * PIPERAZINE_SHARE_OF_AMINE_MASS, "kg/sec");
+    } else {
+      // The other amine names are also the NeqSim component names.
+      fluid.addComponent(type.getAmineName(), concentration, "kg/sec");
     }
-    fluid.addComponent("water", 1.0 - concentration);
-    fluid.addComponent("CO2", 0.001); // Small amount to establish equilibrium
+    fluid.addComponent("water", 1.0 - concentration, "kg/sec");
+    fluid.addComponent("CO2", TRACE_CO2_MOLE_RATIO * fluid.getTotalNumberOfMoles());
   }
 
   /**
    * Parses amine type from string.
    *
-   * @param amineStr amine type string
+   * @param amineStr amine type string, either the amine name ("MDEA+PZ") or the enum constant ("MDEA_PZ")
    * @return AmineType enum value
+   * @throws IllegalArgumentException if the amine type is unknown
    */
   private AmineType parseAmineType(String amineStr) {
     if (amineStr == null) {
       return AmineType.MDEA;
     }
-    String upper = amineStr.toUpperCase().trim();
+    String requested = amineStr.trim();
     for (AmineType type : AmineType.values()) {
-      if (type.getAmineName().equalsIgnoreCase(upper)) {
+      if (type.getAmineName().equalsIgnoreCase(requested) || type.name().equalsIgnoreCase(requested)) {
         return type;
       }
     }
-    return AmineType.MDEA;
+    throw new IllegalArgumentException(
+        "Unknown amineType '" + amineStr + "'. Use one of " + Arrays.toString(AmineType.values()));
   }
 
   /**
    * Estimates amine circulation rate for given CO2 removal.
    *
+   * <p>
+   * The CO2 to remove is converted to moles and divided by the loading difference between rich and lean amine (mol
+   * CO2/mol amine), which gives the moles of amine. The amine content of the actual lean solvent (mol amine/kg) then
+   * gives the solvent rate, so the estimate always matches the composition of the lean amine stream.
+   * </p>
+   *
    * @param feedFluid feed fluid system
    * @param gasFlowRate gas flow rate in kg/hr
-   * @param amineConcentration amine mass fraction
+   * @param leanAmine lean amine fluid
    * @param removalTarget CO2 removal fraction (0-1)
    * @return estimated amine circulation rate in kg/hr
    */
-  private double estimateAmineCirculationRate(SystemInterface feedFluid, double gasFlowRate, double amineConcentration,
+  private double estimateAmineCirculationRate(SystemInterface feedFluid, double gasFlowRate, SystemInterface leanAmine,
       double removalTarget) {
-    // Estimate CO2 in feed
-    double co2Fraction = 0.15; // Default 15%
+    double co2Removed = gasFlowRate * getCo2MassFraction(feedFluid) * removalTarget; // kg/hr
+    double co2MolesRemoved = co2Removed / leanAmine.getComponent("CO2").getMolarMass(); // mol/hr
+
+    double richLoading = amineType.getMaxRichLoading() * 0.9; // Target 90% of max
+    double amineMoles = co2MolesRemoved / (richLoading - DEFAULT_LEAN_LOADING); // mol/hr
+
+    return amineMoles / getAmineMolesPerKilogram(leanAmine);
+  }
+
+  /**
+   * Calculates the CO2 mass fraction of the feed gas.
+   *
+   * <p>
+   * Component moles are used instead of mole fractions, because the mole fractions are zero until a new fluid is
+   * initialized.
+   * </p>
+   *
+   * @param feedFluid feed fluid system
+   * @return CO2 mass fraction, or a fallback with a logged warning when the feed has no CO2
+   */
+  private static double getCo2MassFraction(SystemInterface feedFluid) {
+    double co2Mass = 0.0;
+    double totalMass = 0.0;
     for (int i = 0; i < feedFluid.getNumberOfComponents(); i++) {
-      String name = feedFluid.getComponent(i).getName().toLowerCase();
-      if (name.equals("co2") || name.contains("carbon dioxide")) {
-        co2Fraction = feedFluid.getComponent(i).getz();
-        break;
+      double mass = getComponentMass(feedFluid.getComponent(i));
+      totalMass += mass;
+      if (isCo2(feedFluid.getComponent(i))) {
+        co2Mass += mass;
       }
     }
-
-    // CO2 to be removed (kg/hr)
-    double co2Removed = gasFlowRate * co2Fraction * removalTarget;
-
-    // Amine requirement based on loading
-    double richLoading = amineType.getMaxRichLoading() * 0.9; // Target 90% of max
-    double leanLoading = DEFAULT_LEAN_LOADING;
-    double deltaLoading = richLoading - leanLoading;
-
-    // Mol amine per mol CO2
-    double molAminePerMolCO2 = 1.0 / deltaLoading;
-
-    // Amine molecular weight (approximate)
-    double amineMW = 119.0; // MDEA MW
-    if (amineType == AmineType.MEA) {
-      amineMW = 61.0;
-    } else if (amineType == AmineType.DEA) {
-      amineMW = 105.0;
+    if (!(co2Mass > 0.0)) {
+      logger.warn("The feed gas has no CO2. The amine circulation rate is estimated for {} mass fraction CO2.",
+          FALLBACK_CO2_MASS_FRACTION);
+      return FALLBACK_CO2_MASS_FRACTION;
     }
+    return co2Mass / totalMass;
+  }
 
-    // Amine rate (kg/hr)
-    double co2MW = 44.0;
-    double molCO2 = co2Removed / co2MW;
-    double molAmine = molCO2 * molAminePerMolCO2;
-    double pureAmineRate = molAmine * amineMW;
+  /**
+   * Calculates the moles of amine in one kilogram of solvent.
+   *
+   * @param solvent solvent of amine, water and CO2
+   * @return moles of amine per kg solvent
+   */
+  private static double getAmineMolesPerKilogram(SystemInterface solvent) {
+    double amineMoles = 0.0;
+    double totalMass = 0.0;
+    for (int i = 0; i < solvent.getNumberOfComponents(); i++) {
+      ComponentInterface component = solvent.getComponent(i);
+      totalMass += getComponentMass(component);
+      if (!isCo2(component) && !"water".equals(component.getName())) {
+        amineMoles += component.getNumberOfmoles();
+      }
+    }
+    return amineMoles / totalMass;
+  }
 
-    // Total solution rate
-    return pureAmineRate / amineConcentration;
+  /**
+   * Calculates the mass of a component in its fluid.
+   *
+   * @param component component in the fluid
+   * @return component mass in kg
+   */
+  private static double getComponentMass(ComponentInterface component) {
+    return component.getNumberOfmoles() * component.getMolarMass();
+  }
+
+  /**
+   * Checks whether a component is CO2.
+   *
+   * @param component component to check
+   * @return true if the component is CO2
+   */
+  private static boolean isCo2(ComponentInterface component) {
+    String name = component.getName().toLowerCase(Locale.ROOT);
+    return "co2".equals(name) || name.contains("carbon dioxide");
   }
 
   /** {@inheritDoc} */
@@ -391,8 +481,7 @@ public class CO2CaptureTemplate implements ProcessTemplate {
     // Check if fluid contains CO2
     boolean hasCO2 = false;
     for (int i = 0; i < fluid.getNumberOfComponents(); i++) {
-      String name = fluid.getComponent(i).getName().toLowerCase();
-      if (name.equals("co2") || name.contains("carbon dioxide")) {
+      if (isCo2(fluid.getComponent(i))) {
         hasCO2 = true;
         break;
       }

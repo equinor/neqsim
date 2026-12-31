@@ -230,6 +230,12 @@ The message has both densities, for the stream with the largest difference. `run
 injection well. The check needs at least 50 mol% CO2 in the phase, and at most 1 mol% of components that GERG-2008 does
 not have. The default model is still SRK.
 
+`runFlash` and `getPropertyTable` give `denseFluid` next to `phases`, with one flag per phase in the same order. It is
+`true` when the density is above the estimated critical density. Above its critical temperature a fluid is named `gas` at
+any density: CO2 at 100 bara is `liquid` at 25 °C (818 kg/m3) and `gas` at 31.5 °C (756 kg/m3), and `denseFluid` is
+`true` for both. Use the flag, and not the name, to choose between a rule for gas and a rule for liquid. The streams of
+`runProcess` with `includeOperatingReport: true` have the same flag for each phase.
+
 `SOLVENT_DEGRADATION` gives `warning` when MEA, DEA or MDEA is above 125 °C, or TEG is above 204.4 °C (400 °F), which is
 the top of the normal reboiler range. The message names the hottest unit. The models have no degradation, so the other
 results look normal. A `SimpleAmineRegenerator` with a reboiler colder than the rich amine stops with an error.

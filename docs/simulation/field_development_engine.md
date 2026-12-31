@@ -431,11 +431,16 @@ the production and is the basis for flaring, fugitive emissions and vented CO2.
 
 | Standard concept with its standard facility | Production (million boe/year) | Intensity (kg CO2e/boe) | Operating cost (USD/boe) |
 |---|---|---|---|
-| `FieldConcept.gasTieback`, 4 MSm3/d gas | 9.18 | 1.62 | 4.53 |
+| `FieldConcept.gasTieback`, 4 MSm3/d gas | 9.18 | 1.61 | 4.53 |
 | `FieldConcept.oilDevelopment`, 30,000 bbl/d oil | 12.05 | 0.73 | 3.01 |
 
 `DetailedEmissionsCalculator` takes gas and flaring rates in `Sm3/day`, `MSm3/day` or `MMSm3/day` (or `/d`). Both `MSm3`
 and `MMSm3` mean one million Sm3. An unknown unit gives an `IllegalArgumentException`.
+
+An Sm3 is a gas volume at 15 °C and 1 atm. Vented CO2 and released methane are converted to mass with
+`PureGasDensity` in `neqsim.util.constants`: 1.8719 kg/Sm3 for CO2 and 0.67982 kg/Sm3 for methane. The often quoted
+values 1.98 and 0.717 kg/m3 are for 0 °C, which is Nm3. For example, venting the 2 % CO2 of 5 MSm3/d gas is 68,323 tonnes
+per year.
 
 ### Power Source Impact
 

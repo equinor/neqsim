@@ -698,9 +698,25 @@ that suit the study, for example:
 
 Compare the reported residuals with the accuracy you need before you use the result.
 
-Set `fluid.temperature_C` explicitly even with `thermal: false`. The template
-temperature affects hydraulic properties and is reported as `fluidTemplateTemperature_C`
-for uncoupled runs. It does not replace every node's local temperature.
+Set `fluid.temperature_C` explicitly even with `thermal: false`. An uncoupled run is
+isothermal at this temperature, reports it as `fluidTemplateTemperature_C`, and uses it for
+every node that has no `temperature_C` of its own. 15 °C is used, with a warning, when the
+field is missing. Two methane sources at 80 bara that deliver through 1 km and 3 km of 0.2 m
+Beggs–Brill pipe to 70 bara give:
+
+| `fluid.temperature_C` | Rate per source, kg/s | Upstream density, kg/m³ | Upstream velocity, m/s |
+| --- | --- | --- | --- |
+| 5 | 11.503 | 65.99 | 5.55 |
+| 15 | 11.159 | 62.03 | 5.73 |
+| 30 | 10.715 | 57.12 | 5.97 |
+| 90 | 9.451 | 44.35 | 6.78 |
+
+NeqSim 3.32.0 and earlier solve Beggs–Brill pipes and tubing at 15 °C here, whatever the
+fluid declares, unless the node has a `temperature_C`. A node temperature that differs from the
+fluid in an uncoupled run gives a warning, because Darcy–Weisbach pipes and chokes do not use it.
+
+`flowRegime` is `BB-SinglePhase` when a Beggs–Brill pipe carries only gas or only liquid in
+every increment, and `BB-Multiphase` otherwise. `status` names the selected correlation.
 
 For large thermal cases use `streamSimulation` with `action: startWellNetwork`
 and the definition under `network`, then `pollResults` with the returned
