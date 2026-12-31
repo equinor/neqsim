@@ -43,6 +43,7 @@ public class AmineHeatOfAbsorption implements java.io.Serializable {
     /** Activated MDEA (MDEA + Piperazine blend). */
     AMDEA("aMDEA", 119.16, 0.8);
 
+    /** Display name of the amine type. */
     private final String name;
 
     /** Molar mass of the amine, in grams per mole. */
