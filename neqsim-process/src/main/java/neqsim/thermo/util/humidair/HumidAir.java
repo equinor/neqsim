@@ -48,9 +48,10 @@ public final class HumidAir {
           + a4 * Math.pow(theta, 3.5) + a5 * Math.pow(theta, 4) + a6 * Math.pow(theta, 7.5));
       return Pc * Math.exp(lnP);
     }
-    // Sublimation pressure over ice, IAPWS formulation
+    // Sublimation pressure over ice, IAPWS formulation (Wagner, Saul and Pruss 1994), from the triple point
     double theta = temperature / 273.16;
-    double lnP = -13.928169 * (1 - Math.pow(theta, -1.5)) - 34.7078238 * (1 - Math.pow(theta, 1.5)) + Math.log(611.657);
+    double lnP = -13.928169 * (1 - Math.pow(theta, -1.5)) + 34.7078238 * (1 - Math.pow(theta, -1.25))
+        + Math.log(611.657);
     return Math.exp(lnP);
   }
 

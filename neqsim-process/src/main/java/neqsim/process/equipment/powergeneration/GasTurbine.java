@@ -30,7 +30,9 @@ import neqsim.standards.gasquality.Standard_ISO6976;
 import neqsim.thermo.ThermodynamicConstantsInterface;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.util.humidair.HumidAir;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.util.unit.TemperatureUnit;
 
 /**
  * Gas turbine model with integrated air compression, combustion, and expansion.
@@ -48,6 +50,10 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
   private static final long serialVersionUID = 1000;
   /** Molar mass of CO2 in kg/mol. */
   private static final double CO2_MOLAR_MASS = 0.0440095;
+  /** Lowest accepted air temperature in K (-60 C). */
+  private static final double LOWEST_AIR_TEMPERATURE = 213.15;
+  /** Highest accepted air temperature in K (60 C). */
+  private static final double HIGHEST_AIR_TEMPERATURE = 333.15;
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(Compressor.class);
 
@@ -55,7 +61,9 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
   public StreamInterface airStream;
   public Compressor airCompressor;
   public double combustionpressure = 2.5;
-  double airGasRatio = 2.8;
+  /** Smallest mol air per mol fuel, before the oxygen demand of the fuel is known. */
+  private static final double SMALLEST_AIR_GAS_RATIO = 2.8;
+  double airGasRatio = SMALLEST_AIR_GAS_RATIO;
   /**
    * Excess-air factor applied on top of the stoichiometric air demand. Gas turbines run with large excess air
    * (typically 2-3x stoichiometric) to limit the turbine inlet temperature.
@@ -183,6 +191,63 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
         powerDemandMode = false;
       }
     }
+  }
+
+  /**
+   * Sets the temperature and humidity of the air that the turbine takes in. The default is air at 15 C with 1 mol%
+   * water, which is about 60 % relative humidity.
+   *
+   * <p>
+   * The water content is the relative humidity times the saturation pressure of water, divided by the air pressure of 1
+   * atm. Below 0 C it is the saturation pressure over ice. The other components keep their relative amounts, so an air
+   * composition that the user has given in {@link #airStream} is kept. Run the turbine afterwards. {@link #getHeat()}
+   * still counts exhaust heat down to 15 C.
+   * </p>
+   *
+   * @param temperature air temperature, from -60 to 60 C
+   * @param unit temperature unit: "K", "C", "R" or "F"
+   * @param relativeHumidity relative humidity from 0 (dry) to 1 (saturated)
+   * @throws IllegalArgumentException if the temperature or the humidity is outside its range, or if the air has no
+   * water component
+   */
+  public void setAmbientAir(double temperature, String unit, double relativeHumidity) {
+    double temperatureK = new TemperatureUnit(temperature, unit).getValue("K");
+    if (!(temperatureK >= LOWEST_AIR_TEMPERATURE && temperatureK <= HIGHEST_AIR_TEMPERATURE)) {
+      throw new IllegalArgumentException(
+          "GasTurbine " + getName() + ": air temperature must be from -60 to 60 C, but is " + temperature + " " + unit);
+    }
+    if (!(relativeHumidity >= 0.0 && relativeHumidity <= 1.0)) {
+      throw new IllegalArgumentException(
+          "GasTurbine " + getName() + ": relative humidity must be from 0 to 1, but is " + relativeHumidity);
+    }
+    SystemInterface air = airStream.getThermoSystem();
+    if (!air.hasComponent("water")) {
+      throw new IllegalArgumentException(
+          "GasTurbine " + getName() + ": the air in airStream has no water component to hold the humidity");
+    }
+    double airPressurePa = ThermodynamicConstantsInterface.referencePressure * 1.0e5;
+    double waterFraction = relativeHumidity * HumidAir.saturationPressureWater(temperatureK) / airPressurePa;
+    air.setMolarComposition(withWaterFraction(air, waterFraction));
+    airStream.setTemperature(temperatureK, "K");
+    // The ratio only grows during runs, so a ratio sized for the earlier air must not stay.
+    airGasRatio = SMALLEST_AIR_GAS_RATIO;
+  }
+
+  /**
+   * Composition of an air fluid with another water content. The dry components keep their relative amounts.
+   *
+   * @param air air fluid with a water component
+   * @param waterFraction wanted mole fraction of water
+   * @return mole fractions in the component order of the fluid
+   */
+  private static double[] withWaterFraction(SystemInterface air, double waterFraction) {
+    double dryScale = (1.0 - waterFraction) / (1.0 - air.getComponent("water").getz());
+    double[] composition = new double[air.getNumberOfComponents()];
+    for (int i = 0; i < composition.length; i++) {
+      boolean isWater = "water".equals(air.getComponent(i).getComponentName());
+      composition[i] = isWater ? waterFraction : air.getComponent(i).getz() * dryScale;
+    }
+    return composition;
   }
 
   private PowerGenerationMechanicalDesign turbineDesign;

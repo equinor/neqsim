@@ -1,7 +1,7 @@
 ---
 name: neqsim-power-generation
 description: "Power generation patterns for NeqSim. USE WHEN: modeling gas turbines, steam turbines, HRSG, combined cycle systems, waste heat recovery, or calculating fuel gas consumption and thermal efficiency. Covers GasTurbine, SteamTurbine, HRSG, CombinedCycleSystem classes and heat integration with PinchAnalysis."
-last_verified: "2026-12-27"
+last_verified: "2026-12-31"
 ---
 
 # Power Generation with NeqSim
@@ -180,11 +180,13 @@ double fuel_kghr = gt.getFuelFlowRate("kg/hr");
    ethane, propane, i-butane, n-butane, i-pentane, n-pentane, n-hexane`) —
    renormalising an export-gas composition onto that set typically captures
    >99.8 mol% and matches what a plant actually burns.
-2. **The combustion air carries CO₂ of its own.** `Fluid.create("combustion air")`
-   is an *unnormalised* `N2 0.78084 / O2 0.20946 / CO2 0.033 / water 0.1`, i.e.
-   **2.9 mol% CO₂** against atmospheric 0.04 %. Subtract the air-borne CO₂
-   (`gt.airStream`) before quoting an exhaust CO₂, or the number is inflated
-   (75 % in one 1.7 MW case).
+2. **The combustion air carries CO₂ of its own.** The default air holds 0.04 mol%
+   CO₂, about 1 % of the exhaust CO₂ at the default excess air. Subtract it
+   (`gt.airStream`) when you need the CO₂ from the fuel alone. **NeqSim 3.32.0 and
+   older hold 2.9 mol% CO₂**, which makes the exhaust CO₂ about 79 % too high for
+   methane; there, subtract the CO₂ of `gt.airStream` or give it real air.
+   Set the site air with `gt.setAmbientAir(30.0, "C", 0.80)` (temperature, unit,
+   relative humidity 0 to 1).
 3. **Cross-check against a carbon balance.** The defensible number is
    `fuel_moles × (C atoms per mole fuel) × 44.01 g/mol`. Compare it with the
    exhaust read; agreement to <1 % is the check that both the fuel sizing and the

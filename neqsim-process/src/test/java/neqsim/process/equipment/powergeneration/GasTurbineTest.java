@@ -177,6 +177,98 @@ public class GasTurbineTest extends neqsim.NeqSimTest {
     Assertions.assertTrue(turbine.getThermalEfficiency() > 0.0 && turbine.getThermalEfficiency() < 0.35);
   }
 
+  /**
+   * Fuel stream of pure methane, 1 kg/s at 30 bara.
+   *
+   * @return fuel stream that has been run
+   */
+  private static Stream methaneFuel() {
+    SystemInterface fluid = new SystemSrkEos(298.15, 30.0);
+    fluid.addComponent("methane", 1.0);
+    fluid.setMixingRule("classic");
+    Stream fuel = new Stream("Fuel", fluid);
+    fuel.setFlowRate(1.0, "kg/sec");
+    fuel.run();
+    return fuel;
+  }
+
+  /** The default air is outdoor air, so nearly all CO2 in the exhaust comes from the fuel. */
+  @Test
+  void defaultAirAddsLittleCarbonDioxideToTheExhaust() {
+    SystemInterface recipe = new neqsim.thermo.Fluid().create("combustion air");
+    assertEquals(0.0004, recipe.getComponent("CO2").getz(), 1.0e-5);
+    assertEquals(0.010, recipe.getComponent("water").getz(), 1.0e-4);
+    assertEquals(0.78084 / 0.20946, recipe.getComponent("nitrogen").getz() / recipe.getComponent("oxygen").getz(),
+        1.0e-9);
+
+    Stream fuel = methaneFuel();
+    GasTurbine detailed = new GasTurbine("detailed cycle", fuel);
+    detailed.run();
+    GasTurbine powerDemand = new GasTurbine("power demand", methaneFuel());
+    powerDemand.setThermalEfficiency(0.35);
+    powerDemand.setRequiredPower(10.0, "MW");
+    powerDemand.run();
+    for (GasTurbine turbine : new GasTurbine[] {detailed, powerDemand}) {
+      double carbon = turbine.getInletStream().getFlowRate("mole/sec");
+      double exhaustCO2 = turbine.getOutletStream().getFluid().getComponent("CO2").getNumberOfmoles();
+      assertEquals(1.01, exhaustCO2 / carbon, 0.005, turbine.getName());
+    }
+  }
+
+  /** The humidity sets the water content, and the dry air keeps its composition. */
+  @Test
+  void ambientAirSetsTemperatureAndWaterContent() {
+    GasTurbine turbine = new GasTurbine("GT", methaneFuel());
+    turbine.run();
+    double defaultPower = turbine.getPower();
+
+    // Saturation pressure of water in kPa from steam tables: 4.247 at 30 C, and 0.260 over ice at -10 C.
+    double[][] cases = {{30.0, 0.8, 0.8 * 4.247 / 101.325}, {-10.0, 1.0, 0.260 / 101.325}, {15.0, 0.0, 0.0}};
+    for (double[] ambient : cases) {
+      turbine.setAmbientAir(ambient[0], "C", ambient[1]);
+      turbine.run();
+      SystemInterface air = turbine.airStream.getFluid();
+      assertEquals(ambient[0] + 273.15, air.getTemperature(), 1.0e-9);
+      assertEquals(ambient[2], air.getComponent("water").getz(), 0.002 * ambient[2] + 1.0e-12);
+      assertEquals(0.78084 / 0.20946, air.getComponent("nitrogen").getz() / air.getComponent("oxygen").getz(), 1.0e-9);
+
+      GasTurbine unused = new GasTurbine("not run before", methaneFuel());
+      unused.setAmbientAir(ambient[0], "C", ambient[1]);
+      unused.run();
+      assertEquals(unused.getPower(), turbine.getPower(), 1.0e-6 * unused.getPower());
+      assertEquals(unused.airStream.getFlowRate("mole/sec"), turbine.airStream.getFlowRate("mole/sec"), 1.0e-6);
+      double carbon = turbine.getInletStream().getFlowRate("mole/sec");
+      assertEquals(air.getComponent("water").getNumberOfmoles() + 2.0 * carbon,
+          turbine.getOutletStream().getFluid().getComponent("water").getNumberOfmoles(), 1.0e-6);
+    }
+    turbine.setAmbientAir(30.0, "C", 0.6);
+    turbine.run();
+    Assertions.assertTrue(turbine.getPower() < defaultPower, "warm air takes more compressor work");
+  }
+
+  /** Wrong input is refused by name and leaves the air as it was. */
+  @Test
+  void ambientAirRefusesWrongInput() {
+    GasTurbine turbine = new GasTurbine("GT", methaneFuel());
+    double water = turbine.airStream.getFluid().getComponent("water").getz();
+    for (double humidity : new double[] {-0.01, 1.01, 60.0, Double.NaN}) {
+      Assertions.assertThrows(IllegalArgumentException.class, () -> turbine.setAmbientAir(15.0, "C", humidity));
+    }
+    for (double temperature : new double[] {-61.0, 61.0, 288.15, Double.NaN}) {
+      Assertions.assertThrows(IllegalArgumentException.class, () -> turbine.setAmbientAir(temperature, "C", 0.6));
+    }
+    Assertions.assertThrows(RuntimeException.class, () -> turbine.setAmbientAir(15.0, "bar", 0.6));
+    assertEquals(water, turbine.airStream.getFluid().getComponent("water").getz(), 0.0);
+    assertEquals(288.15, turbine.airStream.getTemperature(), 1.0e-9);
+
+    SystemInterface dryAir = new SystemSrkEos(288.15, 1.01325);
+    dryAir.addComponent("nitrogen", 0.79);
+    dryAir.addComponent("oxygen", 0.21);
+    dryAir.setMixingRule("classic");
+    turbine.airStream = new Stream("dry air", dryAir);
+    Assertions.assertThrows(IllegalArgumentException.class, () -> turbine.setAmbientAir(15.0, "C", 0.6));
+  }
+
   @Test
   void testIdealAiFuelRatio() {
     testSystem = new SystemSrkEos(298.15, 1.0);
