@@ -856,6 +856,25 @@ With `detailLevel` `FULL`, which is the default, `data.profile` holds `positionM
   `twoFluid` gives values at the middle of each section.
 - Each solver uses the flow-regime names of its own flow-regime map.
 
+### Hydrate and wax risk with `twoFluid`
+
+`twoFluid` compares the temperature of each section with two temperatures from the `pipe` object:
+
+- `hydrateFormationTemperature_C` (or `_K`). Use the value at the highest pressure in the line. `runFlash`
+  with `flashType` `hydrateTP` calculates it.
+- `waxAppearanceTemperature_C` (or `_K`). `runFlowAssurance` with `analysis` `waxAppearance` calculates it.
+
+| Case | `hydrateRiskAssessed` | `hydrateRiskSectionCount` | `distanceToHydrateRiskM` | Warning |
+| --- | --- | --- | --- | --- |
+| Not given | `false` | left out | left out | Not assessed, for a fluid with water |
+| Given, line is warmer | `true` | 0 | -1 | None |
+| Given, line is colder | `true` | Number of sections | Distance to the first one | Number of sections and distance |
+
+`waxRiskAssessed` and `hasWaxRisk` work in the same way. The warning for a missing wax temperature is given for a
+fluid with hydrocarbons from C7. A temperature outside 100 to 500 K returns an error, because the unit is then wrong.
+`beggsBrill` has no such comparison and names both settings as ignored. A `TwoFluidPipe` in `runProcess` gives the
+same fields, and reads `"hydrateFormationTemperature": [20.8, "C"]` in `properties`, but gives no warning.
+
 ## Pipeline control replay evidence
 
 For `runPipeline` with `analysis="wellToTopsideSlugControl"`, the runner returns

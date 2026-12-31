@@ -611,8 +611,14 @@ public final class TwoFluidPipeReport {
     sb.append(String.format(Locale.ROOT, "Liquid inventory: %.5f m3%n", pipe.getLiquidInventory("m3")));
     sb.append(String.format(Locale.ROOT, "Maximum mixture velocity: %.5f m/s%n", pipe.getMaxMixtureVelocity()));
     sb.append(String.format(Locale.ROOT, "Erosional velocity margin: %.5f%n", pipe.getErosionalVelocityMargin(122.0)));
-    sb.append(String.format(Locale.ROOT, "Hydrate risk sections: %d%n", pipe.getHydrateRiskSectionCount()));
-    sb.append("Wax risk: ").append(pipe.hasWaxRisk()).append(System.lineSeparator());
+    sb.append("Hydrate risk sections: ")
+        .append(pipe.hasHydrateFormationTemperature() ? String.valueOf(pipe.getHydrateRiskSectionCount())
+            : "not assessed, no hydrate formation temperature")
+        .append(System.lineSeparator());
+    sb.append("Wax risk: ")
+        .append(
+            pipe.hasWaxAppearanceTemperature() ? String.valueOf(pipe.hasWaxRisk()) : "not assessed, no wax temperature")
+        .append(System.lineSeparator());
     sb.append(String.format(Locale.ROOT, "Outlet slug count: %d%n", pipe.getOutletSlugCount()));
     sb.append(String.format(Locale.ROOT, "Total outlet slug volume: %.5f m3%n", pipe.getTotalSlugVolumeAtOutlet()));
     return sb.toString();
@@ -629,7 +635,7 @@ public final class TwoFluidPipeReport {
   }
 
   /**
-   * Export slug and flow-assurance events as CSV.
+   * Export slug and flow-assurance events as CSV. A hydrate or wax row without a threshold in the pipe has no value.
    *
    * @param pipe solved pipe
    * @return CSV text
@@ -647,10 +653,18 @@ public final class TwoFluidPipeReport {
       csv.append(
           csvRow("hydrate_risk_first", hydrateDistance, 1.0, "flag", "First section below hydrate risk temperature"));
     }
-    csv.append(csvRow("hydrate_risk_count", "", pipe.getHydrateRiskSectionCount(), "count",
-        "Number of hydrate risk sections"));
-    csv.append(csvRow("wax_risk", "", pipe.hasWaxRisk() ? 1.0 : 0.0, "flag",
-        "At least one section below wax appearance temperature"));
+    if (pipe.hasHydrateFormationTemperature()) {
+      csv.append(csvRow("hydrate_risk_count", "", pipe.getHydrateRiskSectionCount(), "count",
+          "Number of hydrate risk sections"));
+    } else {
+      csv.append("hydrate_risk_count,,,count,Not assessed: no hydrate formation temperature\n");
+    }
+    if (pipe.hasWaxAppearanceTemperature()) {
+      csv.append(csvRow("wax_risk", "", pipe.hasWaxRisk() ? 1.0 : 0.0, "flag",
+          "At least one section below wax appearance temperature"));
+    } else {
+      csv.append("wax_risk,,,flag,Not assessed: no wax appearance temperature\n");
+    }
     csv.append(csvRow("erosion_margin", "", pipe.getErosionalVelocityMargin(122.0), "ratio",
         "Maximum mixture velocity divided by API 14E erosional velocity"));
     return csv.toString();
