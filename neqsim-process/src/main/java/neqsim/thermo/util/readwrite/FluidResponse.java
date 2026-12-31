@@ -5,6 +5,7 @@ import java.util.HashSet;
 import java.util.Set;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.thermo.mixingrule.MixingRuleTypeInterface;
 import neqsim.thermo.system.SystemInterface;
 
 /**
@@ -66,6 +67,13 @@ public class FluidResponse {
         new Value(Double.toString(inputFluid.getFlowRate(neqsim.util.unit.Units.getSymbol("mass flow"))),
             neqsim.util.unit.Units.getSymbol("mass flow")));
     newdata.put("fluid model", new Value(inputFluid.getModelName(), ""));
+    MixingRuleTypeInterface mixingRule = inputFluid.getMixingRule();
+    if (mixingRule == null && inputFluid.getNumberOfPhases() > 0) {
+      mixingRule = inputFluid.getPhase(0).getMixingRuleType();
+    }
+    if (mixingRule != null) {
+      newdata.put("mixing rule", new Value(mixingRule.toString(), ""));
+    }
     newdata.put("enthalpy",
         new Value(Double.toString(inputFluid.getEnthalpy(neqsim.util.unit.Units.getSymbol("enthalpy"))),
             neqsim.util.unit.Units.getSymbol("enthalpy")));

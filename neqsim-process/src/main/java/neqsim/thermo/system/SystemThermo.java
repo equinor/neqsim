@@ -25,6 +25,7 @@ import neqsim.thermo.characterization.TbpClosure;
 import neqsim.thermo.characterization.WaxCharacterise;
 import neqsim.thermo.characterization.WaxModelInterface;
 import neqsim.thermo.component.ComponentInterface;
+import neqsim.thermo.mixingrule.EosMixingRuleType;
 import neqsim.thermo.mixingrule.EosMixingRulesInterface;
 import neqsim.thermo.mixingrule.MixingRuleTypeInterface;
 import neqsim.thermo.phase.PhaseEosInterface;
@@ -138,6 +139,7 @@ public abstract class SystemThermo implements SystemInterface {
 
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(SystemThermo.class);
+  private static final Logger MIXING_RULE_LOGGER = LogManager.getLogger(SystemThermo.class.getName() + ".mixingRule");
 
   // Class variables
   /** Capacity of the internal phase arrays. */
@@ -5837,6 +5839,7 @@ public abstract class SystemThermo implements SystemInterface {
   /** {@inheritDoc} */
   @Override
   public final void setMixingRule(MixingRuleTypeInterface mr) {
+    boolean changed = mixingRuleType != mr;
     mixingRuleType = mr;
     if (numberOfPhases < 4) {
       resetPhysicalProperties();
@@ -5845,6 +5848,12 @@ public abstract class SystemThermo implements SystemInterface {
       if (isPhase(i)) {
         getPhase(i).setMixingRule(mr);
         getPhase(i).initPhysicalProperties();
+      }
+    }
+    if (changed && MIXING_RULE_LOGGER.isWarnEnabled()) {
+      String warning = EosMixingRuleType.cpaCompatibilityWarning(modelName, mr);
+      if (warning != null) {
+        MIXING_RULE_LOGGER.warn("{}", warning);
       }
     }
   }
