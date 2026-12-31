@@ -49,10 +49,18 @@ public class PhaseSrkEos extends PhaseEos {
    */
   @Override
   boolean isSubcriticalLiquidRoot(double volumeOverB) {
-    if (getClass() != PhaseSrkEos.class) {
-      return false;
-    }
-    return isDenseCubicRoot(volumeOverB, CRITICAL_VOLUME_OVER_B, CRITICAL_ATTRACTION);
+    return getClass() == PhaseSrkEos.class
+        && isDenseCubicRoot(volumeOverB, CRITICAL_VOLUME_OVER_B, CRITICAL_ATTRACTION);
+  }
+
+  /**
+   * Checks that the SRK isotherm has a loop and that a root lies on its dense side.
+   *
+   * @param volumeOverB unshifted phase volume divided by the phase covolume
+   * @return true when the root lies on the dense side of a loop
+   */
+  final boolean isOnDenseSideOfSrkLoop(double volumeOverB) {
+    return isOnDenseSideOfLoop(volumeOverB, CRITICAL_VOLUME_OVER_B, CRITICAL_ATTRACTION);
   }
 
   /**

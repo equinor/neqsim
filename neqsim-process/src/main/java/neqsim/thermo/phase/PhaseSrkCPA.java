@@ -244,6 +244,25 @@ public class PhaseSrkCPA extends PhaseSrkEos implements PhaseCPAInterface {
     return result;
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * The equation is SRK plus an association term. When the SRK part has a loop, its pressure rises with volume at the
+   * critical volume xc of the SRK equation. Bonds break when the volume grows, so the negative pressure from
+   * association rises there too. The state at xc is then unstable with association as well, and a solved root below xc
+   * lies on the dense branch. It is therefore enough to test the SRK part, also with bonds.
+   * </p>
+   * <p>
+   * Unlike the SRK equation without association, this also covers phases with water, because CPA is the model for wet
+   * CO2. The composition of the phase then decides between oil and aqueous.
+   * </p>
+   */
+  @Override
+  boolean isSubcriticalLiquidRoot(double volumeOverB) {
+    return isOnDenseSideOfSrkLoop(volumeOverB);
+  }
+
   /** {@inheritDoc} */
   @Override
   public void init(double totalNumberOfMoles, int numberOfComponents, int initType, PhaseType pt, double beta) {

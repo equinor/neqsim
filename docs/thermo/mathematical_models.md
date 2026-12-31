@@ -43,8 +43,16 @@ $v/b$ cutoff of 1.75 misses. The flash still determines how many phases coexist 
 For example, 69.5 mol% methane and 30.5 mol% CO₂ at 200.56 K and 44.45 bara with the classic
 mixing rule give a single liquid (`OIL`). At 250 K and 300 bara, the same mixture has a smaller
 molar volume but a supercritical isotherm and keeps the `GAS` label. This additional SRK check
-does not apply to water-bearing feeds, CPA or other derived equations. Peng-Robinson has
+does not apply to water-bearing feeds. Peng-Robinson has
 [its own constants](#dense-roots-in-peng-robinson).
+
+**SRK-CPA** (`SystemSrkCPAstatoil` and the other SRK-CPA systems) uses the same two limits, also for feeds with water or
+other associating components. Association only makes the loop of the isotherm larger, so the test of the SRK part is
+enough. Liquid CO₂ is then named `OIL`, alone and beside an `AQUEOUS` phase, and it is `GAS` above the critical
+temperature. The names `OIL` and `AQUEOUS` follow the composition of the phase. In NeqSim up to 4.0.0-alpha.2, CPA names
+liquid CO₂ `GAS` when $v/b$ is above 1.75, for example at 5 °C and 42 to 100 bara. Use the density or
+`DensePhaseClassifier` there. The check of mixture instability below is not made for CPA, so a CO₂ mixture close to its
+critical point can still be named `GAS`. The electrolyte CPA systems keep the generic cutoff.
 
 A mixture may have a monotone fixed-composition isotherm and still be unstable to
 composition changes. For classic SRK with linear covolume, NeqSim also checks the

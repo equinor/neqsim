@@ -227,17 +227,38 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
    * @return true when the root is identified as a liquid, false when it is a gas or when the tests are inconclusive
    */
   final boolean isDenseCubicRoot(double volumeOverB, double criticalVolumeOverB, double criticalAttraction) {
-    // The negated comparisons also reject NaN.
+    // The negated comparison also rejects NaN.
     if (!(volumeOverB < criticalVolumeOverB)) {
       return false;
     }
-    double attractionScale = getB() * numberOfMolesInPhase * R * temperature;
-    if (!(getA() > criticalAttraction * attractionScale)
-        && !isDenseMixtureBranch(volumeOverB, criticalVolumeOverB, attractionScale)) {
+    if (!isOnDenseSideOfLoop(volumeOverB, criticalVolumeOverB, criticalAttraction)
+        && !isDenseMixtureBranch(volumeOverB, criticalVolumeOverB, attractionScale())) {
       return false;
     }
     // A real water inventory can introduce two distinct dense liquids. An empty component slot cannot.
     return !hasComponent("water", false) || getComponent("water").getz() == 0.0;
+  }
+
+  /**
+   * Checks that the isotherm of a two-parameter cubic equation has a loop and that a root lies on its dense side. See
+   * {@link #isDenseCubicRoot(double, double, double)} for the equation and the meaning of the critical constants.
+   *
+   * @param volumeOverB unshifted phase volume divided by the phase covolume
+   * @param criticalVolumeOverB xc of the equation
+   * @param criticalAttraction qc of the equation
+   * @return true when the root lies on the dense side of a loop
+   */
+  final boolean isOnDenseSideOfLoop(double volumeOverB, double criticalVolumeOverB, double criticalAttraction) {
+    return volumeOverB < criticalVolumeOverB && getA() > criticalAttraction * attractionScale();
+  }
+
+  /**
+   * Returns the scale that makes the attraction parameter dimensionless.
+   *
+   * @return n B R T in the units of the extensive attraction parameter A
+   */
+  private double attractionScale() {
+    return getB() * numberOfMolesInPhase * R * temperature;
   }
 
   /**
