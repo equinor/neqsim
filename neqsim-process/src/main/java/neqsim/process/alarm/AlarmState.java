@@ -7,15 +7,25 @@ import java.util.List;
 
 /**
  * Mutable alarm state tracking activation, acknowledgement and pending transitions.
+ *
+ * @author NeqSim
+ * @version 1.0
  */
 public class AlarmState implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
+  /** Current active alarm level, or {@code null} when no alarm is active. */
   private AlarmLevel activeLevel;
+  /** Whether the active alarm has been acknowledged. */
   private boolean acknowledged;
+  /** Candidate alarm level currently accumulating its activation delay. */
   private AlarmLevel pendingLevel;
+  /** Elapsed time accumulated toward activation of the pending level. */
   private double pendingTimer;
+  /** Most recently evaluated measurement value. */
   private double lastValue = Double.NaN;
+  /** Simulation time of the most recently evaluated measurement. */
   private double lastUpdateTime = Double.NaN;
 
   /** Whether this alarm point is shelved (suppressed). */
@@ -24,6 +34,12 @@ public class AlarmState implements Serializable {
   private double shelveExpiry = Double.NaN;
   /** Reason recorded when alarm was shelved. */
   private String shelveReason = "";
+
+  /**
+   * Creates an alarm state in its initial normal condition.
+   */
+  public AlarmState() {
+  }
 
   /**
    * Evaluates the alarm state using the supplied configuration and measurement.
@@ -99,6 +115,16 @@ public class AlarmState implements Serializable {
     return events;
   }
 
+  /**
+   * Accumulates the pending alarm delay and activates the candidate when the delay is met.
+   *
+   * @param config alarm configuration
+   * @param candidate alarm level being considered
+   * @param dt simulation time step
+   * @param currentTime simulation time of the evaluation
+   * @param source originating measurement name
+   * @param events events produced by the evaluation
+   */
   private void handlePending(AlarmConfig config, AlarmLevel candidate, double dt, double currentTime, String source,
       List<AlarmEvent> events) {
     if (pendingLevel != candidate) {
@@ -118,6 +144,13 @@ public class AlarmState implements Serializable {
     }
   }
 
+  /**
+   * Determines the most severe configured level exceeded by a measurement.
+   *
+   * @param config alarm configuration
+   * @param value measured value
+   * @return exceeded alarm level, or {@code null} when no limit is exceeded
+   */
   private AlarmLevel determineCandidate(AlarmConfig config, double value) {
     if (config.getHighHighLimit() != null && value >= config.getHighHighLimit()) {
       return AlarmLevel.HIHI;
@@ -134,6 +167,14 @@ public class AlarmState implements Serializable {
     return null;
   }
 
+  /**
+   * Checks whether a measurement has crossed the active level's limit by its deadband.
+   *
+   * @param config alarm configuration
+   * @param value measured value
+   * @param level active alarm level
+   * @return {@code true} if the active alarm should clear
+   */
   private boolean isClearedByValue(AlarmConfig config, double value, AlarmLevel level) {
     double deadband = config.getDeadband();
     switch (level) {
@@ -150,6 +191,9 @@ public class AlarmState implements Serializable {
     }
   }
 
+  /**
+   * Clears active and pending alarm state without changing the last measurement.
+   */
   private void clearActiveInternal() {
     activeLevel = null;
     acknowledged = false;
@@ -157,6 +201,12 @@ public class AlarmState implements Serializable {
     pendingTimer = 0.0;
   }
 
+  /**
+   * Stores the most recently evaluated value and its simulation time.
+   *
+   * @param value measured value
+   * @param time simulation time of the measurement
+   */
   private void updateLast(double value, double time) {
     lastValue = value;
     lastUpdateTime = time;

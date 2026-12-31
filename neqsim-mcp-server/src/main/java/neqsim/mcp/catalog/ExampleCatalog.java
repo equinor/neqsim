@@ -33,6 +33,7 @@ import neqsim.mcp.runners.FlatArguments;
  */
 public final class ExampleCatalog {
 
+  /** Gson instance used to format catalog responses. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
   /**

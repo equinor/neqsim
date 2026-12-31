@@ -79,6 +79,7 @@ public class EOSComparison implements Serializable {
     /** GERG-2008 multi-parameter EOS. */
     GERG2008("GERG-2008");
 
+    /** Display label for the equation-of-state type. */
     private final String label;
 
     /**
@@ -259,6 +260,7 @@ public class EOSComparison implements Serializable {
    * Results for a single EOS evaluation.
    */
   public static class EOSResult implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1L;
 
     /** EOS type used. */
@@ -327,11 +329,16 @@ public class EOSComparison implements Serializable {
    * Comparative results across all EOS models.
    */
   public static class ComparisonResult implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1L;
 
+    /** Temperature used for the comparison, in kelvin. */
     private final double temperature;
+    /** Pressure used for the comparison, in bara. */
     private final double pressure;
+    /** Fluid composition used for the comparison. */
     private final Map<String, Double> components;
+    /** Per-equation-of-state calculation results. */
     private final List<EOSResult> results;
 
     /**
