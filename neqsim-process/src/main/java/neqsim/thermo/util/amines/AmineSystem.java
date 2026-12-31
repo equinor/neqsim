@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.chemicalreactions.ChemicalReactionOperations;
 import neqsim.physicalproperties.system.PhysicalPropertyModel;
 import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
 import neqsim.thermo.system.SystemInterface;
@@ -422,11 +423,24 @@ public class AmineSystem implements java.io.Serializable {
    * substantially off. Prefer {@link #getCO2PartialPressure()} for design work.
    * </p>
    *
-   * @return CO2 partial pressure in bara, or {@link Double#NaN} if the flash or CO2 property read fails
+   * <p>
+   * The model has no reactions between CO2 and MEA, no carbamate of DEA and no reactions of piperazine. The CO2 that
+   * they would bind stays as dissolved gas, which made the pressure over MEA 1,000 to 100,000 times too high. The
+   * result for MEA, DEA and activated MDEA is therefore {@link Double#NaN}.
+   * </p>
+   *
+   * @return CO2 partial pressure in bara, or {@link Double#NaN} if the model lacks a reaction of the amine, or if the
+   * flash or CO2 property read fails
    */
   public double getCO2PartialPressureRigorous() {
     if (!initialized || system == null) {
       createSystem();
+    }
+    ChemicalReactionOperations reactions = system.getChemicalReactionOperations();
+    if (reactions != null && !reactions.getMissingAmineReactions().isEmpty()) {
+      logger.error("No rigorous CO2 partial pressure for {}: the model lacks {}", amineType,
+          reactions.getMissingAmineReactions());
+      return Double.NaN;
     }
     ThermodynamicOperations ops = new ThermodynamicOperations(system);
     try {

@@ -173,6 +173,39 @@ Selected regression anchors (verified in
 > result is never substituted with zero partial pressure; check that the returned
 > value is finite before using it. Use `getCO2PartialPressure()` for design work.
 
+### Amines without reactions in the electrolyte model
+
+Some amine reactions are switched off in the reaction database, because their constants are not qualified. The
+electrolyte models, such as `SystemElectrolyteCPAstatoil`, then keep the CO2 as dissolved gas:
+
+| Amine | Active | Missing |
+|---|---|---|
+| MDEA | protonation | none |
+| DEA | protonation | carbamate (`DEACOO-`) |
+| MEA | none | protonation (`MEA+`) and carbamate (`MEACOO-`) |
+| Piperazine | none | protonation (`Piperazine+`) and carbamate (`PZCOO-`) |
+
+For 30 wt% MEA at 40 °C and a loading of 0.25, `SystemElectrolyteCPAstatoil` gives a CO2 pressure of 1,652 kPa,
+where 0.0157 kPa is measured. NeqSim therefore does the following:
+
+- `chemicalReactionInit()` logs a warning for a fluid with CO2 or H2S and one of these amines, once for each
+  combination of missing reactions.
+- `getChemicalReactionOperations().getMissingAmineReactions()` lists the missing reactions of a fluid.
+- `AmineSystem.getCO2PartialPressureRigorous()` returns `NaN` for MEA, DEA and activated MDEA.
+
+Other results of such a fluid, for example the pH, the bubble point and the gas from a flash, are still calculated and
+are also wrong. Use `getCO2PartialPressure()` or `AmineKentEisenberg` for the CO2 pressure.
+
+```java
+SystemInterface fluid = new SystemElectrolyteCPAstatoil(313.15, 1.0);
+fluid.addComponent("CO2", 0.12);
+fluid.addComponent("MEA", 0.49);
+fluid.addComponent("water", 3.89);
+fluid.chemicalReactionInit();
+List<String> missing = fluid.getChemicalReactionOperations().getMissingAmineReactions();
+// [MEA protonation (MEA+), MEA carbamate (MEACOO-)]
+```
+
 ### Coupled MDEA flash
 
 For the standard eight-species CO2–water–MDEA system, `AmineSystem.runTPflash()`

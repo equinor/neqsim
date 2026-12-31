@@ -856,6 +856,12 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
    * Adding, removing, or renaming a component after this call makes the reaction state stale. Before the next reactive
    * calculation, call this method again, repopulate the component database, and reapply the mixing rule.
    * </p>
+   *
+   * <p>
+   * A fluid with an amine and CO2 or H2S can lack reactions, because some amine reactions are switched off in the
+   * database. A warning is then logged, and {@link ChemicalReactionOperations#getMissingAmineReactions()} lists them.
+   * The calculated acid gas pressure is far too high for such a fluid.
+   * </p>
    */
   public void chemicalReactionInit();
 
