@@ -286,7 +286,6 @@ basis.setParameterString("amineType", "MDEA");
 basis.setParameter("amineConcentration", 0.45);
 basis.setParameter("co2RemovalTarget", 0.90);
 basis.setParameter("absorberStages", 20);
-basis.setParameter("regeneratorStages", 12);
 
 // Create with specific amine type
 CO2CaptureTemplate template = new CO2CaptureTemplate(AmineType.MDEA);
@@ -306,13 +305,21 @@ System.out.println("Specific duty: " + specificDuty + " GJ/ton CO2");
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `amineType` | String | "MDEA" | Amine type (MEA/DEA/MDEA/MDEA+PZ) |
-| `amineConcentration` | double | varies | Amine mass fraction |
-| `co2RemovalTarget` | double | 0.90 | CO2 removal fraction |
+| `amineType` | String | "MDEA" | Amine type (MEA/DEA/MDEA/MDEA+PZ). Other names are refused |
+| `amineConcentration` | double | varies | Amine mass fraction of the solvent without CO2, for example 0.45 for 45 wt%. For MDEA+PZ, the total of both amines |
+| `co2RemovalTarget` | double | 0.90 | CO2 removal fraction, used for the circulation estimate |
 | `absorberStages` | int | 20 | Absorber theoretical stages |
-| `regeneratorStages` | int | 12 | Regenerator theoretical stages |
 | `reboilerTemperature` | double | varies | Reboiler temperature (°C) |
 | `leanAmineTemperature` | double | 40.0 | Lean amine to absorber (°C) |
+
+Piperazine is one eighth of the amine mass in MDEA+PZ. The default 40 wt% is 35 wt% MDEA and 5 wt% piperazine.
+
+The circulation rate follows from the CO2 to remove (feed rate × CO2 mass fraction × removal target) and the
+difference between the lean loading (0.20 mol CO2/mol amine) and 90 % of the maximum rich loading of the amine.
+A feed without CO2 is estimated with 15 wt% CO2, and a warning is logged.
+
+> **Limitation:** the absorber in this template has no amine reactions. Use the template for the flowsheet and the
+> first circulation estimate. The treated gas stream does not show the CO2 removal.
 
 ### Performance Estimation
 
