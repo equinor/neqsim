@@ -10,6 +10,11 @@ reaction-equilibrium, mineral-solubility, SIT, eNRTL, Extended-UNIQUAC, or elect
 Pitzer results may validate another model, but direct coefficient transfer requires a separately
 derived and reviewed equation mapping.
 
+The [MEA and MDEA solvent calculation](amine_co2_solubility.md#pitzer-equilibrium-for-mea-and-mdea)
+uses separate published amine interaction sets with their own reaction standards. It shares
+the Debye-Hückel and attenuation functions with the brine calculation. It does not add
+alkanolamines to the PHREEQC salt topology or activate generic electrolyte CPA reactions.
+
 ## Current dataset and coverage contract
 
 New `SystemPitzer` phases use a catalog-first default. Nonreactive calculations select the

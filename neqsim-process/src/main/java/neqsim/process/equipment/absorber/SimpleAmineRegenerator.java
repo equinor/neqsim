@@ -11,8 +11,10 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.process.equipment.ProcessEquipmentBaseClass;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.util.SolventDegradationCheck;
+import neqsim.thermo.util.amines.PitzerAmineEquilibrium;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
@@ -26,7 +28,8 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  *
  * <p>
  * The model uses a robust lumped acid-gas mass balance rather than a rigorous rate-based stripping calculation. The
- * amount of acid gas stripped is governed by a target lean loading and a regeneration efficiency. The reboiler duty is
+ * amount of acid gas stripped is governed by a target lean loading and a regeneration efficiency by default.
+ * {@link #setPitzerEquilibrium(double, double)} alternatively sets the reboiler equilibrium boundary. Reboiler duty is
  * estimated from three physically meaningful contributions:
  * </p>
  * <ul>
@@ -114,6 +117,15 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
 
   /** Regeneration efficiency (0.0-1.0): fraction of strippable acid gas removed. */
   private double regenerationEfficiency = 0.95;
+
+  /** Total regeneration pressure in bara, zero for the default fixed target and efficiency model. */
+  private double pitzerPressureBar;
+
+  /** Imposed CO2 fugacity in the stripping vapour, bar. */
+  private double pitzerFugacityBar;
+
+  /** CO2-free solvent concentration of the last equilibrium feed in weight percent. */
+  private double pitzerWtPct = Double.NaN;
 
   /** Reboiler temperature (degrees C). Limited by amine thermal degradation. */
   private double reboilerTemperatureC = 120.0;
@@ -268,7 +280,51 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
    * @return amine concentration in wt%
    */
   public double getAmineConcentrationWtPct() {
-    return amineConcentrationWtPct;
+    return pitzerPressureBar > 0.0 ? pitzerWtPct : amineConcentrationWtPct;
+  }
+
+  /**
+   * Calculates the residual CO2 loading at the reboiler temperature and a specified stripping vapour CO2 fugacity. Use
+   * apparent MEA or MDEA, water and CO2, and set {@link #setOverheadWaterMolRatio(double)} to zero for full water
+   * reflux. There is no absorption from the stripping vapour if the rich feed is already below this loading. Target
+   * loading and regeneration efficiency are ignored. Both outlets are at the specified pressure. Duty remains a
+   * shortcut estimate, excluding any pressure letdown or flashing upstream of the reboiler.
+   *
+   * @param pressureBar total reboiler pressure in bara
+   * @param co2FugacityBar imposed CO2 fugacity in bar before overhead condensation, from zero to total pressure
+   * @throws IllegalArgumentException for invalid pressure or fugacity
+   */
+  public void setPitzerEquilibrium(double pressureBar, double co2FugacityBar) {
+    if (!Double.isFinite(pressureBar) || pressureBar <= 0.0 || !Double.isFinite(co2FugacityBar) || co2FugacityBar < 0.0
+        || co2FugacityBar > pressureBar) {
+      throw new IllegalArgumentException("Supply positive pressure and CO2 fugacity between zero and pressure in bar");
+    }
+    pitzerPressureBar = pressureBar;
+    pitzerFugacityBar = co2FugacityBar;
+  }
+
+  /** Returns to the specified target loading and regeneration efficiency model. */
+  public void clearPitzerEquilibrium() {
+    pitzerPressureBar = 0.0;
+    pitzerFugacityBar = 0.0;
+  }
+
+  /**
+   * Reads the equilibrium pressure specification.
+   *
+   * @return total pressure in bara, zero for the fixed loading model
+   */
+  public double getPitzerPressureBar() {
+    return pitzerPressureBar;
+  }
+
+  /**
+   * Reads the stripping vapour boundary condition.
+   *
+   * @return specified CO2 fugacity in bar, zero for the fixed loading model
+   */
+  public double getPitzerFugacityBar() {
+    return pitzerFugacityBar;
   }
 
   /**
@@ -544,8 +600,10 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
 
     // 1) Heat of desorption: the heat that was released when the same gas was absorbed.
     double reboilerTemperatureK = reboilerTemperatureC + 273.15;
+    double heatLoading = pitzerPressureBar > 0.0 ? 0.5 * (leanLoading + richLoading)
+        : Math.max(leanLoadingTarget, co2Loading);
     desorptionDutyKW = AmineSolvent.fromName(amineType).heatOfAbsorption(co2MolPerSec, h2sMolPerSec,
-        amineConcentrationWtPct / 100.0, Math.max(leanLoadingTarget, co2Loading), reboilerTemperatureK);
+        getAmineConcentrationWtPct() / 100.0, heatLoading, reboilerTemperatureK);
 
     // 2) Sensible heat to raise the rich amine to the reboiler temperature.
     double heatingK = Math.max(0.0, reboilerTemperatureK - richSystem.getTemperature());
@@ -606,6 +664,33 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
   // ============================================================================
 
   /**
+   * Strips only the CO2 above the equilibrium capacity of the remaining liquid. With complete water reflux the unloaded
+   * amine concentration is constant through this balance.
+   *
+   * @param rich inlet solvent inventory
+   * @return mol/s of CO2 released
+   * @throws IllegalStateException when overhead water is not fully returned
+   * @throws IllegalArgumentException when the solvent or operating conditions are unsupported
+   */
+  private double equilibriumRelease(SystemInterface rich) {
+    if (overheadWaterMolRatio != 0.0) {
+      throw new IllegalStateException(
+          "Pitzer regeneration requires full water reflux. Call setOverheadWaterMolRatio(0.0)");
+    }
+    PitzerAmineFeed feed = PitzerAmineFeed.from(amineType, rich);
+    double temperatureK = reboilerTemperatureC + 273.15;
+    double richFugacity = PitzerAmineEquilibrium
+        .calculate(feed.type(), temperatureK, pitzerPressureBar, feed.fraction(), feed.loading()).co2FugacityBar();
+    pitzerWtPct = 100.0 * feed.fraction();
+    if (pitzerFugacityBar >= richFugacity) {
+      return 0.0;
+    }
+    double target = PitzerAmineEquilibrium.loadingAtFugacity(feed.type(), temperatureK, pitzerPressureBar,
+        feed.fraction(), pitzerFugacityBar);
+    return Math.max(0.0, AmineSolvent.componentMoles(rich, "CO2") - feed.amineMoles() * target);
+  }
+
+  /**
    * {@inheritDoc}
    *
    * @throws IllegalStateException if the reboiler is colder than the rich amine
@@ -613,6 +698,9 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
   @Override
   public void run(UUID id) {
     if (richAmineInStream == null) {
+      if (pitzerPressureBar > 0.0) {
+        throw new IllegalStateException("Connect a rich solvent feed for Pitzer regeneration");
+      }
       setCalculationIdentifier(id);
       return;
     }
@@ -629,7 +717,9 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
         : 0.0;
 
     double co2ToStrip = 0.0;
-    if (amineMoles > 0.0 && co2Moles > 0.0) {
+    if (pitzerPressureBar > 0.0) {
+      co2ToStrip = equilibriumRelease(richSystem);
+    } else if (amineMoles > 0.0 && co2Moles > 0.0) {
       double targetCO2Moles = leanLoadingTarget * amineMoles;
       co2ToStrip = Math.max(0.0, co2Moles - targetCO2Moles) * regenerationEfficiency;
     }
@@ -657,16 +747,22 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
       leanSystem.addComponent("water", -waterOverhead);
     }
     leanSystem.setTemperature(reboilerTemperatureC + 273.15);
+    if (pitzerPressureBar > 0.0) {
+      leanSystem.setPressure(pitzerPressureBar);
+      // Keep the remaining apparent CO2 in the liquid. Its ionic speciation was resolved by the Pitzer model.
+      leanSystem.setForceSinglePhase(PhaseType.AQUEOUS);
+    }
     leanSystem.init(0);
     ThermodynamicOperations leanOps = new ThermodynamicOperations(leanSystem);
     try {
       leanOps.TPflash();
       leanSystem.initProperties();
     } catch (Exception ex) {
+      if (pitzerPressureBar > 0.0) {
+        throw new IllegalStateException("Failed to initialize the regenerated Pitzer solvent", ex);
+      }
       logger.error("Flash failed for lean amine in regenerator", ex);
     }
-    leanAmineOutStream.setThermoSystem(leanSystem);
-    leanAmineOutStream.setCalculationIdentifier(id);
 
     // --- Acid gas overhead: stripped CO2/H2S plus some water vapour ---
     SystemInterface acidSystem = richAmineInStream.getThermoSystem().clone();
@@ -685,14 +781,24 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
       acidSystem.addComponent("water", waterOverhead);
     }
     acidSystem.setTemperature(condenserTemperatureC + 273.15);
-    acidSystem.init(0);
-    ThermodynamicOperations acidOps = new ThermodynamicOperations(acidSystem);
-    try {
-      acidOps.TPflash();
-      acidSystem.initProperties();
-    } catch (Exception ex) {
-      logger.error("Flash failed for acid gas in regenerator", ex);
+    if (pitzerPressureBar > 0.0) {
+      acidSystem.setPressure(pitzerPressureBar);
     }
+    if (acidGasToStrip > 0.0 || pitzerPressureBar == 0.0) {
+      acidSystem.init(0);
+      ThermodynamicOperations acidOps = new ThermodynamicOperations(acidSystem);
+      try {
+        acidOps.TPflash();
+        acidSystem.initProperties();
+      } catch (Exception ex) {
+        if (pitzerPressureBar > 0.0) {
+          throw new IllegalStateException("Failed to initialize the stripped CO2 stream", ex);
+        }
+        logger.error("Flash failed for acid gas in regenerator", ex);
+      }
+    }
+    leanAmineOutStream.setThermoSystem(leanSystem);
+    leanAmineOutStream.setCalculationIdentifier(id);
     acidGasOutStream.setThermoSystem(acidSystem);
     acidGasOutStream.setCalculationIdentifier(id);
 
@@ -711,12 +817,17 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
     StringBuilder sb = new StringBuilder();
     sb.append("Amine Regenerator Design Summary\n");
     sb.append("=================================\n");
-    sb.append(String.format("Amine type: %s at %.1f wt%%\n", amineType, amineConcentrationWtPct));
+    sb.append(String.format("Amine type: %s at %.1f wt%%\n", amineType, getAmineConcentrationWtPct()));
     sb.append(String.format("Reboiler temperature: %.1f degC\n", reboilerTemperatureC));
     getDegradationFinding().ifPresent(finding -> sb.append("WARNING: ").append(finding.describe()).append('\n'));
     sb.append(String.format("Rich amine loading: %.3f mol/mol\n", richLoading));
     sb.append(String.format("Lean amine loading: %.3f mol/mol\n", leanLoading));
-    sb.append(String.format("Regeneration efficiency: %.1f%%\n", regenerationEfficiency * 100.0));
+    if (pitzerPressureBar > 0.0) {
+      sb.append(String.format("Pitzer equilibrium at %.3f bara, CO2 fugacity %.4g bar, estimated duty\n",
+          pitzerPressureBar, pitzerFugacityBar));
+    } else {
+      sb.append(String.format("Regeneration efficiency: %.1f%%\n", regenerationEfficiency * 100.0));
+    }
     sb.append(String.format("Reboiler duty: %.1f kW\n", reboilerDutyKW));
     sb.append(String.format("Specific reboiler duty: %.2f MJ/kg CO2\n", specificReboilerDutyMJperKgCO2));
     sb.append(String.format("Specific reboiler duty: %.2f MJ/kg acid gas\n", specificReboilerDutyMJperKgAcidGas));

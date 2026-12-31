@@ -1643,6 +1643,11 @@ public class JsonProcessExporter {
     if (unit instanceof SimpleAmineAbsorber) {
       SimpleAmineAbsorber absorber = (SimpleAmineAbsorber) unit;
       props.addProperty("amineType", absorber.getAmineType());
+      if (absorber.isUsePitzerEquilibrium()) {
+        // Loading, concentration and removal are results in this mode, and may be undefined before the first run.
+        props.addProperty("usePitzerEquilibrium", true);
+        return;
+      }
       props.addProperty("amineConcentrationWtPct", absorber.getAmineConcentrationWtPct());
       props.addProperty("CO2RemovalEfficiency", absorber.getCO2RemovalEfficiency());
       props.addProperty("H2SRemovalEfficiency", absorber.getH2SRemovalEfficiency());
@@ -1650,9 +1655,17 @@ public class JsonProcessExporter {
     }
     SimpleAmineRegenerator regenerator = (SimpleAmineRegenerator) unit;
     props.addProperty("amineType", regenerator.getAmineType());
-    props.addProperty("amineConcentrationWtPct", regenerator.getAmineConcentrationWtPct());
-    props.addProperty("leanLoadingTarget", regenerator.getLeanLoadingTarget());
-    props.addProperty("regenerationEfficiency", regenerator.getRegenerationEfficiency());
+    if (regenerator.getPitzerPressureBar() > 0.0) {
+      JsonObject boundary = new JsonObject();
+      boundary.addProperty("pressureBar", regenerator.getPitzerPressureBar());
+      boundary.addProperty("co2FugacityBar", regenerator.getPitzerFugacityBar());
+      props.add("pitzerEquilibrium", boundary);
+    } else {
+      props.addProperty("amineConcentrationWtPct", regenerator.getAmineConcentrationWtPct());
+      props.addProperty("leanLoadingTarget", regenerator.getLeanLoadingTarget());
+      props.addProperty("regenerationEfficiency", regenerator.getRegenerationEfficiency());
+    }
+    props.addProperty("overheadWaterMolRatio", regenerator.getOverheadWaterMolRatio());
     props.addProperty("reboilerTemperatureC", regenerator.getReboilerTemperatureC());
     props.addProperty("condenserTemperatureC", regenerator.getCondenserTemperatureC());
     props.addProperty("strippingSteamMolRatio", regenerator.getStrippingSteamMolRatio());

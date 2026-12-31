@@ -1,0 +1,100 @@
+{
+  "name": "MEA CO2 removal and regeneration",
+  "fluids": {
+    "Sour_gas_fluid": {
+      "model": "SRK",
+      "temperature": 308.15,
+      "pressure": 60.0,
+      "mixingRule": "CLASSIC",
+      "useVolumeCorrection": true,
+      "components": {
+        "methane": 0.88,
+        "ethane": 0.05,
+        "nitrogen": 0.01,
+        "CO2": 0.06
+      }
+    },
+    "Lean_solvent_fluid": {
+      "model": "SRK",
+      "temperature": 313.15,
+      "pressure": 60.0,
+      "mixingRule": "CLASSIC",
+      "multiPhaseCheck": false,
+      "forceSinglePhase": "aqueous",
+      "useVolumeCorrection": true,
+      "components": {
+        "MEA": 0.1091689676292398,
+        "water": 0.8636997458813087,
+        "CO2": 0.027131286489451453
+      }
+    }
+  },
+  "process": [
+    {
+      "type": "Stream",
+      "name": "Sour gas",
+      "fluidRef": "Sour_gas_fluid",
+      "properties": {
+        "flowRate": [
+          6675.147,
+          "kg/hr"
+        ],
+        "temperature": [
+          35.0,
+          "C"
+        ],
+        "pressure": [
+          60.0,
+          "bara"
+        ]
+      }
+    },
+    {
+      "type": "Stream",
+      "name": "Lean solvent",
+      "fluidRef": "Lean_solvent_fluid",
+      "properties": {
+        "flowRate": [
+          9268.471281149918,
+          "kg/hr"
+        ],
+        "temperature": [
+          40.0,
+          "C"
+        ],
+        "pressure": [
+          60.0,
+          "bara"
+        ]
+      }
+    },
+    {
+      "type": "SimpleAmineAbsorber",
+      "name": "Contact",
+      "inlets": [
+        "Sour gas",
+        "Lean solvent"
+      ],
+      "properties": {
+        "amineType": "MEA",
+        "usePitzerEquilibrium": true
+      }
+    },
+    {
+      "type": "SimpleAmineRegenerator",
+      "name": "Regeneration",
+      "inlet": "Contact.liquidOut",
+      "properties": {
+        "amineType": "MEA",
+        "pitzerEquilibrium": {
+          "pressureBar": 2.0,
+          "co2FugacityBar": 0.2
+        },
+        "overheadWaterMolRatio": 0.0,
+        "reboilerTemperatureC": 120.0,
+        "condenserTemperatureC": 50.0,
+        "strippingSteamMolRatio": 1.5
+      }
+    }
+  ]
+}

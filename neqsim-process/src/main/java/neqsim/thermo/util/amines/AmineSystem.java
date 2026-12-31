@@ -375,6 +375,20 @@ public class AmineSystem implements java.io.Serializable {
   }
 
   /**
+   * Calculates molal Pitzer speciation and equilibrium CO2 fugacity for the configured unloaded amine mass fraction and
+   * total loading. This does not mutate the electrolyte CPA system or change the default screening method.
+   *
+   * @return equilibrium state of a single aqueous MEA or MDEA solvent
+   * @throws IllegalArgumentException for blends, acid gases other than CO2 or unsupported conditions
+   */
+  public PitzerAmineEquilibrium.Result getPitzerEquilibrium() {
+    if (hasH2S || h2sMolFraction != 0.0 || piperazineMolFraction != 0.0) {
+      throw new IllegalArgumentException("Pitzer amine equilibrium supports CO2 without H2S or promoters");
+    }
+    return PitzerAmineEquilibrium.calculate(amineType, temperature, pressure, amineMassFraction, co2Loading);
+  }
+
+  /**
    * Gets the CO2 equilibrium partial pressure over the loaded solution.
    *
    * <p>
