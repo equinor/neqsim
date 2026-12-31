@@ -205,6 +205,11 @@ variable entrainment ratio in this mode, and `generateFixedGeometryCurve` and
 `generateSuctionPressureCurve` return full operating points without changing the
 streams. `autoSizeFixedGeometry(designSuctionFlow, margin)` sizes the area ratio for a
 critical back pressure of at least `(1 + margin)` times the discharge pressure.
+It throws an `IllegalStateException` when no area ratio reaches that pressure for the
+given streams. The message gives the highest possible discharge pressure, and the
+geometry is not changed. Close to that pressure the entrainment ratio goes to zero and
+the motive flow becomes very large; a warning is logged when the motive stream has less
+flow than the geometry needs.
 Only the vapour phase of a two-phase stream is used, and the suction flow of the stream
 is ignored unless `setLimitEntrainmentToSuctionSupply(true)` is set. The model is a
 screening calculation and is not a replacement for vendor performance curves.

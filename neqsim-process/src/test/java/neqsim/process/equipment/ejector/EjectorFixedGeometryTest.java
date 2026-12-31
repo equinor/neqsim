@@ -6,8 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
@@ -194,6 +198,76 @@ class EjectorFixedGeometryTest {
     assertEquals(1.0, e.getEntrainmentCapacity(), 0.02);
     assertTrue(e.getCriticalBackPressure() >= 2.1 * 1.10 * 0.97);
     assertTrue(e.getBreakdownMargin() > 0.08);
+  }
+
+  /**
+   * Creates an ejector for flare gas at 1.2 bara and 30 °C, without a geometry (NeqSim-Colab issue 1095).
+   *
+   * @param motiveBara pressure of the motive gas at 40 °C in bara
+   * @param dischargeBara discharge pressure in bara
+   * @return ejector in the default mode
+   */
+  private static Ejector flareGasCase(double motiveBara, double dischargeBara) {
+    String[] names = {"methane", "ethane", "propane"};
+    Stream m = new Stream("motive", fluid(names, new double[] {0.90, 0.07, 0.03}, 40.0, motiveBara));
+    m.setFlowRate(20000.0, "kg/hr");
+    Stream s = new Stream("suction", fluid(names, new double[] {0.80, 0.12, 0.08}, 30.0, 1.2));
+    s.setFlowRate(2000.0, "kg/hr");
+    Ejector e = new Ejector("ejector", m, s);
+    e.setDischargePressure(dischargeBara);
+    return e;
+  }
+
+  @ParameterizedTest
+  @CsvSource({"120, 6", "120, 15", "30, 4", "10, 3", "5, 2"})
+  void unreachableDischargePressureIsRefused(double motiveBara, double dischargeBara) {
+    Ejector e = flareGasCase(motiveBara, dischargeBara);
+    IllegalStateException error = assertThrows(IllegalStateException.class, () -> e.autoSizeFixedGeometry(0.5, 0.10));
+    assertTrue(error.getMessage().contains("must be below"), error.getMessage());
+    assertFalse(e.isFixedGeometryMode());
+
+    // The pressure in the message is the limit: a little below it the sizing works.
+    Matcher limit = Pattern.compile("below ([0-9.]+) bara").matcher(error.getMessage());
+    assertTrue(limit.find());
+    double reachable = 0.97 * Double.parseDouble(limit.group(1));
+    assertTrue(reachable < dischargeBara);
+    e.setDischargePressure(reachable);
+    e.autoSizeFixedGeometry(0.5, 0.10);
+    e.run();
+    assertEquals(EjectorOperatingPoint.Regime.CRITICAL, e.getOperatingPoint().getRegime());
+    assertEquals(0.5, e.getEntrainmentCapacity(), 0.005);
+  }
+
+  /** At 4 and 5 bara the old search went to area ratios where the motive jet fills the mixing section. */
+  @ParameterizedTest
+  @CsvSource({"120, 2", "120, 3", "120, 4", "120, 5", "30, 3", "10, 2", "5, 1.3"})
+  void reachableDischargePressureIsSizedForFlowAndMargin(double motiveBara, double dischargeBara) {
+    Ejector e = flareGasCase(motiveBara, dischargeBara);
+    e.autoSizeFixedGeometry(0.5, 0.10);
+    e.run();
+    EjectorOperatingPoint op = e.getOperatingPoint();
+    assertEquals(EjectorOperatingPoint.Regime.CRITICAL, op.getRegime());
+    assertEquals(0.5, op.getSuctionFlow(), 0.005);
+    assertTrue(op.getBreakdownMargin() >= 0.0999, "margin " + op.getBreakdownMargin());
+    assertTrue(op.getBreakdownMargin() < 0.11, "a larger area ratio would entrain more");
+    assertTrue(e.getFixedThroatArea() < 0.01);
+  }
+
+  @Test
+  void refusedSizingKeepsTheGeometry() {
+    Ejector e = flareGasCase(120.0, 6.0);
+    e.setFixedGeometryAreaRatio(THROAT_AREA, DESIGN_AREA_RATIO);
+    assertThrows(IllegalStateException.class, () -> e.autoSizeFixedGeometry(0.5, 0.10));
+    assertEquals(THROAT_AREA, e.getFixedThroatArea(), 0.0);
+    assertEquals(THROAT_AREA * DESIGN_AREA_RATIO, e.getFixedMixingArea(), 0.0);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"0, 0.1", "-1, 0.1", "NaN, 0.1", "Infinity, 0.1", "0.5, NaN", "0.5, Infinity"})
+  void invalidSizingInputIsRefused(double suctionFlow, double margin) {
+    Ejector e = flareGasCase(120.0, 3.0);
+    assertThrows(IllegalArgumentException.class, () -> e.autoSizeFixedGeometry(suctionFlow, margin));
+    assertFalse(e.isFixedGeometryMode());
   }
 
   @Test
