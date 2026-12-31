@@ -73,4 +73,22 @@ class NetworkRouteTest {
           velocity * Math.PI * 0.01 * line.get("mixtureDensity_kg_m3").getAsDouble(), 1.0e-7);
     }
   }
+
+  /** The flow of the shipped example follows the declared fluid temperature (NeqSim-Colab issue 1044). */
+  @Test
+  void fluidTemperatureReachesTheHydraulics() {
+    double[] flow = new double[2];
+    double[] temperatures = {5.0, 90.0};
+    for (int i = 0; i < 2; i++) {
+      JsonObject input = JsonParser.parseString(ExampleCatalog.getExample("well-network", "two-wells"))
+          .getAsJsonObject();
+      input.getAsJsonObject("fluid").addProperty("temperature_C", temperatures[i]);
+      JsonObject result = JsonParser.parseString(ProcessRunner.validateAndRun(input.toString())).getAsJsonObject();
+      assertEquals("success", result.get("status").getAsString(), result.toString());
+      assertEquals(temperatures[i],
+          result.getAsJsonArray("nodes").get(2).getAsJsonObject().get("temperature_C").getAsDouble(), 1.0e-9);
+      flow[i] = result.getAsJsonArray("elements").get(0).getAsJsonObject().get("flow_kg_s").getAsDouble();
+    }
+    assertTrue(flow[1] < 0.85 * flow[0], flow[0] + " and " + flow[1] + " kg/s");
+  }
 }
