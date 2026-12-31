@@ -2,6 +2,7 @@ package neqsim.process.equipment.powergeneration;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
@@ -10,8 +11,10 @@ import neqsim.process.design.AutoSizeable;
 import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.capacity.CapacityConstrainedEquipment;
 import neqsim.process.equipment.capacity.CapacityConstraint;
+import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemWaterIF97;
 import neqsim.thermo.util.steam.Iapws_if97;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -64,6 +67,8 @@ public class HRSG extends TwoPortEquipment implements CapacityConstrainedEquipme
   private double effectiveness = 1.0;
   private double heatTransferred = 0.0; // Watts
   private double steamFlowRate = 0.0; // kg/sec
+  /** Stable downstream connection for the water side. */
+  private StreamInterface steamOutletStream;
   private double gasOutletTemperature = 0.0; // Kelvin
   /** Evaporator pinch temperature difference in K. */
   private volatile double pinchTemperature = 10.0;
@@ -127,13 +132,13 @@ public class HRSG extends TwoPortEquipment implements CapacityConstrainedEquipme
           getName(), effectiveSteamTemperature, maxSteamTemp);
       effectiveSteamTemperature = maxSteamTemp;
     }
-    double steamEnthalpy;
+    double steamOutletTemperature = effectiveSteamTemperature;
     if (!supercritical && effectiveSteamTemperature <= steamSaturationTemperature) {
       effectiveSteamTemperature = steamSaturationTemperature;
-      steamEnthalpy = Iapws_if97.h_pt(pMPa, steamSaturationTemperature + 1.0e-6) * 1000.0;
-    } else {
-      steamEnthalpy = Iapws_if97.h_pt(pMPa, effectiveSteamTemperature) * 1000.0;
+      // Select the vapour side of the saturation curve, as in the duty calculation.
+      steamOutletTemperature = steamSaturationTemperature + 1.0e-6;
     }
+    double steamEnthalpy = Iapws_if97.h_pt(pMPa, steamOutletTemperature) * 1000.0;
     double feedWaterEnthalpy = Iapws_if97.h_pt(Math.max(pMPa, 0.001), feedWaterTemperature) * 1000.0;
     double minGasOutTemp = feedWaterTemperature + approachTemperature;
 
@@ -180,9 +185,56 @@ public class HRSG extends TwoPortEquipment implements CapacityConstrainedEquipme
     }
     gasOutletTemperature = gasOut.getTemperature();
 
+    updateSteamOutlet(steamOutletTemperature, steamPressure, steamFlowRate);
+    steamOutletStream.setCalculationIdentifier(id);
     outStream.setThermoSystem(gasOut);
     outStream.setCalculationIdentifier(id);
     setCalculationIdentifier(id);
+  }
+
+  /**
+   * Get the IF97 steam outlet, which retains its identity between runs and can feed a SteamTurbine.
+   *
+   * The stream has zero flow before the first run or when the HRSG produces no steam.
+   *
+   * @return steam outlet stream
+   */
+  public StreamInterface getSteamOutletStream() {
+    if (steamOutletStream == null) {
+      updateSteamOutlet(steamTemperature, steamPressure, 0.0);
+    }
+    return steamOutletStream;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public List<StreamInterface> getOutletStreams() {
+    StreamInterface steam = getSteamOutletStream();
+    return outStream == null ? Collections.singletonList(steam) : List.of(outStream, steam);
+  }
+
+  /**
+   * Publish the steam-side pressure, temperature and calculated mass flow using the same model as the heat balance.
+   *
+   * @param temperature water-side outlet temperature in K
+   * @param pressure water-side outlet pressure in bara
+   * @param massRate steam flow rate in kg/s
+   */
+  private void updateSteamOutlet(double temperature, double pressure, double massRate) {
+    SystemInterface steam = new SystemWaterIF97(temperature, pressure);
+    if (massRate > 0.0) {
+      steam.setTotalFlowRate(massRate, "kg/sec");
+    }
+    new ThermodynamicOperations(steam).TPflash();
+    if (massRate == 0.0) {
+      // Resolve the intensive water state before clearing the material inventory.
+      steam.setTotalFlowRate(0.0, "kg/sec");
+    }
+    if (steamOutletStream == null) {
+      steamOutletStream = new Stream(getName() + " steam outlet", steam);
+    } else {
+      steamOutletStream.setThermoSystem(steam);
+    }
   }
 
   /**

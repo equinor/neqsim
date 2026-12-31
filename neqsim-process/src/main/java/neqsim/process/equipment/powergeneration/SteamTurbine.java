@@ -87,10 +87,16 @@ public class SteamTurbine extends TwoPortEquipment implements CapacityConstraine
   public void run(UUID id) {
     SystemInterface inletFluid = inStream.getThermoSystem().clone();
 
+    if (inletFluid.getTotalNumberOfMoles() == 0.0) {
+      // There is no extensive enthalpy or entropy target to flash without steam.
+      inletFluid.setPressure(outletPressure);
+      publishOutlet(inletFluid, 0.0, id);
+      return;
+    }
+
     // Inlet conditions
     double inletEnthalpy = inletFluid.getEnthalpy();
     double inletEntropy = inletFluid.getEntropy();
-    inletFluid.getFlowRate("kg/sec");
 
     // Isentropic expansion: flash at outlet pressure and inlet entropy
     SystemInterface isentropicFluid = inletFluid.clone();
@@ -125,7 +131,18 @@ public class SteamTurbine extends TwoPortEquipment implements CapacityConstraine
       opsOut.TPflash();
     }
 
-    this.power = actualWork; // Watts (positive = power produced)
+    publishOutlet(outletFluid, actualWork, id);
+  }
+
+  /**
+   * Publish the turbine outlet and shaft-power result together.
+   *
+   * @param outletFluid steam-side outlet fluid
+   * @param work turbine power in W, positive for generation
+   * @param id calculation identifier
+   */
+  private void publishOutlet(SystemInterface outletFluid, double work, UUID id) {
+    this.power = work;
     getEnergyPort("shaftPower").setDuty(-power);
 
     outStream.setThermoSystem(outletFluid);

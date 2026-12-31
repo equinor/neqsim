@@ -2,11 +2,13 @@ package neqsim.process.equipment.powergeneration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.stream.Stream;
+import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermo.util.steam.Iapws_if97;
@@ -321,5 +323,87 @@ class HRSGTest {
     // Should not throw
     hrsg.setFeedWaterTemperature(333.15);
     // Should not throw
+  }
+
+  /** A connected steam turbine follows gas-turbine load changes and the IF97 duty balances. */
+  @Test
+  void testSteamOutletFollowsGasTurbineLoad() {
+    SystemSrkEos fuelFluid = new SystemSrkEos(298.15, 30.0);
+    fuelFluid.addComponent("methane", 1.0);
+    fuelFluid.setMixingRule("classic");
+    Stream fuel = new Stream("fuel", fuelFluid);
+    fuel.setFlowRate(2.0, "kg/sec");
+    GasTurbine gasTurbine = new GasTurbine("GT", fuel);
+    gasTurbine.airCompressor.setIsentropicEfficiency(0.86);
+    HRSG hrsg = new HRSG("HRSG", gasTurbine.getOutletStream());
+    StreamInterface steam = hrsg.getSteamOutletStream();
+    SteamTurbine turbine = new SteamTurbine("ST", steam);
+    turbine.setOutletPressure(1.0);
+    ProcessSystem train = new ProcessSystem();
+    train.add(fuel);
+    train.add(gasTurbine);
+    train.add(hrsg);
+    train.add(turbine);
+
+    train.run();
+    double fullFlow = steam.getFlowRate("kg/sec");
+    double fullPower = turbine.getPower();
+    assertTrue(fullFlow > 0.0);
+    assertTrue(fullPower > 0.0);
+    assertSame(steam, turbine.getInletStream());
+    assertTrue(hrsg.getOutletStreams().contains(steam));
+    assertEquals(40.0, steam.getPressure(), 1.0e-9);
+    assertEquals(hrsg.getEffectiveSteamTemperature(), steam.getTemperature(), 2.0e-6);
+    verifySteamDuty(hrsg, steam);
+
+    fuel.setFlowRate(1.0, "kg/sec");
+    train.run();
+    assertSame(steam, hrsg.getSteamOutletStream());
+    assertEquals(fullFlow * 0.5, steam.getFlowRate("kg/sec"), 1.0e-5 * fullFlow);
+    assertEquals(fullPower * 0.5, turbine.getPower(), 1.0e-5 * fullPower);
+    verifySteamDuty(hrsg, steam);
+  }
+
+  /** The same steam stream clears its mass flow and turbine duty when the gas goes cold. */
+  @Test
+  void testSteamOutletClearsOnZeroProduction() {
+    Stream gas = flueGas(505.0);
+    HRSG hrsg = new HRSG("HRSG", gas);
+    StreamInterface steam = hrsg.getSteamOutletStream();
+    SteamTurbine turbine = new SteamTurbine("ST", steam);
+    turbine.setOutletPressure(1.0);
+    ProcessSystem train = new ProcessSystem();
+    train.add(gas);
+    train.add(hrsg);
+    train.add(turbine);
+    train.run();
+    assertTrue(turbine.getPower() > 0.0);
+
+    gas.setTemperature(200.0, "C");
+    train.run();
+    assertSame(steam, hrsg.getSteamOutletStream());
+    assertEquals(0.0, steam.getFlowRate("kg/sec"), 1.0e-12);
+    assertEquals(0.0, turbine.getOutletStream().getFlowRate("kg/sec"), 1.0e-12);
+    assertEquals(0.0, turbine.getPower(), 1.0e-9);
+    assertEquals(0.0, hrsg.getHeatTransferred(), 1.0e-9);
+
+    gas.setTemperature(505.0, "C");
+    train.run();
+    assertSame(steam, hrsg.getSteamOutletStream());
+    assertTrue(turbine.getPower() > 0.0);
+  }
+
+  /**
+   * Check the steam-side duty against the HRSG's enthalpy budget at the default 60 °C feedwater condition.
+   *
+   * @param hrsg heat recovery steam generator
+   * @param steam connected IF97 steam stream
+   */
+  private void verifySteamDuty(HRSG hrsg, StreamInterface steam) {
+    double flow = steam.getFlowRate("kg/sec");
+    double feedEnthalpy = Iapws_if97.h_pt(steam.getPressure() / 10.0, 333.15) * 1000.0;
+    assertEquals(hrsg.getSteamFlowRate(), flow, 1.0e-9);
+    assertEquals(hrsg.getHeatTransferred(), steam.getThermoSystem().getEnthalpy() - flow * feedEnthalpy,
+        1.0e-6 * hrsg.getHeatTransferred());
   }
 }
