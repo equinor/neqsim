@@ -349,6 +349,16 @@ public class TwoFluidPipe extends Pipeline {
   /** Smallest share of the cell mass for which a clipped recovered velocity rejects an adaptive substep. */
   private static final double VELOCITY_LIMITER_MINIMUM_MASS_FRACTION = 0.05;
 
+  /**
+   * Largest explicit friction step in friction relaxation times. Forward Euler for {@code du/dt = -u / tau} multiplies
+   * the velocity by {@code 1 - dt / tau}, which grows with alternating sign above two relaxation times. The Runge-Kutta
+   * methods of {@link TimeIntegrator} have limits of two or more.
+   */
+  private static final double EXPLICIT_FRICTION_STABILITY_LIMIT = 2.0;
+
+  /** True from the start of a transient interval until it is complete, so a stopped interval leaves it set. */
+  private boolean transientIntervalIncomplete;
+
   /** Adaptive substeps rejected because primitive recovery would have clipped a resolved velocity. */
   private long transientVelocityLimiterRejections;
 
@@ -5667,6 +5677,7 @@ public class TwoFluidPipe extends Pipeline {
     componentConservationReports.clear();
     componentConservationTimes.clear();
     transientOutletBackflowClamped = false;
+    transientIntervalIncomplete = false;
     transientCoupledPressureMomentumFailureDetected = false;
     transientCoupledPressureMomentumCorrectionLimited = false;
     transientPressureLimitCount = 0;
@@ -7280,6 +7291,7 @@ public class TwoFluidPipe extends Pipeline {
     adaptiveMaxPressureChangeRatio = candidate.adaptiveMaxPressureChangeRatio;
     adaptiveDtFactor = candidate.adaptiveDtFactor;
     isTransientMode = candidate.isTransientMode;
+    transientIntervalIncomplete = candidate.transientIntervalIncomplete;
     lastMassBalanceReport = candidate.lastMassBalanceReport;
     lastThermalEnergyBalanceReport = candidate.lastThermalEnergyBalanceReport;
     componentTransportEnabled = candidate.componentTransportEnabled;
@@ -7357,6 +7369,7 @@ public class TwoFluidPipe extends Pipeline {
       throw new IllegalStateException("Material-wave Rusanov requires coupled pressure-momentum");
     }
     isTransientMode = true;
+    transientIntervalIncomplete = true;
     selectCoupledPressureForLiquidFullLine();
     synchronizeUpstreamCompressibleVolumePressure();
     lastConservativeEnergyReport = null;
@@ -7466,6 +7479,9 @@ public class TwoFluidPipe extends Pipeline {
     double lastRejectedValue = Double.NaN;
     double lastRejectedPreviousValue = Double.NaN;
 
+    // True for one attempt after the implicit friction step could not treat the state of the coupled route.
+    boolean keepExplicitFriction = false;
+
     while (timeRemaining > completionTolerance && stepCount < maxSubSteps) {
       stepCount++;
 
@@ -7517,6 +7533,9 @@ public class TwoFluidPipe extends Pipeline {
 
       // 3. Calculate RHS and advance solution
       final double dtFinal = dtActual;
+      final boolean implicitFriction = ownsImplicitFrictionSourceStep()
+          || !keepExplicitFriction && isFrictionTooStiffForExplicitStep(dtFinal);
+      keepExplicitFriction = false;
       final boolean captureThermalStageFluxes = includeEnergyEquation
           || enableHeatTransfer && heatTransferCoefficient > 0.0 || componentTransportEnabled
           || directElectricalHeatingPowerPerMeter > 0.0;
@@ -7595,7 +7614,7 @@ public class TwoFluidPipe extends Pipeline {
         boolean savedConservativeDrag = equations.isConservativeFrictionEnabled();
         double[][] derivative;
         try {
-          equations.setConservativeFrictionEnabled(savedConservativeDrag || ownsImplicitFrictionSourceStep());
+          equations.setConservativeFrictionEnabled(savedConservativeDrag || implicitFriction);
           derivative = equations.calcRHS(sections, dx);
         } finally {
           equations.setConservativeFrictionEnabled(savedConservativeDrag);
@@ -7800,7 +7819,25 @@ public class TwoFluidPipe extends Pipeline {
       // The conservative-energy Euler route advances wall and interfacial resistance as a passive
       // first-order source split. Total energy stays fixed; the subsequent EOS recovery
       // converts dissipated phase kinetic energy into internal energy exactly once.
-      U_new = applyConservativeFrictionSourceStep(U_new, dtFinal);
+      // The coupled isothermal route uses the same split for the steps where explicit friction is unstable.
+      if (implicitFriction) {
+        try {
+          U_new = applyConservativeFrictionSourceStep(U_new, dtFinal);
+        } catch (IllegalStateException exception) {
+          if (ownsImplicitFrictionSourceStep()) {
+            throw exception;
+          }
+          // The implicit step refuses a wall closure that adds energy, for example in counter-current slug flow.
+          // Repeat the same substep with explicit friction, which is the treatment of all other substeps.
+          logger.debug("{}: explicit friction kept for the substep at {} s: {}", getName(), simulationTime,
+              exception.getMessage());
+          keepExplicitFriction = true;
+          sections = previousSections;
+          currentStep--;
+          stepCount--;
+          continue;
+        }
+      }
 
       if (equations.isMaterialWaveRusanovEnabled() && hasValidConservativeState(U_new)) {
         TwoFluidConservationEquations.applyAcousticFaceTraction(U_new, sections, dtFinal);
@@ -8107,6 +8144,7 @@ public class TwoFluidPipe extends Pipeline {
           + lastRejectedPreviousValue);
     }
 
+    transientIntervalIncomplete = false;
     setCalculationIdentifier(id);
   }
 
@@ -8135,14 +8173,42 @@ public class TwoFluidPipe extends Pipeline {
   }
 
   /**
+   * Check if explicit friction would be unstable for this step of the coupled pressure-momentum route.
+   *
+   * <p>
+   * The acoustic step does not depend on friction. A liquid film that almost disappears, or that stops and turns, has
+   * so little momentum that friction changes its velocity in less than a millisecond. The explicit friction force then
+   * overshoots with growing amplitude: a film of 0.004 kg/m went from 0 to several hundred m/s in three steps and
+   * reversed the gas. Such a step uses the implicit friction source step instead. All other steps keep the explicit
+   * source, so their result does not change. So does a step with a state that the implicit step refuses.
+   * </p>
+   *
+   * <p>
+   * Stiff bubble drag, subcell slug forces and conservative slug tracking have their own friction treatment and are
+   * left out.
+   * </p>
+   *
+   * @param timeStep step in seconds
+   * @return true when the step is longer than the stability limit of explicit friction in at least one cell
+   */
+  private boolean isFrictionTooStiffForExplicitStep(double timeStep) {
+    if (!coupledPressureMomentumEnabled || equations.isStiffBubbleDragEnabled()
+        || equations.isConservativeSlugForceIntegrationEnabled()
+        || enableSlugTracking && slugTrackingMode == SlugTrackingMode.CONSERVATIVE_LAGRANGIAN) {
+      return false;
+    }
+    return timeStep > EXPLICIT_FRICTION_STABILITY_LIMIT * equations.calcExplicitMomentumSourceTimeStep(sections);
+  }
+
+  /**
    * Advance stiff wall and interfacial friction without changing phase inventories or conservative total energy.
    *
    * @param state post-predictor conservative cell state
    * @param timeStep accepted predictor interval in seconds
-   * @return passively damped momenta, or the unchanged state for another energy owner or an invalid trial
+   * @return passively damped momenta, or the unchanged state for an invalid trial
    */
   private double[][] applyConservativeFrictionSourceStep(double[][] state, double timeStep) {
-    if (!ownsImplicitFrictionSourceStep() || !hasValidConservativeState(state)) {
+    if (!hasValidConservativeState(state)) {
       return state;
     }
     boolean savedConservativeDrag = equations.isConservativeFrictionEnabled();
@@ -10059,13 +10125,16 @@ public class TwoFluidPipe extends Pipeline {
 
   /**
    * Screen the current transient endpoint for a gross volume mismatch above 10% or a resolved phase at its velocity
-   * recovery bound. This diagnostic does not change the step, reject the result or certify transient accuracy.
+   * recovery bound. The result is also invalid after a transient interval that stopped with an exception and kept its
+   * accepted substeps, until an interval is completed or {@link #run(UUID)} is called. A transactional interval that
+   * fails leaves the pipe at the last complete interval, so it does not change this result. This diagnostic does not
+   * change the step, reject the result or certify transient accuracy.
    *
-   * @return true if the inherited checks and both transient screens pass
+   * @return true if the inherited checks pass, the last interval is complete and both transient screens pass
    */
   @Override
   public synchronized boolean isSimulationValid() {
-    return super.isSimulationValid()
+    return super.isSimulationValid() && !transientIntervalIncomplete
         && (lastMassBalanceReport == null || (getMaximumRelativeCellVolumeResidual() <= TRANSIENT_VOLUME_ERROR_LIMIT
             && transientVelocityWarning() == null));
   }
@@ -10074,6 +10143,11 @@ public class TwoFluidPipe extends Pipeline {
   @Override
   public synchronized List<String> getSimulationValidationErrors() {
     List<String> errors = super.getSimulationValidationErrors();
+    if (transientIntervalIncomplete) {
+      errors
+          .add(getName() + ": the last transient interval stopped before it was complete. The results are for the last "
+              + "accepted substep, at " + simulationTime + " s.");
+    }
     if (lastMassBalanceReport != null) {
       double residual = getMaximumRelativeCellVolumeResidual();
       if (!Double.isFinite(residual) || residual > TRANSIENT_VOLUME_ERROR_LIMIT) {

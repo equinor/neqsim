@@ -3740,8 +3740,9 @@ public class TwoFluidConservationEquations implements Serializable {
    * by the implicit subcell split, while retaining explicitly advanced oil-water shear. This method refreshes closure
    * diagnostics but does not change conservative phase mass or momentum. A present phase with very small inertia can
    * produce an arbitrarily short relaxation time, including a stationary laminar film. No minimum phase inventory or
-   * timestep is imposed. TwoFluidPipe applies this estimate to its IMEX timestep; its explicit Euler and Runge-Kutta
-   * methods retain their acoustic CFL selection.
+   * timestep is imposed. TwoFluidPipe applies this estimate to its IMEX timestep. Its explicit Euler and Runge-Kutta
+   * methods retain their acoustic CFL selection, and the coupled pressure-momentum route uses implicit friction for
+   * steps that are too long for this estimate.
    * </p>
    *
    * @param sections current finite-volume sections
