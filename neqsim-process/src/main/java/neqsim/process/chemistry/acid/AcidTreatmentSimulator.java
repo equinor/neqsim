@@ -61,39 +61,73 @@ public class AcidTreatmentSimulator implements Serializable {
 
   // ─── Inputs ─────────────────────────────────────────────
 
+  /** Acid treatment formulation. */
   private AcidType acidType = AcidType.HCL;
+  /** Acid strength in weight percent. */
   private double acidStrengthWtPct = 15.0;
+  /** Acid volume in cubic metres. */
   private double acidVolumeM3 = 10.0;
+  /** Acid solution density in kilograms per cubic metre. */
   private double acidDensityKgM3 = 1075.0; // 15% HCl
+  /** Initial calcite scale mass in kilograms. */
   private double scaleMassKgCaCO3 = 100.0;
+  /** Initial magnesite scale mass in kilograms. */
   private double scaleMassKgMgCO3 = 0.0;
+  /** Initial ferric hydroxide scale mass in kilograms. */
   private double scaleMassKgFeOH3 = 0.0;
+  /** Treatment temperature in degrees Celsius. */
   private double temperatureC = 60.0;
+  /** Material of the contacted tubular. */
   private String tubularMaterial = "carbon_steel";
+  /** Whether a corrosion inhibitor is present in the treatment. */
   private boolean inhibitorPresent = false;
 
   // ─── Outputs ────────────────────────────────────────────
 
+  /** Stoichiometric upper bound on scale dissolution, in kilograms. */
   private double dissolvableScaleKg = 0.0;
+  /** Calculated dissolved scale mass, in kilograms. */
   private double scaleDissolvedKg = 0.0;
+  /** Fraction of the initial scale mass dissolved, in percent. */
   private double dissolutionFractionPct = 0.0;
+  /** Carbon dioxide produced by carbonate dissolution, in kilograms. */
   private double co2GeneratedKg = 0.0;
+  /** Estimated pH of the spent acid. */
   private double spentAcidPH = 0.0;
+  /** Estimated calcium concentration in the spent acid, in milligrams per litre. */
   private double spentCalciumMgL = 0.0;
+  /** Residual acid strength after reaction, in weight percent. */
   private double residualAcidWtPct = 0.0;
+  /** Screening warnings produced by the evaluation. */
   private final Map<String, String> warnings = new LinkedHashMap<String, String>();
+  /** Whether the treatment inputs have been evaluated. */
   private boolean evaluated = false;
 
   // Molar masses
+  /** Molar mass of hydrochloric acid, in grams per mole. */
   private static final double M_HCL = 36.46;
+  /** Molar mass of hydrofluoric acid, in grams per mole. */
   private static final double M_HF = 20.01;
+  /** Molar mass of acetic acid, in grams per mole. */
   private static final double M_HOAC = 60.05;
+  /** Molar mass of formic acid, in grams per mole. */
   private static final double M_HCOOH = 46.03;
+  /** Molar mass of calcium carbonate, in grams per mole. */
   private static final double M_CACO3 = 100.09;
+  /** Molar mass of magnesium carbonate, in grams per mole. */
   private static final double M_MGCO3 = 84.31;
+  /** Molar mass of ferric hydroxide, in grams per mole. */
   private static final double M_FEOH3 = 106.87;
+  /** Molar mass of carbon dioxide, in grams per mole. */
   private static final double M_CO2 = 44.01;
+  /** Molar mass of calcium, in grams per mole. */
   private static final double M_CA = 40.08;
+
+  /**
+   * Creates a simulator with default acid-treatment inputs.
+   */
+  public AcidTreatmentSimulator() {
+  }
 
   // ─── Setters ────────────────────────────────────────────
 

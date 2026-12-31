@@ -34,8 +34,10 @@ import neqsim.process.processmodel.lifecycle.ProcessSystemState;
  */
 public class AutomationRunner {
 
+  /** Strict parser for batch requests. */
   private static final Gson BATCH_JSON = new GsonBuilder().setStrictness(com.google.gson.Strictness.STRICT).create();
 
+  /** JSON serializer for automation responses. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /**
@@ -226,6 +228,13 @@ public class AutomationRunner {
     return requests;
   }
 
+  /**
+   * Checks whether a batch field is a non-empty string within its configured length limit.
+   *
+   * @param field field value to validate
+   * @param limit maximum permitted string length
+   * @return {@code true} when the field is a valid string
+   */
   private static boolean validReadField(JsonElement field, int limit) {
     return field != null && field.isJsonPrimitive() && field.getAsJsonPrimitive().isString()
         && field.getAsString().length() <= limit && !field.getAsString().trim().isEmpty();

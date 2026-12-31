@@ -2083,6 +2083,7 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
    *
    * @param history diagnostic builder
    * @param iteration one-based candidate number
+   * @param attemptKind kind of solver attempt, or {@code null} when not applicable
    * @param fraction proposed side-draw fraction
    * @param flow candidate side-draw flow
    * @param status inner solve status
@@ -4526,14 +4527,23 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
     }
   }
 
-  /** Adopt a rigorous native result from a preferred AUTO probe, retaining exact-cache ownership. */
+  /**
+   * Adopts a rigorous native result from a preferred AUTO probe, retaining exact-cache ownership.
+   *
+   * @param candidate solved candidate state from the preferred probe
+   * @param selectedSolver solver strategy used for the candidate
+   */
   void acceptPreferredAutoResidualCandidate(DistillationColumn candidate, SolverType selectedSolver) {
     acceptAutoSolverCandidate(candidate, selectedSolver);
     preferredAutoResidualWinner = true;
     naphtaliSandholmStateOwned = selectedSolver == SolverType.NAPHTALI_SANDHOLM && candidate.naphtaliSandholmStateOwned;
   }
 
-  /** Return whether the last preferred probe selected MESH rather than simultaneous correction. */
+  /**
+   * Returns whether the last preferred probe selected MESH rather than simultaneous correction.
+   *
+   * @return {@code true} when the previous preferred probe selected MESH and its state remains valid
+   */
   boolean prefersPreviousAutoMeshSolver() {
     return preferredAutoResidualWinner && autoWarmStartSolver == SolverType.MESH_RESIDUAL
         && lastSolveStatus == SolveStatus.RIGOROUS_CONVERGED && lastSolverTypeUsed == autoWarmStartSolver

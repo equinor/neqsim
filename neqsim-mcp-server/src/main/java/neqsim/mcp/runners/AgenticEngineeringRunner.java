@@ -21,6 +21,7 @@ import neqsim.util.agentic.AgenticEngineeringKernel;
  * @version 1.0
  */
 public final class AgenticEngineeringRunner {
+  /** JSON serializer configured for standard floating-point values. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /**

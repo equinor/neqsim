@@ -33,8 +33,11 @@ import neqsim.process.equipment.ProcessEquipmentInterface;
  */
 public final class ApiKnowledgeRunner {
 
+  /** JSON serializer for API inspection responses. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+  /** Maximum number of reflected methods returned by default. */
   private static final int DEFAULT_METHOD_LIMIT = 100;
+  /** Common short class names and their fully qualified NeqSim names. */
   private static final Map<String, String> COMMON_CLASSES = createCommonClasses();
 
   /**

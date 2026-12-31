@@ -7,7 +7,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Typed result with calculation provenance, uncertainty, readiness, and review state. */
+/**
+ * Typed result with calculation provenance, uncertainty, readiness, and review state.
+ *
+ * @param <T> type of the calculated value
+ */
 public final class EngineeringCalculationResult<T> implements Serializable {
   private static final long serialVersionUID = 1000L;
 
@@ -148,7 +152,11 @@ public final class EngineeringCalculationResult<T> implements Serializable {
     return result;
   }
 
-  /** Builder for a typed calculation result. */
+  /**
+   * Builder for a typed calculation result.
+   *
+   * @param <T> type of the calculated value
+   */
   public static final class Builder<T> {
     private final String calculationId;
     private final String method;

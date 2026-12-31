@@ -50,6 +50,7 @@ import com.google.gson.GsonBuilder;
  * @version 1.0
  */
 public class AgentSession implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
   /**
@@ -82,16 +83,27 @@ public class AgentSession implements Serializable {
     ABANDONED
   }
 
+  /** Unique session identifier. */
   private final String sessionId;
+  /** Name of the agent responsible for the session. */
   private final String agentName;
+  /** Short description of the engineering task. */
   private final String taskDescription;
+  /** Session start time in epoch milliseconds. */
   private final long startTimeMillis;
+  /** Session completion time in epoch milliseconds, or zero while active. */
   private long endTimeMillis;
+  /** Final outcome, or {@code null} while the session is active. */
   private Outcome outcome;
+  /** Ordered workflow phase records. */
   private final List<PhaseRecord> phases;
+  /** Tool and agent invocations recorded during the session. */
   private final List<ToolInvocation> toolInvocations;
+  /** Simulation runs recorded during the session. */
   private final List<SimulationRun> simulationRuns;
+  /** User-defined metadata associated with the session. */
   private final Map<String, String> metadata;
+  /** Failure reason recorded when the session fails. */
   private String failureReason;
 
   /**
@@ -356,6 +368,7 @@ public class AgentSession implements Serializable {
    * Record of a single workflow phase with timing.
    */
   public static class PhaseRecord implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
 
     /** The workflow phase. */
@@ -391,6 +404,7 @@ public class AgentSession implements Serializable {
    * Record of a tool invocation.
    */
   public static class ToolInvocation implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
 
     /** Name of the tool invoked. */
@@ -417,6 +431,7 @@ public class AgentSession implements Serializable {
    * Record of a simulation run.
    */
   public static class SimulationRun implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
 
     /** Description of the simulation. */

@@ -50,10 +50,14 @@ import neqsim.util.annotation.AISchemaDiscovery;
  * @version 1.0
  */
 public class AIIntegrationHelper implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
+  /** Process system exposed to the AI integration helpers. */
   private final ProcessSystem process;
+  /** Discovery service used to inspect supported APIs and schemas. */
   private final AISchemaDiscovery schemaDiscovery;
+  /** Most recent validation result, not persisted across serialization. */
   private transient ValidationResult lastValidation;
 
   /**
@@ -213,18 +217,38 @@ public class AIIntegrationHelper implements Serializable {
    * Result of a safe execution.
    */
   public static class ExecutionResult implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
 
     /** Execution status. */
     public enum Status {
-      SUCCESS, WARNING, FAILURE, ERROR
+      /** Execution completed without warnings. */
+      SUCCESS,
+      /** Execution completed with non-fatal warnings. */
+      WARNING,
+      /** Validation or process execution failed. */
+      FAILURE,
+      /** An exception prevented successful execution. */
+      ERROR
     }
 
+    /** Status of the process execution. */
     private final Status status;
+    /** Human-readable result message. */
     private final String message;
+    /** Validation details, when validation was performed. */
     private final transient ValidationResult validation;
+    /** Exception raised during execution, when applicable. */
     private final Exception exception;
 
+    /**
+     * Creates an execution result.
+     *
+     * @param status result status
+     * @param message human-readable result message
+     * @param validation validation details, when available
+     * @param exception exception raised during execution, when applicable
+     */
     private ExecutionResult(Status status, String message, ValidationResult validation, Exception exception) {
       this.status = status;
       this.message = message;
