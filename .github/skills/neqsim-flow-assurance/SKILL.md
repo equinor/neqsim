@@ -1,7 +1,7 @@
 ---
 name: neqsim-flow-assurance
 description: "Flow assurance patterns for NeqSim. USE WHEN: predicting hydrate, wax, asphaltene, CO2/H2S corrosion (NORSOK M-506), mineral scale and brine mixing, valve scale drift and remediation, sulfur S8 deposition, metal-loss screening, pipeline hydraulics, DNV-RP-F109/F105/F104/F110/F114 screening, water hammer, slug flow, thermal analysis or inhibitor dosing. Code patterns plus the governing standards for every threat."
-last_verified: "2026-12-30"
+last_verified: "2026-12-31"
 ---
 
 # Flow Assurance Analysis with NeqSim
@@ -1078,6 +1078,13 @@ for (double qgMSm3d : gasRates) {
 > trajectory from either a small residual or a completed time loop alone. Use the
 > analytical `SevereSluggingBenchmarkHarnessTest` screen and the public Tengesdal
 > evidence until the dynamic qualification gates below pass.
+>
+> **Cycle statistics from the staggered riser step.** After `configureSevereSlugging(gasVolume)` and
+> `run()`, use one long `runTransient` call, or call `setAccumulateSevereSluggingHistory(true)` first and
+> use short calls. Then read `analyzeSevereSlugging(warmUp)`. Without the setting, the analysis covers
+> only the last call. Call `clearSevereSluggingHistory()` after a change of feed rate or outlet pressure.
+> Measured 2026-12-31 on Tengesdal Test 3 (24 cells, 600 s): calls of 600, 10, 1 and 0.25 s all gave 13
+> cycles, with periods from 42.56 to 42.67 s. This does not qualify field-scale predictions.
 >
 > **Screening a gas-oil-water riser.** `evaluateSevereSluggingSystem(riserBase)` returns
 > `NOT_VALIDATED_THREE_PHASE` when a section holds both oil and water. Call

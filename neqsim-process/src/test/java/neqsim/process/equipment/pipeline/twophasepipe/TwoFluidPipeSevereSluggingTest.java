@@ -250,4 +250,149 @@ class TwoFluidPipeSevereSluggingTest {
     pipe.setDiameter(0.08);
     assertThrows(IllegalStateException.class, () -> pipe.runTransient(1.0, UUID.randomUUID()));
   }
+
+  /**
+   * Synthetic field-scale line: 2000 m flowline at -1 degree and a 100 m vertical riser with 0.2 m bore. The cells are
+   * long, so nearly every accepted step has the largest duration of 0.05 s.
+   *
+   * @return solved steady pipe
+   */
+  private static TwoFluidPipe fieldLine() {
+    double area = Math.PI * 0.2 * 0.2 / 4.0;
+    double gasRate = 1.0 * area * 1.204;
+    double oilRate = 0.25 * area * 856.0;
+    var fluid = new SystemSrkEos(298.15, 20.0);
+    fluid.addComponent("nitrogen", gasRate / 0.0280134);
+    fluid.addTBPfraction("Oil", oilRate / 0.220, 0.220, 0.856);
+    fluid.setMixingRule("classic");
+    fluid.setMultiPhaseCheck(true);
+    Stream feed = new Stream("Feed", fluid);
+    feed.setFlowRate(oilRate + gasRate, "kg/sec");
+    feed.run();
+    TwoFluidPipe pipe = new TwoFluidPipe("Field line", feed);
+    pipe.setLength(2100.0);
+    pipe.setDiameter(0.2);
+    pipe.setRoughness(2.0e-5);
+    double[] lengths = new double[30];
+    double[] elevations = new double[31];
+    for (int i = 0; i < lengths.length; i++) {
+      lengths[i] = i < 20 ? 100.0 : 10.0;
+      elevations[i + 1] = elevations[i] + lengths[i] * (i < 20 ? Math.sin(Math.toRadians(-1.0)) : 1.0);
+    }
+    pipe.setSectionLengths(lengths);
+    pipe.setCellFaceElevationProfile(elevations);
+    pipe.setOutletPressure(10.0, "bara");
+    pipe.setSteadyStateMaxWallClockTime(Double.POSITIVE_INFINITY);
+    pipe.configureSevereSlugging(20.0);
+    pipe.run();
+    return pipe;
+  }
+
+  /** The default attempt limit follows the requested duration, so one call covers a field-scale study. */
+  @Test
+  void oneLongCallCoversAFieldScaleStudy() {
+    TwoFluidPipe pipe = fieldLine();
+    pipe.runTransient(4000.0, UUID.randomUUID());
+    var balance = pipe.getLastMassBalanceReport();
+    assertEquals(4000.0, balance.getElapsedTimeSeconds(), 1.0e-8);
+    assertTrue(balance.getAcceptedSubsteps() > 50000, "the case must need more than the fixed limit");
+    assertTrue(balance.getRelativeResidual(Phase.TOTAL) < 1.0e-9);
+    assertTrue(pipe.isSimulationValid());
+    assertTrue(Double.isFinite(pipe.analyzeSevereSlugging(1000.0).maximumLiquidRateKgPerS()));
+  }
+
+  /** A configured limit always applies, and the default never falls below the fixed limit or grows without end. */
+  @Test
+  void attemptLimitScalesOnlyWhenItIsNotConfigured() {
+    TwoFluidPipe pipe = pipe(16, GAS_SPACE_M3);
+    assertEquals(50000, pipe.getMaximumTransientSubsteps());
+    assertEquals(50000, pipe.getMaximumTransientSubsteps(1.0));
+    assertEquals(1600000, pipe.getMaximumTransientSubsteps(4000.0), 1);
+    assertEquals(10000000, pipe.getMaximumTransientSubsteps(1.0e12));
+    assertThrows(IllegalArgumentException.class, () -> pipe.getMaximumTransientSubsteps(0.0));
+    assertThrows(IllegalArgumentException.class, () -> pipe.getMaximumTransientSubsteps(Double.NaN));
+    pipe.setMaximumTransientSubsteps(70);
+    assertEquals(70, pipe.getMaximumTransientSubsteps(4000.0));
+  }
+
+  /** A stop on the attempt limit must not read as a numerical failure, and a real rejection must still be named. */
+  @Test
+  void incompleteIntervalNamesItsCause() {
+    TwoFluidPipe pipe = pipe(16, GAS_SPACE_M3);
+    pipe.setMaximumTransientSubsteps(20);
+    String limit = assertThrows(IllegalStateException.class, () -> pipe.runTransient(60.0, UUID.randomUUID()))
+        .getMessage();
+    assertTrue(limit.contains("attempt limit reached (limit=20, accepted=20"), limit);
+    assertTrue(limit.contains("no attempt was rejected"), limit);
+    assertFalse(limit.contains("NaN"), limit);
+    assertEquals(20, pipe.getLastMassBalanceReport().getAcceptedSubsteps());
+
+    TwoFluidPipe blocked = pipe(16, GAS_SPACE_M3);
+    blocked.setAdaptiveMaxPressure(1.0);
+    blocked.setOutletPressure(20.0, "bara");
+    blocked.run();
+    String rejected = assertThrows(IllegalStateException.class, () -> blocked.runTransient(1.0, UUID.randomUUID()))
+        .getMessage();
+    assertTrue(rejected.contains("last rejection=staggered time step cannot advance the clock"), rejected);
+    assertFalse(rejected.contains("attempt limit reached"), rejected);
+  }
+
+  /** Several short calls give the statistics of one long call, also after a call that stopped on its limit. */
+  @Test
+  void accumulatedHistoryReproducesOneLongCall() {
+    TwoFluidPipe single = pipe(16, GAS_SPACE_M3);
+    single.runTransient(300.0, UUID.randomUUID());
+    var expected = single.analyzeSevereSlugging(20.0);
+
+    TwoFluidPipe split = pipe(16, GAS_SPACE_M3);
+    split.setAccumulateSevereSluggingHistory(true);
+    assertTrue(split.isSevereSluggingHistoryAccumulated());
+    split.setMaximumTransientSubsteps(10);
+    assertThrows(IllegalStateException.class, () -> split.runTransient(5.0, UUID.randomUUID()));
+    assertThrows(IllegalStateException.class, () -> split.analyzeSevereSlugging(0.0));
+    split.setMaximumTransientSubsteps(50000);
+    split.runTransient(5.0 - split.getSimulationTime(), UUID.randomUUID());
+    for (int call = 0; call < 58; call++) {
+      split.runTransient(5.0, UUID.randomUUID());
+    }
+    split.acceptTransientCandidate(split.prepareTransientCandidate(5.0, UUID.randomUUID(), 5));
+    assertEquals(300.0, split.getSimulationTime(), 1.0e-8);
+    var actual = split.analyzeSevereSlugging(20.0);
+    var pressure = actual.inletPressure();
+    assertEquals(expected.inletPressure().getCompletedCycleCount(), pressure.getCompletedCycleCount());
+    assertEquals(expected.liquidBlowouts(), actual.liquidBlowouts());
+    assertEquals(expected.inletPressure().getPeriodSeconds(), pressure.getPeriodSeconds(), 0.5);
+    double swing = expected.inletPressure().getMedianCyclePeakToPeak();
+    assertEquals(swing, pressure.getMedianCyclePeakToPeak(), 0.02 * swing);
+    assertEquals(expected.peakLiquidSurgeKg(), actual.peakLiquidSurgeKg(), 0.05 * expected.peakLiquidSurgeKg());
+  }
+
+  /** Statistics over two operating points have no meaning, so they are refused until the history is cleared. */
+  @Test
+  void accumulatedHistoryRefusesChangedBoundariesAndRollsBack() {
+    TwoFluidPipe pipe = pipe(16, GAS_SPACE_M3);
+    pipe.setAccumulateSevereSluggingHistory(true);
+    pipe.runTransient(5.0, UUID.randomUUID());
+    pipe.runTransient(5.0, UUID.randomUUID());
+    double maximum = pipe.analyzeSevereSlugging(7.0).maximumLiquidRateKgPerS();
+    var candidate = pipe.prepareTransientCandidate(5.0, UUID.randomUUID());
+    pipe.acceptTransientCandidate(candidate);
+    assertTrue(Double.isFinite(pipe.analyzeSevereSlugging(12.0).maximumLiquidRateKgPerS()));
+    pipe.rollbackTransientCandidate(candidate);
+    assertThrows(IllegalArgumentException.class, () -> pipe.analyzeSevereSlugging(12.0));
+    assertEquals(maximum, pipe.analyzeSevereSlugging(7.0).maximumLiquidRateKgPerS(), 0.0);
+
+    pipe.setOutletPressure(1.05, "bara");
+    pipe.runTransient(5.0, UUID.randomUUID());
+    String message = assertThrows(IllegalStateException.class, () -> pipe.analyzeSevereSlugging(1.0)).getMessage();
+    assertTrue(message.contains("changed 10.0"), message);
+    pipe.clearSevereSluggingHistory();
+    assertThrows(IllegalStateException.class, () -> pipe.analyzeSevereSlugging(0.0));
+    pipe.runTransient(5.0, UUID.randomUUID());
+    assertTrue(Double.isFinite(pipe.analyzeSevereSlugging(1.0).maximumLiquidRateKgPerS()));
+    pipe.setAccumulateSevereSluggingHistory(false);
+    pipe.runTransient(5.0, UUID.randomUUID());
+    pipe.runTransient(5.0, UUID.randomUUID());
+    assertThrows(IllegalArgumentException.class, () -> pipe.analyzeSevereSlugging(6.0));
+  }
 }

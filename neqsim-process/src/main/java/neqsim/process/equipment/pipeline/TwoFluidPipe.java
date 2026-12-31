@@ -289,6 +289,8 @@ public class TwoFluidPipe extends Pipeline {
   private boolean staggeredMomentum;
   private double additionalGasVolumeM3;
   private StaggeredPipeStep staggeredStep;
+  /** Whether successive transient calls extend one severe-slugging history. */
+  private boolean accumulateSevereSluggingHistory;
 
   /** Default closed-flow fluid-side heat-transfer coefficient in W/(m2 K). */
   private static final double DEFAULT_STAGNANT_INNER_HEAT_TRANSFER_COEFFICIENT = 50.0;
@@ -7186,6 +7188,7 @@ public class TwoFluidPipe extends Pipeline {
     staggeredMomentum = candidate.staggeredMomentum;
     additionalGasVolumeM3 = candidate.additionalGasVolumeM3;
     staggeredStep = candidate.staggeredStep;
+    accumulateSevereSluggingHistory = candidate.accumulateSevereSluggingHistory;
     length = candidate.length;
     diameter = candidate.diameter;
     roughness = candidate.roughness;
@@ -7499,12 +7502,12 @@ public class TwoFluidPipe extends Pipeline {
     double[] staggeredFeed = null;
     int rejectedSteps = 0;
     if (staggeredMomentum) {
-      if (intervalOffset == 0.0) {
-        staggeredStep.beginInterval();
-      }
       staggeredFeed = calculateInletPhaseMassFractions(getInletStream().getFluid());
       for (int phase = 0; phase < staggeredFeed.length; phase++) {
         staggeredFeed[phase] *= boundaryMassFlow;
+      }
+      if (intervalOffset == 0.0) {
+        staggeredStep.beginInterval(accumulateSevereSluggingHistory, staggeredFeed, outletPressure);
       }
     }
     // Calculate initial stable time step from the current-velocity CFL limit
@@ -7524,8 +7527,10 @@ public class TwoFluidPipe extends Pipeline {
 
     double timeRemaining = dt;
     double completionTolerance = Math.min(dt * 1.0e-12, 8.0 * Math.ulp(dt));
-    int maxSubSteps = getMaximumTransientSubsteps();
+    int maxSubSteps = getMaximumTransientSubsteps(dt);
     int stepCount = 0;
+    // True when the time step itself cannot advance the clock, which more attempts would not change.
+    boolean clockStopped = false;
     int consecutiveCoupledPressureMomentumFailures = 0;
     int lastRejectedCell = -1;
     int lastRejectedVariable = -1;
@@ -7543,6 +7548,7 @@ public class TwoFluidPipe extends Pipeline {
         dtActual = Math.min(stable, timeRemaining);
         if (!(dtActual > 0.0) || !Double.isFinite(dtActual) || simulationTime + dtActual <= simulationTime) {
           lastStepRejection = "staggered time step cannot advance the clock";
+          clockStopped = true;
           break;
         }
         if (!staggeredStep.advance(sections, staggeredFeed, outletPressure, adaptiveMaxPressure, dtActual,
@@ -7581,11 +7587,13 @@ public class TwoFluidPipe extends Pipeline {
       }
       if (!Double.isFinite(dtActual) || dtActual <= 0.0) {
         lastStepRejection = "invalid stable time step " + dtActual + " s (CFL bound=" + dtCFL + " s)";
+        clockStopped = true;
         break;
       }
       if (simulationTime + dtActual <= simulationTime) {
         lastStepRejection = "stable time step cannot advance the simulation clock: dt=" + dtActual
             + " s, simulationTime=" + simulationTime + " s, clock resolution=" + Math.ulp(simulationTime) + " s";
+        clockStopped = true;
         break;
       }
 
@@ -8213,8 +8221,15 @@ public class TwoFluidPipe extends Pipeline {
     }
 
     if (timeRemaining > completionTolerance) {
-      throw new IllegalStateException(getName() + ": transient advanced " + acceptedElapsedTime + " of requested " + dt
-          + " s after " + stepCount + " substep attempts; latest maximum relative cell-volume residual="
+      String progress = getName() + ": transient advanced " + acceptedElapsedTime + " of requested " + dt + " s after "
+          + stepCount + " substep attempts; "
+          + (clockStopped ? "" : describeAttemptLimit(maxSubSteps, acceptedSubsteps, acceptedElapsedTime));
+      if (staggeredMomentum) {
+        // The coupled pressure iteration below is not part of the staggered step, so its fields would be empty.
+        throw new IllegalStateException(progress + (rejectedSteps == 0 && !clockStopped ? "no attempt was rejected"
+            : "rejected attempts=" + rejectedSteps + ", last rejection=" + lastStepRejection));
+      }
+      throw new IllegalStateException(progress + "latest maximum relative cell-volume residual="
           + timeIntegrator.getCoupledPressureMomentumVolumeResidual() + ", tolerance="
           + timeIntegrator.getCoupledPressureMomentumRelativeVolumeTolerance() + ", iterations="
           + timeIntegrator.getCoupledPressureMomentumIterations() + "/"
@@ -8227,6 +8242,26 @@ public class TwoFluidPipe extends Pipeline {
 
     transientIntervalIncomplete = false;
     setCalculationIdentifier(id);
+  }
+
+  /**
+   * Explain that a call used all its attempts, and what the user can do about it.
+   *
+   * @param limit number of attempts allowed in the call
+   * @param accepted number of accepted attempts
+   * @param acceptedTime time covered by the accepted attempts in s
+   * @return message part that ends with a separator
+   */
+  private static String describeAttemptLimit(int limit, int accepted, double acceptedTime) {
+    StringBuilder text = new StringBuilder("attempt limit reached (limit=").append(limit).append(", accepted=")
+        .append(accepted);
+    if (accepted > 0) {
+      text.append(", mean accepted step=").append(acceptedTime / accepted).append(" s");
+    }
+    return text
+        .append("). Request a shorter interval or raise setMaximumTransientSubsteps(int) if the accepted step is "
+            + "reasonable for the mesh; ")
+        .toString();
   }
 
   /** Preserve invalid raw trials for adaptive rejection before any primitive reconstruction. */
@@ -11227,12 +11262,14 @@ public class TwoFluidPipe extends Pipeline {
   }
 
   /**
-   * Analyze the most recent complete staggered interval without rerunning the pipe or flashing intermediate states. Use
-   * a single long call to {@link #runTransient(double, UUID)} for a fixed-boundary study.
+   * Analyze the most recent complete staggered interval without rerunning the pipe or flashing intermediate states. For
+   * a study with fixed boundaries, use a single long call to {@link #runTransient(double, UUID)}, or several shorter
+   * calls after {@link #setAccumulateSevereSluggingHistory(boolean)}.
    *
-   * @param warmUpSeconds elapsed seconds to discard from the start of this interval
+   * @param warmUpSeconds elapsed seconds to discard from the start of this interval or of the accumulated history
    * @return inlet pressure cycle statistics, liquid rates and peak excess liquid mass
-   * @throws IllegalStateException if no complete staggered interval is available
+   * @throws IllegalStateException if no complete staggered interval is available, or if the feed rate or outlet
+   * pressure changed within an accumulated history
    * @throws IllegalArgumentException if warm-up is invalid or fewer than three accepted samples remain
    */
   public synchronized SluggingCycleReport analyzeSevereSlugging(double warmUpSeconds) {
@@ -11240,6 +11277,44 @@ public class TwoFluidPipe extends Pipeline {
       throw new IllegalStateException("Complete a staggered transient interval before analyzing cycles");
     }
     return staggeredStep.analyze(warmUpSeconds);
+  }
+
+  /**
+   * Choose whether {@link #analyzeSevereSlugging(double)} covers all transient calls or only the last one.
+   *
+   * <p>
+   * Off by default. When on, each {@link #runTransient(double, UUID)} call adds its accepted steps to one history, so a
+   * line that is run in short calls, for example to sample profiles or inside a process simulation, still gets cycle
+   * statistics. A change of this setting starts a new history at the next call, and {@link #run()} clears it. The
+   * history uses about 24 bytes for each accepted step.
+   * </p>
+   *
+   * @param accumulate true to analyze successive calls as one interval
+   */
+  public synchronized void setAccumulateSevereSluggingHistory(boolean accumulate) {
+    if (accumulate != accumulateSevereSluggingHistory) {
+      clearSevereSluggingHistory();
+    }
+    accumulateSevereSluggingHistory = accumulate;
+  }
+
+  /**
+   * Check whether successive transient calls extend one severe-slugging history.
+   *
+   * @return true when {@link #analyzeSevereSlugging(double)} covers more than the last call
+   */
+  public boolean isSevereSluggingHistoryAccumulated() {
+    return accumulateSevereSluggingHistory;
+  }
+
+  /**
+   * Discard the stored severe-slugging samples without changing the state of the pipe. Call this after a change of feed
+   * rate or outlet pressure, so that the statistics describe the new operating point only.
+   */
+  public synchronized void clearSevereSluggingHistory() {
+    if (staggeredStep != null) {
+      staggeredStep.clearHistory();
+    }
   }
 
   /**
@@ -12885,12 +12960,37 @@ public class TwoFluidPipe extends Pipeline {
   }
 
   /**
-   * Get the effective substep attempt budget.
+   * Get the substep attempt budget of a short transient call.
    *
    * @return configured budget, or the default of 50000 adaptive / 10000 non-adaptive attempts
+   * @see #getMaximumTransientSubsteps(double)
    */
   public int getMaximumTransientSubsteps() {
     return maximumTransientSubsteps > 0 ? maximumTransientSubsteps : (enableAdaptiveTimestepping ? 50000 : 10000);
+  }
+
+  /**
+   * Get the substep attempt budget of a transient call with a given duration.
+   *
+   * <p>
+   * A configured budget always applies. The default is a fixed number, except after {@link #configureSevereSlugging()}.
+   * That step has a known largest duration, so its default grows with the interval: 20 attempts for each step of the
+   * largest duration, at least 50000 and at most 10 million.
+   * </p>
+   *
+   * @param intervalSeconds requested duration of the call in s
+   * @return maximum number of accepted and rejected attempts
+   * @throws IllegalArgumentException if the interval is not positive and finite
+   */
+  public int getMaximumTransientSubsteps(double intervalSeconds) {
+    if (!Double.isFinite(intervalSeconds) || intervalSeconds <= 0.0) {
+      throw new IllegalArgumentException("Transient interval must be positive and finite");
+    }
+    int fixedBudget = getMaximumTransientSubsteps();
+    if (maximumTransientSubsteps > 0 || !staggeredMomentum || staggeredStep == null) {
+      return fixedBudget;
+    }
+    return staggeredStep.defaultAttemptLimit(intervalSeconds, fixedBudget);
   }
 
   /**
