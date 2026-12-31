@@ -44,8 +44,12 @@ import neqsim.process.mechanicaldesign.designstandards.LetDownSoundPower;
  */
 public class AcousticInducedVibrationScreening implements Serializable {
 
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1L;
 
+  /**
+   * Prevents instantiation of this utility class.
+   */
   private AcousticInducedVibrationScreening() {
     // utility class
   }

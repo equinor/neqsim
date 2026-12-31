@@ -38,24 +38,43 @@ import neqsim.util.unit.PressureUnit;
  * @version 1.0
  */
 public class AbsorberMechanicalDesign extends SeparatorMechanicalDesign {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+  /** Stage streams available for packed-bed hydraulic calculations. */
   private List<Separator> stages;
+  /** Vapor load from the regenerator used for packed-bed sizing. */
   private StreamInterface regeneratorVaporLoad;
+  /** Liquid load from the regenerator used for packed-bed sizing. */
   private StreamInterface regeneratorLiquidLoad;
+  /** Declared regenerator packed-bed height in metres. */
   private double regeneratorBedHeight;
+  /** Name of the selected packing preset. */
   private String packingPreset = "Mellapak-250Y";
+  /** Height equivalent to a theoretical plate in metres. */
   private double hetpM = 0.60;
+  /** Maximum design fraction of packing flood. */
   private double designFloodFraction = 0.70;
+  /** Height allowance at each packed-bed end in metres. */
   private double endAllowanceM = 2.0;
+  /** Multiplier applied to process flow for design. */
   private double designFlowFactor = 1.10;
+  /** Minimum design pressure in bara. */
   private double minimumDesignPressureBara;
+  /** Allowable shell stress in MPa. */
   private double shellAllowableStressMpa;
+  /** Shell joint efficiency used for pressure design. */
   private double shellJointEfficiency;
+  /** Whether the latest packed-column sizing completed. */
   private boolean calculated;
+  /** Calculated total packing height in metres. */
   private double packingHeight;
+  /** Name of the stage governing the packed-bed hydraulic rating. */
   private String governingStage;
+  /** Maximum calculated fraction of flood in percent. */
   private double floodingPercent;
+  /** Whether the minimum packing wetting rate is met at design throughput. */
   private boolean wettingAdequate;
+  /** Calculated packed-bed pressure drop in pascals. */
   private double packedBedPressureDropPa;
 
   /**
@@ -353,8 +372,11 @@ public class AbsorberMechanicalDesign extends SeparatorMechanicalDesign {
 
   /** Hydraulic state of one segment, including the highest absolute pressure used for its shell design. */
   private static final class HydraulicSection {
+    /** Stage or section name. */
     private final String name;
+    /** Highest stream pressure at the section in bara. */
     private final double pressureBara;
+    /** Hydraulic rating for the section. */
     private final PackingHydraulicsCalculator rating;
 
     /**
@@ -541,8 +563,11 @@ public class AbsorberMechanicalDesign extends SeparatorMechanicalDesign {
 
   /** Flow and transport properties read together from the initialized hydraulic design phase. */
   private static final class PhaseLoad {
+    /** Phase mass flow rate in kilograms per second. */
     private final double massRate;
+    /** Phase density in kilograms per cubic metre. */
     private final double density;
+    /** Phase dynamic viscosity in pascal seconds. */
     private final double viscosity;
 
     /**
@@ -592,7 +617,11 @@ public class AbsorberMechanicalDesign extends SeparatorMechanicalDesign {
     super.calculateCostEstimate();
   }
 
-  /** @return whether the latest calculation completed for the selected packing and throughput */
+  /**
+   * Returns whether the latest calculation completed for the selected packing and throughput.
+   *
+   * @return true if the latest calculation completed
+   */
   public boolean isCalculated() {
     return calculated;
   }
@@ -640,32 +669,56 @@ public class AbsorberMechanicalDesign extends SeparatorMechanicalDesign {
     return result.toString();
   }
 
-  /** @return registered metal packing name */
+  /**
+   * Returns the registered metal packing name.
+   *
+   * @return packing preset name
+   */
   public String getPackingPreset() {
     return packingPreset;
   }
 
-  /** @return active packed height in metres */
+  /**
+   * Returns the active packed height.
+   *
+   * @return packed height in metres
+   */
   public double getPackingHeight() {
     return packingHeight;
   }
 
-  /** @return model name of the stage with highest flood fraction at the selected diameter */
+  /**
+   * Returns the model name of the stage with the highest flood fraction at the selected diameter.
+   *
+   * @return governing stage name
+   */
   public String getGoverningStage() {
     return governingStage;
   }
 
-  /** @return maximum percent flooding at design throughput */
+  /**
+   * Returns the maximum percent flooding at design throughput.
+   *
+   * @return maximum flood fraction in percent
+   */
   public double getFloodingPercent() {
     return floodingPercent;
   }
 
-  /** @return whether every stage meets the packing model minimum wetting rate at design throughput */
+  /**
+   * Returns whether every stage meets the packing model minimum wetting rate at design throughput.
+   *
+   * @return true if the minimum wetting rate is met at every stage
+   */
   public boolean isWettingAdequate() {
     return wettingAdequate;
   }
 
-  /** @return cumulative packing-only pressure loss at design throughput, in pascals */
+  /**
+   * Returns the cumulative packing-only pressure loss at design throughput.
+   *
+   * @return pressure drop in pascals
+   */
   public double getPackedBedPressureDropPa() {
     return packedBedPressureDropPa;
   }

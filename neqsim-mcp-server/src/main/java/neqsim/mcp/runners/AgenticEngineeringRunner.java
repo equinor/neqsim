@@ -21,6 +21,7 @@ import neqsim.util.agentic.AgenticEngineeringKernel;
  * @version 1.0
  */
 public final class AgenticEngineeringRunner {
+  /** Serializer used to format agentic engineering runner responses. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /**

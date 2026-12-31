@@ -48,6 +48,7 @@ import com.google.gson.GsonBuilder;
  * @version 1.0
  */
 public class AgentBenchmarkSuite implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1001L;
 
   /**
@@ -82,9 +83,13 @@ public class AgentBenchmarkSuite implements Serializable {
     ADVANCED
   }
 
+  /** Descriptive name for this benchmark suite. */
   private final String suiteName;
+  /** Problems included in this benchmark suite. */
   private final List<BenchmarkProblem> problems;
+  /** Submitted values keyed by benchmark problem identifier. */
   private final Map<String, Double> submittedResults;
+  /** Submitted convergence status keyed by benchmark problem identifier. */
   private final Map<String, Boolean> submittedConvergence;
 
   /**
@@ -338,15 +343,24 @@ public class AgentBenchmarkSuite implements Serializable {
    * A single benchmark problem with expected reference solution.
    */
   public static class BenchmarkProblem implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1002L;
 
+    /** Unique identifier for the benchmark problem. */
     private final String id;
+    /** Engineering discipline category for the problem. */
     private final ProblemCategory category;
+    /** Difficulty level of the problem. */
     private final Difficulty difficulty;
+    /** Human-readable description of the expected calculation. */
     private final String description;
+    /** Unit of the expected result. */
     private final String unit;
+    /** Reference result from literature or validated simulation. */
     private final double expectedValue;
+    /** Acceptable deviation from the reference result in percent. */
     private final double tolerancePct;
+    /** Source of the reference result. */
     private final String referenceSource;
 
     /**
@@ -468,12 +482,18 @@ public class AgentBenchmarkSuite implements Serializable {
    * Result of evaluating a single benchmark problem.
    */
   public static class ProblemResult implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1003L;
 
+    /** Benchmark problem evaluated. */
     private final BenchmarkProblem problem;
+    /** Value submitted by the agent. */
     private final double actualValue;
+    /** Whether the submitted result passed the tolerance check. */
     private final boolean passed;
+    /** Short evaluation verdict. */
     private final String verdict;
+    /** Explanation of the comparison result. */
     private final String detail;
 
     /**
@@ -543,12 +563,18 @@ public class AgentBenchmarkSuite implements Serializable {
    * Aggregate report for the full benchmark suite evaluation.
    */
   public static class BenchmarkReport implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1004L;
 
+    /** Name of the evaluated benchmark suite. */
     private final String suiteName;
+    /** Per-problem evaluation results. */
     private final List<ProblemResult> results;
+    /** Number of passed problems. */
     private final int passed;
+    /** Number of failed problems. */
     private final int failed;
+    /** Number of problems not attempted. */
     private final int notAttempted;
 
     /**
