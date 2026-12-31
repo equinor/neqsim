@@ -18,27 +18,49 @@ import neqsim.process.processmodel.ProcessSystem;
  * @version 1.0
  */
 final class DynamicBoundaryScenario {
+  /** Feed stream whose boundary conditions are scheduled. */
   private StreamInterface feed;
+  /** Sample times for the boundary schedule. */
   private double[] times;
+  /** Scheduled feed pressures in bara. */
   private double[] pressures;
+  /** Scheduled feed mass flows. */
   private double[] flows;
+  /** Stream whose pressure is monitored for trip detection. */
   private StreamInterface sensor;
+  /** ESD valve controlled by the pressure trip. */
   private ESDValve valve;
+  /** Blowdown valve opened after the trip. */
   private BlowdownValve blowdown;
+  /** Recorded blowdown-valve opening history. */
   private final JsonArray blowdownOpening = new JsonArray();
+  /** Pressure trip setpoint in bara. */
   private double setpoint;
+  /** Time when the pressure trip latched, or null if not tripped. */
   private Double tripTime;
+  /** Recorded sensor pressure history. */
   private final JsonArray pressureSeries = new JsonArray();
+  /** Recorded ESD valve opening history. */
   private final JsonArray openingSeries = new JsonArray();
+  /** Recorded scheduled feed pressures. */
   private final JsonArray feedPressures = new JsonArray();
+  /** Recorded scheduled feed flows. */
   private final JsonArray feedFlows = new JsonArray();
+  /** Recorded actual feed flows. */
   private final JsonArray actualFlows = new JsonArray();
+  /** Recorded blowdown flows. */
   private final JsonArray blowdownFlows = new JsonArray();
+  /** Largest absolute deviation between scheduled and actual flow. */
   private double largestFlowDeviation;
+  /** Time of the preceding sample. */
   private double previousTime;
+  /** Accumulated blowdown mass, in kg. */
   private double blowdownMass;
+  /** Peak blowdown mass flow, in kg/hr. */
   private double blowdownPeak;
+  /** Whether blowdown opened without a nonzero flow. */
   private boolean blowdownWithoutFlow;
+  /** Name of the feed valve, when one is configured. */
   private String feedValve;
 
   /**

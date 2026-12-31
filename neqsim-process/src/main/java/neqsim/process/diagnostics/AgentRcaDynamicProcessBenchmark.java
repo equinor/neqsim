@@ -64,8 +64,11 @@ public final class AgentRcaDynamicProcessBenchmark {
   public static final int DEFAULT_WINDOW_SAMPLES = 60;
   /** Default sample interval in seconds. */
   public static final double DEFAULT_TIME_STEP_SECONDS = 1.0;
+  /** Number of transient steps used to warm up the normal process state. */
   private static final int WARMUP_STEPS = 30;
+  /** Baseline gas feed rate used in each benchmark run, in kg/hr. */
   private static final double BASE_GAS_FLOW_KG_HR = 1000.0;
+  /** Baseline liquid feed rate used in each benchmark run, in kg/hr. */
   private static final double BASE_LIQUID_FLOW_KG_HR = 100.0;
 
   /**
@@ -82,6 +85,12 @@ public final class AgentRcaDynamicProcessBenchmark {
     INLET_BLOCKAGE,
     /** Periodic out-of-phase gas/liquid feed bursts applied to the dynamic separator. */
     MULTIPHASE_SLUGGING
+  }
+
+  /**
+   * Creates a benchmark runner.
+   */
+  public AgentRcaDynamicProcessBenchmark() {
   }
 
   /**
@@ -207,6 +216,16 @@ public final class AgentRcaDynamicProcessBenchmark {
     return Collections.unmodifiableList(hypotheses);
   }
 
+  /**
+   * Runs one controlled scenario and collects its process window.
+   *
+   * @param scenario scenario to apply
+   * @param timeStepSeconds transient time step in seconds
+   * @param sampleCount number of samples in the measured window
+   * @param seedOffset offset used to seed process variation
+   * @return measured scenario run
+   * @throws IllegalArgumentException if the scenario or run dimensions are invalid
+   */
   ScenarioRun runScenario(Scenario scenario, double timeStepSeconds, int sampleCount, long seedOffset) {
     if (scenario == null) {
       throw new IllegalArgumentException("scenario must not be null");
@@ -264,6 +283,11 @@ public final class AgentRcaDynamicProcessBenchmark {
         fixture.separator.getGasOutStream().getPressure("bara"), fixture.separator.getLiquidLevel());
   }
 
+  /**
+   * Restores the baseline feed rates and valve state.
+   *
+   * @param fixture process fixture to reset
+   */
   private static void setNormalFeeds(ProcessFixture fixture) {
     fixture.gasFeed.setFlowRate(BASE_GAS_FLOW_KG_HR, "kg/hr");
     fixture.liquidFeed.setFlowRate(BASE_LIQUID_FLOW_KG_HR, "kg/hr");
@@ -271,6 +295,14 @@ public final class AgentRcaDynamicProcessBenchmark {
     fixture.inletValve.setFoulingFraction(0.0);
   }
 
+  /**
+   * Applies the requested disturbance at the current point in its progression.
+   *
+   * @param fixture process fixture to perturb
+   * @param scenario disturbance scenario
+   * @param severity normalized disturbance progression
+   * @param sampleIndex zero-based sample index
+   */
   private static void applyScenario(ProcessFixture fixture, Scenario scenario, double severity, int sampleIndex) {
     setNormalFeeds(fixture);
     switch (scenario) {
@@ -294,6 +326,12 @@ public final class AgentRcaDynamicProcessBenchmark {
     }
   }
 
+  /**
+   * Builds the process system used for one benchmark run.
+   *
+   * @param seedOffset offset used to seed process variation
+   * @return configured process fixture
+   */
   private static ProcessFixture createProcess(long seedOffset) {
     SystemPrEos gasFluid = new SystemPrEos(298.15, 35.0);
     gasFluid.addComponent("methane", 0.90);
@@ -370,6 +408,18 @@ public final class AgentRcaDynamicProcessBenchmark {
         exportSplitter, pressureTransmitter, levelTransmitter);
   }
 
+  /**
+   * Checks that the simulated process state remains within physical bounds.
+   *
+   * @param fixture process fixture to check
+   * @param pressureBara separator pressure in bara
+   * @param level separator liquid level fraction
+   * @param inletFlowKgHr separator inlet mass flow in kg/hr
+   * @param gasExportFlowKgHr gas export mass flow in kg/hr
+   * @param liquidExportFlowKgHr liquid export mass flow in kg/hr
+   * @param leakFlowKgHr leak-branch mass flow in kg/hr
+   * @throws IllegalStateException if a simulated state is not physically valid
+   */
   private static void validatePhysicalState(ProcessFixture fixture, double pressureBara, double level,
       double inletFlowKgHr, double gasExportFlowKgHr, double liquidExportFlowKgHr, double leakFlowKgHr) {
     if (!Double.isFinite(pressureBara) || pressureBara <= 0.0) {
@@ -389,18 +439,45 @@ public final class AgentRcaDynamicProcessBenchmark {
     }
   }
 
+  /**
+   * Process units and measurements used to execute a scenario.
+   */
   private static final class ProcessFixture {
+    /** Transient process system. */
     private final ProcessSystem process;
+    /** Gas feed stream. */
     private final Stream gasFeed;
+    /** Liquid feed stream. */
     private final Stream liquidFeed;
+    /** Separator inlet valve. */
     private final ThrottlingValve inletValve;
+    /** Three-phase production separator. */
     private final Separator separator;
+    /** Separator gas outlet valve. */
     private final ThrottlingValve gasOutletValve;
+    /** Separator liquid outlet valve. */
     private final ThrottlingValve liquidOutletValve;
+    /** Splitter used to impose the gas export leak scenario. */
     private final Splitter exportSplitter;
+    /** Separator pressure transmitter. */
     private final PressureTransmitter pressureTransmitter;
+    /** Separator level transmitter. */
     private final LevelTransmitter levelTransmitter;
 
+    /**
+     * Creates a fixture from the configured process and its monitored units.
+     *
+     * @param process transient process system
+     * @param gasFeed gas feed stream
+     * @param liquidFeed liquid feed stream
+     * @param inletValve separator inlet valve
+     * @param separator production separator
+     * @param gasOutletValve separator gas outlet valve
+     * @param liquidOutletValve separator liquid outlet valve
+     * @param exportSplitter gas export splitter
+     * @param pressureTransmitter separator pressure transmitter
+     * @param levelTransmitter separator level transmitter
+     */
     private ProcessFixture(ProcessSystem process, Stream gasFeed, Stream liquidFeed, ThrottlingValve inletValve,
         Separator separator, ThrottlingValve gasOutletValve, ThrottlingValve liquidOutletValve, Splitter exportSplitter,
         PressureTransmitter pressureTransmitter, LevelTransmitter levelTransmitter) {
@@ -424,13 +501,29 @@ public final class AgentRcaDynamicProcessBenchmark {
     /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
 
+    /** Scenario represented by this run. */
     private final Scenario scenario;
+    /** Measured process window from the run. */
     private final RcaProcessWindow window;
+    /** Integrated mass diverted through the leak branch, in kg. */
     private final double leakedMassKg;
+    /** Inlet valve fouling fraction at the end of the run. */
     private final double finalInletValveFoulingFraction;
+    /** Separator pressure at the end of the run, in bara. */
     private final double finalSeparatorPressureBara;
+    /** Separator liquid level fraction at the end of the run. */
     private final double finalSeparatorLevel;
 
+    /**
+     * Creates a scenario result with its measured and final process state.
+     *
+     * @param scenario scenario represented by the run
+     * @param window measured process window
+     * @param leakedMassKg integrated mass diverted through the leak branch in kg
+     * @param finalInletValveFoulingFraction final inlet-valve fouling fraction
+     * @param finalSeparatorPressureBara final separator pressure in bara
+     * @param finalSeparatorLevel final separator liquid-level fraction
+     */
     private ScenarioRun(Scenario scenario, RcaProcessWindow window, double leakedMassKg,
         double finalInletValveFoulingFraction, double finalSeparatorPressureBara, double finalSeparatorLevel) {
       this.scenario = scenario;
@@ -503,10 +596,20 @@ public final class AgentRcaDynamicProcessBenchmark {
     /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
 
+    /** Independent normal-operation training run. */
     private final ScenarioRun normalTrainingRun;
+    /** Measured run for each controlled scenario. */
     private final Map<Scenario, ScenarioRun> scenarioRuns;
+    /** Diagnosis produced for each controlled scenario. */
     private final Map<Scenario, RcaDiagnosis> diagnoses;
 
+    /**
+     * Creates a benchmark result with its training run, scenarios and diagnoses.
+     *
+     * @param normalTrainingRun independent normal-operation training run
+     * @param scenarioRuns measured runs keyed by scenario
+     * @param diagnoses diagnoses keyed by scenario
+     */
     private BenchmarkResult(ScenarioRun normalTrainingRun, Map<Scenario, ScenarioRun> scenarioRuns,
         Map<Scenario, RcaDiagnosis> diagnoses) {
       this.normalTrainingRun = normalTrainingRun;

@@ -16,9 +16,13 @@ import com.google.gson.JsonObject;
  */
 public class DiagnosticIssue {
 
+  /** Severity label for the issue. */
   private final String severity;
+  /** Machine-readable issue code. */
   private final String code;
+  /** Human-readable issue description. */
   private final String message;
+  /** Optional hint describing how to resolve the issue. */
   private final String remediation;
 
   /**

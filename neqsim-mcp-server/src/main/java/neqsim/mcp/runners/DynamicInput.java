@@ -41,12 +41,15 @@ final class DynamicInput {
   private static final List<String> SCHEDULE_SERIES = Collections
       .unmodifiableList(Arrays.asList("time_seconds", "pressure_bara", "massFlow_kg_h"));
 
+  /** Input-shape guidance for a scheduled feed boundary. */
   private static final String SCHEDULE_SHAPE = "Give one object with a feed stream name and lists of equal length, "
       + "for example {\"stream\": \"feed\", \"time_seconds\": [0, 120], \"massFlow_kg_h\": [60000, 30000]}.";
 
+  /** Input-shape guidance for controller tuning settings. */
   private static final String TUNING_SHAPE = "Give an object with kp and ti for each controller type, for example "
       + "{\"pressure\": {\"kp\": 1.0, \"ti\": 50.0}}. The types are pressure, level, flow and temperature.";
 
+  /** Input-shape guidance for transient valve events. */
   private static final String EVENTS_SHAPE = "Give a list, for example "
       + "[{\"time_seconds\": 30, \"unit\": \"XV\", \"action\": \"close\"}].";
 
@@ -56,7 +59,9 @@ final class DynamicInput {
 
   /** A request field with a missing value or a wrong JSON shape. */
   static final class InvalidField extends IllegalArgumentException {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
+    /** Suggested valid shape for the invalid field. */
     private final String remediation;
 
     /**

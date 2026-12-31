@@ -45,15 +45,25 @@ import neqsim.process.util.DynamicProcessHelper;
  * @version 1.0
  */
 final class DynamicControlPhilosophy {
+  /** JSON serializer for control configuration and history. */
   private static final Gson GSON = new GsonBuilder().serializeSpecialFloatingPointValues().create();
+  /** Process system to which control equipment is bound. */
   private final ProcessSystem process;
+  /** Dynamic helper that registers measurement and controller devices. */
   private final DynamicProcessHelper helper;
+  /** Stream ports addressable by control definitions. */
   private final Map<String, StreamInterface> ports;
+  /** Recorded controlled-equipment histories. */
   private final Map<ProcessEquipmentInterface, JsonArray> histories = new LinkedHashMap<>();
+  /** Serialized controller state history. */
   private final JsonObject controlHistory = new JsonObject();
+  /** Recycle valves used to protect compressors from surge. */
   private final Map<String, ThrottlingValve> surgeValves = new LinkedHashMap<>();
+  /** Reasons branches could not be controlled. */
   private final Map<String, String> blockedBranches = new LinkedHashMap<>();
+  /** Checked control and protection specification. */
   private final JsonObject specification;
+  /** Bound alarms and trips. */
   private final DynamicAlarmsAndTrips protection;
 
   /**
