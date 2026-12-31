@@ -12,7 +12,7 @@ See [Adsorption Isotherm Models](../thermo/adsorption_isotherms.md) for the equa
 and [Adsorption Bed](../process/equipment/adsorption_bed.md) for the equipment model.
 
 The repository regression
-[`AdsorptionCookbookDocumentationTest`](../../src/test/java/neqsim/documentation/AdsorptionCookbookDocumentationTest.java)
+[`AdsorptionCookbookDocumentationTest`](../../neqsim-process/src/test/java/neqsim/documentation/AdsorptionCookbookDocumentationTest.java)
 extracts, compiles with the Java 17 language target, enables assertions, and executes
 all three complete programs exactly as published here. Run it with:
 

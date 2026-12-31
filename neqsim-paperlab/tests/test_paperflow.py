@@ -966,7 +966,7 @@ class TestResearchScanner:
         from research_scanner import _classify_domain
 
         domain = _classify_domain(
-            "src/main/java/neqsim/thermo/system/SystemSrkEos.java"
+            "neqsim-process/src/main/java/neqsim/thermo/system/SystemSrkEos.java"
         )
         assert domain == "Thermodynamic Models"
 
@@ -975,7 +975,7 @@ class TestResearchScanner:
         from research_scanner import _classify_domain
 
         domain = _classify_domain(
-            "src/main/java/neqsim/process/equipment/pipeline/TwoFluidPipe.java"
+            "neqsim-process/src/main/java/neqsim/process/equipment/pipeline/TwoFluidPipe.java"
         )
         assert domain == "Multiphase Pipeline Flow"
 
@@ -983,7 +983,7 @@ class TestResearchScanner:
         """Unknown paths get General domain."""
         from research_scanner import _classify_domain
 
-        domain = _classify_domain("src/main/java/neqsim/util/SomeThing.java")
+        domain = _classify_domain("neqsim-process/src/main/java/neqsim/util/SomeThing.java")
         assert domain == "General"
 
     def test_classify_paper_type_method(self):
@@ -1256,7 +1256,7 @@ class TestResearchScanner:
                         "last_changed": "2026-06-01",
                         "authors": ["Dev"],
                     },
-                    "source_path": "src/main/java/neqsim/thermo/AlphaClass.java",
+                    "source_path": "neqsim-process/src/main/java/neqsim/thermo/AlphaClass.java",
                     "commit_highlights": ["Fix convergence"],
                 },
             ],
@@ -1358,7 +1358,7 @@ class TestMarkdownReport:
                         "last_changed": "2026-01-10",
                         "authors": ["dev"],
                     },
-                    "source_path": "src/main/java/neqsim/thermo/FlashCalculator.java",
+                    "source_path": "neqsim-process/src/main/java/neqsim/thermo/FlashCalculator.java",
                     "commit_highlights": ["Improve convergence"],
                 }
             ],
@@ -1410,7 +1410,7 @@ class TestMarkdownReport:
                         "last_changed": "2026-01-01",
                         "authors": [],
                     },
-                    "source_path": "src/main/java/neqsim/TestClass.java",
+                    "source_path": "neqsim-process/src/main/java/neqsim/TestClass.java",
                     "commit_highlights": [],
                 }
             ],

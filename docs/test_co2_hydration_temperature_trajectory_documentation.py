@@ -8,12 +8,12 @@ GUIDE = ROOT / "docs/chemicalreactions/co2_hydration_temperature_trajectory.md"
 PACKAGE_INDEX = ROOT / "docs/chemicalreactions/README.md"
 TRAJECTORY = (
     ROOT
-    / "src/main/java/neqsim/process/equipment/reactor/"
+    / "neqsim-process/src/main/java/neqsim/process/equipment/reactor/"
     / "AqueousCO2HydrationTrajectory.java"
 )
 JAVA_TEST = (
     ROOT
-    / "src/test/java/neqsim/process/equipment/reactor/"
+    / "neqsim-process/src/test/java/neqsim/process/equipment/reactor/"
     / "AqueousCO2HydrationTrajectoryTest.java"
 )
 

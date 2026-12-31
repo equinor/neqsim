@@ -186,7 +186,7 @@ def test_static_search_route(client):
         target[0],
     )
     require(
-        target[0].get("sourcePath", "").startswith("src/main/java/neqsim/"),
+        target[0].get("sourcePath", "").startswith("neqsim-process/src/main/java/neqsim/"),
         "source metadata drifted",
         target[0],
     )

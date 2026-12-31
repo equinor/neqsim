@@ -162,7 +162,7 @@ class SelectedPairArchiveTest(unittest.TestCase):
 
         root = (
             Path(__file__).resolve().parents[3]
-            / "src/test/resources/neqsim/thermo/mixingrule/hv-selected-pair-performance"
+            / "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-selected-pair-performance"
         )
         with zipfile.ZipFile(root / "raw.zip") as archive:
             manifest = json.loads(archive.read("execution.json"))
@@ -185,7 +185,7 @@ class SelectedPairArchiveTest(unittest.TestCase):
         """Recompute CPU counts from complete exports and verify every recording/log/native receipt hash."""
         root = (
             Path(__file__).resolve().parents[3]
-            / "src/test/resources/neqsim/thermo/mixingrule/hv-selected-pair-performance"
+            / "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/hv-selected-pair-performance"
         )
         meta = json.loads((root / "profiles.json").read_text(encoding="utf-8"))
         self.assertTrue(meta["timing_excluded_from_matrix"])

@@ -3,16 +3,16 @@ name: "[Core] Safety Source-Term Contract"
 on:
   pull_request:
     paths:
-      - "src/main/java/neqsim/process/safety/release/**"
-      - "src/main/java/neqsim/process/util/heattransfer/HorizontalCylinderNaturalConvection.java"
-      - "src/main/java/neqsim/process/dynamics/**"
-      - "src/main/java/neqsim/process/processmodel/**"
-      - "src/main/java/neqsim/process/equipment/stream/**"
-      - "src/main/java/neqsim/process/equipment/separator/**"
-      - "src/main/resources/neqsim/process/safety/release/**"
-      - "src/test/java/neqsim/process/safety/release/**"
-      - "src/test/java/neqsim/process/util/heattransfer/HorizontalCylinderNaturalConvectionTest.java"
-      - "src/test/java/neqsim/process/dynamics/DynamicCapabilityBuiltInInventoryTest.java"
+      - "neqsim-process/src/main/java/neqsim/process/safety/release/**"
+      - "neqsim-process/src/main/java/neqsim/process/util/heattransfer/HorizontalCylinderNaturalConvection.java"
+      - "neqsim-process/src/main/java/neqsim/process/dynamics/**"
+      - "neqsim-process/src/main/java/neqsim/process/processmodel/**"
+      - "neqsim-process/src/main/java/neqsim/process/equipment/stream/**"
+      - "neqsim-process/src/main/java/neqsim/process/equipment/separator/**"
+      - "neqsim-process/src/main/resources/neqsim/process/safety/release/**"
+      - "neqsim-process/src/test/java/neqsim/process/safety/release/**"
+      - "neqsim-process/src/test/java/neqsim/process/util/heattransfer/HorizontalCylinderNaturalConvectionTest.java"
+      - "neqsim-process/src/test/java/neqsim/process/dynamics/DynamicCapabilityBuiltInInventoryTest.java"
       - "docs/process/safety/**"
       - "devtools/validate_source_term_contract.py"
       - "neqsim-mcp-server/src/main/java/**"
@@ -54,13 +54,14 @@ jobs:
           SOURCE_TERM_TESTS: DynamicCapabilityBuiltInInventoryTest,HorizontalCylinderNaturalConvectionTest,PipeExternalConvectionTest,PipeInternalConvectionTest,RealGasPipeDecompressionTest,ReleaseFlowModelTest,ReleaseFlowFlashingTest,ReleaseFlowAdapterTest,EquilibriumSelectedSolidReleaseModelTest,IdealGasFannoPipeReleaseModelTest,DriftFluxHomogeneousEquilibriumReleaseModelTest,FiniteRateDriftFluxReleaseModelTest,ComponentSelectiveFiniteRateReleaseModelTest,RanzMarshallFiniteRateReleaseModelTest,PredictiveBubbleTransferZoneReleaseModelTest,ReleaseInventoryTest,ReleaseInventoryVuRefinementTest,ReleaseInventoryCpaIsolationTest,LeakModelTest,SourceTermFrameTest,ReleaseQualificationDecisionTest,SourceTermSessionTest,ReleaseFlowEnsembleTest,ReleaseFlowBenchmarkTest,HomogeneousEquilibriumExternalBenchmarkTest,HomogeneousEquilibriumDenseCo2BenchmarkTest,HomogeneousEquilibriumRichardsonBenchmarkTest
         run: |
           bash devtools/run_spotless.sh check
-          ./mvnw -B -ntp -pl :neqsim-process -Dtest="$SOURCE_TERM_TESTS" -Dsurefire.failIfNoSpecifiedTests=true test
+          # Run slow-tagged members of the selected classes as well; they are part of this contract.
+          ./mvnw -B -ntp -pl :neqsim-process -Dtest="$SOURCE_TERM_TESTS" -DexcludedTestGroups= -Dsurefire.failIfNoSpecifiedTests=true test
           python3 - <<'PY'
           import os
           import pathlib
           import xml.etree.ElementTree as ET
 
-          reports = pathlib.Path("target/surefire-reports")
+          reports = pathlib.Path("neqsim-process/target/surefire-reports")
           selected = os.environ["SOURCE_TERM_TESTS"].split(",")
           for name in selected:
               matches = list(reports.glob("TEST-*." + name + ".xml"))
@@ -85,7 +86,7 @@ jobs:
         with:
           name: safety-source-term-validation
           path: |
-            target/surefire-reports/
+            neqsim-process/target/surefire-reports/
             target/source-term-contract-fixtures/
             target/source-term-benchmarks/
           retention-days: 14

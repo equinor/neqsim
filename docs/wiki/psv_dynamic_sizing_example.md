@@ -163,9 +163,9 @@ You can modify the following parameters to study different scenarios:
 
 ## Related Examples
 
-- [Separator Test](../../src/test/java/neqsim/process/equipment/separator/SeparatorTest.java)
-- [Throttling Valve Test](../../src/test/java/neqsim/process/equipment/valve/ThrottlingValveTest.java)
-- [Process System Transient Test](../../src/test/java/neqsim/process/processmodel/ProcessSystemRunTransientTest.java)
+- [Separator Test](../../neqsim-process/src/test/java/neqsim/process/equipment/separator/SeparatorTest.java)
+- [Throttling Valve Test](../../neqsim-process/src/test/java/neqsim/process/equipment/valve/ThrottlingValveTest.java)
+- [Process System Transient Test](../../neqsim-process/src/test/java/neqsim/process/processmodel/ProcessSystemRunTransientTest.java)
 
 ## References
 

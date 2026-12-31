@@ -104,10 +104,10 @@ public class FlashRunner {
 
   /** What to do when ice or dry ice is missing in a result. */
   static final String SOLID_ADVICE = "Set solidPhaseCheck to \"water\" for ice or \"CO2\" for dry ice in the fluid to "
-      + "calculate the solid. The isentropic step of a compressor or expander is still without solid";
+      + "calculate the solid";
 
   /** Flash types that can look for a solid. */
-  private static final List<String> SOLID_FLASH_TYPES = List.of("TP", "PH");
+  private static final List<String> SOLID_FLASH_TYPES = List.of("TP", "PH", "PS");
 
   /** Flash types that find the stable phases at a given state, where a third phase can exist. */
   private static final List<String> STATE_FLASH_TYPES = Collections
@@ -683,7 +683,7 @@ public class FlashRunner {
     }
     if (!SOLID_FLASH_TYPES.contains(flashType)) {
       throw new IllegalArgumentException("solidPhaseCheck can be used with flash type "
-          + String.join(" and ", SOLID_FLASH_TYPES) + ", not with " + flashType);
+          + String.join(", ", SOLID_FLASH_TYPES) + ", not with " + flashType);
     }
     if (fluid.hasIons() || fluid instanceof SystemPCSAFT) {
       throw new IllegalArgumentException("solidPhaseCheck can not be used with ions or with PCSAFT");

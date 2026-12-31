@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "process" / "equipment" / "absorbers.md"
 SIMPLE_SOURCE = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "main"
     / "java"
     / "neqsim"
@@ -20,7 +20,7 @@ SIMPLE_SOURCE = (
 ABSORPTION_SOURCE = SIMPLE_SOURCE.with_name("AbsorptionColumn.java")
 DISTILLATION_SOURCE = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "main"
     / "java"
     / "neqsim"
@@ -32,7 +32,7 @@ DISTILLATION_SOURCE = (
 STRIPPING_SOURCE = SIMPLE_SOURCE.with_name("StrippingColumn.java")
 ABSORPTION_TEST = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"

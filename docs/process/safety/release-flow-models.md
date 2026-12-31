@@ -363,7 +363,7 @@ solid/hydrate checks, real-gas departure, phase change, friction, heat transfer 
 friction factor 0.002; the published analytical boundary is Mach 1 at the exit.
 
 The repository retains the converted SI inputs in
-`src/test/resources/neqsim/process/safety/release/nasa-gfssp-fanno-2007.csv`. A test independently
+`neqsim-process/src/test/resources/neqsim/process/safety/release/nasa-gfssp-fanno-2007.csv`. A test independently
 converts the published inlet state to the reservoir stagnation boundary required by the API,
 requires a choked exit, checks the exit Mach number, and limits inlet mass-flux error to 1%. It
 writes the expected value, calculated value and relative error to

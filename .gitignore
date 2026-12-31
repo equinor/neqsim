@@ -69,7 +69,7 @@ nbdist/
 
 # End of https://www.gitignore.io/api/java,maven,netbeans
 /bin/
-src/main/java/neqsim/util/database/NeqSimDataBase2.java
+neqsim-process/src/main/java/neqsim/util/database/NeqSimDataBase2.java
 exportJacoco/
 
 neqsim.iml
@@ -101,8 +101,8 @@ html/
 latex/
 eclipse_dictionary.txt
 
-src/main/**/*.png
-src/main/**/*.gif
+neqsim-process/src/main/**/*.png
+neqsim-process/src/main/**/*.gif
 
 # Java Flight Recorder profiler dumps
 *.jfr

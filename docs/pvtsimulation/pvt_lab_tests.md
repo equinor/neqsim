@@ -35,7 +35,7 @@ gas-oil state. The legacy `getViscosity()` reports single-phase viscosity and Na
 in multiphase states. Their existing behavior is preserved. The named oil
 accessors reuse the physical-property initialization already performed at each
 pressure and require no additional flash calculations. Regression evidence:
-[`ConstantMassExpansionOilPropertiesTest`](../../src/test/java/neqsim/pvtsimulation/simulation/ConstantMassExpansionOilPropertiesTest.java).
+[`ConstantMassExpansionOilPropertiesTest`](../../neqsim-process/src/test/java/neqsim/pvtsimulation/simulation/ConstantMassExpansionOilPropertiesTest.java).
 
 `addTBPfraction` and `addPlusFraction` preserve `+` in a pseudo-component label when
 they append the internal `_PC` suffix, for example `C20+_PC`. However, the default Pedersen
@@ -207,7 +207,7 @@ The legacy `setTemperaturesAndPressures(temperaturesK, pressuresBara)` also sets
 pressure schedule used by `runCalc`, replacing any earlier schedule. `runCalc` remains
 isothermal: use `setTemperature` for its common temperature; the temperature array
 is used by `runTuning`. Regression evidence:
-[`ConstantVolumeDepletionTest`](../../src/test/java/neqsim/pvtsimulation/simulation/ConstantVolumeDepletionTest.java).
+[`ConstantVolumeDepletionTest`](../../neqsim-process/src/test/java/neqsim/pvtsimulation/simulation/ConstantVolumeDepletionTest.java).
 
 `calculateGasDensityQC()` evaluates $\rho_g = P M_g / (Z R T)$ with the gas molar mass recorded at
 each depletion step and the test temperature converted to kelvin from the unit passed to
@@ -228,7 +228,7 @@ same volume basis as relative volume. At fixed temperature and composition the P
 shift is independent of pressure, so the translated compressibility in 1/bar equals
 the EOS compressibility times the ratio of EOS to translated volume. A central
 difference of log density versus pressure checks this independently. Multiphase rows
-return NaN. See [the CCE regressions](../../src/test/java/neqsim/pvtsimulation/simulation/ConstantMassExpansionTest.java).
+return NaN. See [the CCE regressions](../../neqsim-process/src/test/java/neqsim/pvtsimulation/simulation/ConstantMassExpansionTest.java).
 
 After initializing physical properties, use `phase.getCorrectedIsothermalCompressibility()`
 for this translated value. The original `phase.getIsothermalCompressibility()` remains
@@ -297,7 +297,7 @@ gives smaller standard volumes and Rs, typically by less than 1 %.
 In NeqSim 3.29.0 and earlier the gas gravity was divided by 28.0 g/mol (3.4 % high), DL Z and Bg and the
 CCE relative volume used the uncorrected EoS volume, and DL Rs mixed the two standard-gas
 conventions (equinor/neqsim#5195). Regression evidence:
-[`PvtVolumeConventionsTest`](../../src/test/java/neqsim/pvtsimulation/simulation/PvtVolumeConventionsTest.java).
+[`PvtVolumeConventionsTest`](../../neqsim-process/src/test/java/neqsim/pvtsimulation/simulation/PvtVolumeConventionsTest.java).
 
 `RegressionParameter.VOLUME_SHIFT_C7PLUS` multiplies the effective Peneloux shift of every
 plus and TBP fraction, whether it comes from the default Rackett correlation, a dimensionless
@@ -331,7 +331,7 @@ by density at their own conditions, including the configured volume translation.
 **Migration from 3.31.0.** The earlier calculation used raw EOS oil volumes and real-gas
 volumes at standard conditions. Recheck fitted GOR and Bo targets, including sequential
 MCP `separatorTest` results. Disabling volume correction removes the oil shift while
-retaining the standard gas convention. See the [four-stage PR regression](../../src/test/java/neqsim/pvtsimulation/simulation/SeparatorTestTest.java).
+retaining the standard gas convention. See the [four-stage PR regression](../../neqsim-process/src/test/java/neqsim/pvtsimulation/simulation/SeparatorTestTest.java).
 
 For named stages, reservoir-condition handling,
 stock-tank results, and cumulative GOR, prefer `MultiStageSeparatorTest`; see the
@@ -371,7 +371,7 @@ Rs and Bo for the same oil. Use `SeparatorTest` when the oil passes separators b
 
 **Migration from 3.32.0.** `getGOR()` was the free gas at the point, which is zero above the bubble
 point and rises when the pressure falls, and Bo was zero without free gas. Do not compare the
-two. Evidence: [`GORTest`](../../src/test/java/neqsim/pvtsimulation/simulation/GORTest.java).
+two. Evidence: [`GORTest`](../../neqsim-process/src/test/java/neqsim/pvtsimulation/simulation/GORTest.java).
 
 ### Swelling tests
 

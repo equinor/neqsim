@@ -1,7 +1,7 @@
 ---
 name: neqsim-engineering-design-package
 description: "Guides agents through NeqSim EngineeringProject, EngineeringDesignLoop, PidDesignSynthesizer, DexpiEngineeringExporter, EngineeringDeliverableCompiler, and EngineeringApprovalLedger. USE WHEN: building a governed engineering design basis, producing equipment datasheets and weight registers, iterating equipment design modules over cases, synthesizing and checking P&IDs, exporting DEXPI or CFIHOS handovers, validating package numerics, assessing change impact, or recording review decisions."
-last_verified: "2026-12-29"
+last_verified: "2026-12-30"
 ---
 
 # Engineering Design Package
@@ -21,8 +21,11 @@ Run stages in this order:
    running a partial model. On success run the returned process separately and check closure and convergence.
    Treat the tear pressure as an initial guess. Supply an independent absolute pressure setting in each
    return loop. Check active mixer inlet pressures, valve drops and compressor direction after case overlays.
+   With a partial register, supply canonical inlets and inspect `engineeringIntake.wiringSource`
+   (`EXPLICIT_INLETS`). Check the tap and stream evidence for any supplied measurements. An omitted
+   indicator alone provides no reading and does not establish drawing completeness.
    With a complete merged material register, use `SteadyStateIntake.prepareFromGraph` on the template and
-   the original case sheet. Preserve the declared mixer order and validate `materialPaths` and `measurements`.
+   the original case sheet. Confirm `wiringSource=REGISTER`. Preserve the declared mixer order and validate `materialPaths` and `measurements`.
    For controlled-line taps, inspect `measurementEvidence` and follow the segment IDs back to material edges.
    Resolve a conflicting line source or equipment class in the register before preparing the case again.
    Check the reported node and direct edge when a line, boundary, segment or endpoint conflicts with

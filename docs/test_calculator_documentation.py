@@ -8,26 +8,26 @@ REPOSITORY_ROOT = DOCS_DIR.parent
 GUIDE = DOCS_DIR / "process" / "equipment" / "util" / "calculators.md"
 PROCESS_OVERVIEW = DOCS_DIR / "process" / "README.md"
 CALCULATOR = (
-    REPOSITORY_ROOT / "src/main/java/neqsim/process/equipment/util/Calculator.java"
+    REPOSITORY_ROOT / "neqsim-process/src/main/java/neqsim/process/equipment/util/Calculator.java"
 )
 CALCULATOR_LIBRARY = (
     REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/equipment/util/CalculatorLibrary.java"
+    / "neqsim-process/src/main/java/neqsim/process/equipment/util/CalculatorLibrary.java"
 )
-SETTER = REPOSITORY_ROOT / "src/main/java/neqsim/process/equipment/util/Setter.java"
+SETTER = REPOSITORY_ROOT / "neqsim-process/src/main/java/neqsim/process/equipment/util/Setter.java"
 SET_POINT = (
-    REPOSITORY_ROOT / "src/main/java/neqsim/process/equipment/util/SetPoint.java"
+    REPOSITORY_ROOT / "neqsim-process/src/main/java/neqsim/process/equipment/util/SetPoint.java"
 )
 MOLE_FRACTION = (
     REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/equipment/util/MoleFractionControllerUtil.java"
+    / "neqsim-process/src/main/java/neqsim/process/equipment/util/MoleFractionControllerUtil.java"
 )
 GRAPH_BUILDER = (
     REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/processmodel/graph/ProcessGraphBuilder.java"
+    / "neqsim-process/src/main/java/neqsim/process/processmodel/graph/ProcessGraphBuilder.java"
 )
 RECYCLE_REGRESSION = (
-    REPOSITORY_ROOT / "src/test/java/neqsim/process/processmodel/"
+    REPOSITORY_ROOT / "neqsim-process/src/test/java/neqsim/process/processmodel/"
     "CalculatorRecycleHybridExecutionTest.java"
 )
 

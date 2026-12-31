@@ -44,6 +44,7 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+          cache-read-only: true
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -76,7 +77,7 @@ jobs:
           from pathlib import Path
 
           groups = (
-              ("target/surefire-reports", os.environ["CORE_CONTRACT_TEST"]),
+              ("neqsim-process/target/surefire-reports", os.environ["CORE_CONTRACT_TEST"]),
               ("neqsim-mcp-server/target/surefire-reports", os.environ["MCP_CONTRACT_TESTS"]),
               ("neqsim-mcp-server/target/surefire-reports", os.environ["SERVER_CONTRACT_TEST"]),
           )
@@ -232,7 +233,7 @@ jobs:
         with:
           name: mcp-java-contract-reports
           path: |
-            target/surefire-reports/TEST-*.xml
+            neqsim-process/target/surefire-reports/TEST-*.xml
             neqsim-mcp-server/target/surefire-reports/TEST-*.xml
             neqsim-mcp-server/target/surefire-reports/TEST-*.xml
           if-no-files-found: warn

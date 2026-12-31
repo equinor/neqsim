@@ -4,7 +4,7 @@ description: "Overview of NeqSim's seven foundational thermodynamic, property, f
 ---
 
 
-This page groups NeqSim into seven foundational module areas. Each area maps to one or more packages under `src/main/java/neqsim`; process safety is a cross-cutting capability implemented primarily inside the process hierarchy.
+This page groups NeqSim into seven foundational module areas. Each area maps to one or more packages under `neqsim-process/src/main/java/neqsim`; process safety is a cross-cutting capability implemented primarily inside the process hierarchy.
 
 ## Thermodynamic routines
 - **Location:** `thermo` and `thermodynamicoperations`

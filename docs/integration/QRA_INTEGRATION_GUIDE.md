@@ -29,7 +29,7 @@ limitations, the [release-flow model guide](../process/safety/release-flow-model
 The following complete Java 17 program owns one reproducible screening case. It creates a gas inventory, runs the
 bounded `LeakModel` transient, asserts the returned contract, and writes the actual `SourceTermResult` CSV and JSON.
 The literal fence is compiled and run with assertions enabled by
-[`QraIntegrationGuideDocumentationTest`](../../src/test/java/neqsim/documentation/QraIntegrationGuideDocumentationTest.java).
+[`QraIntegrationGuideDocumentationTest`](../../neqsim-process/src/test/java/neqsim/documentation/QraIntegrationGuideDocumentationTest.java).
 
 <!-- qra-example: gas-source-term -->
 

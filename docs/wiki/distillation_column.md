@@ -7,7 +7,7 @@ description: "Mathematical model, solver implementations, automatic solver selec
 
 This document describes the mathematical model and solver implementations that power the
 `DistillationColumn` class in NeqSim. The implementation is centered on
-`src/main/java/neqsim/process/equipment/distillation/DistillationColumn.java` and the
+`neqsim-process/src/main/java/neqsim/process/equipment/distillation/DistillationColumn.java` and the
 package-local solver and residual helper classes in the same package.
 
 ## Governing equations

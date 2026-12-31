@@ -499,7 +499,7 @@ fugacity equality before using a trial in a pressure root. Check that changing
 the finite gas-reservoir size leaves the matched result unchanged. Use `init(1)`
 for fixed-T/P fugacities, retaining accuracy deviations as evidence.
 See `KClCO2SolubilityReferenceAssessmentTest` and the
-[benchmark notes](../../../src/test/resources/data/chemistry_benchmarks/co2_kcl_hydrate_dholabhai1993.md).
+[benchmark notes](../../../neqsim-process/src/test/resources/data/chemistry_benchmarks/co2_kcl_hydrate_dholabhai1993.md).
 
 For H2 and methane, run `NeutralGasBrineQualificationAssessmentTest` and retain its absolute-solubility,
 pure-water-reference and salt-effect reports separately. The ELEGANCY, Morrison–Billett and Eucken–Hertzberg

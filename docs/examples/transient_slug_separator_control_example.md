@@ -75,7 +75,7 @@ reference output for this example, so this page does not assert particular
 level or pressure extrema.
 
 The source file lives in the repository `examples/` tree rather than the
-standard Maven `src/main/java` tree. Run its `main` method with the NeqSim
+standard Maven `neqsim-process/src/main/java` tree. Run its `main` method with the NeqSim
 project runtime classpath, for example from an IDE configured for the checkout.
 The standard Maven test lifecycle does not currently execute this example. The
 hermetic documentation contract protects the page's source constants,

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import com.google.gson.JsonArray;
@@ -410,6 +411,7 @@ class ColabProcessRegressionTest {
   }
 
   /** A converged column gives a clean reply, and a column that stopped early gives a warning, not a failure. */
+  @Tag("slow")
   @Test
   void columnVerdictFollowsItsSolveStatus() {
     JsonObject converged = runWithVerdict(depropanizer(16.5, 2.5), "passed");
@@ -530,6 +532,7 @@ class ColabProcessRegressionTest {
   }
 
   /** A sweep of the reflux ratio must give both duties. */
+  @Tag("slow")
   @Test
   void refluxSweepGivesTheDuties() {
     JsonObject study = JsonParser.parseString(ParametricStudyRunner.run("{\"baseProcess\":"
