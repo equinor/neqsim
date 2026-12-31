@@ -966,6 +966,13 @@ with the reset (`TwoFluidPipeFrozenCompositionDensityTest`). The default describ
 exchange no mass; when gas dissolving into oil matters over the pack-up time, enable mass transfer
 or component transport and say which was used.
 
+A low rate in a hilly line drains the downhill film almost completely. Friction on such a film is too stiff
+for the acoustic substep, so this route uses implicit friction for those substeps by itself
+(`TwoFluidPipeStiffFrictionTest`). NeqSim 3.32.0 does not have this: the run stops with `velocity limiter
+engaged` and a liquid at several hundred m/s. Catch the `IllegalStateException` of `runTransient` and check
+`isSimulationValid()`, which is false after a stopped interval. A completed low-rate run shows numerical
+stability only. Repeat it on a finer mesh before you use slug volumes or peak rates.
+
 In a rising cell the regime detector requires a void fraction below 0.52 for bubble flow
 (`FlowRegimeNearDryRiserTest`). A near-dry closed riser top can still change regime when its gas
 velocity changes sign. Measured 2026-11-22 on a 15.6 km tie-back packing to 232 barg with the default

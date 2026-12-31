@@ -2553,6 +2553,12 @@ and `getSimulationValidationErrors()` reports the maximum error. This is a coars
 threshold. Smaller errors can still matter. The check leaves the solver, its convergence
 tolerances and the boundary fluxes unchanged. A fresh steady run clears the transient screen.
 
+If a transient interval stops with an exception, `isSimulationValid()` is false and the errors give
+the time of the last accepted substep. The profiles are then for that time, and not for the end of
+the interval. The next complete interval or a new steady run clears this. With
+`setTransactionalTransientEnabled(true)`, a failed interval leaves the pipe at the last complete one,
+so its validity does not change.
+
 A small volume error can still accompany clipped phase velocities. For legacy primitive
 recovery the same validity check also flags a phase at its velocity bound when it carries at
 least 5% of the cell mass. The bounds are 100 m/s for gas and 50 m/s for oil and water in
@@ -4241,8 +4247,24 @@ explicit drag timescale. A stationary 1 mm bore containing 1 Pa s oil at 800 kg/
 0.003333 s acoustically over a 10 m cell, while the local wall-relaxation estimate with the same
 CFL factor is 0.0000125 s. Applying the source bound globally in a review experiment caused three
 of the five coupled Tengesdal progress cases to fail: the implicit-subcell case exhausted 50,000
-attempts after advancing only 0.041457 s of a requested 0.1 s interval. The extension is deferred
-pending a qualified implicit treatment of the remaining mean-cell drag.
+attempts after advancing only 0.041457 s of a requested 0.1 s interval. The source estimate therefore
+does not limit the step.
+
+On the coupled pressure-momentum route it selects the friction treatment instead. When a substep is
+longer than two relaxation times in any cell, explicit friction is unstable there. Wall, gas-liquid and
+oil-water friction of that substep are then advanced by the implicit source step of the
+conservative-energy route, with the same closures. Other substeps keep the explicit source and give the
+same result as before. The implicit step refuses a wall closure that adds energy, for example in
+counter-current slug flow; that substep is repeated with explicit friction. The choice is made once per substep, also for the Runge-Kutta methods, where the
+implicit step is first order in time. Stiff bubble drag, subcell slug forces and conservative Lagrangian
+slug tracking keep their own treatment, and so does the default route without pressure coupling.
+
+`TwoFluidPipeStiffFrictionTest` covers low-rate lines with constant boundaries
+([Colab issue 1052](https://github.com/EvenSol/NeqSim-Colab/issues/1052)). In a 3 km hilly line with
+30 t/h of gas and condensate, a film that had almost drained away reached 435 m/s after 1096 s and
+stopped the run. It now completes 1500 s. This is numerical stability only: the slugging in such a line
+is not compared with measurements.
+
 A vanishing laminar liquid film can
 have an arbitrarily short drag-relaxation time, including at zero velocity. An implicit drag
 treatment is needed to resolve this stiffness without an artificial phase-inventory or timestep
