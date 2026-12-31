@@ -76,21 +76,41 @@ import com.google.gson.JsonObject;
  * @version 1.0
  */
 public final class EvidenceSynthesis implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
   /** Schema version emitted in {@link #toJson()}. */
   public static final String SCHEMA_VERSION = "1.0";
 
+  /** Registered hypothesis identifiers and descriptions, in insertion order. */
   private final Map<String, String> hypotheses = new LinkedHashMap<String, String>();
+  /** Evidence items attached to registered hypotheses. */
   private final List<Evidence> evidence = new ArrayList<Evidence>();
 
-  /** Immutable record of one evidence item attached to a hypothesis. */
+  /**
+   * Creates an empty evidence synthesis engine.
+   */
+  public EvidenceSynthesis() {
+  }
+
+  /**
+   * Immutable record of one evidence item attached to a hypothesis.
+   *
+   * @author NeqSim
+   * @version 1.0
+   */
   private static final class Evidence implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1L;
+    /** Identifier of the hypothesis this evidence evaluates. */
     private final String hypothesisId;
+    /** Normalized label for the evidence source type. */
     private final String sourceType;
+    /** Whether the evidence supports rather than contradicts the hypothesis. */
     private final boolean supporting;
+    /** Evidence strength in the inclusive range from zero to one. */
     private final double strength;
+    /** Human-readable rationale for the evidence. */
     private final String note;
 
     /**
@@ -111,17 +131,32 @@ public final class EvidenceSynthesis implements Serializable {
     }
   }
 
-  /** Ranked result for a single hypothesis after synthesis. */
+  /**
+   * Ranked result for a single hypothesis after synthesis.
+   *
+   * @author NeqSim
+   * @version 1.0
+   */
   public static final class RankedHypothesis implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1L;
+    /** Unique identifier of the hypothesis. */
     private final String id;
+    /** Human-readable hypothesis description. */
     private final String description;
+    /** Supporting strength minus contradicting strength. */
     private final double netScore;
+    /** Sum of supporting evidence strengths. */
     private final double supportPoints;
+    /** Sum of contradicting evidence strengths. */
     private final double contradictPoints;
+    /** Distinct evidence source types supporting the hypothesis. */
     private final List<String> supportingSources;
+    /** Distinct evidence source types contradicting the hypothesis. */
     private final List<String> contradictingSources;
+    /** Confidence category assigned during synthesis. */
     private final String confidence;
+    /** One-based position in the ranked result list. */
     private final int rank;
 
     /**

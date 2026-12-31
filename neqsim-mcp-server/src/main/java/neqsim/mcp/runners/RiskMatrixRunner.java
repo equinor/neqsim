@@ -38,8 +38,10 @@ public final class RiskMatrixRunner {
   private static final int MAX_NAME_LENGTH = 256;
   /** Maximum trimmed mitigation-text length. */
   private static final int MAX_MITIGATION_LENGTH = 2048;
+  /** JSON serializer configured for readable output and special floating-point values. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
+  /** Creates a utility class with static operations only. */
   private RiskMatrixRunner() {
   }
 

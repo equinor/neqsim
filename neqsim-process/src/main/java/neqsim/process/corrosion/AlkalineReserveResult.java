@@ -39,22 +39,52 @@ import com.google.gson.GsonBuilder;
  * @see AmineBufferedPH#calculateAlkalineReserve(double, double)
  */
 public class AlkalineReserveResult implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1L;
 
+  /** Amine species used to evaluate the buffer. */
   private final BufferAmine amine;
+
+  /** Laboratory pH as measured. */
   private final double measuredPH;
+
+  /** Temperature at which the laboratory pH was measured, in degrees Celsius. */
   private final double measurementTemperatureC;
+
+  /** Process operating temperature, in degrees Celsius. */
   private final double operatingTemperatureC;
+
+  /** Amine pKa at the measurement temperature. */
   private final double pKaAtMeasurement;
+
+  /** Laboratory pH at the zero-operating-margin end point. */
   private final double measuredPHAtZeroMargin;
+
+  /** Free-base fraction at the measured pH. */
   private final double freeBaseFractionAsFound;
+
+  /** Free-base fraction at the zero-margin end point. */
   private final double freeBaseFractionAtZeroMargin;
+
+  /** Fraction of the usable reserve already consumed. */
   private final double reserveSpentFraction;
+
+  /** Measured acid load used to scale capacity, in mg/L. */
   private final double measuredAcidMgPerL;
+
+  /** Acid molar mass used in the capacity conversion, in g/mol. */
   private final double acidMolarMassGPerMol;
+
+  /** Remaining acid capacity, in mg/L. */
   private final double remainingAcidCapacityMgPerL;
+
+  /** Remaining acid capacity, in mmol/L. */
   private final double remainingAcidCapacityMmolPerL;
+
+  /** Amine inventory implied by the measured acid load, in mmol/L. */
   private final double derivedAmineInventoryMmolPerL;
+
+  /** Warnings raised while computing the reserve. */
   private final List<String> warnings;
 
   /**

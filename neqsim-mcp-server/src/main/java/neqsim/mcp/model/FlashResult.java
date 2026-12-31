@@ -17,11 +17,22 @@ import neqsim.thermo.util.readwrite.FluidResponse;
  */
 public class FlashResult {
 
+  /** Thermodynamic model used for the flash. */
   private final String model;
+
+  /** Flash operation performed. */
   private final String flashType;
+
+  /** Number of phases present in the result. */
   private final int numberOfPhases;
+
+  /** Names of the phases present in the result. */
   private final List<String> phases;
+
+  /** Detailed calculated fluid properties. */
   private final FluidResponse fluidResponse;
+
+  /** Whether the multiphase check was enabled. */
   private final boolean multiPhaseCheck;
   private final List<Boolean> denseFluid;
 

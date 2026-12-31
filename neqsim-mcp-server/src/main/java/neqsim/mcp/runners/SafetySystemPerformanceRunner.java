@@ -36,6 +36,7 @@ import neqsim.process.safety.barrier.SafetySystemPerformanceReport;
  * @version 1.0
  */
 public final class SafetySystemPerformanceRunner {
+  /** Shared Gson mapper used to parse analysis inputs and serialize reports. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /**

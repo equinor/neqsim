@@ -32,12 +32,19 @@ final class ScaleEquilibriumRequest {
   private static final String EXAMPLE = "{\"analysis\":\"%s\",\"temperature_C\":80,\"pressure_bara\":50,%s,"
       + "\"na_mgL\":20000,\"ca_mgL\":2000,\"ba_mgL\":100,\"cl_mgL\":34000,\"so4_mgL\":100}";
 
+  /** Original JSON input for the scale-equilibrium request. */
   private final JsonObject input;
+  /** Requested water temperature in kelvin. */
   private final double temperatureK;
+  /** Requested system pressure in bara. */
   private final double pressureBara;
+  /** Ion component amounts in moles. */
   private final Map<String, Double> components;
+  /** Mineral names included in the calculation. */
   private final List<String> minerals;
+  /** Parsed laboratory water analysis, if supplied. */
   private final WaterAnalysisInput analysis;
+  /** Non-blocking input normalization and quality warnings. */
   private final List<String> warnings = new ArrayList<>();
 
   /**

@@ -30,6 +30,7 @@ import neqsim.mcp.model.ApiEnvelope;
  */
 public final class TaskWorkflowBridge {
 
+  /** Shared Gson mapper used to convert MCP results to task workflow JSON. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /**

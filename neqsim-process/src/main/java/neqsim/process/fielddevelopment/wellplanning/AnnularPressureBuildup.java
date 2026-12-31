@@ -37,25 +37,44 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * @version 1.0
  */
 public class AnnularPressureBuildup implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
+  /** Length of the annulus section in metres. */
   private double lengthM = 1000.0;
+  /** Outer radius of the inner string in metres. */
   private double innerStringOuterRadiusM = 0.1397 / 2.0;
+  /** Inner radius of the inner string in metres. */
   private double innerStringInnerRadiusM = 0.1215 / 2.0;
+  /** Inner radius of the outer string in metres. */
   private double outerStringInnerRadiusM = 0.2204 / 2.0;
+  /** Outer radius of the outer string in metres. */
   private double outerStringOuterRadiusM = 0.2445 / 2.0;
+  /** Young's modulus of the string steel in pascals. */
   private double youngModulusPa = 207.0e9;
+  /** Poisson ratio of the string steel. */
   private double poisson = 0.3;
+  /** Linear thermal expansion coefficient of the steel in inverse kelvin. */
   private double steelExpansionPerK = 1.2e-5;
+  /** Volumetric thermal expansivity of the trapped fluid in inverse kelvin. */
   private double alphaPerK = 3.0e-4;
+  /** Isothermal compressibility of the trapped fluid in inverse bar. */
   private double kappaPerBar = 4.5e-5;
+  /** Temperature change of the annular fluid in kelvin. */
   private double deltaTFluidK = 0.0;
+  /** Temperature change of the inner string in kelvin, or NaN to use the fluid change. */
   private double deltaTInnerK = Double.NaN;
+  /** Temperature change of the outer string in kelvin, or NaN to use the fluid change. */
   private double deltaTOuterK = Double.NaN;
+  /** Initial annular pressure in bara. */
   private double initialPressureBara = 1.0;
+  /** Fluid volume bled from the annulus in cubic metres. */
   private double bledVolumeM3 = 0.0;
+  /** Initial compressible gas-cushion volume in cubic metres. */
   private double gasCushionM3 = 0.0;
+  /** Pressure change inside the inner string in bar. */
   private double innerStringInternalPressureChangeBar = 0.0;
+  /** Whether string deformation and steel expansion are disabled. */
   private boolean rigidBoundaries = false;
 
   /**
@@ -367,15 +386,30 @@ public class AnnularPressureBuildup implements Serializable {
 
   /** Result of an APB calculation. */
   public static final class Result implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
+    /** Calculated annular pressure change in bar. */
     private double deltaPressureBar;
+    /** Calculated final annular pressure in bara. */
     private double finalPressureBara;
+    /** Initial annulus volume in cubic metres. */
     private double annulusVolumeM3;
+    /** Annulus wall-deformation compliance in cubic metres per bar. */
     private double complianceM3PerBar;
+    /** Pressure-independent annulus volume change in cubic metres. */
     private double fixedVolumeChangeM3;
+    /** Unrestrained thermal expansion of the fluid in cubic metres. */
     private double freeFluidExpansionM3;
+    /** Fluid volume change due to compression in cubic metres. */
     private double fluidCompressionM3;
+    /** Rigid-annulus pressure-change limit in bar. */
     private double rigidLimitBar;
+
+    /**
+     * Creates an empty result for a subsequent calculation.
+     */
+    public Result() {
+    }
 
     /**
      * Gets the pressure change.

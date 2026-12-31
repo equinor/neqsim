@@ -139,10 +139,20 @@ public enum AdvectionScheme {
    */
   MUSCL_VAN_LEER("MUSCL Van Leer", 2, 1.0);
 
+  /** Human-readable name of the scheme. */
   private final String displayName;
+  /** Formal spatial accuracy order of the scheme. */
   private final int order;
+  /** Maximum Courant-Friedrichs-Lewy number supported by the scheme. */
   private final double maxCFL;
 
+  /**
+   * Creates an advection scheme with its display and stability properties.
+   *
+   * @param displayName human-readable scheme name
+   * @param order formal spatial accuracy order
+   * @param maxCFL maximum supported Courant-Friedrichs-Lewy number
+   */
   AdvectionScheme(String displayName, int order, double maxCFL) {
     this.displayName = displayName;
     this.order = order;

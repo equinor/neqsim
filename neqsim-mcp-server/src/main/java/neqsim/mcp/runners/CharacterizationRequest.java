@@ -27,13 +27,22 @@ final class CharacterizationRequest {
   /** Highest molar mass that the standard Pedersen split takes, in g/mol. */
   static final double MAX_PLUS_MASS = 605.0;
 
+  /** Accepted top-level field names in a characterization request. */
   private static final List<String> FIELDS = Arrays.asList("eos", "temperatureC", "groups", "componentsMolPct", "tbp",
       "plus", "kij", "lab", "fit", "flashLabMolPct", "source", "name", "description");
+
+  /** Accepted fields for each TBP cut. */
   private static final List<String> CUT_FIELDS = Arrays.asList("name", "molPct", "gMol", "densityGcm3", "massSource",
       "source", "description");
+
+  /** Accepted fields in the laboratory target record. */
   private static final List<String> LAB_FIELDS = Arrays.asList("pbBara", "gor", "bo", "pbDensityKgM3",
       "stockDensityKgM3", "gasGravity");
+
+  /** Accepted fields in the EOS fitting request. */
   private static final List<String> FIT_FIELDS = Arrays.asList("minGmol", "maxGmol", "minKij", "maxKij");
+
+  /** Accepted fields in the flash laboratory composition record. */
   private static final List<String> FLASH_FIELDS = Arrays.asList("oilMolPct", "gasMolPct");
 
   /**
@@ -41,9 +50,11 @@ final class CharacterizationRequest {
    * database are between 9.3 (naphthalene) and 13.7 (n-octacosane) with the correlation used here.
    */
   private static final double LOWEST_POSSIBLE_WATSON = 8.5;
+  /** Upper plausibility bound for a hydrocarbon cut's Watson factor. */
   private static final double HIGHEST_POSSIBLE_WATSON = 14.5;
   /** Range of most petroleum cuts. Outside it the cut is nearly pure aromatic or nearly pure n-paraffin. */
   private static final double LOWEST_USUAL_WATSON = 11.0;
+  /** Upper Watson factor boundary for a typical petroleum cut. */
   private static final double HIGHEST_USUAL_WATSON = 13.0;
 
   /** Utility class. */

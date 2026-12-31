@@ -24,35 +24,61 @@ import neqsim.util.ExcludeFromJacocoGeneratedReport;
 public class Adjuster extends ProcessEquipmentBaseClass {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
+
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(Adjuster.class);
 
+  /** Equipment whose variable is adjusted. */
   ProcessEquipmentInterface adjustedEquipment = null;
+  /** Equipment supplying the target value. */
   ProcessEquipmentInterface targetEquipment = null;
 
+  /** Name of the variable being adjusted. */
   String adjustedVariable = "";
+  /** Unit of the variable being adjusted. */
   String adjustedVariableUnit = "";
+  /** Maximum permitted value of the adjusted variable. */
   double maxAdjustedValue = 1e10;
+  /** Minimum permitted value of the adjusted variable. */
   double minAdjustedValue = -1e10;
+  /** Name of the target variable. */
   String targetVariable = "";
+  /** Phase from which the target variable is read. */
   String targetPhase = "";
+  /** Component used when reading a component-specific target variable. */
   String targetComponent = "";
 
+  /** Desired target value. */
   double targetValue = 0.0;
+  /** Unit of the desired target value. */
   String targetUnit = "";
+  /** Convergence tolerance for the adjustment residual. */
   private double tolerance = 1e-6;
+  /** Current input value applied to the adjusted variable. */
   volatile double inputValue = 0.0;
+  /** Input value from the previous adjustment iteration. */
   double oldInputValue = 0.0;
+  /** Current target residual. */
   private double error = 1e6;
+  /** Target residual from the previous adjustment iteration. */
   private double oldError = 1.0e6;
+  /** Whether a prior sample is available for progress detection. */
   private volatile boolean hasPreviousSample;
+  /** Whether the current input is limited by a configured bound. */
   private volatile boolean boundLimited;
+  /** Whether a stalled-adjustment warning has already been logged. */
   private volatile boolean stallReported;
+  /** Upper bound on the relative size of an adjustment step. */
   private static final double MAX_RELATIVE_STEP = 0.5;
+  /** Whether the adjuster activates when the residual is below its target. */
   private boolean activateWhenLess = false;
+  /** Whether the adjuster is currently active. */
   private boolean active = true;
+  /** Function that calculates the target value from the target equipment. */
   private transient Function<ProcessEquipmentInterface, Double> targetValueCalculator;
+  /** Function that reads the adjusted value from the adjusted equipment. */
   private transient Function<ProcessEquipmentInterface, Double> adjustedValueGetter;
+  /** Function that writes the adjusted value to the adjusted equipment. */
   private transient BiConsumer<ProcessEquipmentInterface, Double> adjustedValueSetter;
 
   /**

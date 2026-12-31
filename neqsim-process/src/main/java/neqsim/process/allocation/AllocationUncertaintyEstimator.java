@@ -65,6 +65,12 @@ public class AllocationUncertaintyEstimator implements Serializable {
   private double negativeClipTolerance = 1.0e-12;
 
   /**
+   * Creates an estimator with the default negative-variance clipping tolerance.
+   */
+  public AllocationUncertaintyEstimator() {
+  }
+
+  /**
    * Result of an uncertainty-propagation run: per-source, per-custody, per-component variances of the allocated
    * component flow plus aggregated totals.
    */

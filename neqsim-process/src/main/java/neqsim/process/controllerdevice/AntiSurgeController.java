@@ -327,7 +327,11 @@ public class AntiSurgeController extends ControllerDeviceBaseClass {
     surgeMarginMeasurement = measurement;
   }
 
-  /** @return live held calculated-margin input, or null for the direct compressor-map policy */
+  /**
+   * Returns the live held calculated-margin input.
+   *
+   * @return measurement input, or null for the direct compressor-map policy
+   */
   @SuppressFBWarnings(value = "EI_EXPOSE_REP", justification = "The native measurement identity is required for causal binding and physical-step sample validation")
   public MeasurementDeviceInterface getSurgeMarginMeasurement() {
     return surgeMarginMeasurement;
@@ -771,32 +775,83 @@ public class AntiSurgeController extends ControllerDeviceBaseClass {
 
   /** Immutable anti-surge state appended to the base controller rollback snapshot. */
   private static final class AntiSurgeTransientState implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
 
+    /** Compressor associated with the controller. */
     private final Compressor compressor;
+    /** Recycle valve associated with the controller. */
     private final ThrottlingValve recycleValve;
+    /** Held surge-margin measurement, if configured. */
     private final MeasurementDeviceInterface surgeMarginMeasurement;
+    /** Configured surge-margin set point. */
     private final double surgeMarginSetPoint;
+    /** Configured proportional gain. */
     private final double proportionalGain;
+    /** Configured integral time. */
     private final double integralTime;
+    /** Configured minimum valve opening. */
     private final double minOpening;
+    /** Configured maximum valve opening. */
     private final double maxOpening;
+    /** Controller output valve opening. */
     private final double valveOpening;
+    /** Accumulated integral term. */
     private final double integralState;
+    /** Last measured surge margin. */
     private final double lastMargin;
+    /** Whether predictive action is enabled. */
     private final boolean predictiveActionEnabled;
+    /** Configured prediction horizon. */
     private final double predictionHorizon;
+    /** Configured margin-rate filter time. */
     private final double marginRateFilterTime;
+    /** Filtered margin approach rate. */
     private final double filteredMarginRate;
+    /** Predicted surge margin. */
     private final double predictedMargin;
+    /** Requested valve opening before actuator dynamics. */
     private final double targetValveOpening;
+    /** Configured valve movement rate limit. */
     private final double valveRateLimit;
+    /** Configured actuator time constant. */
     private final double actuatorTimeConstant;
+    /** Configured emergency margin. */
     private final double emergencyMargin;
+    /** Configured minimum emergency valve opening. */
     private final double emergencyOpening;
+    /** Recycle valve's physical opening. */
     private final double recycleValveOpening;
+    /** Recycle valve's requested opening. */
     private final double recycleValveTarget;
 
+    /**
+     * Creates a snapshot of the anti-surge controller and recycle-valve state.
+     *
+     * @param compressor compressor associated with the controller
+     * @param recycleValve recycle valve associated with the controller
+     * @param surgeMarginMeasurement configured held margin measurement
+     * @param surgeMarginSetPoint configured margin set point
+     * @param proportionalGain configured proportional gain
+     * @param integralTime configured integral time
+     * @param minOpening configured minimum valve opening
+     * @param maxOpening configured maximum valve opening
+     * @param valveOpening controller valve-opening output
+     * @param integralState accumulated integral term
+     * @param lastMargin last measured surge margin
+     * @param predictiveActionEnabled whether predictive control is enabled
+     * @param predictionHorizon configured prediction horizon
+     * @param marginRateFilterTime configured margin-rate filter time
+     * @param filteredMarginRate filtered margin approach rate
+     * @param predictedMargin predicted surge margin
+     * @param targetValveOpening requested opening before actuator dynamics
+     * @param valveRateLimit configured valve movement rate limit
+     * @param actuatorTimeConstant configured actuator time constant
+     * @param emergencyMargin configured emergency margin
+     * @param emergencyOpening configured emergency valve opening
+     * @param recycleValveOpening physical recycle-valve opening
+     * @param recycleValveTarget requested recycle-valve opening
+     */
     private AntiSurgeTransientState(Compressor compressor, ThrottlingValve recycleValve,
         MeasurementDeviceInterface surgeMarginMeasurement, double surgeMarginSetPoint, double proportionalGain,
         double integralTime, double minOpening, double maxOpening, double valveOpening, double integralState,

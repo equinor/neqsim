@@ -35,6 +35,7 @@ import neqsim.mcp.model.ApiEnvelope;
  */
 public final class IndustrialProfile {
 
+  /** Shared Gson instance used to serialize industrial profile data. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /**

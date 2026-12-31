@@ -32,25 +32,36 @@ import neqsim.process.processmodel.ProcessSystem;
 final class DynamicAlarmsAndTrips {
   /** Alarm limits in rising order. */
   private static final List<String> LIMITS = Arrays.asList("lowLow", "low", "high", "highHigh");
+  /** Fields accepted in each alarm definition. */
   private static final List<String> ALARM_FIELDS = Arrays.asList("tag", "measurement", "source", "description",
       "lowLow", "low", "high", "highHigh", "deadband", "delay_seconds");
+  /** Fields accepted in each trip definition. */
   private static final List<String> TRIP_FIELDS = Arrays.asList("tag", "measurement", "source", "description", "low",
       "high", "delay_seconds", "close");
+  /** JSON path containing alarm definitions. */
   private static final String ALARMS = "controlPhilosophy.alarms";
+  /** JSON path containing trip definitions. */
   private static final String TRIPS = "controlPhilosophy.trips";
+  /** Shape guidance for alarm definitions. */
   private static final String ALARM_SHAPE = "Give at least one limit, for example {\"tag\": \"LT-101\", "
       + "\"measurement\": \"oilLevel_m\", \"source\": \"V-101\", \"low\": 0.8, \"high\": 1.6, \"deadband\": 0.02, "
       + "\"delay_seconds\": 2}. The limits are lowLow, low, high and highHigh.";
+  /** Shape guidance for trip definitions. */
   private static final String TRIP_SHAPE = "Give low or high and the valves to close, for example {\"tag\": "
       + "\"LAHH-101\", \"measurement\": \"oilLevel_m\", \"source\": \"V-101\", \"high\": 1.9, \"delay_seconds\": 2, "
       + "\"close\": [\"XV-101\"]}.";
   /** Rounding allowance in seconds when a delay ends exactly on a sample. */
   private static final double TIME_TOLERANCE = 1.0e-9;
 
+  /** Process system whose alarms and trips are monitored. */
   private final ProcessSystem process;
+  /** Start time of the transient run. */
   private final double startTime;
+  /** Alarm transmitters indexed by tag. */
   private final Map<String, MeasurementDeviceInterface> alarms = new LinkedHashMap<>();
+  /** Configured trips. */
   private final List<Trip> trips = new ArrayList<>();
+  /** Valves that have latched closed after a trip. */
   private final Set<ThrottlingValve> latched = new LinkedHashSet<>();
 
   /** Creates a registered transmitter for an alarm or a trip. */
@@ -344,15 +355,25 @@ final class DynamicAlarmsAndTrips {
    * @version 1.0
    */
   private static final class Trip {
+    /** Checked input definition for this trip. */
     private final JsonObject definition;
+    /** Measurement device monitored by the trip. */
     private final MeasurementDeviceInterface transmitter;
+    /** Valves closed when the trip is demanded. */
     private final List<ThrottlingValve> valves;
+    /** Whether the trip uses a high limit rather than a low limit. */
     private final boolean high;
+    /** Configured trip threshold. */
     private final double limit;
+    /** Required time beyond the threshold before tripping, in seconds. */
     private final double delay;
+    /** Recorded opening history for each controlled valve. */
     private final JsonObject openings = new JsonObject();
+    /** Time when the transmitter first crossed the trip threshold. */
     private Double demandTime;
+    /** Time when the trip latched, or null when not tripped. */
     private Double tripTime;
+    /** Transmitter value when the trip latched. */
     private double tripValue;
 
     /**

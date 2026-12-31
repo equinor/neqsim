@@ -60,6 +60,7 @@ public final class SchemaCatalog {
   private static final String MEASUREMENT_SOURCE = "Canonical stream port, separator for levelFraction, "
       + "ThreePhaseSeparator for the oil or interface level, or mapped compressor for surge margin";
 
+  /** Shared Gson instance used to serialize catalog schemas. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
   /**

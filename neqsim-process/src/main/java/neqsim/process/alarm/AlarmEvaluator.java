@@ -17,6 +17,9 @@ import neqsim.process.processmodel.ProcessSystem;
  */
 public final class AlarmEvaluator {
 
+  /**
+   * Creates an alarm evaluation utility.
+   */
   private AlarmEvaluator() {
     // Utility class
   }

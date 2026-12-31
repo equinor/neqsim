@@ -34,10 +34,16 @@ final class FlowsheetStudyRequest {
   /** Field names used by the study and its records. The input schema in the catalog lists the same names. */
   private static final List<String> STUDY_FIELDS = Arrays.asList("model", "algorithm", "variables", "constraints",
       "objective", "utilities", "specification", "name", "description");
+
+  /** Accepted fields for each variable specification. */
   private static final List<String> VARIABLE_FIELDS = Arrays.asList("path", "min", "max", "points", "unit", "name",
       "description");
+
+  /** Accepted fields for each constraint specification. */
   private static final List<String> CONSTRAINT_FIELDS = Arrays.asList("path", "method", "outletIndex", "pressureBara",
       "unit", "min", "max", READ_ONLY, "name", "description");
+
+  /** Accepted fields for the objective specification. */
   private static final List<String> OBJECTIVE_FIELDS = Arrays.asList("path", "method", "outletIndex", "pressureBara",
       "unit", "weight", "priceKey", "name", "description");
 
@@ -356,7 +362,10 @@ final class FlowsheetStudyRequest {
 
   /** One record of the request with its position. */
   private static final class Entry {
+    /** Request path identifying this record. */
     private final String label;
+
+    /** JSON object containing the record's fields. */
     private final JsonObject spec;
 
     /**

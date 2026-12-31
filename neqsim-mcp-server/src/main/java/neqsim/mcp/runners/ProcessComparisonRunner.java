@@ -20,9 +20,13 @@ import neqsim.mcp.model.ApiEnvelope;
  * @version 1.1
  */
 public final class ProcessComparisonRunner {
+  /** Maximum serialized comparison request size in bytes. */
   static final int MAX_REQUEST_BYTES = 1024 * 1024;
+  /** Maximum number of process cases accepted in one request. */
   static final int MAX_CASES = 32;
+  /** Maximum trimmed case-name length. */
   static final int MAX_NAME_LENGTH = 256;
+  /** JSON serializer configured for readable output and special floating-point values. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /** Private constructor for utility class. */
@@ -206,6 +210,13 @@ public final class ProcessComparisonRunner {
     return verdict == null || !verdict.isJsonPrimitive() ? "passed" : verdict.getAsString();
   }
 
+  /**
+   * Reads and validates a case name, or generates a default name when it is absent.
+   *
+   * @param caseObject JSON object for the case
+   * @param index zero-based case index
+   * @return valid case name, or null when the supplied name is invalid
+   */
   private static String caseName(JsonObject caseObject, int index) {
     if (!caseObject.has("name")) {
       return "Case " + (index + 1);
@@ -218,6 +229,13 @@ public final class ProcessComparisonRunner {
     return name.isEmpty() || name.length() > MAX_NAME_LENGTH ? null : name;
   }
 
+  /**
+   * Builds the bounded comparison summary for completed case results.
+   *
+   * @param names case names in request order
+   * @param results canonical process results in request order
+   * @return JSON object containing per-case metrics and comparison guidance
+   */
   private static JsonObject comparison(List<String> names, List<JsonObject> results) {
     JsonObject comparison = new JsonObject();
     JsonArray metrics = new JsonArray();
@@ -277,6 +295,12 @@ public final class ProcessComparisonRunner {
     return !provenance.has("converged") || provenance.get("converged").getAsBoolean();
   }
 
+  /**
+   * Checks whether a canonical process response reports an execution error.
+   *
+   * @param result canonical process response
+   * @return true when the response is null or reports an error
+   */
   private static boolean hasError(JsonObject result) {
     if (result == null) {
       return true;
@@ -287,6 +311,12 @@ public final class ProcessComparisonRunner {
     return result.has("errors");
   }
 
+  /**
+   * Extracts a message from an error response, with a stable fallback.
+   *
+   * @param result canonical process response
+   * @return error message
+   */
   private static String errorMessage(JsonObject result) {
     if (result != null && result.has("message") && result.get("message").isJsonPrimitive()) {
       return result.get("message").getAsString();
@@ -294,6 +324,12 @@ public final class ProcessComparisonRunner {
     return "Canonical process execution returned an error";
   }
 
+  /**
+   * Creates a compact JSON error response.
+   *
+   * @param message error message
+   * @return JSON error response
+   */
   private static String errorJson(String message) {
     JsonObject error = new JsonObject();
     error.addProperty("status", "error");

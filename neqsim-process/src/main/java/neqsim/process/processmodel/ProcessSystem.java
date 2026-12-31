@@ -4900,7 +4900,11 @@ public class ProcessSystem extends SimulationBaseClass {
     return cleared;
   }
 
-  /** Returns the topology-stable set of units eligible for automatic low-flow tuning. */
+  /**
+   * Returns the topology-stable set of units eligible for automatic low-flow tuning.
+   *
+   * @return units eligible for automatic low-flow tuning
+   */
   private List<ProcessEquipmentBaseClass> getAutoLowFlowUnits() {
     List<ProcessEquipmentBaseClass> cached = cachedAutoLowFlowUnits;
     if (cached == null) {
@@ -4915,7 +4919,11 @@ public class ProcessSystem extends SimulationBaseClass {
     return cached;
   }
 
-  /** Returns the topology-stable recycle subset used by automatic recycle tuning. */
+  /**
+   * Returns the topology-stable recycle subset used by automatic recycle tuning.
+   *
+   * @return recycle units eligible for automatic tuning
+   */
   private List<Recycle> getAutoTuningRecycles() {
     List<Recycle> cached = cachedAutoTuningRecycles;
     if (cached == null) {
@@ -6843,6 +6851,7 @@ public class ProcessSystem extends SimulationBaseClass {
   /**
    * Captures a typed participant snapshot through a wildcard-safe helper.
    *
+   * @param <S> serialized snapshot type
    * @param participant state participant
    * @return non-null serializable snapshot
    */

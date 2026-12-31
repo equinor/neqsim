@@ -33,6 +33,7 @@ import neqsim.mcp.model.ApiEnvelope;
  */
 public final class TaskSolverRunner {
 
+  /** Shared Gson mapper used for task and workflow JSON conversion. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /**

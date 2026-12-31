@@ -61,6 +61,7 @@ import org.apache.logging.log4j.Logger;
  * @see RobustAqueousPH
  */
 public class AmineBufferedPH {
+  /** Logger for calculation summaries. */
   private static final Logger logger = LogManager.getLogger(AmineBufferedPH.class);
 
   /** Upper temperature of the range over which the amine correlations are well established [C]. */
@@ -72,10 +73,19 @@ public class AmineBufferedPH {
   /** Number of bisection steps used to locate the zero-margin pH; 60 steps resolve a pH range of 14 to below 1e-15. */
   private static final int BISECTION_STEPS = 60;
 
+  /** Buffering amine used for the temperature correction. */
   private BufferAmine amine = BufferAmine.DEA;
+
+  /** Laboratory pH, or NaN until supplied. */
   private double measuredPH = Double.NaN;
+
+  /** Temperature at which the laboratory pH was measured, in degrees Celsius. */
   private double measurementTemperatureC = 25.0;
+
+  /** Operating temperature, or NaN until supplied, in degrees Celsius. */
   private double operatingTemperatureC = Double.NaN;
+
+  /** Declared glycol mass fraction used to assess whether to report a co-solvent warning. */
   private double glycolMassFraction = 0.0;
 
   /**

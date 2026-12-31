@@ -23,17 +23,37 @@ import com.google.gson.JsonObject;
  */
 public class FlashRequest {
 
+  /** Thermodynamic model requested for the flash. */
   private String model;
+
+  /** Temperature input and its unit. */
   private ValueWithUnit temperature;
+
+  /** Pressure input and its unit. */
   private ValueWithUnit pressure;
+
+  /** Flash operation requested. */
   private String flashType;
+
+  /** Feed component mole fractions. */
   private Map<String, Double> components;
+
+  /** Mixing rule requested for the thermodynamic model. */
   private String mixingRule;
+
   /** An explicit override, including null to request the model default, survives changes to the EOS. */
   private transient boolean mixingRuleSpecified;
+
+  /** Enthalpy input and its unit for an enthalpy flash. */
   private ValueWithUnit enthalpy;
+
+  /** Entropy input and its unit for an entropy flash. */
   private ValueWithUnit entropy;
+
+  /** Molar volume input and its unit for a volume flash. */
   private ValueWithUnit volume;
+
+  /** Solid-phase check requested for the flash. */
   private String solidPhaseCheck;
 
   /**

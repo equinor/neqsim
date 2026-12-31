@@ -46,7 +46,9 @@ import org.apache.logging.log4j.Logger;
  */
 public class AnomalyScanner implements Serializable {
 
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+  /** Logger for anomaly-scanning diagnostics. */
   private static final Logger logger = LogManager.getLogger(AnomalyScanner.class);
 
   /** Minimum number of non-NaN samples required to evaluate a tag. */
@@ -372,6 +374,7 @@ public class AnomalyScanner implements Serializable {
    */
   public static final class Anomaly implements Serializable {
 
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
 
     /** Tag name. */

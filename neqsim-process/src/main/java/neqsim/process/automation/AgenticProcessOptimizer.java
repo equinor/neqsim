@@ -1134,6 +1134,12 @@ public class AgenticProcessOptimizer implements Serializable {
     private int iterations = -1;
 
     /**
+     * Creates an empty trial result for serialization and result assembly.
+     */
+    public Trial() {
+    }
+
+    /**
      * Returns the 1-based evaluation index.
      *
      * @return the index
@@ -1240,6 +1246,12 @@ public class AgenticProcessOptimizer implements Serializable {
     private double bestScore = Double.NaN;
     /** Full trajectory of evaluated points. */
     private List<Trial> trajectory = new ArrayList<Trial>();
+
+    /**
+     * Creates an empty optimization result for serialization and result assembly.
+     */
+    public OptimizationResult() {
+    }
 
     /**
      * Returns whether the run produced at least one evaluation.

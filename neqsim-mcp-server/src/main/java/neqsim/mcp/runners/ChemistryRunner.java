@@ -58,9 +58,11 @@ import neqsim.thermodynamicoperations.flashops.saturationops.SaltPrecipitationRe
  */
 public class ChemistryRunner {
 
+  /** JSON serializer configured for chemistry results. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeNulls()
       .serializeSpecialFloatingPointValues().create();
 
+  /** Names of chemistry analyses accepted by this runner. */
   private static final List<String> SUPPORTED_ANALYSES = Collections.unmodifiableList(Arrays.asList("electrolyteScale",
       "multiMineralScale", "mechanisticCorrosion", "langmuirInhibitor", "packedBedScavenger",
       "electrolyteScaleEquilibrium", "electrolyteMultiScaleEquilibrium", "pitzerQualification"));
@@ -184,6 +186,12 @@ public class ChemistryRunner {
 
   // ─── Analyses ──────────────────────────────────────────
 
+  /**
+   * Runs the screening-level electrolyte scale analysis.
+   *
+   * @param input validated analysis input
+   * @return scale screening results
+   */
   private static JsonObject runElectrolyteScale(JsonObject input) {
     ElectrolyteScaleCalculator calc = new ElectrolyteScaleCalculator()
         .setTemperatureCelsius(d(input, "temperature_C", 60.0)).setPressureBara(d(input, "pressure_bara", 50.0))
@@ -332,6 +340,12 @@ public class ChemistryRunner {
     return JsonParser.parseString(model.toJson()).getAsJsonObject();
   }
 
+  /**
+   * Runs the Langmuir adsorption inhibitor analysis.
+   *
+   * @param input analysis input
+   * @return inhibitor adsorption results
+   */
   private static JsonObject runLangmuirInhibitor(JsonObject input) {
     LangmuirInhibitorIsotherm iso;
     if (input.has("kAdsRef")) {
@@ -697,10 +711,22 @@ public class ChemistryRunner {
     return data;
   }
 
+  /**
+   * Checks whether both calcium-sulfate polymorphs occur in the mineral set.
+   *
+   * @param mineralNames mineral identifiers to inspect
+   * @return {@code true} when both anhydrite and gypsum are present
+   */
   private static boolean containsCalciumSulfatePolymorphPair(Set<String> mineralNames) {
     return mineralNames.contains("CaSO4_A") && mineralNames.contains("CaSO4_G");
   }
 
+  /**
+   * Serializes qualification evidence for the calcium-sulfate phase boundary.
+   *
+   * @param qualification phase-boundary qualification result
+   * @return JSON object containing qualification evidence
+   */
   private static JsonObject calciumSulfateBoundaryEvidence(CalciumSulfatePhaseBoundaryQualification qualification) {
     JsonObject data = new JsonObject();
     data.addProperty("authoritativeJavaOperation", "ThermodynamicOperations.qualifyCalciumSulfatePhaseBoundary");
@@ -743,12 +769,24 @@ public class ChemistryRunner {
     return data;
   }
 
+  /**
+   * Adds component amounts to a thermodynamic system.
+   *
+   * @param system system receiving the components
+   * @param components component names and amounts in moles
+   */
   private static void addComponents(SystemInterface system, Map<String, Double> components) {
     for (Map.Entry<String, Double> component : components.entrySet()) {
       system.addComponent(component.getKey(), component.getValue());
     }
   }
 
+  /**
+   * Requires the supplied component amounts to satisfy the electroneutrality check.
+   *
+   * @param phase aqueous phase used to resolve component charges
+   * @param components component names and amounts in moles
+   */
   private static void requireElectroneutralInput(PhaseInterface phase, Map<String, Double> components) {
     JsonObject validation = validateElectroneutrality(phase, components);
     if (!validation.get("valid").getAsBoolean()) {
@@ -912,6 +950,12 @@ public class ChemistryRunner {
     }
   }
 
+  /**
+   * Applies the selected Pitzer parameter dataset for scale calculations.
+   *
+   * @param system electrolyte system receiving the parameters
+   * @param selector scale-dataset identifier
+   */
   private static void applyScalePitzerDataset(SystemPitzer system, String selector) {
     if ("phreeqc-ca-mg-cl-so4".equals(selector) || "phreeqc-catalog".equals(selector)) {
       try {
@@ -934,6 +978,12 @@ public class ChemistryRunner {
     }
   }
 
+  /**
+   * Checks the aqueous phase for finite, non-negative, normalized mole fractions.
+   *
+   * @param system flashed thermodynamic system
+   * @return phase-state validation results
+   */
   private static JsonObject validateAqueousPhaseState(SystemInterface system) {
     int aqueousPhaseNumber = system.getPhaseNumberOfPhase("aqueous");
     PhaseInterface aqueous = system.getPhase(aqueousPhaseNumber >= 0 ? aqueousPhaseNumber : 1);
@@ -1052,6 +1102,15 @@ public class ChemistryRunner {
     return data;
   }
 
+  /**
+   * Creates the common result fields for a Pitzer qualification.
+   *
+   * @param temperature system temperature in kelvin
+   * @param pressure system pressure in bara
+   * @param selector selected Pitzer parameter dataset
+   * @param inputValidation input-validation results
+   * @return initial qualification result object
+   */
   private static JsonObject basePitzerQualificationResult(double temperature, double pressure, String selector,
       JsonObject inputValidation) {
     JsonObject data = new JsonObject();
@@ -1064,6 +1123,12 @@ public class ChemistryRunner {
     return data;
   }
 
+  /**
+   * Checks whether a component map contains a positive water amount.
+   *
+   * @param components component names and amounts
+   * @return {@code true} when water is present in a positive amount
+   */
   private static boolean hasPositiveWater(Map<String, Double> components) {
     for (Map.Entry<String, Double> component : components.entrySet()) {
       if ("water".equalsIgnoreCase(component.getKey()) && component.getValue() > 0.0) {
@@ -1073,6 +1138,13 @@ public class ChemistryRunner {
     return false;
   }
 
+  /**
+   * Evaluates the ionic charge balance and a scale-aware charge tolerance.
+   *
+   * @param phase aqueous phase used to resolve ionic charges
+   * @param components component names and amounts in moles
+   * @return charge-balance validation results
+   */
   private static JsonObject validateElectroneutrality(PhaseInterface phase, Map<String, Double> components) {
     double chargeMoles = 0.0;
     double absoluteChargeMoles = 0.0;
@@ -1092,6 +1164,12 @@ public class ChemistryRunner {
     return validation;
   }
 
+  /**
+   * Checks that phase mole fractions are finite, non-negative, and normalized.
+   *
+   * @param phase aqueous Pitzer phase to inspect
+   * @return phase-composition validation results
+   */
   private static JsonObject validateNormalizedNonNegativePhase(PhasePitzer phase) {
     double moleFractionSum = 0.0;
     boolean finiteNonNegative = true;
@@ -1107,6 +1185,12 @@ public class ChemistryRunner {
     return validation;
   }
 
+  /**
+   * Applies a recognized Pitzer parameter dataset to the aqueous phase.
+   *
+   * @param system electrolyte system receiving the parameters
+   * @param selector dataset selector
+   */
   private static void applyPitzerDatasetSelection(SystemPitzer system, String selector) {
     switch (selector) {
     case "auto":
@@ -1127,6 +1211,13 @@ public class ChemistryRunner {
     }
   }
 
+  /**
+   * Reads and parses the optional independent-evidence validation target.
+   *
+   * @param input Pitzer qualification request
+   * @return selected validation target, or {@code null} when none was supplied
+   * @throws IllegalArgumentException if the target name is not recognized
+   */
   private static ValidationTarget parseValidationTarget(JsonObject input) {
     if (!input.has("validationTarget") || input.get("validationTarget").isJsonNull()
         || input.get("validationTarget").getAsString().trim().isEmpty()) {
@@ -1141,6 +1232,12 @@ public class ChemistryRunner {
     }
   }
 
+  /**
+   * Builds a JSON array of the selected validation targets in enum order.
+   *
+   * @param targets selected validation targets
+   * @return JSON array of target names
+   */
   private static JsonArray validationTargetArray(Set<ValidationTarget> targets) {
     JsonArray array = new JsonArray();
     for (ValidationTarget target : ValidationTarget.values()) {
@@ -1151,6 +1248,14 @@ public class ChemistryRunner {
     return array;
   }
 
+  /**
+   * Evaluates whether a state falls inside a dataset's declared validation envelope.
+   *
+   * @param temperature aqueous-phase temperature in kelvin
+   * @param phase aqueous Pitzer phase
+   * @param datasetId selected parameter dataset identifier
+   * @return state-range evidence
+   */
   private static JsonObject stateRangeEvidence(double temperature, PhasePitzer phase, String datasetId) {
     JsonObject evidence = new JsonObject();
     evidence.addProperty("checked", false);
@@ -1179,6 +1284,13 @@ public class ChemistryRunner {
     return evidence;
   }
 
+  /**
+   * Returns the aqueous molality of a component, or zero when it is absent.
+   *
+   * @param phase aqueous Pitzer phase
+   * @param componentName component identifier
+   * @return component molality in mol/kg water
+   */
   private static double molality(PhasePitzer phase, String componentName) {
     if (!phase.hasComponent(componentName)) {
       return 0.0;
@@ -1186,6 +1298,16 @@ public class ChemistryRunner {
     return phase.getComponent(componentName).getMolality(phase);
   }
 
+  /**
+   * Explains the first failed criterion in a Pitzer publication qualification.
+   *
+   * @param target requested observable-specific validation target
+   * @param completeTopology whether the active ionic topology is complete
+   * @param targetQualified whether the dataset is independently qualified for the target
+   * @param stateRange evidence for the declared state envelope
+   * @param normalizedNonNegative whether the aqueous phase is valid and normalized
+   * @return acceptance or rejection diagnostic
+   */
   private static String publicationDiagnostic(ValidationTarget target, boolean completeTopology,
       boolean targetQualified, JsonObject stateRange, boolean normalizedNonNegative) {
     if (!completeTopology) {
@@ -1211,18 +1333,50 @@ public class ChemistryRunner {
 
   // ─── Helpers ───────────────────────────────────────────
 
+  /**
+   * Reads an optional numeric field as a double.
+   *
+   * @param o input JSON object
+   * @param key field name
+   * @param def value returned when the field is absent or null
+   * @return field value or default
+   */
   private static double d(JsonObject o, String key, double def) {
     return (o.has(key) && !o.get(key).isJsonNull()) ? o.get(key).getAsDouble() : def;
   }
 
+  /**
+   * Reads an optional numeric field as an integer.
+   *
+   * @param o input JSON object
+   * @param key field name
+   * @param def value returned when the field is absent or null
+   * @return field value or default
+   */
   private static int i(JsonObject o, String key, int def) {
     return (o.has(key) && !o.get(key).isJsonNull()) ? o.get(key).getAsInt() : def;
   }
 
+  /**
+   * Reads an optional boolean field.
+   *
+   * @param o input JSON object
+   * @param key field name
+   * @param def value returned when the field is absent or null
+   * @return field value or default
+   */
   private static boolean bool(JsonObject o, String key, boolean def) {
     return (o.has(key) && !o.get(key).isJsonNull()) ? o.get(key).getAsBoolean() : def;
   }
 
+  /**
+   * Encodes a chemistry failure and its remediation guidance as JSON.
+   *
+   * @param code stable error code
+   * @param message error detail
+   * @param remediation suggested corrective action
+   * @return JSON error response
+   */
   private static String errorJson(String code, String message, String remediation) {
     JsonObject error = new JsonObject();
     error.addProperty("status", "error");

@@ -20,11 +20,17 @@ import neqsim.process.processmodel.ProcessSystem;
  */
 public class ProcessResult {
 
+  /** Name of the single process system, or null when the result contains a process model. */
   private final String processSystemName;
+  /** Live single-area process system reference; not serialized. */
   private final transient ProcessSystem processSystem;
+  /** Name of the multi-area process model, or null when the result contains a process system. */
   private final String processModelName;
+  /** Live multi-area process model reference; not serialized. */
   private final transient ProcessModel processModel;
+  /** Names of the areas included in a multi-area process model. */
   private final List<String> areaNames;
+  /** JSON report produced by the simulation. */
   private final String reportJson;
 
   /**

@@ -15,6 +15,7 @@ import neqsim.process.processmodel.ProcessSystem;
  * @version 1.0
  */
 final class DynamicVesselHistory {
+  /** Time-series data sampled for each tracked separator. */
   private final Map<Separator, JsonObject> vessels = new LinkedHashMap<>();
 
   /**

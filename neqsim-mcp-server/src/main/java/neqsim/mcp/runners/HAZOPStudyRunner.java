@@ -40,6 +40,7 @@ import neqsim.process.safety.scenario.AutomaticScenarioGenerator.ScenarioStatus;
  * @version 1.0
  */
 public final class HAZOPStudyRunner {
+  /** JSON serializer used for study responses. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
   /** Names of the scenario statuses in the response. */
   private static final Map<ScenarioStatus, String> STATUS_NAMES = Map.of(ScenarioStatus.SIMULATED, "success",
@@ -839,25 +840,61 @@ public final class HAZOPStudyRunner {
    * Working state for one HAZOP study run.
    */
   private static final class StudyContext {
+    /** Identifier assigned to the study. */
     private String studyId;
+
+    /** JSON definition of the process under review. */
     private String processJson;
+
+    /** Process model used to evaluate study scenarios. */
     private ProcessSystem process;
+
+    /** Serialized baseline report generated before scenario evaluation. */
     private String baselineReportJson;
+
+    /** Warnings collected while preparing and running the study. */
     private List<String> warnings = new ArrayList<String>();
+
+    /** HAZOP nodes evaluated in the study. */
     private List<HazopNode> nodes = new ArrayList<HazopNode>();
+
+    /** Failure modes enabled for scenario evaluation. */
     private Set<FailureMode> enabledFailureModes = new LinkedHashSet<FailureMode>();
+
+    /** Whether the study should run process simulations for scenarios. */
     private boolean runSimulations;
+
+    /**
+     * Creates empty state for a HAZOP study run.
+     */
+    private StudyContext() {
+    }
   }
 
   /**
    * HAZOP node extracted from documents or generated from a process unit.
    */
   private static final class HazopNode {
+    /** Identifier for the node. */
     private String nodeId;
+
+    /** Intended operating purpose of the node. */
     private String designIntent;
+
+    /** Equipment names associated with the node. */
     private Set<String> equipmentNames = new LinkedHashSet<String>();
+
+    /** Safeguards associated with the node. */
     private Set<String> safeguards = new LinkedHashSet<String>();
+
+    /** Source references supporting the node definition. */
     private Set<String> evidenceRefs = new LinkedHashSet<String>();
+
+    /**
+     * Creates an empty HAZOP node.
+     */
+    private HazopNode() {
+    }
 
     /**
      * Checks whether an equipment failure belongs to this node.

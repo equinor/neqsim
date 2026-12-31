@@ -31,8 +31,13 @@ public final class LOPARunner {
   private static final int MAX_LAYERS = 100;
   /** Maximum trimmed scenario or layer-name length. */
   private static final int MAX_NAME_LENGTH = 256;
+
+  /** JSON serializer used for LOPA input and output. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
+  /**
+   * Prevents construction of this utility class.
+   */
   private LOPARunner() {
   }
 
