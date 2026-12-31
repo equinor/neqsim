@@ -36,11 +36,13 @@ import neqsim.process.util.DynamicProcessHelper;
  */
 public class DynamicRunner {
 
+  /** Maximum number of time steps accepted by the dynamic runner. */
   private static final int MAX_STEPS = 10000;
 
   /** Part of the mass in a vessel that the flows may miss before the result needs review. */
   private static final double MASS_BALANCE_LIMIT = 1.0e-3;
 
+  /** Gson instance used to produce runner responses. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /**

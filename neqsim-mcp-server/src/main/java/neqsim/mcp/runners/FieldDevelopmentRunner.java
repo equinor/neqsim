@@ -32,6 +32,7 @@ import neqsim.process.fielddevelopment.economics.ProductionProfileGenerator.Decl
  */
 public class FieldDevelopmentRunner {
 
+  /** Gson instance used to serialize field development results. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /**
