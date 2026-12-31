@@ -123,3 +123,13 @@ For full documentation, see [Process Serialization Guide](../../simulation/proce
 - [Safety Systems](../safety/) - Safety equipment
 - [Process Serialization](../../simulation/process_serialization) - Save/load processes
 - [DEXPI Integration](../../integration/dexpi-reader) - DEXPI P&ID data exchange
+
+## Checking transient balances across process areas
+
+`LargePlantTransientBalanceTest` exercises independent rich-gas trains. The fixture uses SRK with methane, ethane, propane and n-heptane mole fractions of 0.78, 0.08, 0.06 and 0.08. Each feed starts at 35 bara and 303.15 K. Flow rises from 10 to 10.5 kg/s at 5 seconds and returns to 10 kg/s at 15 seconds. A sampled pressure controller adjusts the compressor discharge setting on the next step.
+
+The separator is the only inventory in each train. The compressor, cooler and 5 km export pipe process the starting gas withdrawal. The pump sends 90% of the liquid to export and returns 10% through a valve. The recycle and mixer run before the separator integrates. This ordering lets the separator receive the return generated from the same interval's withdrawals. The valve outlet must already be flashed when direct recycle transfer is enabled.
+
+The test skips the first second of inventory initialization. At each later step, it compares the change in vessel mass and component moles with feed less external products. The energy audit counts inlet enthalpy, signed cooler duty and shaft work, subtracts both product enthalpies and includes the change in kinetic energy across the horizontal pipe. Limits are 0.001% of interval feed for mass and each component and 0.01% of interval shaft work for energy. The separator uses a conservative energy tolerance of `1e-9` because averaging over the full pulse can hide individual excursions.
+
+Run the slow and benchmark cases together from the repository root with `./mvnw -pl :neqsim-process -Dtest=LargePlantTransientBalanceTest -DexcludedTestGroups= test`. The slow case checks pressure agreement between one and two areas and verifies their clocks. The benchmark compares eight trains at 1, 0.5 and 0.25 seconds with a 1% pressure tolerance at matching times. These checks cover explicit stepping with an algebraic pipe. They do not qualify dynamic line pack, parallel execution, adaptive rollback or coupled inter-area flows.
