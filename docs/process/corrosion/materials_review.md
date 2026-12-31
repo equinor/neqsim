@@ -80,6 +80,31 @@ blend has the same factor as pure hydrogen. Below 10 mol% hydrogen no factor is 
 and a warning says so. `HydrogenPipelineDesign` uses the same factor for the wall thickness, together with the
 temperature derating factor above 121 °C.
 
+The strength limit of `HydrogenPipelineDesign.isMaterialCompatible()` (480 MPa) applies from 0.1 bar hydrogen partial
+pressure. Without hydrogen every grade is compatible.
+
+### Austenitic stainless steel in hydrogen near ambient temperature
+
+`HydrogenMaterialAssessment` does not use the carbon steel rules for austenitic stainless steel. The derating factor is
+1.0 and PWHT is not asked for. The embrittlement risk depends on the grade, the hydrogen partial pressure and the
+temperature:
+
+| Steel | Below 1 bar | 1 to 50 bar | From 50 bar |
+|---|---|---|---|
+| `316`, `316L`, `1.4404` | Low | Low | Low |
+| `304`, `321`, `347`, `904L`, `6Mo` and other names | Low | Medium | High |
+
+- Below 0 °C the risk is one level higher, because the loss of ductility is largest near 200 K (-73 °C).
+- Cyclic service above 1 bar raises "Low" and "Medium" by one level.
+- Hardness above 22 HRC or a yield strength above 480 MPa is rejected, as for carbon steel.
+- Type 316 is resistant, but not immune. The rating is for annealed material without sensitization.
+- `Carbon steel clad with 316L` is rated as carbon steel, because hydrogen goes through the cladding.
+- For duplex steel, 13Cr, nickel alloys and unknown names the carbon steel rules are used with a warning.
+
+The levels are screening choices in NeqSim, not values from ASME B31.12. They follow observations in the
+[Sandia Technical Reference for Hydrogen Compatibility of Materials](https://www.osti.gov/servlets/purl/1055634). No
+data was used for 904L and 6Mo.
+
 ### Steel names for high-temperature hydrogen attack
 
 Above 200 °C with more than 0.1 bar hydrogen, the review compares the steel with its API 941 Nelson curve. The finding

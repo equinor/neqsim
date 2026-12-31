@@ -245,9 +245,18 @@ public class HydrogenPipelineDesign extends MechanicalDesign {
   /**
    * Check material compatibility with hydrogen service.
    *
+   * <p>
+   * Without hydrogen every grade is compatible. The strength limit applies from the hydrogen partial pressure where
+   * {@link HydrogenMaterialAssessment} starts to rate embrittlement, also for a blend below 10 mol% hydrogen, where no
+   * derating factor is used.
+   * </p>
+   *
    * @return true if material is compatible
    */
   private boolean checkMaterialCompatibility() {
+    if (designPressure * hydrogenMoleFraction < HydrogenMaterialAssessment.NEGLIGIBLE_H2_PRESSURE_BAR) {
+      return true;
+    }
     // ASME B31.12: max SMYS 480 MPa for hydrogen service
     if (smys > MAX_SMYS_H2_MPA) {
       return false;

@@ -191,6 +191,9 @@ public class HydrogenMaterialAssessment implements Serializable {
   /** Maximum hardness for H2 service per ASME B31.12 [HRC]. */
   private static final double MAX_HARDNESS_H2 = 22.0;
 
+  /** Hydrogen partial pressure in bar below which embrittlement is negligible in this screening. */
+  public static final double NEGLIGIBLE_H2_PRESSURE_BAR = 0.1;
+
   /** Recommended material. */
   private String recommendedMaterial = "";
 
@@ -495,7 +498,9 @@ public class HydrogenMaterialAssessment implements Serializable {
    * Evaluates hydrogen embrittlement risk per ASME B31.12.
    *
    * <p>
-   * Assessment criteria:
+   * Austenitic stainless steel has its own rating, see {@link AusteniticHydrogenRating}. The limits for strength and
+   * hardness also apply to it, because a high value shows cold work, but PWHT is not asked for and the derating factor
+   * is one. All other materials use the criteria for carbon steel:
    * </p>
    * <ul>
    * <li>Maximum SMYS: 480 MPa (69.6 ksi) per Table IX-5A</li>
@@ -522,14 +527,19 @@ public class HydrogenMaterialAssessment implements Serializable {
     }
 
     // Assess PWHT
-    if (!pwhtApplied && h2PartialPressureBar > 5.0) {
+    boolean austenitic = AusteniticHydrogenRating.isAustenitic(materialGrade);
+    if (!austenitic && !pwhtApplied && h2PartialPressureBar > 5.0) {
       warnings.add("PWHT not applied — ASME B31.12 requires PWHT for hydrogen service " + "at pH2 > 5 bar");
     }
 
     // Classify HE risk based on H2 partial pressure and material strength
-    if (h2PartialPressureBar < 0.1) {
+    if (h2PartialPressureBar < NEGLIGIBLE_H2_PRESSURE_BAR) {
       heRisk = "Negligible";
       heAcceptable = true;
+    } else if (austenitic) {
+      heRisk = AusteniticHydrogenRating.rate(materialGrade, h2PartialPressureBar, lowestTemperatureC());
+      heAcceptable = smysOk && hardnessOk;
+      addAusteniticWarnings();
     } else if (h2PartialPressureBar < 1.0) {
       heRisk = "Low";
       heAcceptable = smysOk && hardnessOk;
@@ -542,6 +552,12 @@ public class HydrogenMaterialAssessment implements Serializable {
     } else {
       heRisk = "Very High";
       heAcceptable = smysOk && hardnessOk && smysMPa <= 290.0;
+    }
+
+    if (!austenitic && h2PartialPressureBar >= NEGLIGIBLE_H2_PRESSURE_BAR
+        && NelsonCurveAssessment.findMaterialType(materialGrade) == null) {
+      warnings.add("The material '" + materialGrade + "' is not known as carbon, low-alloy or austenitic steel. The "
+          + "embrittlement rules and the derating factor for carbon steel were used. Check them with test data");
     }
 
     if (!smysOk) {
@@ -560,6 +576,31 @@ public class HydrogenMaterialAssessment implements Serializable {
       } else if ("Medium".equals(heRisk)) {
         heRisk = "High";
       }
+    }
+  }
+
+  /**
+   * Finds the lowest of the given temperatures, because cold austenitic steel is more sensitive to hydrogen.
+   *
+   * @return temperature in °C
+   */
+  private double lowestTemperatureC() {
+    return Math.min(designTemperatureC, maxOperatingTemperatureC);
+  }
+
+  /**
+   * Adds the warnings that explain the rating of an austenitic stainless steel.
+   */
+  private void addAusteniticWarnings() {
+    warnings.add("Austenitic stainless steel is rated for the annealed condition. Cold work, sensitization and welds "
+        + "with ferrite or martensite can reduce its resistance to hydrogen");
+    if (!AusteniticHydrogenRating.isType316(materialGrade)) {
+      warnings.add("Grades with less nickel than 316, such as 304, 321 and 347, can form martensite under strain and "
+          + "lose ductility in hydrogen. Qualify " + materialGrade + " with tests in hydrogen");
+    }
+    if (lowestTemperatureC() < AusteniticHydrogenRating.COLD_LIMIT_C) {
+      warnings.add("The loss of ductility of austenitic stainless steel in hydrogen is largest near -73°C. The risk is "
+          + "one level higher below 0°C");
     }
   }
 
@@ -678,7 +719,7 @@ public class HydrogenMaterialAssessment implements Serializable {
    * Evaluates combined risk from all mechanisms.
    */
   private void evaluateCombinedRisk() {
-    // Risk level hierarchy
+    // Risk level hierarchy: the highest risk of one mechanism
     int maxRiskScore = 0;
     maxRiskScore = Math.max(maxRiskScore, riskScore(heRisk));
     maxRiskScore = Math.max(maxRiskScore, riskScore(hthaRisk));
@@ -700,31 +741,33 @@ public class HydrogenMaterialAssessment implements Serializable {
       maxRiskScore = Math.min(maxRiskScore + 1, 4);
     }
 
-    overallRiskLevel = scoreToRisk(maxRiskScore);
-
     // A check that could not be made gives a medium risk through its score, but it is not a failed check.
     boolean aboveNelsonCurve = hthaAssessed && !hthaAcceptable;
     if (!heAcceptable || aboveNelsonCurve || !sourServiceOk) {
-      overallRiskLevel = "High";
+      // A rejected material is at least "High". It keeps a higher score, so it never ranks below an accepted one.
+      maxRiskScore = Math.max(maxRiskScore, 3);
       if (!heAcceptable && aboveNelsonCurve) {
-        overallRiskLevel = "Very High";
+        maxRiskScore = 4;
       }
     }
+    overallRiskLevel = scoreToRisk(maxRiskScore);
   }
 
   /**
    * Generates material recommendations.
    */
   private void generateRecommendation() {
-    if (h2PartialPressureBar < 0.1) {
+    if (h2PartialPressureBar < NEGLIGIBLE_H2_PRESSURE_BAR) {
       recommendedMaterial = materialGrade + " (current selection acceptable)";
       recommendations.add("H2 partial pressure is very low (" + h2PartialPressureBar
           + " bar) — no special hydrogen material requirements per ASME B31.12");
       return;
     }
 
-    // Carbon steel recommendations based on H2 partial pressure
-    if (h2PartialPressureBar < 10.0) {
+    boolean austenitic = AusteniticHydrogenRating.isAustenitic(materialGrade);
+    if (austenitic) {
+      recommendAusteniticSteel();
+    } else if (h2PartialPressureBar < 10.0) {
       if (smysMPa <= 360.0) {
         recommendedMaterial = materialGrade + " (acceptable with PWHT)";
         recommendations.add("Use " + materialGrade + " with PWHT per ASME B31.12");
@@ -746,12 +789,14 @@ public class HydrogenMaterialAssessment implements Serializable {
       recommendedMaterial = "X42 with full H2 qualification, or consider 316L stainless";
       recommendations.add("Very high H2 partial pressure (" + h2PartialPressureBar
           + " bar) — X42 only, or consider austenitic stainless (316L)");
-      recommendations.add("316L is immune to hydrogen embrittlement but more expensive");
+      recommendations
+          .add("Annealed 316L loses little ductility in hydrogen at ambient temperature, but it is not immune: "
+              + "cold work, low temperature and fatigue must be checked. It is also more expensive");
     }
 
     // HTHA recommendation
     double maxTemp = Math.max(designTemperatureC, maxOperatingTemperatureC);
-    if (maxTemp > 200.0 && h2PartialPressureBar > 0.5) {
+    if (!austenitic && maxTemp > 200.0 && h2PartialPressureBar > 0.5) {
       recommendations.add("Temperature " + maxTemp + "°C with H2 — verify against "
           + "API 941 Nelson curves. Consider Cr-Mo steel (1.25Cr-0.5Mo or 2.25Cr-1Mo) " + "for HTHA resistance");
     }
@@ -765,12 +810,34 @@ public class HydrogenMaterialAssessment implements Serializable {
   }
 
   /**
+   * Generates the recommendations for an austenitic stainless steel, for which grade and condition matter and not PWHT.
+   */
+  private void recommendAusteniticSteel() {
+    if (!heAcceptable) {
+      recommendedMaterial = "Annealed 316L within the limits for strength and hardness";
+      recommendations.add("The strength or hardness of " + materialGrade
+          + " is above the limit, which can be a sign of cold work. " + "Use annealed material");
+    } else if (AusteniticHydrogenRating.isType316(materialGrade)) {
+      recommendedMaterial = materialGrade + " (acceptable in the annealed condition)";
+    } else {
+      recommendedMaterial = "316L, or " + materialGrade + " with qualification tests in hydrogen";
+    }
+    recommendations.add("Specify annealed material and a high nickel content within the limits of the grade");
+    recommendations
+        .add("Use the allowable stress of ASME B31.12 for stainless steel. The performance factor for carbon "
+            + "steel does not apply");
+  }
+
+  /**
    * Finds the hydrogen derating factor, see {@link HydrogenPerformanceFactor}. The total pressure is used as design
    * pressure.
    *
-   * @return derating factor [0-1], one below 10 mol% hydrogen
+   * @return derating factor [0-1], one below 10 mol% hydrogen and for austenitic stainless steel
    */
   private double calculateDeratingFactor() {
+    if (AusteniticHydrogenRating.isAustenitic(materialGrade)) {
+      return 1.0;
+    }
     if (h2MoleFractionGas < HydrogenPerformanceFactor.LOWEST_HYDROGEN_FRACTION) {
       if (h2MoleFractionGas > 0.0) {
         warnings
@@ -807,7 +874,14 @@ public class HydrogenMaterialAssessment implements Serializable {
       return Double.NaN;
     }
     String grade = materialGrade.toUpperCase(Locale.ROOT);
+    // In a name such as "carbon steel clad with 316L" the base steel carries the load, not the cladding.
+    String steelType = NelsonCurveAssessment.findMaterialType(materialGrade);
+    boolean stainlessIsCladding = steelType != null && !AusteniticHydrogenRating.isAustenitic(materialGrade);
     for (Map.Entry<String, Double> entry : YIELD_STRENGTHS.entrySet()) {
+      boolean stainless = "316L".equals(entry.getKey()) || "304L".equals(entry.getKey());
+      if (stainless && stainlessIsCladding) {
+        continue;
+      }
       if (grade.contains(entry.getKey())) {
         return entry.getValue();
       }
@@ -969,7 +1043,8 @@ public class HydrogenMaterialAssessment implements Serializable {
   }
 
   /**
-   * Gets the hydrogen derating factor per ASME B31.12.
+   * Gets the hydrogen derating factor per ASME B31.12. It is one for austenitic stainless steel, because the factor is
+   * made for carbon and low-alloy steel.
    *
    * @return derating factor [0-1]
    */
