@@ -16,7 +16,7 @@ two-phase conditions is a safety concern.
 |-------|---------|---------|
 | `CO2InjectionWellAnalyzer` | `process.equipment.pipeline` | High-level orchestrator — runs all analyses and returns safety verdict |
 | `ImpurityMonitor` | `process.measurementdevice` | Phase-partitioned composition tracking with alarm thresholds |
-| `TransientWellbore` | `process.equipment.pipeline` | Shutdown cooling simulation (exponential decay to geothermal profile) |
+| `TransientWellbore` | `process.equipment.pipeline` | Shutdown simulation: exponential temperature change to the geothermal profile, with a static column at the local density |
 | `CO2FlowCorrections` | `process.equipment.pipeline` | Static utility — CO2-specific holdup and friction correction factors |
 | `PipeBeggsAndBrills` | `process.equipment.pipeline` | Enhanced with formation temperature gradient support (NIP-1) |
 
@@ -185,33 +185,50 @@ Map<String, Map<String, Double>> report = monitor.getFullReport();
 
 **Package:** `neqsim.process.equipment.pipeline`
 
-Simulates the thermal evolution of a wellbore after injection stops.
-The model divides the wellbore into vertical segments and applies
-exponential temperature decay toward the formation temperature at
-each depth. At each time step, a TP flash determines if two-phase
-conditions develop and tracks impurity enrichment.
+Simulates a wellbore after injection stops. The temperature at each depth approaches the
+formation temperature exponentially. At each time step the pressure is integrated from the
+wellhead and down, with the density at the local pressure and temperature. When the wellhead is
+depressurized and the CO2 becomes gas, the weight of the liquid column therefore disappears.
+The flashes also show two-phase conditions and impurity enrichment.
+
+The integration step is shortened where the density changes quickly, so the pressure hardly
+depends on the number of segments.
+
+**What the model does not include:**
+
+- **No mass balance.** The wellhead pressure is prescribed. The flow that is needed to reach it, and
+  the pressure in the reservoir, are not part of the model.
+- **No cooling from expansion and boiling.** Do not use it for the lowest metal temperature during
+  depressurization.
+- **No separation of gas and liquid** after shut-in. Every depth has the overall composition.
+- No friction, also not in the starting state.
 
 ### API
 
 ```java
 TransientWellbore well = new TransientWellbore("InjWell", feedStream);
-well.setWellDepth(1300.0);                              // meters
-well.setTubingDiameter(0.1571);                         // meters
+well.setWellDepth(1300.0);                              // vertical depth, meters
 well.setFormationTemperature(277.15, 316.15);           // top K, bottom K
+// Temperatures when injection stops, for example from PipeBeggsAndBrills: depths m, temperatures K
+well.setInitialTemperatureProfile(new double[] {0.0, 1300.0}, new double[] {278.35, 288.15});
 well.setShutdownCoolingRate(5.0);                       // time constant [hours]
 well.setNumberOfSegments(20);
-well.setRadialHeatTransferCoefficient(25.0);            // W/(m2 K)
-well.setDepressurizationRate(5.0);                      // bar/hr (0 = constant P)
+well.setDepressurizationRate(5.0);                      // bar/hr down to 1 bara (0 = constant P)
 
 // Run
 well.runShutdownSimulation(24.0, 1.0);  // 24 hours, 1-hour steps
 
 // Results
 List<TransientSnapshot> snapshots = well.getSnapshots();
-List<double[]> tempProfiles = well.getTemperatureProfiles();
-double[] times = well.getTimePoints();
+TransientSnapshot last = snapshots.get(snapshots.size() - 1);
+double bottomHolePressure = last.pressures[last.pressures.length - 1];
 double maxH2 = well.getMaxGasPhaseConcentration("hydrogen");
+boolean incomplete = well.hasFailedFlashes();           // true: some depths have no result
 ```
+
+Without `setInitialTemperatureProfile`, the well starts at the inlet temperature at the top and
+rises by half of the formation temperature rise. That is a rough guess, and often too warm at a high
+injection rate. `setTubingDiameter` and `setRadialHeatTransferCoefficient` do not change the result.
 
 ### TransientSnapshot Fields
 
@@ -220,9 +237,11 @@ double maxH2 = well.getMaxGasPhaseConcentration("hydrogen");
 | `timeHours` | double | Simulation time |
 | `depths[]` | double[] | Depth at each segment [m] |
 | `temperatures[]` | double[] | Temperature at each segment [K] |
-| `pressures[]` | double[] | Pressure at each segment [bara] |
-| `numberOfPhases[]` | int[] | Phase count at each segment |
-| `gasFraction[]` | double[] | Gas mole fraction at each segment |
+| `pressures[]` | double[] | Pressure at each segment [bara], NaN below a failed flash |
+| `densities[]` | double[] | Density of all phases together [kg/m³], NaN where the flash failed |
+| `flashFailed[]` | boolean[] | True where there is no result, because a flash failed there or further up |
+| `numberOfPhases[]` | int[] | Phase count at each segment, 0 where the flash failed. Pure CO2 never shows two phases; use the density |
+| `gasFraction[]` | double[] | Gas mole fraction at each segment, NaN where the flash failed |
 | `gasCompositions` | Map | Component gas-phase compositions at each segment |
 
 ---

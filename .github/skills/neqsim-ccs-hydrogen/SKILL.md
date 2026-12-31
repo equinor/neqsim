@@ -1,7 +1,7 @@
 ---
 name: neqsim-ccs-hydrogen
 description: "CO2 capture, transport, storage (CCS) and hydrogen systems patterns for NeqSim. USE WHEN: modeling CO2 pipelines, injection wells, impurity effects on phase behavior, CO2 dense phase transport, hydrogen blending, electrolysis, or any CCS/H2 value chain analysis. Covers CO2 phase behavior, impurity management, well integrity, and hydrogen systems."
-last_verified: "2026-12-30"
+last_verified: "2026-12-31"
 ---
 
 # CCS and Hydrogen Systems with NeqSim
@@ -239,11 +239,14 @@ boolean h2Safe = !monitor.exceedsLimit("hydrogen");
 TransientWellbore wellbore = new TransientWellbore("Shutdown", co2Feed);
 wellbore.setWellDepth(1300.0);
 wellbore.setFormationTemperature(277.15, 316.15);  // surface, bottom (K)
-wellbore.setShutdownCoolingRate(6.0);  // °C/hr cooling rate
+wellbore.setShutdownCoolingRate(6.0);  // time constant in hours, not °C/hr
 wellbore.runShutdownSimulation(48.0, 1.0);  // 48 hours, 1 hr timestep
 
 // Check for phase transition during cooldown
 // Risk: CO2 may transition to two-phase, causing pressure surges
+// Pressures follow a static column with the local density (snapshots: pressures, densities).
+// hasFailedFlashes() == true means that some depths have no result.
+// No mass balance and no expansion cooling: not for the lowest metal temperature.
 ```
 
 ### CO2 Flow Corrections
