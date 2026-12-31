@@ -32,7 +32,7 @@ to compute answers with rigorous thermodynamic models.
 neqsim-mcp-server/                         # Separate Maven project (Java 21+)
 ├── pom.xml                                 # Quarkus 3.33.1 + MCP Server 1.12.0
 ├── tests/protocol/test_mcp_server.py                      # Comprehensive integration test suite
-└── src/main/java/neqsim/mcp/server/
+└── neqsim-process/src/main/java/neqsim/mcp/server/
   ├── NeqSimTools.java                    # 71 @Tool MCP tools
     ├── NeqSimResources.java                # 7 @Resource + 6 @ResourceTemplate
     └── NeqSimPrompts.java                  # 9 @Prompt guided workflows
@@ -408,16 +408,19 @@ required specs (enthalpy for PH, etc.), composition sum, equipment types, duplic
 ```
 
 This works for `runFlash`, `getPropertyTable`, `getPhaseEnvelope`, `runPipeline`, `runRelief`,
-`designUtilities`, `runFieldEconomics`, `runBioprocess`, `runSIL`, `runLOPA` and `runFlareNetwork`.
-The check excludes water-hammer requests routed through `runPipeline`. Use the dedicated `runWaterHammer` schema
-for that route. For uncovered requests, the `SCHEMA_OK` message states that field names outside the schema were not
+`designUtilities`, `runFieldEconomics`, `runBioprocess`, `runSIL`, `runLOPA`, `runFlareNetwork`,
+`runWaterHammer` and `runChemistry`. A water-hammer request through `runPipeline` is checked against the
+`runWaterHammer` schema. For uncovered requests, the `SCHEMA_OK` message states that field names outside the schema were not
 checked; if the schema itself fails, `FIELD_CHECK_SKIPPED` makes the same limitation explicit.
 An unknown-field warning alone does not make `valid` false, but an actual schema violation, including a field
 forbidden by `additionalProperties: false`, is an error. Ambiguous field hints are omitted, especially for units
 such as absolute versus gauge pressure.
 `runPipeline`, `runRelief`, `designUtilities`, `runFieldEconomics`, `runBioprocess`, `runSIL`,
-`runLOPA` and `runFlareNetwork` also give the warning in the result on the covered routes and lower a
-passed quality gate to `warning`. `MISSING_CONDITION` tells when a flash uses a default temperature or pressure, and
+`runLOPA`, `runFlareNetwork`, `runWaterHammer` and `runChemistry` also give the warning in the result and lower a
+passed quality gate to `warning`. `runProcess`, `runDynamic`, `compareProcesses` and `manageSession` do the same for
+the fields directly inside `fluid`; a session repeats it in every later reply with results. The gate of
+`compareProcesses` is the worst gate of its cases. For `runChemistry` the check does not tell that a known field
+belongs to another `analysis`; the schema descriptions name the analyses that read each field. `MISSING_CONDITION` tells when a flash uses a default temperature or pressure, and
 `UNKNOWN_TOOL` is an error for a tool name that does not exist.
 
 **Response format:**
@@ -734,7 +737,7 @@ pressure margin.
 ```
 
 For workflow-style agents, the same runner can be reached through `runPipeline`
-when the payload sets `mode`, `analysis`, or `studyType` to `waterHammer`,
+when the payload sets `analysis` or `mode` to `waterHammer`,
 `liquidHammer`, or `hydraulicTransient`.
 
 The synthetic wellhead-choke/riser/inlet-separator replay is selected with

@@ -55,7 +55,7 @@ or relabel rows from a single depletion experiment as independent holdouts.
 The following analytic tuple has an implied density of 20 kg/m³. It illustrates
 the API, independently of the methane EOS below. The tuple is synthetic and is
 not a measured methane calibration target. The corresponding
-[JUnit regression](../../src/test/java/neqsim/pvtsimulation/util/PvtGasDensityConsistencyTest.java)
+[JUnit regression](../../neqsim-process/src/test/java/neqsim/pvtsimulation/util/PvtGasDensityConsistencyTest.java)
 executes these API calls and verifies both failure and wrong-sample rejection.
 
 ```java
@@ -102,7 +102,7 @@ reservoir pressure, GOR and composition holdouts.
 
 ## Public primary report check
 
-The [fixture and provenance](../../src/test/resources/neqsim/pvtsimulation/gas-density/README.md)
+The [fixture and provenance](../../neqsim-process/src/test/resources/neqsim/pvtsimulation/gas-density/README.md)
 contain a small factual extract from Schlumberger DBR report **2012-10037190**,
 Duvernay well 13-05-043-06W5, printed page 37/table 18, dated May 14, 2012. Raw
 psia, g/mol and g/cc values are retained before explicit SI conversion. Printed
@@ -139,7 +139,7 @@ ninth, combining calibration/holdout rows, or inferring reservoir volumes/reserv
 From the repository root:
 
 ```bash
-python3 src/test/resources/neqsim/pvtsimulation/gas-density/audit_reference.py
+python3 neqsim-process/src/test/resources/neqsim/pvtsimulation/gas-density/audit_reference.py
 ./mvnw -Dtest=PvtGasDensityConsistencyTest test
 ```
 

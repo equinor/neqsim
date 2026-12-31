@@ -9,7 +9,7 @@ description: Execute process detection, voting, logic delay, and final-element r
 
 The opt-in `AdvancedV101PsvStudy` extends the two-inventory example with an actual native
 `SafetyReliefValve` branch, leaving the original 23 cases unchanged. See its
-[tested public model contract](../../../src/test/resources/neqsim/process/advanced-safety-psv-study/README.md)
+[tested public model contract](../../../neqsim-process/src/test/resources/neqsim/process/advanced-safety-psv-study/README.md)
 for the native tee/valve/disposal topology, ten profiles, four timestep refinements, fault overrides
 and numerical gates. The PSV is passive self-action, not an invented SIF or a software pressure transmitter.
 
@@ -121,7 +121,7 @@ Do not attach unrelated same-name results as proof of the configured project.
 The executable `AdvancedV101SafetyStudy` and its tests use real V100/V101 separator inventories,
 three BPCS PI loops, two distinct finite-stroke isolation valves, 1oo2 ESD, a 2oo3 HIPPS candidate
 and a manual parallel trip. There are 17 registered measurement devices: 16 held instruments and
-one discrete push button. The [public study contract](../../../src/test/resources/neqsim/process/advanced-safety-study/README.md)
+one discrete push button. The [public study contract](../../../neqsim-process/src/test/resources/neqsim/process/advanced-safety-study/README.md)
 documents the feed, geometry, boundaries, tags, actual scan order and all 18 profiles. The executed
 study matrix contains those 18 cases at 0.1 s plus five 0.05 s refinement cases. Actual physical
 step UUIDs and durations are read from `ProcessSystem`, including tiny final alignment steps;

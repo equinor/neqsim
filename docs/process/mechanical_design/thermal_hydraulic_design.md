@@ -369,14 +369,16 @@ int passes = LMTDcorrectionFactor.requiredShellPasses(200.0, 50.0, 30.0, 170.0);
 
 ## Flow-Induced Vibration Screening
 
-The `VibrationAnalysis` class evaluates four vibration mechanisms per TEMA RCB-4.6:
+The `VibrationAnalysis` class screens vortex shedding, fluid-elastic instability and first-mode acoustic resonance using TEMA RCB-4.6 screening correlations. Turbulent buffeting is not evaluated by this implementation.
+
+Pass dimensions in metres (not millimetres), modulus in Pa, densities in kg/m³ and velocities in m/s. Invalid geometry and non-finite values are rejected with a named argument. Missing shell density, damping or sound speed (zero) makes affected criteria `NOT ASSESSED`: their ratios are NaN in Java and null in the design result map. An otherwise valid zero crossflow is a calculated no-excitation condition. Overall PASS requires all three screened criteria to be assessed and noncritical; any known critical criterion is FAIL even if another criterion is unavailable. This is not a full vibration qualification.
 
 | Mechanism | Criterion | Critical If |
 |-----------|-----------|-------------|
 | Vortex shedding | $f_{vs} / f_n$ ratio | 0.8 - 1.2 (near resonance) |
 | Fluid-elastic instability | Connors: $V / (0.5 \cdot V_{crit})$ | &gt; 1.0 |
 | Acoustic resonance | $f_{vs} / f_{acoustic}$ ratio | 0.8 - 1.2 |
-| Turbulent buffeting | Random excitation | Assessed qualitatively |
+| Turbulent buffeting | Random excitation | Outside this screening |
 
 ### Complete Screening
 
@@ -400,7 +402,7 @@ VibrationAnalysis.VibrationResult result = VibrationAnalysis.performScreening(
 
 System.out.println(result.getSummary());
 if (!result.passed) {
-    System.out.println("REDESIGN NEEDED: vibration risk detected");
+    System.out.println("REVIEW NEEDED: " + result.getStatus());
 }
 ```
 

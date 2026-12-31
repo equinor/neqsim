@@ -53,8 +53,15 @@ Construct a pool-fire model with `PoolFireModel(poolDiameterM, burnRateKgPerM2Pe
 The diameter is in m and the prescribed mass burning rate per unit area is in
 kg/(m²·s). Mudan's smoke-corrected surface emissive power depends on pool
 diameter. `viewFactorVertical(distanceM)` is the exact view factor from a vertical
-cylinder to a vertical target at the level of the flame base. Wind tilt, targets at
-other heights and the bright flames of LNG are not covered. NeqSim 3.32.0 and
+cylinder to a vertical target at the level of the flame base. For a project-specific
+case, `setSurfaceEmissivePowerWPerM2(power, source)` replaces only the emissive
+power used consistently by incident flux and contour calculations. The caller must supply
+a positive finite value in W/m² (not kW/m²) and a non-blank measurement, model or
+project-assumption identifier; `getSurfaceEmissivePowerSource()` reports the basis.
+Use `clearSurfaceEmissivePowerOverride()` to return to the default correlation.
+No validation of the prescribed value, automatic LNG-specific correlation, wind tilt,
+target elevation or atmospheric attenuation is provided. Independently qualify the
+chosen power and geometry before using results in a safety design. NeqSim 3.32.0 and
 earlier used a wrong expression. For a 10 m pool it gave less than half of the correct
 factor at 7.5 m and eight times too much at 100 m. The deprecated five-argument constructor delegates to the two-input
 constructor for compatibility.

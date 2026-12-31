@@ -9,7 +9,7 @@ RUN_STATUS_GUIDE = ROOT / "docs" / "process" / "processmodel" / "run_status.md"
 HOOKS_GUIDE = ROOT / "docs" / "process" / "simulation-hooks-and-events.md"
 PROCESS_SYSTEM = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "main"
     / "java"
     / "neqsim"
@@ -19,7 +19,7 @@ PROCESS_SYSTEM = (
 )
 PROCESS_MODEL = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "main"
     / "java"
     / "neqsim"
@@ -29,7 +29,7 @@ PROCESS_MODEL = (
 )
 RUN_STATUS = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "main"
     / "java"
     / "neqsim"
@@ -39,7 +39,7 @@ RUN_STATUS = (
 )
 UNIT_RUN_STATUS = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "main"
     / "java"
     / "neqsim"
@@ -49,7 +49,7 @@ UNIT_RUN_STATUS = (
 )
 EVENT_BUS = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "main"
     / "java"
     / "neqsim"
@@ -60,7 +60,7 @@ EVENT_BUS = (
 )
 RUN_STATUS_TEST = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"
@@ -70,7 +70,7 @@ RUN_STATUS_TEST = (
 )
 HOOKS_TEST = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"
@@ -80,7 +80,7 @@ HOOKS_TEST = (
 )
 MODEL_HOOKS_TEST = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"
@@ -90,7 +90,7 @@ MODEL_HOOKS_TEST = (
 )
 RUN_BUDGET_TEST = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"

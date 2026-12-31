@@ -907,7 +907,7 @@ List<String> nearLimit = process.getEquipmentNearCapacityLimit();
 
 ## See Also
 
-- [AutoSizeable Interface](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/process/design/AutoSizeable.java)
+- [AutoSizeable Interface](https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/process/design/AutoSizeable.java)
 - [Capacity Constraint Framework](CAPACITY_CONSTRAINT_FRAMEWORK)
 - [Mechanical Design Framework](mechanical_design)
 - [Optimization & Constraints Guide](optimization/OPTIMIZATION_AND_CONSTRAINTS)

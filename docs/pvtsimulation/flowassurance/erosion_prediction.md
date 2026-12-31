@@ -5,7 +5,7 @@ description: "Source-backed screening workflow for API RP 14E velocity limits an
 
 `ErosionPredictionCalculator` is a screening calculator for production-piping velocity and sand-erosion assessments. It reports an API RP 14E erosional-velocity check, a simplified DNV RP O501-inspired erosion estimate, remaining wall thickness, and a combined risk category.
 
-The implementation is [`neqsim.pvtsimulation.flowassurance.ErosionPredictionCalculator`](../../../src/main/java/neqsim/pvtsimulation/flowassurance/ErosionPredictionCalculator.java). Its focused executable regression is [`ErosionPredictionCalculatorTest`](../../../src/test/java/neqsim/pvtsimulation/flowassurance/ErosionPredictionCalculatorTest.java).
+The implementation is [`neqsim.pvtsimulation.flowassurance.ErosionPredictionCalculator`](../../../neqsim-process/src/main/java/neqsim/pvtsimulation/flowassurance/ErosionPredictionCalculator.java). Its focused executable regression is [`ErosionPredictionCalculatorTest`](../../../neqsim-process/src/test/java/neqsim/pvtsimulation/flowassurance/ErosionPredictionCalculatorTest.java).
 
 For the DNV RP O501 component models (bends, blinded tees, reducers, welds, erosion probes, flexible pipe, choke gallery), tolerable sand rate, sand transport and acoustic sand detector calibration use [Sand Management](../../process/sand_management.md) (`neqsim.process.sandmanagement`); the sand-erosion estimate below is only the simplified correlation.
 

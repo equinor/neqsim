@@ -29,5 +29,5 @@ Execute the JUnit test directly:
 mvn -q -Dtest=IntegratedSafetyChainTransientTest test
 ```
 
-The test lives at `src/test/java/neqsim/process/util/scenario/IntegratedSafetyChainTransientTest.java`
+The test lives at `neqsim-process/src/test/java/neqsim/process/util/scenario/IntegratedSafetyChainTransientTest.java`
 and uses `ProcessScenarioRunner` to coordinate logic execution with the process model.

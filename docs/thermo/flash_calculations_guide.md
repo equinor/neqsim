@@ -1586,15 +1586,17 @@ precipitating candidates with `UnsupportedOperationException` before adding a so
 phase. `PHsolidFlash` returns fluid and solid together
 for a pure component on its freezing or sublimation line, see
 [solid enthalpy and density](empirical_solid_fugacity.md#enthalpy-entropy-heat-capacity-and-density).
-With `setSolidPhaseCheck("CO2")` or `setSolidPhaseCheck("water")` on the fluid, `TPflash` and `PHflash` look for that
-solid too, for pure components and for mixtures. Streams, valves, heaters, coolers and mixers use these two flashes, so
-the dry ice after a CO2 let-down is found in a process as well. Pure CO2 from 15 °C and 100 bara to 1.5 bara then gives
+With `setSolidPhaseCheck("CO2")` or `setSolidPhaseCheck("water")` on the fluid, `TPflash`, `PHflash` and `PSflash`
+look for that solid too, for pure components and for mixtures. Process equipment uses these flashes, so the dry ice
+after a CO2 let-down is found in a process as well. Pure CO2 through a valve from 15 °C and 100 bara to 1.5 bara gives
 -73.3 °C and 33 % dry ice, where a calculation without the check gives liquid CO2 at -81.2 °C, which cannot exist.
 
 - Select one component. `setSolidPhaseCheck(true)` selects all, and more than one possible solid is not supported.
 - Use `setMultiPhaseCheck(true)` for a mixture that can form two liquids, for example gas with water and oil.
-- `PSflash` has no solid. The isentropic step of a compressor or expander is therefore without solid, and only the
-  outlet state has it.
+- The isentropic step of an expander or compressor has the solid as well. Freezing releases heat,
+  and an expander gives more power with it. For 1 kg/s of CO2 from 15 °C and 100 bara to 1.5 bara at 85 % isentropic
+  efficiency, SRK gives 48.6 kW with dry ice and 40.3 kW without.
+- The special entropy flashes of GERG-2008, Leachman and Vega have no solid.
 - A separator does not separate a solid. It is left out of both outlets, and the mass balance of the separator is open.
 
 `SolidFormationCheck.findExpected(fluid)` tells when ice or dry ice is missing in a result without the check. It compares
@@ -1759,7 +1761,7 @@ nonfinite result. Returned properties correspond to the final accepted state.
 The SRK and PR five-component reference in
 `TPgradientFlashTest.reservoirGasGradientMatchesIndependentReference` is reproduced
 independently with standard-library Python Decimal arithmetic at 60 and 80 digits
-in `src/test/resources/neqsim/thermodynamicoperations/flashops/gradient-cubic-reference/`.
+in `neqsim-process/src/test/resources/neqsim/thermodynamicoperations/flashops/gradient-cubic-reference/`.
 It qualifies the implemented 20-step discretization; it is not a continuous-depth
 integration or a thermal-diffusion (Soret) model.
 

@@ -25,7 +25,7 @@ Calculate methane density at 20 C and 20 bara
 
 ## In a source checkout, Python runs on the checkout's classes
 
-When the workspace contains the NeqSim Java source (`pom.xml` with `src/main/java`), every Python
+When the workspace contains the NeqSim Java source (`pom.xml` with `neqsim-process/src/main/java`), every Python
 calculation uses the class library of that checkout: a quick script, a plot, a notebook or a runner
 job alike. The PyPI wheel carries a released JAR that can be many versions behind the source, so its
 results neither show the current behaviour nor change when the Java code is fixed.

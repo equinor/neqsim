@@ -11,7 +11,7 @@ from pathlib import Path
 from statistics import mean
 
 root = (
-    Path(__file__).resolve().parents[1] / "src/test/resources/neqsim/thermo/mixingrule"
+    Path(__file__).resolve().parents[1] / "neqsim-process/src/test/resources/neqsim/thermo/mixingrule"
 )
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument(

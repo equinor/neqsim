@@ -192,6 +192,10 @@ psa.run();
   limits CO2 stripping only; H2S is stripped with the regeneration efficiency. The heating term is
   present whenever solvent flows. `getSpecificReboilerDutyMJperKgCO2()` is NaN when no CO2 is stripped;
   use the value per kg acid gas for H2S service.
+- The amine models have no degradation. Above 125 degC the regenerator still gives normal loadings and duty, with a
+  warning in the log, in `getDesignSummary()` and in `getDegradationFinding()`. `ProcessValidator` and the MCP quality
+  gate report `SOLVENT_DEGRADATION`, also for TEG above 204.4 degC. A reboiler colder than the rich amine throws
+  `IllegalStateException`.
 - The absorber puts all heat of absorption in the rich amine, so the rich amine is warmer than the
   lean amine. Put a lean/rich exchanger before the regenerator, otherwise the heating term is much
   higher than in a real plant.

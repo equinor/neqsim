@@ -121,21 +121,16 @@ def source_classpath():
     explicit = os.environ.get("NEQSIM_TEST_CLASSPATH")
     if explicit:
         return explicit.split(os.pathsep)
-    dependency_file = ROOT / "target" / "optimization-classpath.txt"
-    required = [
-        ROOT / "target" / "classes",
-        ROOT / "target" / "test-classes",
-        dependency_file,
-    ]
+    build = ROOT / "neqsim-process" / "target"
+    dependency_file = build / "optimization-classpath.txt"
+    required = [build / "classes", build / "test-classes", dependency_file]
     if not all(path.exists() for path in required):
         raise RuntimeError(
-            "Compile test classes and generate target/optimization-classpath.txt first"
+            "Compile test classes and generate "
+            "neqsim-process/target/optimization-classpath.txt first"
         )
     dependencies = dependency_file.read_text(encoding="utf-8").strip().split(os.pathsep)
-    return [
-        str(ROOT / "target" / "classes"),
-        str(ROOT / "target" / "test-classes"),
-    ] + dependencies
+    return [str(build / "classes"), str(build / "test-classes")] + dependencies
 
 
 def ensure_jvm():

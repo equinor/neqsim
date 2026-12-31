@@ -93,7 +93,7 @@ OpenJDK 17.0.20 on Linux, 512 MiB fixed heap, JVM ActiveProcessorCount=2; two fr
 | PR | 4.945 | 0.371 | 12.99x |
 | CPA | 44.496 | 0.842 | 51.49x |
 
-These local results compare two complete gradient paths; they are not a whole-flowsheet speedup or a general hardware guarantee. Raw rounds and source fingerprints are retained in src/test/resources/neqsim/thermo/derivatives/benchmark-20261101.json.
+These local results compare two complete gradient paths; they are not a whole-flowsheet speedup or a general hardware guarantee. Raw rounds and source fingerprints are retained in neqsim-process/src/test/resources/neqsim/thermo/derivatives/benchmark-20261101.json.
 
 
 ## Final validation

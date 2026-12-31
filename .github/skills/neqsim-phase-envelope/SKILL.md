@@ -135,7 +135,7 @@ With more than about 40 % hydrogen the dew line itself rises to the pressure lim
 cricondentherm is complete, and there is no critical point, bubble line or cricondenbar below the limit. The methane/n-hexane/nC10 SRK regression
 and its independent direct-equation onset reference are in
 `AsymmetricSrkLiquidLiquidEnvelopeTest` and
-`src/test/resources/neqsim/thermodynamicoperations/phaseenvelopeops/asymmetric-srk-liquid-liquid/`.
+`neqsim-process/src/test/resources/neqsim/thermodynamicoperations/phaseenvelopeops/asymmetric-srk-liquid-liquid/`.
 
 
 Require all applicable checks:

@@ -233,8 +233,9 @@ Process modules are pre-configured collections of unit operations designed to pe
 
 | Module | Purpose |
 |--------|---------|
-| `GlycolDehydrationlModule` | Once-through TEG dehydration design estimate |
+| `GlycolDehydrationlModule` | TEG dehydration to a water dew point, with closed glycol loop |
 | `SeparationTrainModule` | Multi-stage separation |
+| `CO2RemovalModule` | Placeholder: removes a fixed 99 % of the CO2 and any MEG from the inlet separator gas, whatever the service |
 | `CompressionModule` | Multi-stage compression with intercooling |
 
 ### Using a Standard Module
@@ -247,7 +248,6 @@ GlycolDehydrationlModule tegModule = new GlycolDehydrationlModule("TEG Plant");
 tegModule.addInputStream("gasStreamToAbsorber", saturatedGas);
 tegModule.addInputStream("strippingGas", strippingGas);
 tegModule.setSpecification("number of theoretical stages", 1.5);
-tegModule.setSpecification("designStandardGasFlowRate", 5.0e6); // Sm3/day
 tegModule.setProperty("water dew point specification", -10.0, "C");
 tegModule.setProperty("reboilerTemperature", 205.0, "C");
 tegModule.setSpecification("regenerationPressure", 1.21325); // bara
@@ -255,20 +255,35 @@ tegModule.run();
 
 double waterPpm = 1.0e6 * tegModule.getOutputStream("gasStreamFromAbsorber")
     .getFluid().getPhase(0).getComponent("water").getx();
-String warning = tegModule.getRegenerationWarning();
+boolean dryEnough = tegModule.isDewPointSpecificationMet();
+String warning = tegModule.getDewPointWarning(); // null when the dew point is met
+double makeUp = tegModule.getGlycolMakeUpRate("kg/hr");
 ```
 
-Supply the design gas rate in Sm3/day. Both two-argument setters use kelvin
-for temperatures. Use the three-argument `setProperty` to specify degrees Celsius.
-The dew point sizes the lean solvent feed. Verify the actual product water content
-against the specification. For example, a synthetic 5 million Sm3/day saturated
-methane feed at 30 °C and 70 bara gave 77.8 ppm water for a −10 °C target
-(64.0 ppm at saturation).
+Both two-argument setters use kelvin for temperatures. Use the three-argument
+`setProperty` to specify degrees Celsius. The stripping gas is optional.
 
-The absorber receives design solvent independently of the regenerator.
-Check `getRegenerationWarning()` for a mismatch between the TEG mass fractions
-in `liquidFromStripper` and the absorber feed. Use an explicit recycle with a
-convergence check to study how the reboiler affects the product dew point.
+The absorber uses the glycol purity that the regenerator makes. The module then
+adjusts the glycol circulation until the dry gas is saturated with water at the
+specified dew point and the absorber pressure. For example, a synthetic
+5 million Sm3/day saturated methane feed at 30 °C and 70 bara, with 5,000 Sm3/day
+of stripping gas and the settings above, gives:
+
+| Dew point | Reboiler | Water in dry gas | Glycol circulation | TEG in lean glycol |
+|-----------|----------|------------------|--------------------|--------------------|
+| −10 °C | 205 °C | 64.0 ppm | 3,524 kg/h | 99.4 wt% |
+| −10 °C | 180 °C | 64.0 ppm | 5,761 kg/h | 98.9 wt% |
+| −20 °C | 205 °C | 30.5 ppm | 11,853 kg/h | 99.4 wt% |
+| −20 °C | 180 °C | 34.5 ppm, not met | 61,145 kg/h, the upper limit | 99.1 wt% |
+
+Check `isDewPointSpecificationMet()` after every run. When it is false, the
+regenerator cannot make glycol that is dry enough, and `getDewPointWarning()`
+gives the water content that was reached. The search stops at 500 kg glycol per
+kg water in the feed gas.
+
+The regenerator is one equilibrium stage without reflux. It loses more glycol
+with the vapour than a still column does, so treat `getGlycolMakeUpRate()` as an
+upper estimate. Build the plant from separate units to design the still.
 
 
 ### Creating Custom Modules

@@ -21,6 +21,7 @@ import neqsim.mcp.catalog.SchemaChecker;
 import neqsim.process.equipment.EquipmentFactory;
 import neqsim.process.equipment.util.StreamTransition;
 import neqsim.process.processmodel.JsonProcessBuilder;
+import neqsim.process.processmodel.JsonRefrigerationSystem;
 import neqsim.process.processmodel.JsonStreamConnections;
 import neqsim.process.processmodel.ProcessJsonValidator;
 import neqsim.process.processmodel.ProcessSystem;
@@ -500,7 +501,7 @@ public class Validator {
       issues.add(Issue.error("SCHEMA_VIOLATION", violation,
           "Compare with getSchema('" + toolName + "', 'input'); field names and units are listed per property"));
     }
-    boolean fieldCheckCovered = InputFieldCheck.covers(toolName, arguments);
+    boolean fieldCheckCovered = InputFieldCheck.covers(toolName);
     List<InputFieldCheck.UnusedField> unusedFields = InputFieldCheck.find(toolName, arguments);
     for (InputFieldCheck.UnusedField field : unusedFields) {
       issues.add(Issue.warning("UNKNOWN_FIELD", field.message(toolName),
@@ -613,6 +614,26 @@ public class Validator {
   }
 
   /**
+   * Checks whether every unit carries a native refrigerant instead of a common process fluid.
+   *
+   * @param units process array
+   * @return true for a non-empty refrigeration-only process
+   */
+  private static boolean isRefrigerationOnly(JsonElement units) {
+    if (units == null || !units.isJsonArray() || units.getAsJsonArray().isEmpty()) {
+      return false;
+    }
+    for (JsonElement unit : units.getAsJsonArray()) {
+      if (!unit.isJsonObject() || !unit.getAsJsonObject().has("type")
+          || !unit.getAsJsonObject().get("type").isJsonPrimitive()
+          || !JsonRefrigerationSystem.isRefrigerationType(unit.getAsJsonObject().get("type").getAsString())) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
    * Validates a process definition JSON, exempting units whose inlet is supplied from outside the area.
    *
    * @param root the parsed JSON
@@ -635,7 +656,7 @@ public class Validator {
     }
     if (root.has("fluid")) {
       validateFluidBlock(root.getAsJsonObject("fluid"), issues);
-    } else if (!root.has("fluids")) {
+    } else if (!root.has("fluids") && !isRefrigerationOnly(root.get("process"))) {
       issues.add(Issue.warning("NO_FLUID", "No 'fluid' or 'fluids' block defined",
           "Most process definitions need a fluid. Add a 'fluid' block with model, " + "components, etc."));
     }
@@ -709,6 +730,9 @@ public class Validator {
         }
       }
       validateInletReferences(unit, i, allNames, externallyFedUnits, issues);
+    }
+    for (SimulationResult.ErrorDetail problem : JsonRefrigerationSystem.validateDefinitions(processArray)) {
+      issues.add(Issue.error(problem.getCode(), problem.getMessage(), problem.getRemediation()));
     }
     for (SimulationResult.ErrorDetail problem : JsonStreamConnections.check(processArray)) {
       issues.add(Issue.error(problem.getCode(), problem.getMessage(), problem.getRemediation()));
@@ -1252,6 +1276,10 @@ public class Validator {
     issues.addAll(equipmentDutyIssues(process));
     issues.addAll(heatCapacityIssues(process));
     issues.addAll(denseCo2DensityIssues(process));
+    for (ProcessValidator.ValidationIssue issue : ProcessValidator.solventDegradationIssues(process)) {
+      issues.add(Issue.warning(issue.code, issue.message,
+          "Lower the reboiler temperature, for example with a lower pressure or more stripping gas"));
+    }
     issues.addAll(solidFormationIssues(process));
     for (ProcessValidator.ValidationIssue issue : ProcessValidator.pumpSuctionIssues(process)) {
       issues.add(Issue.warning(issue.code, issue.message,
@@ -1270,14 +1298,37 @@ public class Validator {
   static List<Issue> equipmentDutyIssues(ProcessSystem process) {
     // Outside the map, head and temperature are extended values, so that finding comes first.
     List<ProcessValidator.ValidationIssue> found = ProcessValidator.compressorMapIssues(process);
-    found.addAll(ProcessValidator.equipmentDutyIssues(process));
+    List<ProcessValidator.ValidationIssue> duty = ProcessValidator.equipmentDutyIssues(process);
+    Map<String, String> missedPressures = missedPressures(duty);
+    found.addAll(duty);
     List<Issue> issues = new ArrayList<>();
     for (ProcessValidator.ValidationIssue issue : found) {
       String severity = issue.severity == ProcessValidator.Severity.ERROR ? "error"
           : issue.severity == ProcessValidator.Severity.INFO ? "info" : "warning";
-      issues.add(new Issue(severity, issue.code, issue.message, DUTY_REMEDIATION.get(issue.code)));
+      // A summary shows only the first finding of a unit, so that one also has to tell about the missed pressure.
+      String missed = ProcessValidator.COMPRESSOR_OUTSIDE_MAP.equals(issue.code)
+          ? missedPressures.remove(issue.location)
+          : null;
+      String message = missed == null ? issue.message : issue.message + ". " + missed;
+      issues.add(new Issue(severity, issue.code, message, DUTY_REMEDIATION.get(issue.code)));
     }
     return issues;
+  }
+
+  /**
+   * Collects the compressors that do not deliver the outlet pressure that was asked for.
+   *
+   * @param duty findings from the duty check
+   * @return modifiable map from compressor name to the message with the requested and the delivered pressure
+   */
+  private static Map<String, String> missedPressures(List<ProcessValidator.ValidationIssue> duty) {
+    Map<String, String> missed = new HashMap<>();
+    for (ProcessValidator.ValidationIssue issue : duty) {
+      if (ProcessValidator.COMPRESSOR_PRESSURE_NOT_MET.equals(issue.code)) {
+        missed.put(issue.location, issue.message);
+      }
+    }
+    return missed;
   }
 
   /**

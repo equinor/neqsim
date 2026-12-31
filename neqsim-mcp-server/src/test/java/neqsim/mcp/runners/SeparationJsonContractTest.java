@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -141,6 +142,7 @@ class SeparationJsonContractTest {
    *
    * @throws Exception if the example cannot be read
    */
+  @Tag("slow")
   @Test
   void transientThreeStageTrainRunsDeclaredPhilosophy() throws Exception {
     JsonObject process = JsonParser
@@ -301,6 +303,11 @@ class SeparationJsonContractTest {
         units.add(JsonParser
             .parseString("{'type':'Splitter','name':'S','inlet':'K.outlet','properties':{'splitFactors':[0.9,0.1]}}"));
         unit.add("properties", JsonParser.parseString("{'calculatorInputs':['K'],'calculatorOutput':'S'}"));
+      } else if ("RefrigerationSystem".equals(type)) {
+        unit.add("properties",
+            JsonParser.parseString("{'refrigerant':'propane','condensingTemperature_C':35.0,"
+                + "'levels':[{'name':'chiller','evaporatingTemperature_C':-15.0,"
+                + "'loads':[{'name':'duty','duty_kW':100.0}]}]}"));
       }
       units.add(unit);
       base.add("process", units);

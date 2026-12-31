@@ -63,10 +63,10 @@ models and their evidence are listed in the absorber guide.
 
 ## Source and test evidence
 
-- [SimpleAdsorber source](../../../src/main/java/neqsim/process/equipment/adsorber/SimpleAdsorber.java)
-- [Disabled SimpleAdsorber regression](../../../src/test/java/neqsim/process/equipment/adsorber/SimpleAdsorberTest.java)
-- [AdsorptionBed source](../../../src/main/java/neqsim/process/equipment/adsorber/AdsorptionBed.java)
-- [Enabled AdsorptionBed regressions](../../../src/test/java/neqsim/process/equipment/adsorber/AdsorptionBedTest.java)
+- [SimpleAdsorber source](../../../neqsim-process/src/main/java/neqsim/process/equipment/adsorber/SimpleAdsorber.java)
+- [Disabled SimpleAdsorber regression](../../../neqsim-process/src/test/java/neqsim/process/equipment/adsorber/SimpleAdsorberTest.java)
+- [AdsorptionBed source](../../../neqsim-process/src/main/java/neqsim/process/equipment/adsorber/AdsorptionBed.java)
+- [Enabled AdsorptionBed regressions](../../../neqsim-process/src/test/java/neqsim/process/equipment/adsorber/AdsorptionBedTest.java)
 
 ## Related documentation
 

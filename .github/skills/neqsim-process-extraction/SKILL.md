@@ -1,7 +1,7 @@
 ---
 name: neqsim-process-extraction
 description: "Extracts process simulation data from unstructured sources (text, tables, PFDs, data sheets, STID/E3D line lists) and converts it to NeqSim JSON builder format or PipingRouteBuilder route models. USE WHEN: a user provides a process description, PFD, operating data, line-list table, or design document and wants a running NeqSim simulation. Covers equipment mapping, stream wiring, route hydraulics, unit conversion, composition normalization, and confidence scoring."
-last_verified: "2026-12-27"
+last_verified: "2026-12-30"
 ---
 
 # NeqSim Process Extraction Skill
@@ -1376,8 +1376,8 @@ from individual equipment.
 |-------------|---------|---------------|----------------|
 | `SeparationTrainModule` | Multi-stage HP/MP/LP separation | `"feed stream"` | `"gas exit stream"`, `"oil exit stream"` |
 | `SeparationTrainModuleSimple` | Simplified 2-stage separation | `"feed stream"` | `"gas exit stream"`, `"oil exit stream"` |
-| `GlycolDehydrationlModule` | Once-through TEG estimate. Set designStandardGasFlowRate in Sm3/day. Check product water and getRegenerationWarning(). No solvent recycle or dew-point guarantee. | `"gasStreamToAbsorber"`, `"strippingGas"` | `"gasStreamFromAbsorber"`, `"liquidFromStripper"` |
-| `CO2RemovalModule` | CO2 absorption/stripping | `"streamToAbsorber"` | `"streamFromAbsorber"` |
+| `GlycolDehydrationlModule` | TEG plant with closed glycol loop. Adjusts the circulation to the water dew point. Check isDewPointSpecificationMet() and getDewPointWarning(). Stripping gas is optional. One-stage regenerator, so the glycol loss is high. | `"gasStreamToAbsorber"`, `"strippingGas"` | `"gasStreamFromAbsorber"`, `"liquidFromStripper"` |
+| `CO2RemovalModule` | Placeholder: removes a fixed 99 % of the CO2 (and of any MEG) from the separator gas. No amine, solvent, temperature or pressure dependence. Do not use it to size a unit or find the CO2 slip. | `"streamToAbsorber"` | `"streamFromAbsorber"` |
 | `AdsorptionDehydrationlModule` | Adsorption dehydration with multiple beds | `"gasStreamToAdsorber"` | `"gasStreamFromAdsorber"` |
 | `DPCUModule` | Dew Point Control Unit (expander + column) | `"feed stream"` | `"gas exit stream"`, `"oil exit stream"` |
 | `PropaneCoolingModule` | Single-stage propane refrigeration loop (legacy; for a multi-level plant bound to the chillers use the `RefrigerationSystem` equipment, `neqsim-utility-design`) | `"refrigerant"` | `"refrigerant"` |

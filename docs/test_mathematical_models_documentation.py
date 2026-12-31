@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "thermo" / "mathematical_models.md"
 MIXING_RULE_ENUM = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "main"
     / "java"
     / "neqsim"
@@ -19,7 +19,7 @@ MIXING_RULE_ENUM = (
 )
 JAVA_TEST = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"
@@ -135,7 +135,7 @@ def test_literal_example_has_one_owner_and_one_marker() -> None:
     assert (
         guide.count(
             "[`MathematicalModelsDocumentationTest`]"
-            "(../../src/test/java/neqsim/documentation/"
+            "(../../neqsim-process/src/test/java/neqsim/documentation/"
             "MathematicalModelsDocumentationTest.java)"
         )
         == 1

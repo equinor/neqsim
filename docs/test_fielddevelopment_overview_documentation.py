@@ -8,21 +8,21 @@ REPOSITORY_ROOT = DOCS_DIR.parent
 OVERVIEW = DOCS_DIR / "fielddevelopment" / "README.md"
 FIELD_CONCEPT = (
     REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/fielddevelopment/concept/FieldConcept.java"
+    / "neqsim-process/src/main/java/neqsim/process/fielddevelopment/concept/FieldConcept.java"
 )
 OPTION_RANKER = (
     REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/fielddevelopment/evaluation"
+    / "neqsim-process/src/main/java/neqsim/process/fielddevelopment/evaluation"
     / "DevelopmentOptionRanker.java"
 )
 PROCESS_LINKER = (
     REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/fielddevelopment/facility"
+    / "neqsim-process/src/main/java/neqsim/process/fielddevelopment/facility"
     / "ConceptToProcessLinker.java"
 )
 RESERVOIR_EXPORTER = (
     REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/fielddevelopment/reservoir"
+    / "neqsim-process/src/main/java/neqsim/process/fielddevelopment/reservoir"
     / "ReservoirCouplingExporter.java"
 )
 

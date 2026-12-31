@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = ROOT / "docs/engineering/design-cases-and-envelopes.md"
 REGRESSION = ROOT / (
-    "src/test/java/neqsim/process/engineering/designcase/EngineeringCaseRunnerTest.java"
+    "neqsim-process/src/test/java/neqsim/process/engineering/designcase/EngineeringCaseRunnerTest.java"
 )
 CASE_SHEET_FIXTURE = ROOT / (
     "neqsim-mcp-server/src/test/resources/engineering-intake/turndown.sheet.json"

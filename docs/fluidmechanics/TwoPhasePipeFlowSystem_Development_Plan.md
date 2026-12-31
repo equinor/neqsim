@@ -388,17 +388,17 @@ The steady-state solver (type 2) calculates mass transfer fluxes correctly at ea
 
 | Component | File Path |
 |-----------|-----------|
-| Main class | `src/main/java/neqsim/fluidmechanics/flowsystem/twophaseflowsystem/twophasepipeflowsystem/TwoPhasePipeFlowSystem.java` |
-| Builder | `src/main/java/neqsim/fluidmechanics/flowsystem/twophaseflowsystem/twophasepipeflowsystem/TwoPhasePipeFlowSystemBuilder.java` |
-| Solver | `src/main/java/neqsim/fluidmechanics/flowsolver/twophaseflowsolver/twophasepipeflowsolver/TwoPhaseFixedStaggeredGridSolver.java` |
-| Flow nodes | `src/main/java/neqsim/fluidmechanics/flownode/twophasenode/twophasepipeflownode/` |
-| Flow pattern enum | `src/main/java/neqsim/fluidmechanics/flownode/FlowPattern.java` |
-| Flow pattern model | `src/main/java/neqsim/fluidmechanics/flownode/FlowPatternModel.java` |
-| Flow pattern detector | `src/main/java/neqsim/fluidmechanics/flownode/FlowPatternDetector.java` |
-| Wall heat transfer model | `src/main/java/neqsim/fluidmechanics/flownode/WallHeatTransferModel.java` |
-| Interfacial area model | `src/main/java/neqsim/fluidmechanics/flownode/InterfacialAreaModel.java` |
-| Interfacial area calculator | `src/main/java/neqsim/fluidmechanics/flownode/InterfacialAreaCalculator.java` |
-| Mass transfer calculator | `src/main/java/neqsim/fluidmechanics/flownode/MassTransferCoefficientCalculator.java` |
-| Fluid boundary | `src/main/java/neqsim/fluidmechanics/flownode/fluidboundary/` |
-| Tests | `src/test/java/neqsim/fluidmechanics/flowsystem/twophaseflowsystem/twophasepipeflowsystem/` |
-| Tests (flow node) | `src/test/java/neqsim/fluidmechanics/flownode/` |
+| Main class | `neqsim-process/src/main/java/neqsim/fluidmechanics/flowsystem/twophaseflowsystem/twophasepipeflowsystem/TwoPhasePipeFlowSystem.java` |
+| Builder | `neqsim-process/src/main/java/neqsim/fluidmechanics/flowsystem/twophaseflowsystem/twophasepipeflowsystem/TwoPhasePipeFlowSystemBuilder.java` |
+| Solver | `neqsim-process/src/main/java/neqsim/fluidmechanics/flowsolver/twophaseflowsolver/twophasepipeflowsolver/TwoPhaseFixedStaggeredGridSolver.java` |
+| Flow nodes | `neqsim-process/src/main/java/neqsim/fluidmechanics/flownode/twophasenode/twophasepipeflownode/` |
+| Flow pattern enum | `neqsim-process/src/main/java/neqsim/fluidmechanics/flownode/FlowPattern.java` |
+| Flow pattern model | `neqsim-process/src/main/java/neqsim/fluidmechanics/flownode/FlowPatternModel.java` |
+| Flow pattern detector | `neqsim-process/src/main/java/neqsim/fluidmechanics/flownode/FlowPatternDetector.java` |
+| Wall heat transfer model | `neqsim-process/src/main/java/neqsim/fluidmechanics/flownode/WallHeatTransferModel.java` |
+| Interfacial area model | `neqsim-process/src/main/java/neqsim/fluidmechanics/flownode/InterfacialAreaModel.java` |
+| Interfacial area calculator | `neqsim-process/src/main/java/neqsim/fluidmechanics/flownode/InterfacialAreaCalculator.java` |
+| Mass transfer calculator | `neqsim-process/src/main/java/neqsim/fluidmechanics/flownode/MassTransferCoefficientCalculator.java` |
+| Fluid boundary | `neqsim-process/src/main/java/neqsim/fluidmechanics/flownode/fluidboundary/` |
+| Tests | `neqsim-process/src/test/java/neqsim/fluidmechanics/flowsystem/twophaseflowsystem/twophasepipeflowsystem/` |
+| Tests (flow node) | `neqsim-process/src/test/java/neqsim/fluidmechanics/flownode/` |

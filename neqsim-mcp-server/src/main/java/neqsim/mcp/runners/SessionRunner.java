@@ -13,6 +13,8 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.catalog.InputFieldCheck;
+import neqsim.mcp.model.ApiEnvelope;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.processmodel.SimulationResult;
@@ -71,23 +73,23 @@ public final class SessionRunner {
 
       switch (action) {
       case "create":
-        return createSession(input);
+        return withFluidWarnings(createSession(input));
       case "addEquipment":
-        return addEquipment(input);
+        return withFluidWarnings(addEquipment(input));
       case "run":
-        return runSession(input);
+        return withFluidWarnings(runSession(input));
       case "modify":
-        return modifyParameter(input);
+        return withFluidWarnings(modifyParameter(input));
       case "evaluate":
-        return evaluateSession(input);
+        return withFluidWarnings(evaluateSession(input));
       case "getValues":
-        return getValuesSession(input);
+        return withFluidWarnings(getValuesSession(input));
       case "setValues":
-        return setValuesSession(input);
+        return withFluidWarnings(setValuesSession(input));
       case "adjustables":
         return adjustablesSession(input);
       case "getState":
-        return getSessionState(input);
+        return withFluidWarnings(getSessionState(input));
       case "list":
         return listSessions(input);
       case "close":
@@ -101,6 +103,48 @@ public final class SessionRunner {
       return errorJson("SESSION_ERROR", "Session operation failed: " + e.getMessage(),
           "Check JSON format and session ID validity");
     }
+  }
+
+  /**
+   * Repeats the warnings about the fluid of the session in a reply. Every number of the session depends on the fluid,
+   * and a client may only read the last reply.
+   *
+   * @param reply reply of an action
+   * @return the same reply, or one with the warnings and a quality gate that is not passed
+   */
+  private static String withFluidWarnings(String reply) {
+    JsonObject response = JsonParser.parseString(reply).getAsJsonObject();
+    SessionState state = response.has("sessionId") ? SESSIONS.get(response.get("sessionId").getAsString()) : null;
+    if (state == null || state.fluidWarnings.isEmpty()) {
+      return reply;
+    }
+    JsonArray warnings = response.has("warnings") && response.get("warnings").isJsonArray()
+        ? response.getAsJsonArray("warnings")
+        : new JsonArray();
+    state.fluidWarnings.forEach(warnings::add);
+    response.add("warnings", warnings);
+    boolean passed = !response.has("qualityGate")
+        || "passed".equals(response.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    if (passed && "success".equals(response.get("status").getAsString())) {
+      response.add("qualityGate",
+          ApiEnvelope.qualityGate("warning", "Some fields of the fluid were not used, so a default may apply", true));
+    }
+    return GSON.toJson(response);
+  }
+
+  /**
+   * Gives a process definition the field names that the process builder reads, such as {@code pressure} for
+   * {@code pressure_bara}, and keeps a warning for each field of the fluid that is not read.
+   *
+   * @param state session that keeps the warnings
+   * @param definition process definition, which can have only a fluid
+   * @return definition for the process builder
+   */
+  private static JsonObject readDefinition(SessionState state, JsonObject definition) {
+    JsonObject normalized = JsonParser.parseString(ProcessRunner.normalizeProcessJson(GSON.toJson(definition)))
+        .getAsJsonObject();
+    state.fluidWarnings = InputFieldCheck.processFluidWarnings(normalized);
+    return normalized;
   }
 
   /**
@@ -125,9 +169,10 @@ public final class SessionRunner {
 
     if (input.has("processJson")) {
       // Create from full process JSON (like run_process)
-      state.definition = input.get("processJson").isJsonPrimitive()
-          ? JsonParser.parseString(input.get("processJson").getAsString()).getAsJsonObject()
-          : input.getAsJsonObject("processJson");
+      state.definition = readDefinition(state,
+          input.get("processJson").isJsonPrimitive()
+              ? JsonParser.parseString(input.get("processJson").getAsString()).getAsJsonObject()
+              : input.getAsJsonObject("processJson"));
       String processJson = GSON.toJson(state.definition);
       SimulationResult result = ProcessSystem.fromJsonAndRun(processJson);
       if (result.isError()) {
@@ -140,8 +185,9 @@ public final class SessionRunner {
       state.hasRun = true;
     } else if (input.has("fluid")) {
       // Create from fluid definition with optional first stream
-      JsonObject fluidDef = input.getAsJsonObject("fluid");
-      state.definition.add("fluid", fluidDef);
+      JsonObject definition = new JsonObject();
+      definition.add("fluid", input.getAsJsonObject("fluid"));
+      state.definition = readDefinition(state, definition);
       state.process = new ProcessSystem();
       state.process.setName(name);
     }
@@ -845,6 +891,9 @@ public final class SessionRunner {
 
     /** Construction warnings retained when running the live process. */
     List<String> buildWarnings = new ArrayList<>();
+
+    /** Warnings about fields of the fluid that are not read, repeated in every reply with results. */
+    List<String> fluidWarnings = new ArrayList<>();
 
     /** Latest accepted writes, replayed only on structural changes. */
     final Map<String, Consumer<ProcessSystem>> overrides = new LinkedHashMap<>();

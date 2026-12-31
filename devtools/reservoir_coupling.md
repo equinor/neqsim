@@ -1,6 +1,6 @@
 # Reservoir and host screening
 
-Use the [synthetic requests](../src/test/resources/reservoir) on a server advertising the corresponding action. Pressures are absolute bar, lengths in metres unless labelled otherwise, temperatures in Celsius and standard phases at 288.15 K and 1.01325 bara.
+Use the [synthetic requests](../neqsim-process/src/test/resources/reservoir) on a server advertising the corresponding action. Pressures are absolute bar, lengths in metres unless labelled otherwise, temperatures in Celsius and standard phases at 288.15 K and 1.01325 bara.
 
 ## Black oil and vertical flow performance
 

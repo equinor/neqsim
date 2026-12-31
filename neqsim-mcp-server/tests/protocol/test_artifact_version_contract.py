@@ -111,7 +111,7 @@ def assert_packaged_modules_match() -> None:
     if not (classes_dir / "neqsim/mcp/runners/FlashRunner.class").is_file():
         raise AssertionError(f"MCP runners are missing from {classes_dir}")
     assert_packaged_mcp_classes(jar_path, classes_dir)
-    for module, directory in (("neqsim-process", REPOSITORY_ROOT / "target"),):
+    for module, directory in (("neqsim-process", REPOSITORY_ROOT / "neqsim-process" / "target"),):
         module_jar = directory / f"{module}-{core_revision}.jar"
         assert_jar_modules_match(module_jar, core_revision)
         assert_jar_contains_module(jar_path, module_jar)
@@ -183,8 +183,8 @@ class McpArtifactVersionContractTest(unittest.TestCase):
                 "<properties><revision>4.0.0</revision></properties></project>",
                 encoding="utf-8",
             )
-            (root / "target").mkdir()
-            module = root / "target/neqsim-process-4.0.0.jar"
+            (root / "neqsim-process/target").mkdir(parents=True)
+            module = root / "neqsim-process/target/neqsim-process-4.0.0.jar"
             runner = server / "target/runner.jar"
             with zipfile.ZipFile(runner, "w") as archive:
                 archive.writestr("neqsim/Example.class", b"built")

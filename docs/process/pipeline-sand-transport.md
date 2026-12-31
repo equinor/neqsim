@@ -56,7 +56,7 @@ scenario for remobilization, not a resolved shutdown or slug transient.
 ## Executed examples and evidence
 
 The reproducible Java workflow is in
-[SandTransportStudyTest](../../src/test/java/neqsim/process/equipment/pipeline/SandTransportStudyTest.java).
+[SandTransportStudyTest](../../neqsim-process/src/test/java/neqsim/process/equipment/pipeline/SandTransportStudyTest.java).
 The synthetic process feeds 9 t/h of 80:20 molar methane/n-decane at 303.15 K and 35 bara into two 20 m
 horizontal sections in series (0.10 and 0.20 m ID). One gram of sand per second enters for ten minutes,
 using assumed thresholds of 0.8/1.2 m/s and a 30 s exchange time. The local liquid speeds are approximately

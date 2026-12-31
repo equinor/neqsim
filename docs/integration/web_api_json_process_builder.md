@@ -152,6 +152,68 @@ the 4.0.0-alpha.1 runner. This is a synthetic steady-state demonstration with
 fixed circulation rates, compressor efficiencies and exchanger UA, not a
 validated refrigeration equipment design or an automatic capacity-sizing study.
 
+### Native refrigeration systems and an ethane–propane cascade
+
+Use `RefrigerationSystem` when the study specifies refrigeration duty and
+temperature levels rather than a detailed material-loop flowsheet. Each native
+system has one refrigerant and its recommended EOS; link the condenser of the
+cold circuit to a load on the warmer circuit. The following one MW duty
+example is covered by the core and MCP process JSON tests. The two circuits
+belong to one process definition, but exchange only heat, not refrigerant.
+
+```json
+{
+  "process": [
+    {"type": "RefrigerationSystem", "name": "cold", "properties": {
+      "refrigerant": "ethane", "condensingTemperature_C": -10.0, "isentropicEfficiency": 0.75,
+      "levels": [{"name": "cold level", "evaporatingTemperature_C": -65.0, "superheat_K": 3.0,
+                  "loads": [{"name": "process duty", "duty_kW": 1000.0, "processOutletTemperature_C": -60.0}]}]}},
+    {"type": "RefrigerationSystem", "name": "warm", "properties": {
+      "refrigerant": "propane", "isentropicEfficiency": 0.78,
+      "condenserCoolingMedium": {"supplyTemperature_C": 25.0, "returnTemperature_C": 32.0, "approach_K": 3.0},
+      "levels": [{"name": "warm level", "evaporatingTemperature_C": -15.0,
+                  "loads": [{"cascadeCondenserOf": "cold"}]}]}}
+  ],
+  "autoRun": true
+}
+```
+
+- A refrigeration-only process does not need an unrelated default fluid.
+  All refrigeration units must have their own `refrigerant`, condenser
+  temperature (or cooling-medium basis), and nonempty level list.
+- Put the cold system before the warm system. A live load can be
+  `{"cascadeCondenserOf": "cold"}` or `{"cooler": "process cooler"}`, referencing
+  a preceding native refrigeration system or Heater/Cooler respectively.
+  Each complete live duty may be assigned only once. A fixed load has
+  `name`, `duty_kW` and optional `processOutletTemperature_C`. An empty
+  `loads` list is an economizer level, not a missing input.
+- Optional configuration includes `subcooling_K`, `condenserPressureDrop_bar`,
+  `driverEfficiency` (fraction), `economizerType` (`FLASH_TANK` or `NONE`),
+  `interstageCooling` (`NONE` or `FLASH_INTERCOOLER`) and `minimumApproach_K`.
+  A level can specify `superheat_K`, `suctionPressureDrop_bar`, its own
+  `isentropicEfficiency` and `approachToProcess_K` to follow live loads.
+  The cooling-medium heat capacity defaults to 4186 J/(kg K) and can be
+  specified as `heatCapacity_J_per_kg_K`.
+- In each named unit report, read `results` (COP, shaft/electrical power in kW,
+  refrigeration and condenser duties in kW, circulating refrigerant in kg/h),
+  `levels`, `compressorStages` and `condenserOutlet` (pressure in bara,
+  enthalpy in kJ/kg). Verify that the warm refrigeration duty equals the cold
+  condenser duty, and final heat rejection equals the original process duty
+  plus both shaft powers. Overall shaft COP is the cold process duty divided
+  by the sum of shaft powers, not the product of the individual COPs. Use
+  the state points for pressure–enthalpy plots; never mix enthalpy reference
+  states between refrigerants.
+- The canonical process export preserves load references rather than
+  substituting their solved duties. JSON replays native standard load
+  types and recommended refrigerant EOSs, not arbitrary custom Java load
+  implementations or custom refrigerant property models.
+
+This is a steady-state native cycle and heat-load screening model, not a
+material-stream network or detailed exchanger/compressor design. Check the
+native warnings and energy balance; use the separate material-loop example
+above where explicit stream ports, exchanger geometry or recycles are
+needed. The native example requires a runtime containing this implementation.
+
 ### Change the equation of state at a process boundary
 
 Use one `StreamTransition` between an upstream stream and the first unit in the receiving area. Set `fluidRef` to the receiving fluid in `fluids`. Include all flowing inlet components in that template. Additional components such as TEG can start at zero. The transition copies the component molar flows at inlet temperature and pressure and flashes with the receiving model. Phase count and calculated enthalpy can change. Route any resulting liquid to the appropriate separator outlet.
@@ -888,6 +950,12 @@ functions separately. It does not infer trip settings or SIL.
 
 For steady `runProcess`, root `autoSizing: {"enabled":true,"safetyFactor":1.2}`
 instead requests general native sizing (including screening compressor maps).
+
+A compressor is sized as centrifugal unless its `properties.compressorType` is `screw`, `reciprocating` or
+`auto`. `autoSizing.equipment[]` then holds `compressorType`, `compressorTypeReason` and, for a screw or
+reciprocating machine, `compressorDesign`, `packageWeight_kg` and the package dimensions. Such a machine gets no
+performance map. The method and its limits are in the
+[compressor guide](../process/CompressorMechanicalDesign.md#compressor-type).
 
 A `Heater` or `Cooler` gets an area only when its utility side is given:
 

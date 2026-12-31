@@ -11,7 +11,7 @@ a compiler or plugin failure.
 
 | Location | Target | Responsibility |
 |---|---|---|
-| `src/` | Java 17 | Simulation, validation, integration and reusable benchmarks |
+| `neqsim-process/src/` | Java 17 | Simulation, validation, integration and reusable benchmarks |
 | `neqsim-mcp-server/src/` | Java 21 | MCP runners, models, catalogs, transports and tests that use them |
 
 The core compiler uses `--release 17`. Use language features and APIs available
@@ -32,7 +32,7 @@ bash devtools/run_spotless.sh check  # verifies both modules — this is what CI
 ```
 
 - Core formatter profile: `.config/neqsim_formatter.xml` (configured in `pom.xml`),
-  applied to core `src/main/java` and `src/test/java`. The MCP POM uses the same
+  applied to core `neqsim-process/src/main/java` and `neqsim-process/src/test/java`. The MCP POM uses the same
   formatter for its Java 21 sources and tests.
 - CI runs `bash devtools/run_spotless.sh check` and FAILS on unformatted core or MCP files.
 - Run `spotless:apply`, then `git add` the reformatted files, then commit.

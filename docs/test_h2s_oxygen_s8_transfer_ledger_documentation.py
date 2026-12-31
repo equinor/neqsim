@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "chemicalreactions" / "h2s_oxygen_s8_transfer_ledger.md"
 PRODUCTION = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "main"
     / "java"
     / "neqsim"
@@ -18,7 +18,7 @@ PRODUCTION = (
 )
 TEST = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "test"
     / "java"
     / "neqsim"

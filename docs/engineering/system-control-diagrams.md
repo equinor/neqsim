@@ -86,7 +86,7 @@ Path output = ScdPackageExporter.export(project, pid, bindings, scd, metadata, o
 Imports are from `neqsim.process.engineering`, `neqsim.process.engineering.scd`,
 `neqsim.process.processmodel.dexpi` and `java.nio.file`. The complete public
 synthetic pressure-control fixture and explicit project annotations are in
-[the executable test](../../src/test/java/neqsim/process/engineering/scd/ScdPackageExporterTest.java).
+[the executable test](../../neqsim-process/src/test/java/neqsim/process/engineering/scd/ScdPackageExporterTest.java).
 
 The resulting package contains the existing P&ID/PFD drawings, native DEXPI,
 saved process and source registers, plus:

@@ -210,7 +210,7 @@ values (`docs/process/safety/pid-safety-studies.md`).
 
 ## Method 2 — LOPA Worksheet
 
-Use [`LOPAResult`](../../../src/main/java/neqsim/process/safety/risk/sis/LOPAResult.java) to compute residual frequency:
+Use [`LOPAResult`](../../../neqsim-process/src/main/java/neqsim/process/safety/risk/sis/LOPAResult.java) to compute residual frequency:
 
 ```java
 import neqsim.process.safety.risk.sis.LOPAResult;
@@ -255,7 +255,7 @@ verification. See `docs/process/safety/hazop-lopa-srs-handoff.md`.
 
 ## Method 3 — SIL Determination
 
-After LOPA tells you a SIL is needed, verify with [`SafetyInstrumentedFunction`](../../../src/main/java/neqsim/process/safety/risk/sis/SafetyInstrumentedFunction.java):
+After LOPA tells you a SIL is needed, verify with [`SafetyInstrumentedFunction`](../../../neqsim-process/src/main/java/neqsim/process/safety/risk/sis/SafetyInstrumentedFunction.java):
 
 ```java
 import neqsim.process.safety.risk.sis.SafetyInstrumentedFunction;
@@ -425,8 +425,8 @@ design or SIL target. See `docs/process/safety/safety-change-revalidation-and-be
 
 ## Method 4 — Bow-Tie Analysis
 
-Use [`BowTieModel`](../../../src/main/java/neqsim/process/safety/risk/bowtie/BowTieModel.java)
-+ [`BowTieAnalyzer`](../../../src/main/java/neqsim/process/safety/risk/bowtie/BowTieAnalyzer.java):
+Use [`BowTieModel`](../../../neqsim-process/src/main/java/neqsim/process/safety/risk/bowtie/BowTieModel.java)
++ [`BowTieAnalyzer`](../../../neqsim-process/src/main/java/neqsim/process/safety/risk/bowtie/BowTieAnalyzer.java):
 
 ```java
 import neqsim.process.safety.risk.bowtie.BowTieModel;
@@ -460,7 +460,7 @@ Export to SVG with `BowTieSvgExporter` for the report.
 
 ## Method 5 — 5×5 Risk Matrix
 
-Use [`RiskMatrix`](../../../src/main/java/neqsim/process/safety/risk/RiskMatrix.java) to score and rank scenarios per ISO 31000 / NORSOK Z-013.
+Use [`RiskMatrix`](../../../neqsim-process/src/main/java/neqsim/process/safety/risk/RiskMatrix.java) to score and rank scenarios per ISO 31000 / NORSOK Z-013.
 Frequencies × Consequence categories → ALARP / intolerable / broadly acceptable bands.
 
 ## Method 6 — API RP 14C SAFE Chart (offshore device coverage)

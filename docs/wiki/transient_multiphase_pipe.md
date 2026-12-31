@@ -435,6 +435,24 @@ for (LiquidAccumulationTracker.AccumulationZone zone
 }
 ```
 
+A low point is a section, or a run of level sections, with no lower neighbour and at least one higher neighbour.
+The zone covers the level bottom and the slopes that drain into it.
+
+| Elevation profile | Zone | `isAtPipeEnd()` |
+|---|---|---|
+| Dip inside the pipe, with a pointed or level bottom | Falling slope, bottom and rising slope | `false` |
+| Falls to the outlet, for example to a riser base | At the outlet | `true` |
+| Rises from the inlet | At the inlet | `true` |
+| Level step on a slope, or level all the way | None | - |
+
+A zone at a pipe end is only measured. `TransientPipe` adds no liquid there and releases no slug, because the riser
+that would hold the liquid back is outside the pipe. To calculate terrain slugs at a riser base, include the riser in
+the same pipe. A steep riser (above 30 degrees) after a level or falling section also gets its own riser-base zone, so
+zones can overlap and their volumes must not be added.
+
+For zones inside the pipe, `TransientPipe` adds liquid with an empirical model that does not conserve mass. Check
+`getMassResidual()` before you use such a result.
+
 ## Advanced Usage
 
 ### Custom Flow Regime Detection

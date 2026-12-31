@@ -63,7 +63,7 @@ degrees C. The test evaluates the temperature-dependent PHREEQC binary parameter
 | Davies | 1.00446 |
 
 Across all 29 points, Pitzer mean absolute error is 0.000707 and maximum absolute error is 0.00336. The data are stored
-in `src/test/resources/neqsim/pvtsimulation/flowassurance/nacl_mean_activity_hamer_wu_1972.csv` and exercised by
+in `neqsim-process/src/test/resources/neqsim/pvtsimulation/flowassurance/nacl_mean_activity_hamer_wu_1972.csv` and exercised by
 `PitzerScaleActivityModelTest`. Existing `ScaleKspLiteratureBenchmarkTest` separately checks the mineral solubility
 correlations, including the calcite value log10(Ksp) = -8.48 at 25 degrees C.
 

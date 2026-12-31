@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DATA = (
     ROOT
-    / "src/test/resources/data/chemistry_benchmarks/structure_h_jin2023_digitized.csv"
+    / "neqsim-process/src/test/resources/data/chemistry_benchmarks/structure_h_jin2023_digitized.csv"
 )
 PROVENANCE = DATA.with_suffix(".json")
 REFERENCE_TEMPERATURE_K = 280.0

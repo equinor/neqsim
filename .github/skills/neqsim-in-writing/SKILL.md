@@ -73,8 +73,8 @@ The pressure dependency of the SRK alpha function is monotonic in T_r
 between 0.7 and 1.3 [^claim1].
 
 <!-- @neqsim:claim
-  test: src/test/java/neqsim/thermo/component/AlphaFunctionMonotonicityTest.java
-  baseline: src/test/resources/baselines/srk_alpha_envelope.json
+  test: neqsim-process/src/test/java/neqsim/thermo/component/AlphaFunctionMonotonicityTest.java
+  baseline: neqsim-process/src/test/resources/baselines/srk_alpha_envelope.json
 -->
 ```
 
@@ -89,8 +89,8 @@ When asked to write a new claim:
 
 1. Search for an existing test that already validates the claim
    (`grep_search` on the formula or expected behavior).
-2. If none exists, generate a new JUnit 5 test under `src/test/java/...` and
-   add the baseline to `src/test/resources/baselines/<topic>.json`.
+2. If none exists, generate a new JUnit 5 test under `neqsim-process/src/test/java/...` and
+   add the baseline to `neqsim-process/src/test/resources/baselines/<topic>.json`.
 3. Insert the `@neqsim:claim` block immediately after the sentence.
 
 ---
@@ -191,10 +191,10 @@ Common defaults:
 When a chapter walks through a worked example, capture its output as a
 regression baseline so that EOS code changes that break the example
 will fail CI. The corresponding test goes in
-`src/test/java/neqsim/book/<book_slug>/`:
+`neqsim-process/src/test/java/neqsim/book/<book_slug>/`:
 
 ```java
-// src/test/java/neqsim/book/cpa_eos_2026/Chapter03Example2Test.java
+// neqsim-process/src/test/java/neqsim/book/cpa_eos_2026/Chapter03Example2Test.java
 @Test
 void chapter3Example2_methaneEthaneEnvelope_matchesBaseline() {
     SystemSrkEos fluid = new SystemSrkEos(298.15, 60.0);
@@ -205,7 +205,7 @@ void chapter3Example2_methaneEthaneEnvelope_matchesBaseline() {
     ops.calcPTphaseEnvelope(true, 1.0);
 
     BaselineComparator.assertMatch(
-        "src/test/resources/baselines/book/cpa_eos_2026/ch03_ex2_envelope.json",
+        "neqsim-process/src/test/resources/baselines/book/cpa_eos_2026/ch03_ex2_envelope.json",
         ops, tolerance(0.5, "K"), tolerance(2.0, "%"));
 }
 ```

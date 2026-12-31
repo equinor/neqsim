@@ -3,7 +3,7 @@ title: "Cryogenic EOS regression cases"
 description: "Reference sources, model scope and tolerances for pure methane, normal hydrogen and LNG flash regression cases."
 ---
 
-[CryogenicEosRegressionTest](../../src/test/java/neqsim/thermo/system/CryogenicEosRegressionTest.java)
+[CryogenicEosRegressionTest](../../neqsim-process/src/test/java/neqsim/thermo/system/CryogenicEosRegressionTest.java)
 runs the public bubble-point temperature and TP flash APIs. All pressures are absolute.
 Density is phase mass per volume in the saturation and measured cases, and total mass per
 phase-additive volume in the synthetic TP sweep. All mixture compositions are mole fractions.
@@ -21,7 +21,7 @@ requires a stable liquid root.
 
 For example, normal hydrogen at 30 K and 1.2 bara has a density of about
 1.0103 kg/m³. Raising the pressure to 12 bara on the same system gives about
-56.99 kg/m³. The [vapor-root tests](../../src/test/java/neqsim/thermo/system/LeachmanVaporRootTest.java)
+56.99 kg/m³. The [vapor-root tests](../../neqsim-process/src/test/java/neqsim/thermo/system/LeachmanVaporRootTest.java)
 compare density against CoolProp HEOS 8.1.0 for normal, para and ortho hydrogen
 and repeat the pressure cycle for normal hydrogen. These are thermodynamic
 checks. They do not qualify spin-specific transport properties.
@@ -34,8 +34,8 @@ The values are calculated reference results. The fixture introduces no fitted Ne
 
 | Fixture | State and generation | NeqSim scope |
 | --- | --- | --- |
-| [Pure saturation](../../src/test/resources/neqsim/thermo/cryogenic/pure-saturation-heos.csv) | Pure fluid, mole fraction 1. For each pressure in Pa, evaluate HEOS at molar vapor qualities 0 and 1. Record temperature, both mass densities and the vapor-minus-liquid enthalpy in J/mol. | Methane in PR, SRK, PR78, Statoil SRK-CPA, UMR-PRU-MC and GERG-2008. Normal hydrogen in Leachman. |
-| [Synthetic LNG TP flash](../../src/test/resources/neqsim/thermo/cryogenic/lng-flash-heos.csv) | HEOS PT flash at 10 bara. The feed is 0.92 methane, 0.05 ethane, 0.02 propane and 0.01 nitrogen. Record topology, the vapor mole fraction (0 for liquid and 1 for gas), and bulk mass density. | Standard GERG-2008, from 110 to 205 K in 5 K increments, with independent cold starts, repeated states and a warm sweep. |
+| [Pure saturation](../../neqsim-process/src/test/resources/neqsim/thermo/cryogenic/pure-saturation-heos.csv) | Pure fluid, mole fraction 1. For each pressure in Pa, evaluate HEOS at molar vapor qualities 0 and 1. Record temperature, both mass densities and the vapor-minus-liquid enthalpy in J/mol. | Methane in PR, SRK, PR78, Statoil SRK-CPA, UMR-PRU-MC and GERG-2008. Normal hydrogen in Leachman. |
+| [Synthetic LNG TP flash](../../neqsim-process/src/test/resources/neqsim/thermo/cryogenic/lng-flash-heos.csv) | HEOS PT flash at 10 bara. The feed is 0.92 methane, 0.05 ethane, 0.02 propane and 0.01 nitrogen. Record topology, the vapor mole fraction (0 for liquid and 1 for gas), and bulk mass density. | Standard GERG-2008, from 110 to 205 K in 5 K increments, with independent cold starts, repeated states and a warm sweep. |
 | Joule–Thomson | HEOS Hydrogen at 25 K / 5 bara, 100 K / 10 bara and 250 K / 35 bara. Evaluate the first derivative of temperature with respect to pressure at constant molar enthalpy and convert from K/Pa to K/bar. | Leachman normal hydrogen. The public getters are also compared against centered differences of independent TP-flashed enthalpies. |
 
 The HEOS methane reference uses [Setzmann and Wagner (1991)](https://doi.org/10.1063/1.555898).
@@ -65,7 +65,7 @@ after property initialization.
 
 ## Measured LNG density
 
-[LNG-Norway](../../src/test/resources/neqsim/thermo/cryogenic/lng-norway-measured.csv)
+[LNG-Norway](../../neqsim-process/src/test/resources/neqsim/thermo/cryogenic/lng-norway-measured.csv)
 contains four homogeneous liquid measurements from Rafael Christoph Lentner's
 [2017 dissertation](https://d-nb.info/1142001709/34), Table E.1, with the normalized feed from
 Table A.1. Its mole fractions are 0.91798 methane, 0.05698 ethane, 0.01303 propane,

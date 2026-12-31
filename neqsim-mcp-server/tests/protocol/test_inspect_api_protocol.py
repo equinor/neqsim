@@ -142,7 +142,7 @@ def test_successful_inspection(client):
     )
     require(
         data.get("sourcePath")
-        == "src/main/java/neqsim/process/processmodel/ProcessModel.java",
+        == "neqsim-process/src/main/java/neqsim/process/processmodel/ProcessModel.java",
         "inspectApi source pointer drifted",
         result,
     )
