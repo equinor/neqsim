@@ -1,9 +1,15 @@
 # Equipment category to symbol map (psr_diagrams)
 
 Symbols are schematic and follow the ISO 10628-2 / ISO 14617 conventions in spirit. Conformance is not
-claimed and every drawing says so. Categories come from `psr_extract.classify` (class-name keywords).
+claimed and every drawing says so.
 
-| Category | Symbol | Notes |
+The class decides the symbol. `psr_symbols.find_symbol` looks up the exact class, then its superclasses, in
+`devtools/psr_templates/equipment_symbols.json`. That file holds the rules of the Java class `DrawioSymbolClassifier`, so
+the draw.io export follows the same map. To add a class, add a Java rule and copy the file that
+`DrawioSymbolMapExportTest` writes. The category (`psr_extract.classify`) selects the calculations, and is used for the
+symbol only when the class has no rule.
+
+| Category or type | Symbol | Notes |
 |---|---|---|
 | separator (2-phase) | horizontal vessel (capsule) | outlets ordered by dominant phase: gas top, hydrocarbon liquid middle, aqueous bottom |
 | separator (three-phase) | horizontal vessel with weir | class name contains `ThreePhase` |
@@ -16,9 +22,17 @@ claimed and every drawing says so. Categories come from `psr_extract.classify` (
 | mixer | vertical header bar that grows with the number of inlets | |
 | splitter | filled dot (tee), header bar above three outlets | |
 | ejector | nozzle and diffuser double trapezoid | |
-| column | tall rectangle with tray lines | |
+| tray column, extractor | tall rectangle with tray lines | |
+| absorber, packed column | tall rectangle with two packed beds | gas in near the bottom, solvent in near the top |
+| amine regenerator | tray column with overhead condenser and reboiler | rich solvent in near the top; reboiler duty and temperature and lean/rich loading under the tag |
+| adsorber, filter, membrane, hydrocyclone, conical or vertical vessel, tank | own symbol | |
+| kettle reboiler, fired heater, furnace, stirred reactor | own symbol | |
+| safety, control, check and on/off (ESD, PSD, HIPPS, blowdown) valve, rupture disc, orifice | own symbol | balanced as a valve |
+| steam turbine, turbo-expander with compressor, motor, generator, electrolyzer | own symbol | |
+| manifold, flare, well, reservoir, chemical injection | own symbol | |
+| package or system | box with dashed inner frame | the type is written under the tag; not flagged |
 | recycle | small dashed circle "R" | numerical convergence element, not plant equipment |
-| other | rectangle | |
+| other | rectangle | flagged by `EQ-GENERIC-SYMBOL`; the allowed boxes are listed in `psr_symbols.BOXED_SYMBOLS` |
 
 Line and label conventions: process streams solid with arrowheads and a numbered diamond (`S001`) on the
 longest segment; boundary feeds/products carry the stream label; off-page connectors carry sheet number, other
