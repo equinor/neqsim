@@ -679,6 +679,12 @@ public final class ControlsBenchmarkSuite {
     return result;
   }
 
+  /**
+   * Holds sampled process values and controller outputs for one benchmark case.
+   *
+   * @author NeqSim
+   * @version 1.0
+   */
   private static final class Trace {
     /** Simulation time samples, in seconds. */
     private final double[] timeSeconds;
@@ -735,6 +741,12 @@ public final class ControlsBenchmarkSuite {
     }
   }
 
+  /**
+   * Measurement device whose value can be updated by a benchmark case.
+   *
+   * @author NeqSim
+   * @version 1.0
+   */
   private static final class MutableMeasurement extends MeasurementDeviceBaseClass {
     /** Serialization version UID. */
     private static final long serialVersionUID = 1L;
