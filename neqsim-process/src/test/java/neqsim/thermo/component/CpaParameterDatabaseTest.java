@@ -215,6 +215,21 @@ class CpaParameterDatabaseTest {
   }
 
   /**
+   * Checks DEA against the NIST WebBook Antoine correlation (CAS 111-42-2, 464 to 582.4 K).
+   * These temperatures were excluded from the three-point pressure fit.
+   *
+   * @param temperature temperature in K
+   * @throws Exception if the bubble point calculation fails
+   */
+  @ParameterizedTest
+  @ValueSource(doubles = {470.0, 490.0, 510.0, 530.0, 550.0, 570.0})
+  void deaVapourPressureFollowsAntoine(double temperature) throws Exception {
+    double pressure = Math.pow(10.0, 5.26458 - 2328.56 / (temperature - 98.751));
+    assertEquals(pressure, vapourPressure(new SystemSrkEos(temperature, pressure), "DEA", 2), 0.03 * pressure);
+    assertEquals(pressure, vapourPressure(new SystemSrkCPAstatoil(temperature, pressure), "DEA", 10), 0.03 * pressure);
+  }
+
+  /**
    * Pure acetone, MEA and DEA against their reference equations of state. Acetone had the acentric factor and CPA set
    * of methanol, MEA had the CPA set of the twice as large MDEA, and DEA had the critical data of ethanol. The SRK
    * vapour pressure of DEA at 323 K was 22,000 times too high, and CPA with DEA stopped with an index error.

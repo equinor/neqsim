@@ -297,6 +297,10 @@ public abstract class ComponentEos extends Component implements ComponentEosInte
   private AttractiveTermInterface selectAttractiveTerm(int i) {
     switch (i) {
     case 0:
+      // DEA uses a fitted Mathias-Copeman alpha for both vapour pressure and liquid heat capacity.
+      if ("DEA".equals(getComponentName()) && getMatiascopemanParams()[0] != 0.0) {
+        return new AttractiveTermMatCop(this, getMatiascopemanParams());
+      }
       return new AttractiveTermSrk(this);
     case 1:
       return new AttractiveTermPr(this);

@@ -348,8 +348,8 @@ rows with five zeros. Calculated liquid heat capacity at 40 °C and 5 bara, in k
 |---|---|---:|---:|---:|
 | MDEA | CPA | 0.88 | 2.31 | 2.34 |
 | MEA | CPA | 1.74 | 2.83 | 2.77 |
-| DEA | SRK | 0.80 | 2.91 | 2.51 |
-| DEA | CPA | error | 2.32 | 2.51 |
+| DEA | SRK | 0.80 | 2.51 | 2.51 |
+| DEA | CPA | error | 2.43 | 2.51 |
 | Water/MDEA/piperazine 0.90/0.08/0.02 (mole), 30 °C | CPA | 2.77 | 3.32 | 3.46 |
 
 The measured values are from Mundhwa and Henni (2007, MDEA), Zábranský et al. (MEA and DEA, as given by the
@@ -603,13 +603,19 @@ DEA a vapour pressure of 0.29 bara at 50 °C, where 0.000013 bara is right, and 
 |-----------|------:|--------:|----------------:|-----------------------|---------------------------|-------|
 | Acetone | 508.1 | 46.92 | 0.3071 | 122744.5, 6.27053, 0.75098 | 8000, 0.1 | 2B |
 | MEA | 638.0 (not changed) | 68.7 (not changed) | 0.7966 (not changed) | 51526.2, 5.36416, 2.33308 | 13290.8, 0.125344 | 4C |
-| DEA | 736.6 | 42.7 | 0.953 | 73275.7, 8.52445, 2.15086 | 25573.2, 0.024947 | 4C |
+| DEA | 736.6 | 42.7 | 0.953 | 47466.95, 8.424394, 3.230387 | 24892.28, 0.03644642 | 4C |
 
-The CPA values are a fit made for NeqSim, not a published set. The fit is to vapour pressure and saturated liquid density from
-the reference equations of state (fits in the Python package `thermo`): acetone at 260 to 460 K, MEA at 300 to 540 K and DEA
-at 303 to 640 K. The average deviation is 0.1 to 0.7 % in vapour pressure and 0.3 to 1.6 % in density. For acetone the energy
-and volume of the sites were chosen and not fitted. The liquid heat capacity was not used in the fit. At 40 °C it is 2.12 for
-acetone (reference 2.18), 2.83 for MEA (2.77) and 2.32 kJ/(kg K) for DEA (2.51).
+These CPA parameters were fitted for NeqSim. The acetone and MEA fits use reference EOS vapour pressure and
+saturated liquid density from the Python package `thermo` at 260–460 K and 300–540 K respectively.
+Acetone site energy and volume were fixed. Liquid heat capacity at 40 °C was excluded for both fluids.
+
+For DEA, the SRK Mathias-Copeman coefficients (MC1–MC3) and the five 4C CPA parameters were fitted separately.
+Both fits use reference pressures at 323.15, 400 and 541.23 K and liquid heat capacity at 313.15 K
+(2.51 kJ/(kg K)). CPA also uses the three liquid densities in `CpaParameterDatabaseTest`.
+The ideal gas polynomial is unchanged. The heat capacity check measures fit quality.
+At six other temperatures from 470 to 570 K the largest absolute pressure deviations from the
+[NIST Antoine correlation](https://webbook.nist.gov/cgi/cbook.cgi?ID=C111422&Mask=4) are 1.72% for SRK
+and 2.12% for CPA. Aqueous caloric properties and extrapolation remain unqualified.
 
 `INTER.csv` has these interaction parameters with water for SRK-CPA:
 
@@ -1509,12 +1515,8 @@ formulas. Their CAS fields use the unknown marker rather than methane's CAS
 number, which had been copied into the raw extended records. This corrects
 identity and mole/mass conversions, not the ion thermodynamic models.
 
-The DEA critical temperature, pressure and acentric factor remain unqualified:
-they still need a coherent, source-qualified replacement and held-out
-pure/aqueous-mixture validation. NIST reports a normal boiling point of
-544.2 K (271.05 °C), but it is not applied while the table's unqualified
-critical temperature remains at 240.75 °C. These phase-boundary properties
-must be replaced and validated as a coherent set. Primary critical-property measurements are
+The DEA row now uses the candidate critical constants listed above. Independent qualification of
+the critical properties and aqueous mixtures remains open. Primary critical-property measurements are
 [Bogatishcheva et al. (2025)](https://doi.org/10.1016/j.fluid.2025.114343),
 but its numerical property tables were not accessible during this repair.
 Correct identity and mole/mass conversions do not establish validated DEA
