@@ -29,13 +29,25 @@ import java.io.Serializable;
  * @version 1.0
  */
 public class AcousticSandDetector implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
+  /** Sand-free background detector signal. */
   private double background = 0.0;
+  /** Standard deviation of the sand-free background signal. */
   private double backgroundStd = 0.0;
+  /** Reference bulk velocity for the detector sensitivity, in m/s. */
   private double referenceVelocity = 10.0;
+  /** Velocity exponent used to scale the detector response. */
   private double velocityExponent = 2.0;
+  /** Detector sensitivity at the reference velocity, in signal units per g/s. */
   private double sensitivity = Double.NaN;
+
+  /**
+   * Creates a detector model with default background and velocity-scaling values.
+   */
+  public AcousticSandDetector() {
+  }
 
   /**
    * Sets the background statistics. Changing the mean invalidates the current sensitivity.

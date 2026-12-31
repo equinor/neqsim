@@ -822,6 +822,7 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
   private static final class InletState {
     final SystemInterface fluid;
     final PhaseType phase;
+    final PhaseType forcedPhase;
     final boolean multiPhaseCheck;
     final double enthalpy;
     final AqueousTracerState aqueousTracers;
@@ -830,6 +831,7 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
       this.fluid = fluid;
       aqueousTracers = fluid.getAqueousTracerState();
       phase = fluid.getPhase(0).getType();
+      forcedPhase = fluid.getForcedSinglePhaseType();
       multiPhaseCheck = fluid.doMultiPhaseCheck();
       enthalpy = adiabatic ? initializedEnthalpy(fluid) : 0.0;
     }
@@ -841,7 +843,8 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
 
     boolean matches(SystemInterface current, boolean adiabatic) {
       return current == fluid && aqueousTracers.equals(current.getAqueousTracerState())
-          && phase == current.getPhase(0).getType() && multiPhaseCheck == current.doMultiPhaseCheck()
+          && phase == current.getPhase(0).getType() && forcedPhase == current.getForcedSinglePhaseType()
+          && multiPhaseCheck == current.doMultiPhaseCheck()
           && (!adiabatic || (Double.isFinite(enthalpy) && Double.compare(enthalpy, initializedEnthalpy(current)) == 0));
     }
   }
@@ -952,6 +955,32 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
     setCalculationIdentifier(id);
   }
 
+  /**
+   * Lets the mixture split into phases unless every active inlet is held in the same single phase.
+   *
+   * <p>
+   * The outlet fluid starts as a copy of one inlet and takes over a phase that is forced there. A solvent that is held
+   * as liquid must not turn the gas from another inlet into liquid, so the mixture is then flashed freely.
+   * </p>
+   *
+   * @param mixture copy of the template inlet that becomes the outlet fluid
+   * @param activeStreamIndices inlets with flow
+   */
+  private void releaseForcedPhaseUnlessShared(SystemInterface mixture, List<Integer> activeStreamIndices) {
+    PhaseType forced = mixture.getForcedSinglePhaseType();
+    if (forced == null) {
+      return;
+    }
+    for (int streamIndex : activeStreamIndices) {
+      if (streams.get(streamIndex).getThermoSystem().getForcedSinglePhaseType() != forced) {
+        logger.warn("{}: not all inlets are forced to one {} phase, so the outlet can split into several phases",
+            getName(), forced.getDesc());
+        mixture.setForcePhaseTypes(false);
+        return;
+      }
+    }
+  }
+
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
@@ -995,6 +1024,7 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
     }
     SystemInterface thermoSystem2 = streams.get(templateStreamIndex).getThermoSystem().clone();
     thermoSystem2.setMultiPhaseCheck(doMultiPhaseCheck && inletMultiPhaseCheck);
+    releaseForcedPhaseUnlessShared(thermoSystem2, activeStreamIndices);
     isActive(true);
     // System.out.println("total number of moles " +
     // thermoSystem2.getTotalNumberOfMoles());

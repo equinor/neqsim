@@ -18,9 +18,13 @@ import neqsim.process.mechanicaldesign.designstandards.PressureVesselDesignStand
  * @version 2.0
  */
 public class AdsorberMechanicalDesign extends MechanicalDesign {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+  /** Required pressure difference across the shell, in bar. */
   private double differentialPressureBar;
+  /** Vessel length allowance outside the active bed, in metres. */
   private double endAllowanceM;
+  /** Design superficial gas velocity for the simplified contact model, in m/s. */
   private double designVelocity;
 
   /**

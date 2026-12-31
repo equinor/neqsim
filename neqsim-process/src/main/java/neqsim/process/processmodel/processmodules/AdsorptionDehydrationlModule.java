@@ -24,17 +24,29 @@ public class AdsorptionDehydrationlModule extends ProcessModuleBaseClass {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(AdsorptionDehydrationlModule.class);
 
+  /** Feed gas stream connected to the adsorption beds. */
   protected StreamInterface gasStreamToAdsorber = null;
+  /** Treated gas stream from the active adsorption bed. */
   protected StreamInterface gasStreamFromAdsorber = null;
+  /** Adsorption beds used by the dehydration cycle. */
   protected SimpleAdsorber[] adsorber = null;
+  /** Duration of one bed's adsorption and regeneration cycle, in days. */
   double regenerationCycleTime = 1.0;
+  /** Target water dew-point temperature, in kelvin. */
   double waterDewPontTemperature = 273.15 - 10.0;
+  /** Design gas feed rate, in standard cubic metres per day. */
   double designFlow = 1.0;
+  /** Design adsorption temperature, in kelvin. */
   double designAdsorptionTemperature = 298.0;
+  /** Design regeneration temperature, in kelvin. */
   double designRegenerationTemperature = 440.0;
+  /** Design adsorption pressure, in bara. */
   double designAdsorptionPressure = 60.0;
+  /** Number of adsorption beds installed in the cycle. */
   int numberOfAdsorptionBeds = 3;
+  /** Internal diameter of each adsorber vessel, in metres. */
   double adsorberInternalDiameter = 1.0;
+  /** Packed adsorbent height in each vessel, in metres. */
   double adsorbentFillingHeight = 3.0;
 
   /**

@@ -44,6 +44,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
 public class AdsorptionBed extends TwoPortEquipment {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1001L;
+  /** Cached mechanical design for the adsorption vessel. */
   private AdsorberMechanicalDesign mechanicalDesign;
 
   /** {@inheritDoc} */

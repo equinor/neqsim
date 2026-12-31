@@ -15,14 +15,23 @@ import neqsim.process.equipment.flare.Flare;
  * The calculation delegates to the canonical {@link Flare} model. Results are screening evidence only and do not
  * establish standards compliance, safe siting, or accountable engineering approval.
  * </p>
+ *
+ * @author NeqSim
+ * @version 1.0
  */
 public final class FlareRadiationRunner {
 
+  /** Gson instance used to serialize screening responses. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
+  /** Maximum accepted JSON request size in UTF-8 bytes. */
   private static final int MAX_REQUEST_BYTES = 16384;
+  /** Maximum number of requested distance samples. */
   private static final int MAX_DISTANCES = 200;
+  /** Maximum accepted flare heat duty in watts. */
   private static final double MAX_HEAT_DUTY_W = 1.0e12;
+  /** Maximum accepted flame height in metres. */
   private static final double MAX_FLAME_HEIGHT_M = 1000.0;
+  /** Maximum accepted sample distance in metres. */
   private static final double MAX_DISTANCE_M = 100000.0;
 
   /** API 521 reference thresholds (W/m2). */
@@ -32,6 +41,9 @@ public final class FlareRadiationRunner {
   private static final String[] API521_LABELS = {"1.58 kW/m2 (continuous personnel exposure)",
       "4.73 kW/m2 (3 s emergency egress)", "6.31 kW/m2 (limited personnel access)", "9.46 kW/m2 (equipment limit)"};
 
+  /**
+   * Creates a stateless flare-radiation runner.
+   */
   private FlareRadiationRunner() {
   }
 
@@ -123,6 +135,12 @@ public final class FlareRadiationRunner {
     }
   }
 
+  /**
+   * Reads requested distances or supplies the default screening sample points.
+   *
+   * @param input flare-radiation request
+   * @return distances in metres, or {@code null} when the request is invalid
+   */
   private static double[] readDistances(JsonObject input) {
     if (!input.has("distances_m")) {
       return new double[] {15.0, 30.0, 50.0, 75.0, 100.0, 150.0, 200.0};
@@ -141,15 +159,33 @@ public final class FlareRadiationRunner {
     return distances;
   }
 
+  /**
+   * Checks whether a value is finite and strictly positive.
+   *
+   * @param value value to check
+   * @return {@code true} if the value is finite and positive
+   */
   private static boolean finitePositive(double value) {
     return Double.isFinite(value) && value > 0.0;
   }
 
+  /**
+   * Rounds a value to the requested number of decimal places.
+   *
+   * @param value value to round
+   * @param decimals number of decimal places
+   * @return rounded value
+   */
   private static double round(double value, int decimals) {
     double factor = Math.pow(10, decimals);
     return Math.round(value * factor) / factor;
   }
 
+  /**
+   * Adds screening-scope and engineering-review metadata to a response.
+   *
+   * @param response response object to update
+   */
   private static void addAdvisoryMetadata(JsonObject response) {
     response.addProperty("inputBasis", "CALLER_SUPPLIED");
     response.addProperty("screeningOnly", true);
@@ -159,6 +195,13 @@ public final class FlareRadiationRunner {
         "Canonical NeqSim Flare point-source screening model; no dispersion, wind, terrain, shielding, multi-flare interaction, mechanical design, or project-specific siting qualification");
   }
 
+  /**
+   * Builds a JSON error response with screening advisory metadata.
+   *
+   * @param code stable error code
+   * @param message explanation of the input or processing failure
+   * @return serialized error response
+   */
   private static String errorJson(String code, String message) {
     JsonObject error = new JsonObject();
     error.addProperty("status", "error");

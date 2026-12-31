@@ -2,6 +2,9 @@ package neqsim.process.alarm;
 
 /**
  * Enumerates the discrete alarm levels used when evaluating measurement values.
+ *
+ * @author NeqSim
+ * @version 1.0
  */
 public enum AlarmLevel {
   /** Low-low alarm limit exceeded. */
@@ -13,7 +16,12 @@ public enum AlarmLevel {
   /** High-high alarm limit exceeded. */
   HIHI(2, Direction.HIGH);
 
-  /** Direction of the alarm (high or low). */
+  /**
+   * Direction in which a measurement must move to trigger an alarm.
+   *
+   * @author NeqSim
+   * @version 1.0
+   */
   public enum Direction {
     /** Alarm is triggered when the value becomes too low. */
     LOW,
@@ -21,9 +29,17 @@ public enum AlarmLevel {
     HIGH;
   }
 
+  /** Signed priority whose magnitude denotes severity. */
   private final int priority;
+  /** Direction in which the measured value triggers the alarm. */
   private final Direction direction;
 
+  /**
+   * Creates an alarm level with its priority and trigger direction.
+   *
+   * @param priority signed alarm priority
+   * @param direction trigger direction
+   */
   AlarmLevel(int priority, Direction direction) {
     this.priority = priority;
     this.direction = direction;

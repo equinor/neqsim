@@ -132,6 +132,9 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
   private String pressureUnit = "bara";
   /** Pump performance chart. */
   private PumpChartInterface pumpChart = new PumpChart();
+  /** Optional measured relative performance at increasing NPSHa/NPSH3. */
+  private double[][] cavitationCurve;
+
   /** Whether NPSH is checked. */
   private boolean checkNPSH = false;
   /** Safety factor applied to required NPSH in the cavitation check. */
@@ -576,6 +579,9 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
         run(id);
         updateDynamicPower(dH, dt);
       }
+      if (usesChartForPressureRise()) {
+        dynamicOutletPressure = outStream.getPressure(pressureUnit);
+      }
     } finally {
       speed = targetSpeedBackup;
       pressure = targetPressureBackup;
@@ -687,6 +693,23 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
           throw new IllegalArgumentException("Pump " + getName()
               + " requires finite chart head and positive efficiency at operating flow " + flowRate_m3hr + " m3/h");
         }
+        double headFactor = 1.0;
+        double efficiencyFactor = 1.0;
+        if (cavitationCurve != null && pumpHead > 0.0) {
+          if (!pumpChart.hasNPSHCurve()) {
+            throw new IllegalStateException("Cavitation correction requires a pump NPSH3 curve");
+          }
+          double required = pumpChart.getNPSHRequired(flowRate_m3hr, getSpeed());
+          double available = getNPSHAvailable();
+          if (!Double.isFinite(available) || !Double.isFinite(required) || required <= 0.0) {
+            throw new IllegalStateException("Cannot determine pump NPSHa/NPSH3");
+          }
+          double ratio = available / required;
+          headFactor = cavitationFactor(ratio, 1);
+          efficiencyFactor = cavitationFactor(ratio, 2);
+          pumpHead *= headFactor;
+          efficiencyPercent *= efficiencyFactor;
+        }
         double efficiencyDecimal = efficiencyPercent / 100.0;
         isentropicEfficiency = efficiencyPercent; // Store as percentage for consistency
 
@@ -716,6 +739,7 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
         if (!passiveResistance && !pumpChart.hasDensityCorrection()
             && !(pumpChart.isUseViscosityCorrection() && viscosity_cSt > 4.0)) {
           ratedPower = pumpChart.getShaftPower(flowRate_m3hr, getSpeed(), densityInlet);
+          ratedPower *= headFactor / efficiencyFactor;
         }
         double shaftPower = Double.isNaN(ratedPower) ? hydraulicPower / efficiencyDecimal : ratedPower;
         if (!Double.isNaN(ratedPower)) {
@@ -1240,7 +1264,7 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
   }
 
   /**
-   * Gets the actual transient outlet-pressure setpoint.
+   * Gets the delivered pressure in chart mode or the transient pressure setpoint in pressure mode.
    *
    * @return dynamic outlet pressure in the configured pressure unit
    */
@@ -1507,6 +1531,65 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
   }
 
   /**
+   * Applies measured relative head and efficiency to positive chart head. Each row contains NPSHa/NPSH3, head divided
+   * by unaffected head and efficiency divided by unaffected efficiency. Include a row {1, 0.97, measured efficiency
+   * fraction} for the three percent head drop. Interpolation is linear and values below the first ratio are held at
+   * that endpoint. The final row restores full performance. This quasi-steady model is independent of the alarm margin
+   * and requires a chart with NPSH3 data.
+   *
+   * @param rows increasing nonnegative ratios with nondecreasing factors in (0, 1], or null to disable
+   */
+  public void setCavitationCurve(double[][] rows) {
+    if (rows != null) {
+      double[][] copy = new double[rows.length][];
+      double[] previous = {-1.0, 0.0, 0.0};
+      for (int i = 0; i < rows.length; i++) {
+        double[] row = rows[i];
+        if (row == null || row.length != 3 || !Double.isFinite(row[0]) || row[0] < 0.0 || row[0] <= previous[0]) {
+          throw new IllegalArgumentException("Expected increasing NPSH ratios and two factors per row");
+        }
+        for (int j = 1; j <= 2; j++) {
+          if (!(row[j] > 0.0 && row[j] <= 1.0 && row[j] >= previous[j])) {
+            throw new IllegalArgumentException("Expected nondecreasing cavitation factors in (0, 1]");
+          }
+        }
+        copy[i] = row.clone();
+        previous = copy[i];
+      }
+      if (rows.length < 2 || previous[1] != 1.0 || previous[2] != 1.0) {
+        throw new IllegalArgumentException("Provide at least two rows ending at full performance");
+      }
+      cavitationCurve = copy;
+    } else {
+      cavitationCurve = null;
+    }
+    lastInletComposition = null;
+  }
+
+  /**
+   * Interpolates the configured performance curve with constant endpoint extension.
+   *
+   * @param ratio available head divided by NPSH3
+   * @param column one for head or two for efficiency
+   * @return fraction of unaffected performance
+   */
+  private double cavitationFactor(double ratio, int column) {
+    double[] left = cavitationCurve[0];
+    if (ratio <= left[0]) {
+      return left[column];
+    }
+    for (int i = 1; i < cavitationCurve.length; i++) {
+      double[] right = cavitationCurve[i];
+      if (ratio <= right[0]) {
+        double fraction = (ratio - left[0]) / (right[0] - left[0]);
+        return left[column] + fraction * (right[column] - left[column]);
+      }
+      left = right;
+    }
+    return 1.0;
+  }
+
+  /**
    * Calculates the bubble pressure on an isolated copy of the inlet at its current temperature.
    *
    * @return inlet vapour pressure in bara, or NaN when unavailable
@@ -1579,7 +1662,8 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
     if (pumpChart != null && pumpChart.isUsePumpChart() && pumpChart.hasNPSHCurve()) {
       try {
         double flowRate = inStream.getFlowRate("m3/hr");
-        double npshFromChart = pumpChart.getNPSHRequired(flowRate, speed);
+        double npshFromChart = pumpChart.getNPSHRequired(flowRate,
+            getCalculateSteadyState() ? speed : getDynamicSpeed());
         if (npshFromChart > 0.0) {
           return npshFromChart;
         }
@@ -1694,6 +1778,7 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
       throw new IllegalArgumentException("suctionLiquidHeight must be a number in m, got " + height);
     }
     this.suctionLiquidHeight = height;
+    lastInletComposition = null;
   }
 
   /**
@@ -1715,6 +1800,7 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
       throw new IllegalArgumentException("suctionLinePressureDrop must be zero or more bar, got " + pressureDrop);
     }
     this.suctionLinePressureDrop = pressureDrop;
+    lastInletComposition = null;
   }
 
   /**

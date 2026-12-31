@@ -15,6 +15,7 @@ import re
 import psr_basis
 import psr_connectivity
 import psr_draft
+import psr_symbols
 
 try:  # report_kit lives in the task template package
     from task_template.step3_report import report_kit
@@ -426,7 +427,7 @@ def validate_all(
         )
     )
 
-    generic = [u["tag"] for u in data["equipment"] if u["category"] == "other"]
+    generic = [u["tag"] for u in data["equipment"] if psr_symbols.is_generic(u)]
     checks.append(
         _check(
             "EQ-GENERIC-SYMBOL",

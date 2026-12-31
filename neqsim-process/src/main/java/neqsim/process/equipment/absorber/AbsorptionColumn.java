@@ -32,17 +32,28 @@ import neqsim.thermo.system.SystemInterface;
  * @version $Id: $Id
  */
 public class AbsorptionColumn extends DistillationColumn {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+  /** Minimum mole quantity used when allocating tray component inventories. */
   private static final double MOLE_TOLERANCE = 1.0e-15;
+  /** Default maximum F-factor used for absorber sizing. */
   private static final double DEFAULT_MAX_ALLOWABLE_FS_FACTOR = 3.0;
+  /** Default maximum gas-load factor used for absorber sizing. */
   private static final double DEFAULT_MAX_ALLOWABLE_GAS_LOAD_FACTOR = 0.15;
+  /** Default liquid density used when sizing has no density basis, in kg/m3. */
   private static final double DEFAULT_LIQUID_DENSITY = 1000.0;
+  /** Minimum density difference used to distinguish liquid and gas phases, in kg/m3. */
   private static final double MIN_LIQUID_GAS_DENSITY_DIFFERENCE = 10.0;
 
+  /** Gas feed stream entering the bottom tray. */
   private StreamInterface gasInStream;
+  /** Solvent feed stream entering the top tray. */
   private StreamInterface solventInStream;
+  /** Component-specific Murphree vapor efficiencies for all trays. */
   private final Map<String, Double> componentMurphreeEfficiencies = new HashMap<>();
+  /** Component-specific Murphree vapor efficiencies keyed by tray and component. */
   private final Map<Integer, Map<String, Double>> trayComponentMurphreeEfficiencies = new HashMap<>();
+  /** Maximum allowable gas-load factor used by the column. */
   private double maxAllowableGasLoadFactor = DEFAULT_MAX_ALLOWABLE_GAS_LOAD_FACTOR;
 
   /**
@@ -439,6 +450,14 @@ public class AbsorptionColumn extends DistillationColumn {
     getTray(trayIndex).setCachedLiquidOutStream(new Stream(getName() + " tray " + trayIndex + " liquid", liquidSystem));
   }
 
+  /**
+   * Allocates vapor moles among components without exceeding their available tray inventories.
+   *
+   * @param moleFraction normalized vapor mole fractions
+   * @param availableMoles available component moles on the tray
+   * @param vaporMoles total vapor moles to allocate
+   * @return allocated vapor moles for each component
+   */
   private static double[] allocateVaporMoles(double[] moleFraction, double[] availableMoles, double vaporMoles) {
     double[] allocatedMoles = new double[moleFraction.length];
     boolean[] fixed = new boolean[moleFraction.length];
@@ -482,6 +501,13 @@ public class AbsorptionColumn extends DistillationColumn {
     return allocatedMoles;
   }
 
+  /**
+   * Sums the available moles for components that have not reached their allocation limit.
+   *
+   * @param availableMoles available moles for each component
+   * @param fixed whether each component has reached its allocation limit
+   * @return available moles for unfixed components, floored at the mole tolerance
+   */
   private static double sumAvailableMoles(double[] availableMoles, boolean[] fixed) {
     double sum = 0.0;
     for (int componentIndex = 0; componentIndex < availableMoles.length; componentIndex++) {
@@ -492,6 +518,14 @@ public class AbsorptionColumn extends DistillationColumn {
     return Math.max(sum, MOLE_TOLERANCE);
   }
 
+  /**
+   * Sets a component's composition and mole inventory in a phase.
+   *
+   * @param system thermodynamic system containing the phase
+   * @param componentIndex component index
+   * @param componentMoles component inventory, in moles
+   * @param phaseMoles total phase inventory, in moles
+   */
   private static void setComponentInventory(SystemInterface system, int componentIndex, double componentMoles,
       double phaseMoles) {
     system.getPhase(0).getComponent(componentIndex)
@@ -500,12 +534,25 @@ public class AbsorptionColumn extends DistillationColumn {
     system.getPhase(0).getComponent(componentIndex).setNumberOfmoles(componentMoles);
   }
 
+  /**
+   * Checks that a tray number is within this column's tray range.
+   *
+   * @param trayNumber zero-based tray number
+   * @throws IndexOutOfBoundsException if the tray number is outside the column
+   */
   private void validateTrayNumber(int trayNumber) {
     if (trayNumber < 0 || trayNumber >= getNumberOfTrays()) {
       throw new IndexOutOfBoundsException("tray index " + trayNumber + " out of range [0, " + getNumberOfTrays() + ")");
     }
   }
 
+  /**
+   * Validates the number of trays configured for an absorber.
+   *
+   * @param numberOfTrays requested number of trays
+   * @return the validated tray count
+   * @throws IllegalArgumentException if fewer than one tray is requested
+   */
   private static int requirePositiveTrayCount(int numberOfTrays) {
     if (numberOfTrays < 1) {
       throw new IllegalArgumentException("An absorption column requires at least one tray");
@@ -513,6 +560,13 @@ public class AbsorptionColumn extends DistillationColumn {
     return numberOfTrays;
   }
 
+  /**
+   * Validates a Murphree vapor efficiency.
+   *
+   * @param efficiency efficiency value
+   * @return the validated efficiency
+   * @throws IllegalArgumentException if the efficiency is non-finite or outside 0.0 to 1.0
+   */
   private static double validateEfficiency(double efficiency) {
     if (!Double.isFinite(efficiency) || efficiency < 0.0 || efficiency > 1.0) {
       throw new IllegalArgumentException("Murphree efficiency must be finite and in the range 0.0 to 1.0");
@@ -520,6 +574,14 @@ public class AbsorptionColumn extends DistillationColumn {
     return efficiency;
   }
 
+  /**
+   * Trims and lowercases a component name for use as an efficiency-map key.
+   *
+   * @param componentName component name to normalize
+   * @return normalized component name
+   * @throws NullPointerException if the component name is {@code null}
+   * @throws IllegalArgumentException if the component name is blank
+   */
   private static String normalizeComponentName(String componentName) {
     Objects.requireNonNull(componentName, "component name");
     String normalizedName = componentName.trim().toLowerCase(Locale.ROOT);

@@ -29,6 +29,7 @@ public final class EquipmentSizingRunner {
   /** Margin on the vessel diameter from the gas velocity. */
   private static final double DIAMETER_MARGIN = 1.5;
 
+  /** Gson instance used to serialize sizing results. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /**

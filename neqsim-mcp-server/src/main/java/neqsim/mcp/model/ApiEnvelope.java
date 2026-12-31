@@ -26,22 +26,33 @@ import com.google.gson.JsonObject;
  * <pre>{@code { "status": "error", "errors": [{"severity": "error", "code": "...", "message":
  * "..."}], "warnings": [] } }</pre>
  *
- * @param <T> the type of the data payload @author Even Solbraa @version 1.0
+ * @param <T> type of the data payload
+ * @author Even Solbraa
+ * @version 1.0
  */
 public class ApiEnvelope<T> {
 
   /** Contract version emitted by MCP runners. */
   public static final String API_VERSION = "1.0";
 
+  /** JSON serializer used to create response envelopes. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
+  /** Overall status of the response envelope. */
   private final String status;
+  /** Typed response payload. */
   private final T data;
+  /** Errors reported by the response. */
   private final List<DiagnosticIssue> errors;
+  /** Warnings reported by the response. */
   private final List<String> warnings;
+  /** MCP tool that produced the response. */
   private String tool;
+  /** Provenance associated with the calculation. */
   private ResultProvenance provenance;
+  /** Validation details associated with the response. */
   private JsonObject validation;
+  /** Quality-gate details associated with the response. */
   private JsonObject qualityGate;
 
   /**

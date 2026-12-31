@@ -231,7 +231,8 @@ def test_packaging_registers_modules_and_templates():
         '"process_report"',
         '"psr_draft"',
         '"psr_templates"',
-        'psr_templates = ["*.yaml"]',
+        'psr_templates = ["*.yaml", "*.json"]',
+        '"psr_symbols"',
     ):
         assert token in text
     skill = os.path.join(
@@ -599,6 +600,8 @@ def test_mixed_eos_and_generic_symbol_are_reported_and_drawn(demo_data, tmp_path
     ]
     data["equipment"][2]["category"] = "other"
     data["equipment"][2]["java_class"] = "SomeNewUnitOperation"
+    data["equipment"][2].pop("symbol", None)
+    data["equipment"][2].pop("equipment_type", None)
     standards = psr_basis.load_structured(
         os.path.join(psr_basis.templates_dir(), "standards_register_template.yaml")
     )["standards"]

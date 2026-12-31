@@ -21,7 +21,7 @@ import neqsim.util.agentic.AgenticEngineeringKernel;
  * @version 1.0
  */
 public final class AgenticEngineeringRunner {
-  /** Shared Gson mapper used for runner JSON conversion. */
+  /** JSON serializer used for standardized kernel responses. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /**

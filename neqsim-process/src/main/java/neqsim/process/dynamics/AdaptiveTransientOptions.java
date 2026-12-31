@@ -18,11 +18,22 @@ import java.util.List;
  * @version 1.0
  */
 public final class AdaptiveTransientOptions implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+
+  /** Minimum accepted timestep, in seconds. */
   private final double minimumStepSeconds;
+
+  /** Maximum accepted timestep, in seconds. */
   private final double maximumStepSeconds;
+
+  /** Maximum number of attempts for one accepted interval. */
   private final int maximumAttempts;
+
+  /** Declared convergence order of the integration method. */
   private final int methodOrder;
+
+  /** Immutable bindings that define scaled error for each state. */
   private final List<TransientErrorStateBinding> bindings;
 
   /**

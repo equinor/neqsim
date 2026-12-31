@@ -1,8 +1,10 @@
 package neqsim.process.processmodel.diagram;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.separator.Separator;
 
@@ -361,6 +363,20 @@ public final class DrawioSymbolClassifier {
     for (String name : classNames) {
       RULES.put(name, new Classification(role, null, description, name));
     }
+  }
+
+  /**
+   * Returns the drawing rules, so that other drawing tools can use the same class-to-symbol map.
+   *
+   * <p>
+   * A unit follows the rule of its own class, or else of its closest superclass with a rule. The process-report
+   * drawings read these rules from {@code devtools/psr_templates/equipment_symbols.json}.
+   * </p>
+   *
+   * @return unmodifiable map from simple class name to classification, sorted by class name
+   */
+  public static Map<String, Classification> getRules() {
+    return Collections.unmodifiableMap(new TreeMap<String, Classification>(RULES));
   }
 
   /**

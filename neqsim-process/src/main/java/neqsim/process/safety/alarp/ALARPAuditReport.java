@@ -24,11 +24,16 @@ import java.util.List;
  * @version 1.0
  */
 public class ALARPAuditReport implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1L;
 
+  /** Identifier of the study covered by this report. */
   private final String studyName;
+  /** Candidate measures included in the audit. */
   private final List<MeasureRecord> measures = new ArrayList<>();
+  /** Value of statistical life used to value risk reduction, in NOK. */
   private double valueOfStatisticalLifeNOK = 30.0e6;
+  /** Gross-disproportion factor applied to the value-of-statistical-life threshold. */
   private double disproportionFactor = 3.0;
 
   /**
@@ -115,13 +120,29 @@ public class ALARPAuditReport implements Serializable {
     return sb.toString();
   }
 
-  /** Internal record of a candidate measure. */
+  /**
+   * Internal record of a candidate measure.
+   *
+   * @author NeqSim
+   * @version 1.0
+   */
   private static class MeasureRecord implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1L;
+    /** Description of the proposed measure. */
     final String description;
+    /** Risk reduction provided by the measure, in fatalities per year. */
     final double riskReductionPerYear;
+    /** Annualised implementation cost, in NOK per year. */
     final double annualisedCostNOK;
 
+    /**
+     * Creates a record of a candidate measure.
+     *
+     * @param description measure description
+     * @param riskReductionPerYear risk reduction in fatalities per year
+     * @param annualisedCostNOK annualised implementation cost in NOK per year
+     */
     MeasureRecord(String description, double riskReductionPerYear, double annualisedCostNOK) {
       this.description = description;
       this.riskReductionPerYear = riskReductionPerYear;
@@ -129,8 +150,14 @@ public class ALARPAuditReport implements Serializable {
     }
   }
 
-  /** Per-measure evaluation result. */
+  /**
+   * Per-measure evaluation result.
+   *
+   * @author NeqSim
+   * @version 1.0
+   */
   public static class EvaluationResult implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1L;
     /** Measure description. */
     public final String description;
@@ -143,6 +170,15 @@ public class ALARPAuditReport implements Serializable {
     /** ALARP verdict text. */
     public final String verdict;
 
+    /**
+     * Creates a result for an evaluated measure.
+     *
+     * @param description measure description
+     * @param riskReductionPerYear risk reduction in fatalities per year
+     * @param annualisedCostNOK annualised implementation cost in NOK per year
+     * @param icaf implied cost of averting a fatality in NOK
+     * @param verdict ALARP verdict
+     */
     EvaluationResult(String description, double riskReductionPerYear, double annualisedCostNOK, double icaf,
         String verdict) {
       this.description = description;
