@@ -1531,11 +1531,11 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
   }
 
   /**
-   * Applies measured relative head and efficiency to positive chart head. Each row contains NPSHa/NPSH3,
-   * head divided by unaffected head and efficiency divided by unaffected efficiency. Include a row
-   * {1, 0.97, measured efficiency fraction} for the three percent head drop. Interpolation is linear and
-   * values below the first ratio are held at that endpoint. The final row restores full performance.
-   * This quasi-steady model is independent of the alarm margin and requires a chart with NPSH3 data.
+   * Applies measured relative head and efficiency to positive chart head. Each row contains NPSHa/NPSH3, head divided
+   * by unaffected head and efficiency divided by unaffected efficiency. Include a row {1, 0.97, measured efficiency
+   * fraction} for the three percent head drop. Interpolation is linear and values below the first ratio are held at
+   * that endpoint. The final row restores full performance. This quasi-steady model is independent of the alarm margin
+   * and requires a chart with NPSH3 data.
    *
    * @param rows increasing nonnegative ratios with nondecreasing factors in (0, 1], or null to disable
    */
