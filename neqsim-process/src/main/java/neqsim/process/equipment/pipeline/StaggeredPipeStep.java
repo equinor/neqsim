@@ -51,6 +51,12 @@ final class StaggeredPipeStep implements Serializable {
   private static final double STEP_GROWTH = 1.2;
   /** Reference speed that sets the default largest time step from the shortest cell, in m/s. */
   private static final double DEFAULT_STEP_REFERENCE_SPEED = 10.0;
+  /** Attempts allowed for each step of the largest duration before a call is stopped as too slow. */
+  private static final double ATTEMPTS_PER_LARGEST_STEP = 20.0;
+  /** Upper bound of the default attempt limit, which also bounds the memory of the accepted-step history. */
+  private static final int MAXIMUM_DEFAULT_ATTEMPTS = 10_000_000;
+  /** Relative change of a feed rate or the outlet pressure above which a boundary counts as changed. */
+  private static final double BOUNDARY_CHANGE_TOLERANCE = 1.0e-6;
   /** Time scale in seconds used to blend the regime indicators. */
   private static final double RELAXATION_TIME = 0.5;
   /** Inclination from horizontal below which stratified flow is fully allowed, in rad. */
@@ -153,22 +159,77 @@ final class StaggeredPipeStep implements Serializable {
   private final double[] newOilMass;
   private final double[] newWaterMass;
 
-  // Only the most recent outer interval is retained, bounded by the pipe substep budget.
+  // The most recent outer interval, or all intervals since the history started when the pipe accumulates them.
   private int samples;
+  /** Time already covered by the history when the current outer interval started, in s. */
+  private double historyOffset;
+  /** Feed rates of gas, oil and water in kg/s and the outlet pressure in Pa at the start of the history. */
+  private double[] historyBoundaries;
+  /** Time in the history of the first boundary change in s, or NaN while the boundaries are fixed. */
+  private double boundaryChangeTime = Double.NaN;
   private double[] times = new double[32];
   private double[] inletPressures = new double[32];
   private double[] liquidRates = new double[32];
 
-  /** Start the accepted-step history for a new external interval. */
-  void beginInterval() {
+  /**
+   * Start the history of a new external interval, or continue the existing history.
+   *
+   * <p>
+   * A continued history places the new samples after the last accepted one, so several short calls give the same time
+   * axis as one long call. Cycle statistics compare the outlet with one liquid feed rate. The boundaries are therefore
+   * compared with those at the start of the history, and not with the previous call, so a slow ramp is found too.
+   * </p>
+   *
+   * @param accumulate true to append to the existing history
+   * @param feed gas, oil and water rates in kg/s
+   * @param separatorPressure outlet face pressure in Pa
+   */
+  void beginInterval(boolean accumulate, double[] feed, double separatorPressure) {
+    if (!accumulate) {
+      clearHistory();
+    }
+    if (samples == 0) {
+      historyBoundaries = new double[] {feed[0], feed[1], feed[2], separatorPressure};
+      return;
+    }
+    historyOffset = times[samples - 1];
+    double totalFeed = historyBoundaries[0] + historyBoundaries[1] + historyBoundaries[2];
+    boolean changed = Math.abs(separatorPressure - historyBoundaries[3]) > BOUNDARY_CHANGE_TOLERANCE
+        * historyBoundaries[3];
+    for (int phase = 0; phase < feed.length; phase++) {
+      changed |= Math.abs(feed[phase] - historyBoundaries[phase]) > BOUNDARY_CHANGE_TOLERANCE * totalFeed;
+    }
+    if (changed && Double.isNaN(boundaryChangeTime)) {
+      boundaryChangeTime = historyOffset;
+    }
+  }
+
+  /** Discard all samples, so that the next accepted step starts a history at time zero. */
+  void clearHistory() {
     samples = 0;
+    historyOffset = 0.0;
+    boundaryChangeTime = Double.NaN;
+  }
+
+  /**
+   * Default limit on attempted steps for one call. The limit stops a calculation that only crawls forward. It must not
+   * stop a long calculation with normal steps, so it follows the number of steps of the largest duration in the
+   * interval. The factor of 20 leaves room for the short steps during a liquid blowout and for rejected trials.
+   *
+   * @param interval requested duration in s
+   * @param minimum limit for short intervals
+   * @return number of attempts
+   */
+  int defaultAttemptLimit(double interval, int minimum) {
+    double scaled = Math.ceil(ATTEMPTS_PER_LARGEST_STEP * interval / maximumTimeStep);
+    return (int) Math.max(minimum, Math.min(MAXIMUM_DEFAULT_ATTEMPTS, scaled));
   }
 
   /**
    * Record only accepted values, including the actual transported liquid flux rather than an estimate from cell-centred
    * velocities.
    *
-   * @param elapsed accepted time since the start of the interval in seconds
+   * @param elapsed accepted time since the start of the outer interval in seconds
    */
   void observe(double elapsed) {
     if (samples == times.length) {
@@ -176,7 +237,7 @@ final class StaggeredPipeStep implements Serializable {
       inletPressures = Arrays.copyOf(inletPressures, 2 * samples);
       liquidRates = Arrays.copyOf(liquidRates, 2 * samples);
     }
-    times[samples] = elapsed;
+    times[samples] = historyOffset + elapsed;
     inletPressures[samples] = newPressure[0];
     liquidRates[samples] = (oilFlux[n] + waterFlux[n]) * area;
     samples++;
@@ -189,8 +250,18 @@ final class StaggeredPipeStep implements Serializable {
    *
    * @param warmUpSeconds initial time to discard in seconds
    * @return cycle statistics and liquid extremes
+   * @throws IllegalStateException if the history is empty or covers a change of feed rate or outlet pressure
+   * @throws IllegalArgumentException if the warm-up is invalid or leaves fewer than three samples
    */
   TwoFluidPipe.SluggingCycleReport analyze(double warmUpSeconds) {
+    if (samples == 0) {
+      throw new IllegalStateException("The severe-slugging history is empty; run a transient interval first");
+    }
+    if (!Double.isNaN(boundaryChangeTime)) {
+      throw new IllegalStateException("The feed rate or outlet pressure changed " + boundaryChangeTime
+          + " s after the start of the accumulated severe-slugging history. Cycle statistics need fixed boundaries; "
+          + "call clearSevereSluggingHistory() after a boundary change");
+    }
     if (!Double.isFinite(warmUpSeconds) || warmUpSeconds < 0.0 || samples < 3 || warmUpSeconds > times[samples - 3]) {
       throw new IllegalArgumentException("Provide a nonnegative warm-up leaving at least three accepted samples");
     }

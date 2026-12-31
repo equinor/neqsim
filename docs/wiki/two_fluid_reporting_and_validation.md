@@ -187,7 +187,9 @@ them the summary text says `not assessed`, the event rows have no value, and the
 A successful `runTransient(dt, id)` completes the requested interval to floating-point
 precision. `getTime()`, `getSimulationTime()`, and the mass report's elapsed time count only
 accepted substeps. `setMaximumTransientSubsteps(...)` limits attempted substeps; exhausting it
-throws instead of increasing the CFL step or reporting an incomplete interval as successful.
+throws instead of increasing the CFL step or reporting an incomplete interval as successful. The
+message then says `attempt limit reached`. After `configureSevereSlugging()` the default limit
+follows the requested duration; see [resolved severe slugging](../process/TWOFLUIDPIPE_MODEL.md#resolved-severe-slugging-with-twofluidpipe).
 An exception can leave an accepted partial interval: inspect the report and clock before
 resuming. Rejected hydrodynamic trials restore cell pressure, density, conservative state,
 configured oil-water closures and their last accepted diagnostics. Stiff source splitting must

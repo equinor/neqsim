@@ -1560,9 +1560,33 @@ linear bulk response. Oil and water have separate mass balances and share a velo
 This is an isothermal, frozen-composition calculation without interphase transfer,
 heat input or liquid return from the separator.
 
+**Long studies.** Without a configured limit, the number of attempted substeps allowed in one
+call follows its duration: 20 attempts for each substep of the largest duration, at least 50,000
+and at most 10 million. `getMaximumTransientSubsteps(seconds)` returns the limit, and
+`setMaximumTransientSubsteps(int)` replaces it. A call that uses all attempts throws with
+`attempt limit reached` and the numbers of accepted and rejected attempts.
+
+By default the analysis covers only the last complete call, with warm-up relative to its start.
+To sample profiles between short calls and still get cycle statistics, let the calls share one
+history:
+
+```java
+pipe.setAccumulateSevereSluggingHistory(true);
+for (int call = 0; call < 60; call++) {
+  pipe.runTransient(10.0, java.util.UUID.randomUUID());
+}
+var accumulatedCycles = pipe.analyzeSevereSlugging(20.0);
+```
+
+The warm-up is then relative to the start of the history. `run()` clears the history. The statistics
+compare the outlet with one liquid feed rate, so `analyzeSevereSlugging` throws when the feed
+rate or outlet pressure has changed within the history. Call `clearSevereSluggingHistory()`
+after such a change. On Test 3 below with 24 cells, calls of 10, 1 and 0.25 s gave the same 13
+cycles and 13 blowouts as one call of 600 s, with a period of 42.56 to 42.67 s against 42.61 s
+(checked 2026-12-31).
+
 **Reading results.** For changing boundaries, use successive `runTransient` calls.
-Analysis covers only the last complete call, with warm-up relative to its start.
-It resamples first-cell pressure from accepted steps for the existing cycle analysis.
+The analysis resamples first-cell pressure from accepted steps for the existing cycle analysis.
 Small residual oscillations can cross the mean. Check pressure swing together with
 repeated liquid unloading from at most 75% to at least 125% of the inlet liquid rate.
 Peak surge is the maximum mass in an initially empty receiver draining at that feed
