@@ -7,12 +7,9 @@ import java.util.Map;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import neqsim.physicalproperties.PhysicalPropertyType;
 import neqsim.process.equipment.ProcessEquipmentBaseClass;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.mechanicaldesign.flare.FlareMechanicalDesign;
-import neqsim.thermo.system.SystemInterface;
-import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * FlareStack: Combusts relief gas and computes heat release, emissions, radiation and tip backpressure.
@@ -113,10 +110,6 @@ public class FlareStack extends ProcessEquipmentBaseClass {
   private double tipBackpressureBar = 1.03; // computed each run()
   /** Highest Mach number that gives no warning. 0.5 is the default in {@link FlareMechanicalDesign} as well. */
   private double maxTipMachNumber = 0.5;
-  /** Most pressure updates in the search for the sonic tip pressure. */
-  private static final int MAX_SONIC_ITERATIONS = 50;
-  /** Relative accuracy of the sonic tip pressure. */
-  private static final double SONIC_TOLERANCE = 1.0e-8;
   /** Pressure in the tip opening in the last run, bara. */
   private double tipExitPressureBar = Double.NaN;
   /** Gas velocity in the tip opening in the last run, m/s. */
@@ -602,69 +595,23 @@ public class FlareStack extends ProcessEquipmentBaseClass {
     }
 
     double massFlux = massFlow / (Math.PI * tipDiameter_m * tipDiameter_m / 4.0);
-    // The clone keeps the relief stream at its own pressure.
-    SystemInterface tipGas = reliefInlet.getThermoSystem().clone();
-    updateTipState(tipGas, massFlux);
-    if (tipMachNumber > 1.0) {
-      findSonicTipPressure(tipGas, massFlux);
-    }
+    FlareTipFlow.State state = FlareTipFlow.calculate(reliefInlet.getThermoSystem(), massFlow, tipDiameter_m,
+        ambientPressBar, "FlareStack " + getName());
+    tipExitPressureBar = state.pressureBar();
+    tipExitVelocity = state.velocity();
+    tipMachNumber = state.mach();
     // Pa to bar
     tipBackpressureBar = tipExitPressureBar + tipLossK * 0.5 * massFlux * tipExitVelocity / 1.0e5;
-    warnAboutTipFlow(tipGas);
-  }
-
-  /**
-   * Flashes the gas at the pressure in the tip opening and updates velocity and Mach number.
-   *
-   * @param tipGas relief gas, flashed by this method
-   * @param massFlux mass flow per tip area in kg/(m2 s)
-   */
-  private void updateTipState(SystemInterface tipGas, double massFlux) {
-    tipGas.setPressure(tipExitPressureBar, "bara");
-    new ThermodynamicOperations(tipGas).TPflash();
-    // Third-order initialization gives the derivatives that the speed of sound needs.
-    tipGas.init(3);
-    tipGas.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
-    double exitDensity = tipGas.getDensity("kg/m3");
-    if (!Double.isFinite(exitDensity) || exitDensity <= 0.0) {
-      throw new IllegalStateException("FlareStack " + getName() + ": no valid gas density in the tip at "
-          + tipExitPressureBar + " bara, got " + exitDensity + " kg/m3");
-    }
-    tipExitVelocity = massFlux / exitDensity;
-    tipMachNumber = tipGas.hasPhaseType("gas") ? tipExitVelocity / tipGas.getPhase("gas").getSoundSpeed() : Double.NaN;
-  }
-
-  /**
-   * Finds the pressure in the tip opening where the gas leaves at the speed of sound.
-   *
-   * <p>
-   * At a fixed mass flow and temperature the velocity falls almost as 1/P, while the speed of sound hardly changes. The
-   * Mach number times the pressure is therefore nearly constant, and P_new = P * Mach comes close to the answer in a
-   * few steps. Mach is 1 when the pressure stops changing.
-   * </p>
-   *
-   * @param tipGas relief gas, flashed by this method
-   * @param massFlux mass flow per tip area in kg/(m2 s)
-   */
-  private void findSonicTipPressure(SystemInterface tipGas, double massFlux) {
-    for (int iteration = 0; iteration < MAX_SONIC_ITERATIONS; iteration++) {
-      tipExitPressureBar *= tipMachNumber;
-      updateTipState(tipGas, massFlux);
-      if (Math.abs(tipMachNumber - 1.0) < SONIC_TOLERANCE) {
-        return;
-      }
-    }
-    throw new IllegalStateException("FlareStack " + getName() + ": found no pressure with sonic flow in a tip of "
-        + tipDiameter_m + " m. Check the relief rate and the tip diameter.");
+    warnAboutTipFlow(state.gasOnly());
   }
 
   /**
    * Logs what the user must know about the flow in the tip.
    *
-   * @param tipGas relief gas at the state in the tip opening
+   * @param gasOnly whether the flashed tip state contains gas only
    */
-  private void warnAboutTipFlow(SystemInterface tipGas) {
-    if (tipGas.getNumberOfPhases() > 1 || !tipGas.hasPhaseType("gas")) {
+  private void warnAboutTipFlow(boolean gasOnly) {
+    if (!gasOnly) {
       logger.warn("{}: the relief stream is not only gas at the tip ({} bara). The tip velocity uses the mean density, "
           + "and the Mach number is for the gas.", getName(), tipExitPressureBar);
     }
@@ -672,7 +619,7 @@ public class FlareStack extends ProcessEquipmentBaseClass {
       logger.warn("{}: sonic flow in the tip. The pressure in the tip opening is {} bara.", getName(),
           tipExitPressureBar);
     }
-    if (tipMachNumber > maxTipMachNumber + SONIC_TOLERANCE) {
+    if (tipMachNumber > maxTipMachNumber + FlareTipFlow.SONIC_TOLERANCE) {
       logger.warn("{}: Mach {} in the tip is above the limit of {}. Use a larger tip or set another limit.", getName(),
           tipMachNumber, maxTipMachNumber);
     }
