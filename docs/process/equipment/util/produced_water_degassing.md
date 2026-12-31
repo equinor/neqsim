@@ -16,6 +16,16 @@ specified gas fractions distribute the remaining 5 mol%. This is an assumed
 loading, not a fit to a measured gas-water ratio (GWR). Flow in m3/hr is converted
 to mass using an assumed water density of 1000 kg/m3.
 
+The fixed loading can substantially overstate dissolved gas emissions. Both
+formatted reports and `getWarnings()` flag the assumed basis. They also flag
+positive modeled and handbook methane estimates that differ by more than a
+factor of five, with both values in tonnes/year. This is a screening trigger
+for checking the inlet and comparison assumptions. After a run,
+`getValidationResults()` and `toMap().get("validation")` carry these warnings
+even without laboratory data. Fixed-loading results also carry
+`assumedGasLoadingMolPercent`. Use an explicit gas-contact ratio when the study
+uses the gas/brine equilibrium basis described below.
+
 In this default mode `setSalinity` stores reporting metadata only: it does not add NaCl,
 change interaction parameters, or implement salting out. The gas composition,
 water flow, temperature, and stage pressures remain separate inputs. This
