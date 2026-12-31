@@ -19,21 +19,49 @@ import com.google.gson.GsonBuilder;
  * @version 1.0
  */
 public class AmineBufferedPHResult implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1L;
 
+  /** Amine species used for the buffer correction. */
   private final BufferAmine amine;
+
+  /** Laboratory pH as measured. */
   private final double measuredPH;
+
+  /** Temperature at which the laboratory pH was measured, in degrees Celsius. */
   private final double measurementTemperatureC;
+
+  /** Process operating temperature, in degrees Celsius. */
   private final double operatingTemperatureC;
+
+  /** Amine pKa at the measurement temperature. */
   private final double pKaAtMeasurement;
+
+  /** Amine pKa at the operating temperature. */
   private final double pKaAtOperating;
+
+  /** Change in pH from measurement to operating temperature. */
   private final double pHShift;
+
+  /** Calculated in-situ pH at the operating temperature. */
   private final double operatingPH;
+
+  /** Neutral pH of water at the measurement temperature. */
   private final double neutralPHAtMeasurement;
+
+  /** Neutral pH of water at the operating temperature. */
   private final double neutralPHAtOperating;
+
+  /** Alkaline margin above neutrality at the measurement temperature. */
   private final double marginAtMeasurement;
+
+  /** Alkaline margin above neutrality at the operating temperature. */
   private final double marginAtOperating;
+
+  /** Screening verdict based on the operating-temperature margin. */
   private final AlkalineMarginVerdict verdict;
+
+  /** Warnings recorded during the calculation. */
   private final List<String> warnings;
 
   /**

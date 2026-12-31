@@ -18,8 +18,17 @@ import neqsim.thermo.system.SystemInterface;
  * <li>Temperature and pressure in valid ranges</li>
  * <li>Composition normalized to ~1.0</li>
  * </ul>
+ *
+ * @author NeqSim contributors
+ * @version 1.0
  */
 public class ThermoValidator {
+
+  /**
+   * Creates a thermodynamic system validator.
+   */
+  public ThermoValidator() {
+  }
 
   /**
    * Validate a thermodynamic system before use in equipment.

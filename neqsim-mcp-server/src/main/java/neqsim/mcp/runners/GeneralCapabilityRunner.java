@@ -56,28 +56,59 @@ import neqsim.util.annotation.AIExposable;
  */
 public final class GeneralCapabilityRunner {
 
+  /** JSON serializer used for capability responses. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
+
+  /** Root package scanned for public calculation capabilities. */
   private static final String ROOT_PACKAGE = "neqsim";
+
+  /** Resource path corresponding to {@link #ROOT_PACKAGE}. */
   private static final String ROOT_PACKAGE_PATH = "neqsim";
+
+  /** Default number of capabilities returned by a search. */
   private static final int DEFAULT_RESULT_LIMIT = 25;
+
+  /** Maximum number of capabilities returned by a search. */
   private static final int MAX_RESULT_LIMIT = 100;
+
+  /** Maximum accepted request length, in characters. */
   private static final int MAX_REQUEST_CHARACTERS = 65536;
+
+  /** Maximum number of arguments accepted for an invocation. */
   private static final int MAX_ARGUMENT_COUNT = 32;
+
+  /** Maximum number of elements accepted in an argument array. */
   private static final int MAX_ARRAY_ELEMENTS = 4096;
+
+  /** Maximum accepted length of an individual argument string. */
   private static final int MAX_STRING_CHARACTERS = 16384;
+
+  /** Maximum serialized result size, in bytes. */
   private static final int MAX_RESULT_BYTES = 262144;
+
+  /** Maximum time allowed for a capability invocation, in seconds. */
   private static final long INVOCATION_TIMEOUT_SECONDS = 5L;
+
+  /** Package prefixes excluded because they do not contain calculation capabilities. */
   private static final List<String> NON_CALCULATION_PACKAGE_PREFIXES = Collections
       .unmodifiableList(Arrays.asList("neqsim.mcp.", "neqsim.util.agentic.", "neqsim.util.validation."));
+
+  /** Terms ignored when scoring capability search queries. */
   private static final Set<String> QUERY_STOP_WORDS = Collections
       .unmodifiableSet(new HashSet<String>(Arrays.asList("a", "all", "an", "and", "any", "calculate", "calculation",
           "capability", "find", "for", "function", "functionality", "method", "of", "run", "the", "to", "using")));
+
+  /** Method-name prefixes considered safe for capability invocation. */
   private static final List<String> SAFE_METHOD_PREFIXES = Collections
       .unmodifiableList(Arrays.asList("calc", "check", "compute", "convert", "derive", "determine", "estimate",
           "evaluate", "get", "has", "interpolate", "is", "predict", "solve", "validate"));
+
+  /** Method-name fragments that disqualify a method from capability invocation. */
   private static final List<String> UNSAFE_NAME_FRAGMENTS = Collections.unmodifiableList(
       Arrays.asList("classloader", "connection", "delete", "execute", "file", "import", "load", "network", "open",
           "path", "processbuilder", "read", "resource", "runtime", "save", "socket", "systemproperty", "url", "write"));
+
+  /** Cached capabilities discovered from the public NeqSim API. */
   private static volatile List<Capability> cachedCapabilities;
 
   /** Utility class; do not instantiate. */
@@ -820,13 +851,28 @@ public final class GeneralCapabilityRunner {
 
   /** Runtime metadata for one public method. */
   private static final class Capability {
+    /** Fully qualified name of the declaring class. */
     private final String className;
+
+    /** Simple name of the declaring class. */
     private final String simpleClassName;
+
+    /** Name of the public method. */
     private final String methodName;
+
+    /** Display signature of the public method. */
     private final String signature;
+
+    /** Search text assembled from the class and method metadata. */
     private final String searchText;
+
+    /** Whether the method is static. */
     private final boolean staticMethod;
+
+    /** Whether the declaring class represents process equipment. */
     private final boolean processEquipment;
+
+    /** Whether the method passed the invocation-safety checks. */
     private final boolean executable;
 
     /**
@@ -916,7 +962,10 @@ public final class GeneralCapabilityRunner {
 
   /** Capability paired with its query relevance score. */
   private static final class ScoredCapability {
+    /** Capability metadata being ranked. */
     private final Capability capability;
+
+    /** Relevance score for the current search query. */
     private final int score;
 
     /**

@@ -37,7 +37,7 @@ import neqsim.mcp.model.ResultProvenance;
  */
 public class BatchRunner {
 
-  /** JSON serializer configured for batch result values. */
+  /** Shared Gson instance used to parse batch inputs and serialize results. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /** Maximum number of cases per batch to prevent resource exhaustion. */

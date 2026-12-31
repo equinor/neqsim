@@ -23,7 +23,7 @@ import neqsim.process.equipment.stream.StreamInterface;
  * <li>No conflicting settings (e.g., outlet temp higher than inlet in cooler)</li>
  * </ul>
  *
- * @author NeqSim
+ * @author NeqSim contributors
  * @version 1.0
  */
 public class EquipmentValidator {

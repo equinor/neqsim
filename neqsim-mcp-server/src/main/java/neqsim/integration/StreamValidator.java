@@ -17,8 +17,17 @@ import neqsim.process.equipment.stream.StreamInterface;
  * <li>Composition normalized</li>
  * <li>Stream has been executed (run())</li>
  * </ul>
+ *
+ * @author NeqSim contributors
+ * @version 1.0
  */
 public class StreamValidator {
+
+  /**
+   * Creates a process stream validator.
+   */
+  public StreamValidator() {
+  }
 
   /**
    * Validate a process stream before use in equipment.
