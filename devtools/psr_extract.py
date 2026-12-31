@@ -9,7 +9,9 @@ and phase compositions, unit duties/powers/pressure drops and pseudo-component
 properties.
 
 The extractor never invents data: a quantity that the model cannot provide is
-stored as ``None`` and reported as ``n/a`` by the table writers.
+stored as ``None`` and reported as ``n/a`` by the table writers. A size or speed
+that nobody gave, where NeqSim still holds its start value, is left out of the
+results and listed separately (see :func:`separate_start_values`).
 
 Usage (Python, JVM already started through ``jneqsim``)::
 
@@ -31,6 +33,29 @@ R_KJ_KMOL_K = 8.314462618
 DEFAULT_STD_T_C = 15.0
 DEFAULT_STD_P_BARA = 1.01325
 NUMERICALLY_EMPTY_KG_H = 1.0e-9
+
+# Values that NeqSim gives to a new unit before the user or a sizing calculation sets them.
+START_VALUES = {
+    "Separator": {"internal_diameter_m": 1.0, "length_m": 5.0},
+    "Tank": {"length_m": 40.0, "volume_m3": 136000.0},
+    "DistillationColumn": {"internal_diameter_m": 1.0},
+    "Compressor": {"speed_rpm": 3000.0},
+}
+# How the model tells where a value comes from: (Java method, answer that means "never given").
+# NeqSim 3.32.0 has none of these methods, and tanks and columns have none in any version.
+_ORIGIN_METHODS = {
+    ("Separator", "internal_diameter_m"): ("isInternalDiameterSpecified", False),
+    ("Separator", "length_m"): ("isSeparatorLengthSpecified", False),
+    ("Compressor", "speed_rpm"): ("canSelectMechanicalDesignSpeed", True),
+}
+NOT_GIVEN = "not_given"
+UNCONFIRMED = "unconfirmed"
+VALUE_LABELS = {
+    "internal_diameter_m": ("Internal diameter", "m"),
+    "length_m": ("Length", "m"),
+    "volume_m3": ("Volume", "m3"),
+    "speed_rpm": ("Speed", "rpm"),
+}
 
 # (keyword in class chain, category) - first match wins, order matters.
 _CATEGORY_KEYWORDS = [
@@ -753,6 +778,81 @@ def stream_results(
 # ── unit results ─────────────────────────────────────────────
 
 
+def separate_start_values(obj, values):
+    """Take the start values of NeqSim out of ``values``, so that they are not read as model data.
+
+    A new separator is 1 m x 5 m and a new compressor runs at 3000 rpm until somebody changes it. A user can also give
+    exactly these numbers, so the number alone proves nothing. Only a value equal to the start value is in doubt, and
+    then the model is asked:
+
+    * the model says that it was never given: the value is removed and recorded as ``not_given``;
+    * the model says that it was given, or that the vessel was sized: the value is kept without a remark;
+    * the model cannot tell (older NeqSim, tanks, columns): the value is kept and recorded as ``unconfirmed``.
+
+    Args:
+        obj: Java unit operation.
+        values: extracted values by key; changed in place.
+
+    Returns:
+        ``{key: {"status": "not_given" or "unconfirmed", "start_value": number}}``, empty when nothing is in doubt.
+    """
+    origins = {}
+    for simple in class_chain(obj):
+        for key, start in START_VALUES.get(simple, {}).items():
+            if values.get(key) != start:
+                continue
+            if key != "speed_rpm" and _try(obj, ["isAutoSized"]):
+                continue  # a sizing calculation can end at exactly the start value
+            method, never_given = _ORIGIN_METHODS.get((simple, key), (None, None))
+            answer = _try(obj, [method]) if method else None
+            if answer is None:
+                origins[key] = {"status": UNCONFIRMED, "start_value": start}
+            elif bool(answer) == never_given:
+                origins[key] = {"status": NOT_GIVEN, "start_value": start}
+                del values[key]
+    return origins
+
+
+def result_value_origin(result, path):
+    """Return the origin status of a case result reference, not of its metadata."""
+    prefix, _, key = path.partition(".")
+    if prefix != "extras" or "." in key:
+        return None
+    return ((result.get("value_origin") or {}).get(key) or {}).get("status")
+
+
+def start_value_rows(data):
+    """List every size and speed in ``data`` that is, or may be, a start value of NeqSim.
+
+    Returns:
+        One dict per unit and value with ``tag``, ``key``, ``cases`` (empty for a size, which holds for all cases),
+        ``status`` and ``start_value``.
+    """
+    rows = []
+    for unit in data["equipment"]:
+        found = {}
+        for key, origin in (unit.get("design_origin") or {}).items():
+            found[(key, origin["status"])] = (origin, [])
+        for case in data["cases"]:
+            result = (unit.get("results") or {}).get(case["id"]) or {}
+            for key, origin in (result.get("value_origin") or {}).items():
+                entry = found.setdefault((key, origin["status"]), (origin, []))
+                entry[1].append(case["id"])
+        for (key, _status), (origin, cases) in found.items():
+            rows.append(dict(origin, tag=unit["tag"], key=key, cases=cases))
+    return rows
+
+
+def _origin_text(origins, status):
+    """Text of the values with one status for a data-export cell, or None when there are none."""
+    parts = [
+        "%s (start value %g)" % (key, origin["start_value"])
+        for key, origin in origins.items()
+        if origin["status"] == status
+    ]
+    return "; ".join(parts) or None
+
+
 def _watts_to_kw(value):
     value = _clean(value)
     return None if value is None else value / 1000.0
@@ -860,6 +960,7 @@ def unit_results(unit_rec, stream_res):
     for key in list(extras):
         if extras[key] is None:
             del extras[key]
+    res["value_origin"] = separate_start_values(obj, extras)
     res["duty_issues"] = duty_issues(obj)
     return res
 
@@ -879,7 +980,7 @@ def duty_issues(obj):
 
 
 def unit_design(unit_rec):
-    """Static design data that the model carries (separator geometry etc.)."""
+    """Static design data that the model carries (separator geometry etc.), and the origin of values in doubt."""
     obj = unit_rec["_obj"]
     out = {}
     for label, names in (
@@ -890,7 +991,7 @@ def unit_design(unit_rec):
         val = _clean(_try(obj, names))
         if val is not None and val > 0:
             out[label] = val
-    return out
+    return out, separate_start_values(obj, out)
 
 
 # ── public API ───────────────────────────────────────────────
@@ -978,7 +1079,7 @@ def extract_process(
     for u in units:
         rec = {k: v for k, v in u.items() if k != "_obj"}
         rec["generic_symbol"] = psr_symbols.is_generic(rec)
-        rec["design"] = unit_design(u)
+        rec["design"], rec["design_origin"] = unit_design(u)
         rec["results"] = {case_id: unit_res[u["tag"]]}
         data["equipment"].append(rec)
     for s in streams:
@@ -1165,6 +1266,11 @@ def write_outputs(data, out_dir):
                 row[k] = v
             for k, v in (e.get("design") or {}).items():
                 row[k] = v
+            origins = {**(e.get("design_origin") or {}), **(r.get("value_origin") or {})}
+            for key in origins:
+                row.setdefault(key, None)  # an empty cell, also when no unit has the value
+            row["not_given_in_model"] = _origin_text(origins, NOT_GIVEN)
+            row["unconfirmed_start_values"] = _origin_text(origins, UNCONFIRMED)
             rows_eq.append(row)
     sets = {
         "stream_properties": rows_props,

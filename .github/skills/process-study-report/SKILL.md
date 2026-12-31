@@ -175,6 +175,9 @@ parser. Document-package rules (depth minimums, authored chapters consumed, verd
   compressor `speed_rpm`, `pressure_ratio`, `isentropic_efficiency`, `polytropic_efficiency`, `polytropic_head_kj_kg`;
   pump `isentropic_efficiency`; valve `opening_percent`; none for other categories. Check the case-specific
   suggestions in `DOC-REFS-RESOLVED`.
+- **Start values are not model data**: a separator size (1 m x 5 m) or compressor speed (3000 rpm) that nobody gave is
+  left out and shown as `not given`. `(unconfirmed)` and a WARN from `EQ-START-VALUES` mean that the model cannot tell
+  (always so in NeqSim 3.32.0): ask for the real value or say that it is open; never quote it as a design value.
 - **Unit categories** (`psr_extract.classify`): valve, mixer, splitter, separator (incl. scrubbers),
   cooler, heater, exchanger, compressor, pump, expander, ejector, column, pipe, reactor, recycle
   (numerical convergence element, drawn as a dashed `R`), logic (not drawn), other.

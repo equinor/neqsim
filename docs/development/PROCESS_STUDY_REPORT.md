@@ -552,6 +552,27 @@ are direct keys; prefix the following equipment-specific keys with `extras.`:
 Other categories provide no extras. Only available results are included. Check the unit or stream's `results`
 for the requested case in `process_data.json`; `DOC-REFS-RESOLVED` suggests nearby available paths on failure.
 
+### Sizes and speeds that nobody gave
+
+NeqSim starts a new separator at 1 m x 5 m and a new compressor at 3000 rpm. The report does not show such a start
+value as model data:
+
+| Status | When | In the report and the equipment export |
+|---|---|---|
+| `not_given` | the value is still the start value, and the model records that nobody gave it | the value is left out; tables say `not given`; column `not_given_in_model` |
+| `unconfirmed` | the value equals the start value, and the model does not record where it comes from | the value is shown with `(unconfirmed)`; column `unconfirmed_start_values`; `EQ-START-VALUES` warns |
+
+A value that was given, or found by sizing, is shown without a remark, also when it is exactly 1 m or 3000 rpm.
+Appendix A lists all values with one of the two statuses. NeqSim 3.32.0 does not record the origin, so there every start
+value is `unconfirmed`. The same holds in all versions for the size of tanks and the diameter of distillation columns.
+Pipe lengths and compressors that run on a performance curve, driver or controller are not checked. In
+`process_data.json` the statuses are in `design_origin` of a unit and in `value_origin` of each case.
+
+A narrative reference such as `[[unit:K-1:extras.speed_rpm:A]]` fails `DOC-REFS-RESOLVED` when the speed was never
+given. Give the speed to the model, or remove the number from the text. If the speed is `unconfirmed`, narrative
+references also append `(unconfirmed)`, including when a numeric format is supplied. The `value_origin` fields
+are diagnostic metadata, not result reference paths; quoting the stored start value directly fails validation.
+
 ## Accessible PFD line styles
 
 For a colour-independent detail-sheet PFD, `PfdDiagram.edge(..., dash=...)` accepts the Matplotlib

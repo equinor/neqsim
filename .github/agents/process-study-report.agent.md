@@ -118,6 +118,7 @@ Explain every WARN in one line. Typical warnings and what to say:
 | `MODEL-EOS-COMPONENTS` | Several EOS classes or conflicting pseudo-components | State per area in the basis |
 | `EQ-HX-CROSS` FAIL | A specified exchanger outlet or approach is impossible: the cold stream gets warmer than the hot stream | Correct the specification in the model and run again |
 | `EQ-DUTY` | Liquid in a compressor, a compressor that lowers the pressure, a cooler that heats or a heater that cools | Correct the inlet, the outlet value or the unit type in the model and run again |
+| `EQ-START-VALUES` | A size or speed equals the NeqSim start value (vessel 1 m x 5 m, compressor 3000 rpm) and the model cannot tell whether it was given | Ask for the real value, or state that it is open; never quote it as a design value |
 | `EQ-GENERIC-SYMBOL` | Unknown unit type drawn as generic box | List the tags |
 
 Use `--strict` in scripts and when handing over a package that is meant to pass.

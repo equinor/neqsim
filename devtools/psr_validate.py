@@ -15,6 +15,7 @@ import re
 import psr_basis
 import psr_connectivity
 import psr_draft
+import psr_extract
 import psr_symbols
 
 try:  # report_kit lives in the task template package
@@ -60,9 +61,16 @@ def _reference_detail(ref, data):
     kind, name, key, case = parts
     group, field = ("equipment", "tag") if kind == "unit" else ("streams", "id")
     results = next((r["results"] for r in data[group] if r[field] == name), {})
+    if kind == "unit":
+        if key.split(".", 1)[0] == "value_origin":
+            return f"{ref} (provenance metadata, not a model result to quote)"
+        if psr_extract.result_value_origin(results.get(case) or {}, key) == psr_extract.NOT_GIVEN:
+            return f"{ref} (never given to the model, so there is no value to quote)"
 
     def paths(obj, prefix=""):
         for k, value in obj.items():
+            if k == "value_origin":
+                continue
             if isinstance(value, dict):
                 yield from paths(value, prefix + k + ".")
             elif value is not None and not isinstance(value, list):
@@ -73,6 +81,30 @@ def _reference_detail(ref, data):
         return ref
     matches = difflib.get_close_matches(key, keys, cutoff=0.4)
     return f"{ref} (available keys: {', '.join(matches or keys[:8])})"
+
+
+def _start_value_check(data):
+    """Warn about printed sizes and speeds that may be start values of NeqSim; values left out only get a remark."""
+    names = {psr_extract.NOT_GIVEN: [], psr_extract.UNCONFIRMED: []}
+    for row in psr_extract.start_value_rows(data):
+        names[row["status"]].append("%s %s" % (row["tag"], row["key"]))
+    unconfirmed, left_out = names[psr_extract.UNCONFIRMED], names[psr_extract.NOT_GIVEN]
+    details = []
+    if unconfirmed:
+        details.append(
+            "%d equal the NeqSim start value and the model cannot tell whether they were given: %s"
+            % (len(unconfirmed), ", ".join(unconfirmed[:12]))
+        )
+    if left_out:
+        details.append(
+            "%d not given and left out: %s" % (len(left_out), ", ".join(left_out[:12]))
+        )
+    return _check(
+        "EQ-START-VALUES",
+        "Reported equipment sizes and speeds are not start values of NeqSim",
+        "WARN" if unconfirmed else "PASS",
+        "; ".join(details) or "none",
+    )
 
 
 def _zero_flow_check(data, basis, cases):
@@ -506,6 +538,7 @@ def validate_all(
         )
     )
     checks.append(_zero_flow_check(data, basis, cases))
+    checks.append(_start_value_check(data))
     raw_bad = [
         (s["id"], c)
         for s in data["streams"]
