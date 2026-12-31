@@ -1,7 +1,7 @@
 ---
 name: neqsim-power-generation
 description: "Power generation patterns for NeqSim. USE WHEN: modeling gas turbines, steam turbines, HRSG, combined cycle systems, waste heat recovery, or calculating fuel gas consumption and thermal efficiency. Covers GasTurbine, SteamTurbine, HRSG, CombinedCycleSystem classes and heat integration with PinchAnalysis."
-last_verified: "2026-12-27"
+last_verified: "2026-12-31"
 ---
 
 # Power Generation with NeqSim
@@ -229,6 +229,7 @@ double steamFlow = hrsg.getSteamFlowRate("kg/hr");
 double stackT = hrsg.getGasOutletTemperature() - 273.15;  // °C
 double tSat = hrsg.getSteamSaturationTemperature();       // K (IAPWS-IF97)
 boolean pinchLimited = hrsg.getPinchLimited();
+double actualPinch = hrsg.getActualPinchTemperature();    // K, compare with the pinch set
 ```
 
 Single-pressure pinch model (since 2026-12): steam, saturated-liquid and feedwater
@@ -237,10 +238,14 @@ enthalpies come from IAPWS-IF97. The superheater + evaporator can only cool the 
 economiser then adds `m_s * (h_f,sat - h_fw)`. If that would cool the gas below
 `feedwater + approach`, the stack limit governs instead (`getPinchLimited()` is false).
 Steam temperature is capped at `T_gas,in - approach` (warning logged); gas inlet below
-`Tsat + pinch` gives zero steam. Earlier versions cooled straight to feedwater + approach
-and overstated steam flow (example: 90 kg/s exhaust at 505 °C, 25 bara/400 °C steam,
-50 °C feedwater, 12 K pinch gives 10.1 kg/s, previously 11.8 kg/s; `HRSGTest`).
-```
+`Tsat + pinch` gives zero steam. Example: 90 kg/s exhaust at 505 °C, 25 bara/400 °C steam,
+50 °C feedwater and 12 K pinch gives 11.9 kg/s (`HRSGTest`).
+
+**Effectiveness:** the default is 1.0, so the pinch that is set is the pinch obtained. NeqSim
+3.32.0 and 4.0.0-alpha.2 apply a default of 0.85 on top of the pinch (10.1 kg/s and an actual
+pinch of 53 K in the example); call `setEffectiveness(1.0)` there, and
+`CombinedCycleSystem.setHrsgEffectiveness(1.0)`. Use a pinch for design; use an effectiveness
+below 1.0 only to match a boiler that recovers less, and report `getActualPinchTemperature()`.
 
 ## 4. Combined Cycle System
 

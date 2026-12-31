@@ -56,4 +56,22 @@ class CombinedCycleFuelTest {
   void mixedGasRate() {
     assertEquals(2.58 * checkFuel(true, 1.0), checkFuel(true, 2.58), 0.01);
   }
+
+  /** The combined cycle lets its HRSG reach the pinch by default, and a lower effectiveness scales the steam power. */
+  @Test
+  void steamPowerUsesFullHeatRecoveryByDefault() {
+    SystemSrkEos gas = new SystemSrkEos(298.15, 30.0);
+    gas.addComponent("methane", 1.0);
+    gas.setMixingRule("classic");
+    Stream stream = new Stream("fuel", gas);
+    stream.setFlowRate(1.0, "kg/sec");
+    stream.run();
+    CombinedCycleSystem plant = new CombinedCycleSystem("CCGT", stream);
+    plant.run();
+    double fullSteamPower = plant.getSteamTurbinePower();
+    plant.setHrsgEffectiveness(0.85);
+    plant.run();
+    assertTrue(fullSteamPower > 0.0);
+    assertEquals(0.85 * fullSteamPower, plant.getSteamTurbinePower(), 1.0e-6 * fullSteamPower);
+  }
 }

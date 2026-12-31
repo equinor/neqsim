@@ -256,7 +256,8 @@ equation of state. Steam production is limited by the evaporator pinch:
 1. Hot section (superheater + evaporator): the gas can only be cooled to
    $T_{sat}(p_{steam}) + \Delta T_{pinch}$, so
    $Q_{hot} = \varepsilon \, [H_{gas}(T_{in}) - H_{gas}(T_{sat} + \Delta T_{pinch})]$ and
-   $\dot m_s = Q_{hot} / (h_{steam} - h_{f,sat})$.
+   $\dot m_s = Q_{hot} / (h_{steam} - h_{f,sat})$. The effectiveness $\varepsilon$ is 1.0 by default,
+   so the boiler reaches the pinch that was set.
 2. Economiser: $Q_{eco} = \dot m_s (h_{f,sat} - h_{fw})$. The gas outlet temperature
    follows from a PH flash.
 3. If the gas would leave below $T_{fw} + \Delta T_{approach}$, the total duty is limited to
@@ -269,7 +270,18 @@ equation of state. Steam production is limited by the evaporator pinch:
 > **Behaviour change:** before this model the gas was cooled straight to
 > feedwater temperature plus approach and steam enthalpies came from rough correlations.
 > That overstated recovered heat and steam flow. For 90 kg/s of 505 °C exhaust producing 25 bara,
-> 400 °C steam from 50 °C feedwater with a 12 K pinch, the steam flow drops from 11.8 kg/s to 10.1 kg/s (duty 37.0 MW to 30.6 MW, stack 134 °C to 200 °C).
+> 400 °C steam from 50 °C feedwater with a 12 K pinch, and the effectiveness of 0.85 that was then the default, the steam flow drops from 11.8 kg/s to 10.1 kg/s (duty 37.0 MW to 30.6 MW, stack 134 °C to 200 °C).
+
+> **Behaviour change:** the default effectiveness of `HRSG` and `CombinedCycleSystem` is now 1.0, before 0.85.
+> The old default was applied on top of the pinch, so the case above had an actual pinch of 53 K where 12 K was set.
+> It now gives 11.9 kg/s of steam (duty 36.0 MW, stack 144 °C) with a pinch of 12 K. Models that set the
+> effectiveness are unchanged. Set 0.85 to get the earlier default results.
+
+An effectiveness below 1.0 means that the steam takes up only that fraction of the available heat. The rest stays in
+the gas and leaves with it, so it is not a heat loss to the surroundings. `getActualPinchTemperature()` returns the
+pinch that was obtained. It is larger than the pinch that was set when the effectiveness is below 1.0 or when
+the stack limit governs. `setEffectiveness` refuses values outside 0 to 1, and `setPinchTemperature` refuses
+negative values.
 
 ### Class Hierarchy
 
@@ -299,7 +311,7 @@ HRSG hrsg = new HRSG("HRSG-1", gasTurbineExhaust);
 | `feedWaterTemperature` | `setFeedWaterTemperature(t)` / `setFeedWaterTemperature(t, "C")` | 60 C | K |
 | `approachTemperature` | `setApproachTemperature(dT)` | 15.0 | K |
 | `pinchTemperature` | `setPinchTemperature(dT)` | 10.0 | K |
-| `effectiveness` | `setEffectiveness(e)` | 0.85 | 0-1 |
+| `effectiveness` | `setEffectiveness(e)` | 1.0 | 0-1 |
 
 ### Results
 
@@ -310,6 +322,7 @@ HRSG hrsg = new HRSG("HRSG-1", gasTurbineExhaust);
 | `getGasOutletTemperature()` | Gas stack temperature | K |
 | `getSteamSaturationTemperature()` | IF97 saturation temperature at steam pressure | K |
 | `getPinchLimited()` | `true` when the evaporator pinch limits steam production | - |
+| `getActualPinchTemperature()` | Pinch obtained in the run; NaN without steam or at supercritical pressure | K |
 | `getEffectiveSteamTemperature()` | Steam temperature used after capping | K |
 
 ### Example Usage
@@ -373,7 +386,7 @@ CombinedCycleSystem cc = new CombinedCycleSystem("CC-Plant", fuelGasStream);
 | `steamTurbineEfficiency` | `setSteamTurbineEfficiency(e)` | 0.85 | 0-1 |
 | `steamCondensorPressure` | `setSteamCondensorPressure(p)` | 0.05 | bara |
 | `hrsgApproachTemperature` | `setHrsgApproachTemperature(dT)` | 15.0 | K |
-| `hrsgEffectiveness` | `setHrsgEffectiveness(e)` | 0.85 | 0-1 |
+| `hrsgEffectiveness` | `setHrsgEffectiveness(e)` | 1.0 | 0-1 |
 
 ### Results
 
