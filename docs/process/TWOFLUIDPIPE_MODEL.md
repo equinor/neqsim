@@ -1431,7 +1431,8 @@ $P_{top} + \Delta P_{choke} \ge P_{top,crit}$. A static choke pressure drop can 
 to represent one operating point; dynamic choke response is not modelled.
 
 The diagnostic is applicable only to a two-phase, low-rate, stratified flowline followed by
-a continuously rising, constant-area riser. It assumes isothermal ideal-gas compression and
+a continuously rising, constant-area riser. A riser with several rising limbs gets metrics but no
+verdict (see below). It assumes isothermal ideal-gas compression and
 neglects wall and interfacial shear during incipient gas penetration. It deliberately returns
 a not-applicable status for invalid topology, non-stratified feeders, single-phase states, and
 unvalidated oil–water–gas cases. It predicts a stability boundary, not slug frequency, slug
@@ -1482,6 +1483,39 @@ base. For a manually built descriptor, supply `oilDensityKgPerM3(...)` and
 inside this bracket, so use the bracket to see how sensitive a mixture-basis verdict is to the
 liquid composition in the riser.
 
+**Risers with more than one rising limb.** An S-riser, lazy-S or lazy-wave riser returns
+`NOT_VALIDATED_MULTI_LIMB_RISER`. The metrics are calculated, but there is no stable or unstable
+verdict, because the published comparison is for one continuous rise. The riser base is the first
+rising section after the flowline. It must be the lowest point of the riser, and the riser must end
+with a rising limb; otherwise the status is `NOT_APPLICABLE_INVALID_TOPOLOGY`.
+
+| Getter on the result | Meaning |
+|---|---|
+| `getRisingLimbCount()` | Number of rising limbs; 1 for a continuous riser |
+| `getNetRiserHeightM()` | Outlet elevation above the riser base; this is the $H$ in the criterion and in the build-up ratio |
+| `getFirstLimbHeightM()` | First crest above the riser base |
+| `getTotalRiseM()` | Sum of all rises: the head with liquid in the rising limbs and gas in the downward limbs |
+| `getPressureBuildUpRatio()` | Average over the whole riser, with the net height and full volume |
+| `getFirstLimbPressureBuildUpRatio()` | The same ratio while only the first limb fills |
+
+With all limbs full of liquid, the downward limbs give back part of the head, so the base pressure
+follows the net height. Gas trapped in a downward limb raises the head towards the total rise and
+lowers the critical pressure. The net height therefore gives the higher critical pressure of the two.
+
+Read the first-limb ratio together with the whole-riser values. In a synthetic S-riser (3 inch,
+19.81 m flowline at -3°, legs of 6.5 m at 80°, 3.0 m at -35° and 8.0 m at 82°, 0.0784 m³ upstream
+gas, 37 cells) the screen and the transient gave:
+
+| Superficial liquid / gas at standard conditions | Pressure margin | Build-up ratio, whole riser | Build-up ratio, first limb | Transient swing |
+|---|---:|---:|---:|---:|
+| 0.30 / 0.50 m/s | -17.4 kPa | 0.80 | 0.63 | 89 kPa |
+| 0.50 / 1.00 m/s | +7.4 kPa | 1.06 | 0.83 | 89 kPa |
+
+At the higher rate the whole-riser values look stable although the pipe cycles. Near this limit the
+transient also depends on the mesh, so repeat it with several cell counts. Use the metrics to
+decide where to run the transient, not to rule out severe slugging. These numbers are model results
+and have not been compared with measurements.
+
 For a fast lumped dynamic screen that also estimates the pressure swing, see the
 [severe-slug analyser](severe-slug-analyser).
 
@@ -1523,8 +1557,9 @@ double peakExcessKg = cycles.peakLiquidSurgeKg();
 ```
 
 **Steady screening.** Call `evaluateSevereSluggingSystem()` after an ordinary steady
-run to screen a line without enabling the transient option. It finds one continuous terminal
-rise above 1° with constant area after a level or descending feeder. The indexed overload
+run to screen a line without enabling the transient option. It finds a riser
+of constant area, with rises above 1°, after a level or descending feeder. A riser with more
+than one rising limb gives metrics without a verdict, as described above. The indexed overload
 is still available. The comparison uses the outlet boundary pressure when prescribed at
 the face and includes connected upstream gas storage once.
 

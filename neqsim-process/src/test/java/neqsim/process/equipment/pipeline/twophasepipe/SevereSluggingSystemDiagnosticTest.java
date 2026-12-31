@@ -113,6 +113,131 @@ class SevereSluggingSystemDiagnosticTest {
     assertTrue(Double.isNaN(invalid.getPressureBuildUpRatio()));
   }
 
+  /**
+   * Build a flowline and a riser of 0.2 m bore from riser legs that all hold 80 % liquid.
+   *
+   * @param legs riser legs as length in m and inclination in degrees
+   * @return sections with a flowing level feeder in front of the riser
+   */
+  private static TwoFluidSection[] lineWithRiser(double[]... legs) {
+    TwoFluidSection[] sections = new TwoFluidSection[legs.length + 1];
+    sections[0] = section(100.0, 0.2, 0.0, 0.6, 0.4, PipeSection.FlowRegime.STRATIFIED_WAVY, 200_000.0);
+    sections[0].setGasVelocity(0.5);
+    sections[0].setLiquidVelocity(0.25);
+    for (int i = 0; i < legs.length; i++) {
+      sections[i + 1] = section(legs[i][0], 0.2, Math.toRadians(legs[i][1]), 0.2, 0.8, PipeSection.FlowRegime.SLUG,
+          150_000.0);
+    }
+    return sections;
+  }
+
+  /** Legs of 30 m up, 10 m down and 20 m up have simple heights: net 40 m, first limb 30 m, total rise 50 m. */
+  @Test
+  void multiLimbRiserReportsMetricsOnTheNetHeightWithoutAVerdict() {
+    TwoFluidSection[] sections = lineWithRiser(new double[][] {{30.0, 90.0}, {10.0, -90.0}, {20.0, 90.0}});
+    assertEquals(1, SevereSluggingSystemDiagnostic.findScreeningRiserBase(sections));
+    assertEquals(-1, SevereSluggingSystemDiagnostic.findRiserBase(sections), "More than one limb is not one riser");
+
+    Input input = SevereSluggingSystemDiagnostic.fromSections(sections, 1, 0.89, 0.0);
+    Result result = SevereSluggingSystemDiagnostic.evaluate(input);
+    assertEquals(Status.NOT_VALIDATED_MULTI_LIMB_RISER, result.getStatus());
+    assertFalse(result.isApplicable());
+    assertFalse(result.isStable());
+    assertFalse(result.isSevereSluggingPossible());
+    assertEquals(2, input.getRisingLimbCount());
+    assertEquals(2, result.getRisingLimbCount());
+    assertEquals(40.0, input.getRiserHeightM(), 1.0e-10);
+    assertEquals(40.0, result.getNetRiserHeightM(), 1.0e-10);
+    assertEquals(30.0, result.getFirstLimbHeightM(), 1.0e-10);
+    assertEquals(50.0, result.getTotalRiseM(), 1.0e-10);
+
+    double critical = 0.8 * 800.0 * SevereSluggingSystemDiagnostic.STANDARD_GRAVITY * (60.0 / 0.89 - 40.0);
+    assertEquals(critical, result.getCriticalTopPressurePa(), 1.0e-6);
+    assertEquals(150_000.0 - critical, result.getPressureMarginPa(), 1.0e-6);
+
+    // Liquid fills 0.1 m of riser per second; blocked gas gains 200000 * 0.3 / 60 = 1000 Pa/s.
+    double headPerMeter = 800.0 * SevereSluggingSystemDiagnostic.STANDARD_GRAVITY;
+    assertEquals(600.0, result.getRiserFillingTimeSeconds(), 1.0e-9);
+    assertEquals(1000.0 * 600.0 / (headPerMeter * 40.0), result.getPressureBuildUpRatio(), 1.0e-10);
+    assertEquals(1000.0 * 300.0 / (headPerMeter * 30.0), result.getFirstLimbPressureBuildUpRatio(), 1.0e-10);
+  }
+
+  /** A level step or a wave with three crests are counted the same way; one limb keeps the published verdict. */
+  @Test
+  void countsLimbsAndKeepsTheVerdictOfOneContinuousRiser() {
+    TwoFluidSection[] step = lineWithRiser(new double[][] {{10.0, 80.0}, {5.0, 0.5}, {10.0, 80.0}});
+    TwoFluidSection[] wave = lineWithRiser(
+        new double[][] {{10.0, 80.0}, {2.0, -30.0}, {10.0, 80.0}, {2.0, -30.0}, {10.0, 80.0}});
+    TwoFluidSection[] single = lineWithRiser(new double[][] {{10.0, 30.0}, {10.0, 60.0}, {10.0, 90.0}});
+    assertEquals(2, screen(step, 1).getRisingLimbCount());
+    assertEquals(3, screen(wave, 1).getRisingLimbCount());
+
+    Result result = screen(single, 1);
+    assertTrue(result.isApplicable());
+    assertEquals(1, result.getRisingLimbCount());
+    assertEquals(result.getPressureBuildUpRatio(), result.getFirstLimbPressureBuildUpRatio(), 0.0);
+    assertEquals(result.getNetRiserHeightM(), result.getTotalRiseM(), 1.0e-12);
+  }
+
+  /** The other validity checks still apply, and a line without one clear low point at the base is refused. */
+  @Test
+  void multiLimbRiserKeepsTheOtherValidityChecks() {
+    double[][][] refused = {{{10.0, 90.0}, {12.0, -90.0}, {20.0, 90.0}}, {{10.0, 90.0}, {10.0, -90.0}, {20.0, 90.0}},
+        {{10.0, 90.0}, {5.0, -30.0}}, {{10.0, 90.0}, {5.0, 0.0}}};
+    for (double[][] legs : refused) {
+      TwoFluidSection[] sections = lineWithRiser(legs);
+      assertEquals(-1, SevereSluggingSystemDiagnostic.findScreeningRiserBase(sections));
+      Result invalid = screen(sections, 1);
+      assertEquals(Status.NOT_APPLICABLE_INVALID_TOPOLOGY, invalid.getStatus());
+      assertEquals(0, invalid.getRisingLimbCount());
+      assertTrue(Double.isNaN(invalid.getNetRiserHeightM()));
+      assertTrue(Double.isNaN(invalid.getFirstLimbHeightM()));
+      assertTrue(Double.isNaN(invalid.getTotalRiseM()));
+      assertTrue(Double.isNaN(invalid.getFirstLimbPressureBuildUpRatio()));
+    }
+    double[][] legs = {{30.0, 90.0}, {10.0, -90.0}, {20.0, 90.0}};
+    assertEquals(Status.NOT_APPLICABLE_INVALID_TOPOLOGY, screen(lineWithRiser(legs), 3).getStatus(),
+        "The second limb is not the riser base");
+
+    TwoFluidSection[] otherBore = lineWithRiser(legs);
+    otherBore[3] = section(20.0, 0.25, Math.PI / 2, 0.2, 0.8, PipeSection.FlowRegime.SLUG, 150_000.0);
+    assertEquals(-1, SevereSluggingSystemDiagnostic.findScreeningRiserBase(otherBore));
+
+    TwoFluidSection[] slugFeeder = lineWithRiser(legs);
+    slugFeeder[0].setFlowRegime(PipeSection.FlowRegime.SLUG);
+    assertEquals(Status.NOT_APPLICABLE_NON_STRATIFIED_FLOWLINE, screen(slugFeeder, 1).getStatus());
+
+    TwoFluidSection[] noForwardGas = lineWithRiser(legs);
+    noForwardGas[0].setGasVelocity(0.0);
+    Result noRates = screen(noForwardGas, 1);
+    assertEquals(Status.NOT_VALIDATED_MULTI_LIMB_RISER, noRates.getStatus());
+    assertTrue(Double.isNaN(noRates.getFirstLimbPressureBuildUpRatio()));
+
+    TwoFluidSection[] threePhase = lineWithRiser(legs);
+    for (TwoFluidSection section : threePhase) {
+      setOilAndWater(section, 0.5 * section.getLiquidHoldup(), 0.5 * section.getLiquidHoldup());
+    }
+    Result water = screen(threePhase, 1);
+    assertEquals(Status.NOT_VALIDATED_THREE_PHASE, water.getStatus());
+    assertEquals(2, water.getRisingLimbCount());
+    Result mixture = SevereSluggingSystemDiagnostic
+        .evaluate(SevereSluggingSystemDiagnostic.fromSections(threePhase, 1, 0.89, 0.0, true));
+    assertEquals(Status.NOT_VALIDATED_MULTI_LIMB_RISER, mixture.getStatus());
+    assertTrue(mixture.isLiquidMixtureBasis());
+  }
+
+  /**
+   * Evaluate the default screen.
+   *
+   * @param sections solved sections
+   * @param base index of the riser base
+   * @return screening result
+   */
+  private static Result screen(TwoFluidSection[] sections, int base) {
+    return SevereSluggingSystemDiagnostic
+        .evaluate(SevereSluggingSystemDiagnostic.fromSections(sections, base, 0.89, 0.0));
+  }
+
   /** Check the pressure-rate ratio against the equal-bore vertical-riser form of Malekzadeh (2012), Eq. (10.2). */
   @Test
   void usesActualPhaseRatesAndCountsExternalGasSpaceOnce() {

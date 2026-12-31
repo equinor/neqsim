@@ -1203,7 +1203,12 @@ for (double qgMSm3d : gasRates) {
 > `NOT_VALIDATED_THREE_PHASE` and adds an all-oil/all-water bracket
 > (`getThreePhaseBound()`, `getCriticalTopPressureLowerBoundPa()` /
 > `...UpperBoundPa()`); report an `INCONCLUSIVE` bracket as inconclusive, never as
-> stable. See `docs/process/severe-slug-analyser.md`.
+> stable. An S-riser, lazy-S or lazy-wave riser gives `NOT_VALIDATED_MULTI_LIMB_RISER`:
+> the metrics use the net riser height and there is no verdict. `isSevereSluggingPossible()`
+> is false then, which does not mean stable. Also read
+> `getFirstLimbPressureBuildUpRatio()`; it can be below one where the whole-riser values
+> look stable. Run `configureSevereSlugging(...)` with `runTransient(...)` to see whether
+> it cycles, on more than one mesh. See `docs/process/severe-slug-analyser.md`.
 >
 > **The coupled route is an opt-in four-part configuration.** For a pressure
 > outlet that physically permits phase fallback, use
