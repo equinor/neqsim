@@ -429,7 +429,9 @@ rising riser itself must have constant area. The diagnostic rejects non-stratifi
 three-phase, variable-area-riser, and invalid flowline–riser topologies. A gas–oil–water system
 can be screened with oil and water as one liquid through
 `evaluateSevereSluggingSystem(riserBaseSection, gasCapVoidFraction, staticChokePressureDropPa, true)`;
-the result then reports `isLiquidMixtureBasis()` and has no three-phase validation. This screen does
+the result then reports `isLiquidMixtureBasis()` and has no three-phase validation. An S-riser or
+wave-shaped riser returns `NOT_VALIDATED_MULTI_LIMB_RISER` with the metrics on the net riser height
+and no stable or unstable verdict. This screen does
 not predict dynamic slug cycles and is not a claim of equivalence to a commercial simulator.
 
 

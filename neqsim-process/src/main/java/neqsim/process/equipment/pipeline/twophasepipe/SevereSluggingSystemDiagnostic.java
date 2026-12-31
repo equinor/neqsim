@@ -45,6 +45,15 @@ import java.io.Serializable;
  * holdup and gas volume for both liquids and do not model oil-water slip, emulsions, or water accumulation.
  * </p>
  *
+ * <p>
+ * A riser with more than one rising limb (S-riser, lazy-S, lazy-wave) is outside the published comparison and gets
+ * {@link Status#NOT_VALIDATED_MULTI_LIMB_RISER}. The metrics are still reported. When all limbs are full of liquid the
+ * downward limbs give back part of the head, so the pressure at the riser base follows the net height from the base to
+ * the outlet. That net height is used as {@code H}. Gas trapped in a downward limb raises the head towards the sum of
+ * all rises ({@link Result#getTotalRiseM()}), which lowers the critical pressure, so the net height gives the highest
+ * critical pressure of the two.
+ * </p>
+ *
  * @author NeqSim
  * @version 1.0
  * @see <a href="https://doi.org/10.1016/0301-9322(86)90026-1">Taitel (1986)</a>
@@ -73,7 +82,12 @@ public final class SevereSluggingSystemDiagnostic {
     /** Both gas and liquid inventories required by the derivation are not present. */
     NOT_APPLICABLE_SINGLE_PHASE,
     /** Oil-water-gas application is rejected unless the caller selects the liquid-mixture basis. */
-    NOT_VALIDATED_THREE_PHASE
+    NOT_VALIDATED_THREE_PHASE,
+    /**
+     * The riser has more than one rising limb. The metrics are reported with the net riser height, but the Taitel
+     * condition has not been compared with measurements for this shape, so no stable or unstable verdict is given.
+     */
+    NOT_VALIDATED_MULTI_LIMB_RISER
   }
 
   /** Outcome of the all-oil / all-water bracketing of an oil-water-gas system. */
@@ -91,11 +105,37 @@ public final class SevereSluggingSystemDiagnostic {
   /**
    * Optional steady rate evidence from the solved inlet and the riser geometry.
    *
-   * @param ratio gas pressure rise divided by hydrostatic pressure rise
+   * @param ratio gas pressure rise divided by hydrostatic pressure rise over the whole riser
+   * @param firstLimbRatio the same ratio while only the first rising limb fills
    * @param fillingTimeSeconds time in seconds to deliver one riser volume of liquid
    */
-  private record BuildUp(double ratio, double fillingTimeSeconds) implements Serializable {
+  private record BuildUp(double ratio, double firstLimbRatio, double fillingTimeSeconds) implements Serializable {
     private static final long serialVersionUID = 1L;
+  }
+
+  /**
+   * Shape of a constant-area riser that starts at its lowest point and ends with a rising limb.
+   *
+   * @param risingLimbs number of rising limbs separated by level or descending sections
+   * @param netHeightM elevation of the outlet above the riser base in m
+   * @param firstLimbHeightM elevation of the first crest above the riser base in m
+   * @param firstLimbLengthM pipe length of the first rising limb in m
+   * @param totalRiseM sum of the heights of all rising limbs in m
+   */
+  private record RiserGeometry(int risingLimbs, double netHeightM, double firstLimbHeightM, double firstLimbLengthM,
+      double totalRiseM) implements Serializable {
+
+    private static final long serialVersionUID = 1L;
+
+    /**
+     * Describe a continuously rising riser.
+     *
+     * @param heightM vertical height in m
+     * @return geometry with one limb; its pipe length is not known and is NaN
+     */
+    private static RiserGeometry singleLimb(double heightM) {
+      return new RiserGeometry(1, heightM, heightM, Double.NaN, heightM);
+    }
   }
 
   /** Immutable input descriptor for one flowline-riser system. */
@@ -118,6 +158,7 @@ public final class SevereSluggingSystemDiagnostic {
     private final double oilDensityKgPerM3;
     private final double waterDensityKgPerM3;
     private final BuildUp buildUp;
+    private final RiserGeometry riserGeometry;
 
     private Input(Builder builder) {
       upstreamGasVolumeM3 = nonNegative(builder.upstreamGasVolumeM3, "upstreamGasVolumeM3");
@@ -136,6 +177,7 @@ public final class SevereSluggingSystemDiagnostic {
       oilDensityKgPerM3 = optionalPositive(builder.oilDensityKgPerM3, "oilDensityKgPerM3");
       waterDensityKgPerM3 = optionalPositive(builder.waterDensityKgPerM3, "waterDensityKgPerM3");
       buildUp = builder.buildUp;
+      riserGeometry = builder.riserGeometry == null ? RiserGeometry.singleLimb(riserHeightM) : builder.riserGeometry;
     }
 
     /**
@@ -154,8 +196,14 @@ public final class SevereSluggingSystemDiagnostic {
       return riserAreaM2;
     }
 
+    /** Returns the net height in m from the riser base to the outlet; this is the height used in the criterion. */
     public double getRiserHeightM() {
       return riserHeightM;
+    }
+
+    /** Returns the number of rising limbs; one for a continuously rising riser. */
+    public int getRisingLimbCount() {
+      return riserGeometry.risingLimbs();
     }
 
     /** Returns absolute separator pressure in Pa. */
@@ -236,6 +284,7 @@ public final class SevereSluggingSystemDiagnostic {
       private double oilDensityKgPerM3 = Double.NaN;
       private double waterDensityKgPerM3 = Double.NaN;
       private BuildUp buildUp;
+      private RiserGeometry riserGeometry;
 
       private Builder() {
       }
@@ -356,16 +405,18 @@ public final class SevereSluggingSystemDiagnostic {
     private final double criticalTopPressureLowerBoundPa;
     private final double criticalTopPressureUpperBoundPa;
     private final BuildUp buildUp;
+    private final RiserGeometry riserGeometry;
 
     private Result(Status status, double criticalTopPressurePa, double effectiveTopPressurePa, double pressureMarginPa,
-        double stabilityRatio, double gasExpansionHeadM, boolean liquidMixtureBasis, BuildUp buildUp) {
+        double stabilityRatio, double gasExpansionHeadM, boolean liquidMixtureBasis, BuildUp buildUp,
+        RiserGeometry riserGeometry) {
       this(status, criticalTopPressurePa, effectiveTopPressurePa, pressureMarginPa, stabilityRatio, gasExpansionHeadM,
-          liquidMixtureBasis, buildUp, ThreePhaseBound.NOT_AVAILABLE, Double.NaN, Double.NaN);
+          liquidMixtureBasis, buildUp, riserGeometry, ThreePhaseBound.NOT_AVAILABLE, Double.NaN, Double.NaN);
     }
 
     private Result(Status status, double criticalTopPressurePa, double effectiveTopPressurePa, double pressureMarginPa,
         double stabilityRatio, double gasExpansionHeadM, boolean liquidMixtureBasis, BuildUp buildUp,
-        ThreePhaseBound threePhaseBound, double criticalTopPressureLowerBoundPa,
+        RiserGeometry riserGeometry, ThreePhaseBound threePhaseBound, double criticalTopPressureLowerBoundPa,
         double criticalTopPressureUpperBoundPa) {
       this.threePhaseBound = threePhaseBound;
       this.criticalTopPressureLowerBoundPa = criticalTopPressureLowerBoundPa;
@@ -378,6 +429,7 @@ public final class SevereSluggingSystemDiagnostic {
       this.gasExpansionHeadM = gasExpansionHeadM;
       this.liquidMixtureBasis = liquidMixtureBasis;
       this.buildUp = buildUp;
+      this.riserGeometry = riserGeometry;
     }
 
     public Status getStatus() {
@@ -392,6 +444,12 @@ public final class SevereSluggingSystemDiagnostic {
       return status == Status.STABLE;
     }
 
+    /**
+     * Check for an applicable screen that predicts severe slugging. False is not a stable verdict: it also covers every
+     * status for which {@link #isApplicable()} is false.
+     *
+     * @return true only for {@link Status#UNSTABLE}
+     */
     public boolean isSevereSluggingPossible() {
       return status == Status.UNSTABLE;
     }
@@ -425,6 +483,55 @@ public final class SevereSluggingSystemDiagnostic {
      */
     public double getPressureBuildUpRatio() {
       return buildUp == null ? Double.NaN : buildUp.ratio();
+    }
+
+    /**
+     * Compare the same two pressure rates while only the first rising limb fills, from the riser base to the first
+     * crest. Blockage starts there. The head grows faster than the average over a riser with downward limbs, unless the
+     * first limb is much less steep than the later ones. The value equals {@link #getPressureBuildUpRatio()} for a
+     * riser with one limb.
+     *
+     * @return dimensionless pressure-rate ratio, or NaN for an inapplicable screen or missing forward rates
+     */
+    public double getFirstLimbPressureBuildUpRatio() {
+      return buildUp == null ? Double.NaN : buildUp.firstLimbRatio();
+    }
+
+    /**
+     * Get the number of rising limbs of the screened riser.
+     *
+     * @return one for a continuously rising riser, more for an S-riser or wave shape, 0 when the screen was not
+     * evaluated
+     */
+    public int getRisingLimbCount() {
+      return riserGeometry == null ? 0 : riserGeometry.risingLimbs();
+    }
+
+    /**
+     * Get the riser height used in the criterion and in the pressure build-up ratio.
+     *
+     * @return elevation of the outlet above the riser base in m, or NaN when the screen was not evaluated
+     */
+    public double getNetRiserHeightM() {
+      return riserGeometry == null ? Double.NaN : riserGeometry.netHeightM();
+    }
+
+    /**
+     * Get the height of the first rising limb.
+     *
+     * @return elevation of the first crest above the riser base in m, or NaN when the screen was not evaluated
+     */
+    public double getFirstLimbHeightM() {
+      return riserGeometry == null ? Double.NaN : riserGeometry.firstLimbHeightM();
+    }
+
+    /**
+     * Get the liquid column height with liquid in all rising limbs and gas in all downward limbs.
+     *
+     * @return sum of the heights of all rising limbs in m, or NaN when the screen was not evaluated
+     */
+    public double getTotalRiseM() {
+      return riserGeometry == null ? Double.NaN : riserGeometry.totalRiseM();
     }
 
     /**
@@ -474,28 +581,80 @@ public final class SevereSluggingSystemDiagnostic {
    * @return first rising section, or -1 when the geometry does not describe one flowline and riser
    */
   public static int findRiserBase(TwoFluidSection[] sections) {
+    int base = findScreeningRiserBase(sections);
+    return base > 0 && describeRiser(sections, base).risingLimbs() == 1 ? base : -1;
+  }
+
+  /**
+   * Locate the base of a constant-area riser that may have more than one rising limb. The base is the first rising
+   * section after a level or descending feeder. It must also be the lowest point of the riser, and the riser must end
+   * with a rising limb; otherwise the liquid that blocks the gas can collect at another place than the base.
+   *
+   * @param sections pipe sections in flow direction
+   * @return first rising section, or -1 when the geometry does not describe one flowline and riser
+   */
+  public static int findScreeningRiserBase(TwoFluidSection[] sections) {
     if (sections == null || sections.length < 2) {
       return -1;
     }
-    int base = -1;
-    for (int i = 0; i < sections.length; i++) {
+    int base = 0;
+    while (base < sections.length && hasUsableGeometry(sections[base])
+        && sections[base].getInclination() <= LEVEL_LIMIT) {
+      base++;
+    }
+    return base > 0 && describeRiser(sections, base) != null ? base : -1;
+  }
+
+  /**
+   * Check that a section has the finite dimensions needed to classify the line.
+   *
+   * @param section candidate section, possibly null
+   * @return true when inclination, length and area can be used
+   */
+  private static boolean hasUsableGeometry(TwoFluidSection section) {
+    return section != null && Double.isFinite(section.getInclination()) && section.getLength() > 0.0
+        && Double.isFinite(section.getLength()) && section.getArea() > 0.0 && Double.isFinite(section.getArea());
+  }
+
+  /**
+   * Walk once along the riser and collect the heights of its limbs. A new limb starts where a rising section follows a
+   * level or descending one, with the same one-degree limit as for the feeder.
+   *
+   * @param sections pipe sections in flow direction
+   * @param base index of the first riser section
+   * @return riser geometry, or null when the sections from the base onward are not one constant-area riser that starts
+   * at its lowest point and ends with a rising limb
+   */
+  private static RiserGeometry describeRiser(TwoFluidSection[] sections, int base) {
+    int limbs = 0;
+    double elevation = 0.0;
+    double firstLimbHeight = 0.0;
+    double firstLimbLength = 0.0;
+    double totalRise = 0.0;
+    boolean rising = false;
+    for (int i = base; i < sections.length; i++) {
       TwoFluidSection section = sections[i];
-      if (section == null || !Double.isFinite(section.getInclination()) || !(section.getLength() > 0.0)
-          || !Double.isFinite(section.getLength()) || !(section.getArea() > 0.0)
-          || !Double.isFinite(section.getArea())) {
-        return -1;
+      if (!hasUsableGeometry(section) || !matchesRiserArea(section, sections[base].getArea())) {
+        return null;
       }
-      if (section.getInclination() <= LEVEL_LIMIT) {
-        if (base >= 0) {
-          return -1;
-        }
-      } else if (base < 0) {
-        base = i;
-      } else if (!matchesRiserArea(section, sections[base].getArea())) {
-        return -1;
+      boolean wasRising = rising;
+      rising = section.getInclination() > LEVEL_LIMIT;
+      double rise = Math.sin(section.getInclination()) * section.getLength();
+      elevation += rise;
+      if (rising) {
+        limbs += wasRising ? 0 : 1;
+        totalRise += rise;
+      }
+      if (rising && limbs == 1) {
+        firstLimbHeight += rise;
+        firstLimbLength += section.getLength();
+      }
+      // A first section that does not rise, or a sag at or below the base, means that the base is not the low point.
+      if (limbs == 0 || !(elevation > 0.0)) {
+        return null;
       }
     }
-    return base > 0 ? base : -1;
+    return rising ? new RiserGeometry(limbs, elevation, firstLimbHeight, firstLimbLength, totalRise) : null;
   }
 
   /**
@@ -524,8 +683,10 @@ public final class SevereSluggingSystemDiagnostic {
    * <p>
    * Sections before {@code riserBaseSection} form the level or downward-inclined feeder. Their gas-filled cell volumes
    * are summed using each section's own area, so a flowline-to-riser diameter change is permitted. Sections from
-   * {@code riserBaseSection} onward must form a continuously rising, constant-area riser. The last section pressure is
-   * interpreted as the absolute pressure at the riser outlet.
+   * {@code riserBaseSection} onward must form a constant-area riser that starts at its lowest point and ends rising. A
+   * riser with more than one rising limb is accepted, and {@link #evaluate(Input)} then reports
+   * {@link Status#NOT_VALIDATED_MULTI_LIMB_RISER}. The last section pressure is interpreted as the absolute pressure at
+   * the riser outlet.
    * </p>
    *
    * @param sections solved sections in flow direction
@@ -601,7 +762,8 @@ public final class SevereSluggingSystemDiagnostic {
     double riserWaterVolume = 0.0;
     double riserWaterMass = 0.0;
     double riserHeight = 0.0;
-    boolean topologyValid = true;
+    RiserGeometry riserGeometry = describeRiser(sections, riserBaseSection);
+    boolean topologyValid = riserGeometry != null;
     boolean flowlineStratified = true;
     boolean flowlineContainsGasAndLiquid = false;
     boolean threePhase = false;
@@ -626,8 +788,6 @@ public final class SevereSluggingSystemDiagnostic {
               || regime == PipeSection.FlowRegime.STRATIFIED_WAVY;
         }
       } else {
-        topologyValid &= matchesRiserArea(section, referenceArea);
-        topologyValid &= section.getInclination() > LEVEL_LIMIT;
         riserHeight += Math.sin(section.getInclination()) * section.getLength();
         riserVolume += cellVolume;
         double liquidVolume = section.getLiquidHoldup() * cellVolume;
@@ -645,7 +805,6 @@ public final class SevereSluggingSystemDiagnostic {
     flowlineStratified &= flowlineContainsGasAndLiquid;
     double riserLiquidHoldup = riserVolume > 0.0 ? riserLiquidVolume / riserVolume : 0.0;
     double liquidDensity = riserLiquidVolume > 0.0 ? riserLiquidMass / riserLiquidVolume : 1.0;
-    topologyValid &= riserHeight > 0.0;
     // Densities for the three-phase bracket; left unset unless both liquids are present in the riser
     double oilDensity = riserOilVolume > 0.0 ? riserOilMass / riserOilVolume : Double.NaN;
     double waterDensity = riserWaterVolume > 0.0 ? riserWaterMass / riserWaterVolume : Double.NaN;
@@ -661,7 +820,11 @@ public final class SevereSluggingSystemDiagnostic {
         .validFlowlineRiserTopology(topologyValid).flowlineStratified(flowlineStratified)
         .flowlineContainsGasAndLiquid(flowlineContainsGasAndLiquid).threePhase(threePhase)
         .treatLiquidsAsMixture(treatLiquidsAsMixture).oilDensityKgPerM3(oilDensity).waterDensityKgPerM3(waterDensity);
-    builder.buildUp = estimateBuildUp(sections[0], upstreamGasVolume, riserVolume, riserHeight, liquidDensity);
+    if (riserGeometry != null) {
+      builder.riserGeometry = riserGeometry;
+      builder.buildUp = estimateBuildUp(sections[0], upstreamGasVolume, referenceArea, riserVolume, riserGeometry,
+          liquidDensity);
+    }
     return builder.build();
   }
 
@@ -672,16 +835,19 @@ public final class SevereSluggingSystemDiagnostic {
    * ideal gas. With the gas blocked in a fixed volume Vg its pressure rises at p Qg / Vg. NeqSim includes connected gas
    * space in Vg (see section 10.5) and divides the full liquid head by the empty-riser filling time Vr / Ql. This
    * averages the slope of inclined risers and reduces to the published ratio for a vertical riser of flowline diameter.
+   * The ratio is evaluated twice: with the net height and full volume, and with the height and volume of the first
+   * limb.
    *
    * @param inlet first flowline cell, providing local absolute pressure and actual volume rates
    * @param gasVolume gas space upstream of the bend in m3
+   * @param riserArea riser cross-section in m2
    * @param riserVolume geometric riser volume in m3
-   * @param height vertical rise in m
+   * @param riser riser shape
    * @param density mean in-situ liquid density in kg/m3
    * @return steady scales, or null if forward flow and a positive pressure rise cannot be established
    */
-  private static BuildUp estimateBuildUp(TwoFluidSection inlet, double gasVolume, double riserVolume, double height,
-      double density) {
+  private static BuildUp estimateBuildUp(TwoFluidSection inlet, double gasVolume, double riserArea, double riserVolume,
+      RiserGeometry riser, double density) {
     double gasRate = inlet.getArea() * inlet.getGasHoldup() * inlet.getGasVelocity();
     double liquidRate = inlet.getArea() * inlet.getLiquidHoldup() * inlet.getLiquidVelocity();
     if (inlet.getOilHoldup() > 0.0 && inlet.getWaterHoldup() > 0.0) {
@@ -689,12 +855,17 @@ public final class SevereSluggingSystemDiagnostic {
       liquidRate = inlet.getArea()
           * (inlet.getOilHoldup() * inlet.getOilVelocity() + inlet.getWaterHoldup() * inlet.getWaterVelocity());
     }
-    if (!(gasRate > 0.0 && liquidRate > 0.0 && inlet.getPressure() > 0.0 && gasVolume > 0.0 && height > 0.0)) {
+    if (!(gasRate > 0.0 && liquidRate > 0.0 && inlet.getPressure() > 0.0 && gasVolume > 0.0)) {
       return null;
     }
     double fillingTime = riserVolume / liquidRate;
-    double ratio = inlet.getPressure() * gasRate / gasVolume * fillingTime / (density * STANDARD_GRAVITY * height);
-    return Double.isFinite(ratio) && ratio > 0.0 ? new BuildUp(ratio, fillingTime) : null;
+    double gasPressureRate = inlet.getPressure() * gasRate / gasVolume;
+    double ratio = gasPressureRate * fillingTime / (density * STANDARD_GRAVITY * riser.netHeightM());
+    // With one limb both ratios are the same quantity; reuse it so that rounding cannot make them differ.
+    double firstLimbRatio = riser.risingLimbs() == 1 ? ratio
+        : gasPressureRate * (riserArea * riser.firstLimbLengthM() / liquidRate)
+            / (density * STANDARD_GRAVITY * riser.firstLimbHeightM());
+    return Double.isFinite(ratio) && ratio > 0.0 ? new BuildUp(ratio, firstLimbRatio, fillingTime) : null;
   }
 
   /**
@@ -716,7 +887,20 @@ public final class SevereSluggingSystemDiagnostic {
     return section.getLiquidDensity();
   }
 
-  /** Evaluates the input using the Taitel quasi-steady stability condition. */
+  /**
+   * Evaluates the input using the Taitel quasi-steady stability condition.
+   *
+   * <p>
+   * For a riser with more than one rising limb the metrics are calculated with the net riser height, and the status is
+   * {@link Status#NOT_VALIDATED_MULTI_LIMB_RISER} instead of stable or unstable. A negative pressure margin or a
+   * build-up ratio below one is then a reason to run the transient, not a verdict. A gas-oil-water system that is not
+   * on the liquid-mixture basis keeps {@link Status#NOT_VALIDATED_THREE_PHASE} for every riser shape.
+   * </p>
+   *
+   * @param input system descriptor
+   * @return status and metrics
+   * @throws IllegalArgumentException if the input is null
+   */
   public static Result evaluate(Input input) {
     if (input == null) {
       throw new IllegalArgumentException("input must not be null");
@@ -745,8 +929,11 @@ public final class SevereSluggingSystemDiagnostic {
     double stabilityRatio = criticalTopPressurePa == 0.0 ? Double.POSITIVE_INFINITY
         : effectiveTopPressurePa / criticalTopPressurePa;
     Status status = pressureMarginPa >= 0.0 ? Status.STABLE : Status.UNSTABLE;
+    if (input.getRisingLimbCount() > 1) {
+      status = Status.NOT_VALIDATED_MULTI_LIMB_RISER;
+    }
     return new Result(status, criticalTopPressurePa, effectiveTopPressurePa, pressureMarginPa, stabilityRatio,
-        gasExpansionHeadM, input.isThreePhase(), input.buildUp);
+        gasExpansionHeadM, input.isThreePhase(), input.buildUp, input.riserGeometry);
   }
 
   /**
@@ -777,7 +964,7 @@ public final class SevereSluggingSystemDiagnostic {
       bound = ThreePhaseBound.INCONCLUSIVE;
     }
     return new Result(Status.NOT_VALIDATED_THREE_PHASE, Double.NaN, effectiveTopPressurePa, Double.NaN, Double.NaN,
-        gasExpansionHeadM, false, null, bound, lowerPa, upperPa);
+        gasExpansionHeadM, false, null, input.riserGeometry, bound, lowerPa, upperPa);
   }
 
   private static double optionalPositive(double value, String name) {
@@ -788,7 +975,7 @@ public final class SevereSluggingSystemDiagnostic {
   }
 
   private static Result notApplicable(Status status) {
-    return new Result(status, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, false, null);
+    return new Result(status, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, false, null, null);
   }
 
   private static double positive(double value, String name) {

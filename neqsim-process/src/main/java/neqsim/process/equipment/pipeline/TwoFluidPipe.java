@@ -11411,7 +11411,13 @@ public class TwoFluidPipe extends Pipeline {
   }
 
   /**
-   * Screen the solved line at the start of its continuous terminal rise.
+   * Screen the solved line at its riser base, the first rising section after a level or descending flowline.
+   *
+   * <p>
+   * A riser with more than one rising limb (S-riser, lazy-S, lazy-wave) returns the metrics with the status
+   * {@code NOT_VALIDATED_MULTI_LIMB_RISER}. Use {@link #runTransient(double, UUID)} and
+   * {@link #analyzeSevereSlugging(double)} to find out whether such a riser cycles.
+   * </p>
    *
    * @return Taitel stability and pressure build-up diagnostics or an explicit inapplicability status
    * @throws IllegalStateException if the pipe has not been initialized
@@ -11420,7 +11426,7 @@ public class TwoFluidPipe extends Pipeline {
     if (sections == null || sections.length != numberOfSections || staggeredMomentum && staggeredStep == null) {
       throw new IllegalStateException("Run the pipe before evaluating flowline-riser stability");
     }
-    int base = SevereSluggingSystemDiagnostic.findRiserBase(sections);
+    int base = SevereSluggingSystemDiagnostic.findScreeningRiserBase(sections);
     if (base < 0) {
       clearSevereSluggingSystemClassification();
       return SevereSluggingSystemDiagnostic.invalidTopology();
@@ -11437,7 +11443,7 @@ public class TwoFluidPipe extends Pipeline {
    * published comparison.
    * </p>
    *
-   * @param riserBaseSection index of the first continuously rising section
+   * @param riserBaseSection index of the first rising section after the flowline
    * @return explicit system-level stability result
    */
   public SevereSluggingSystemDiagnostic.Result evaluateSevereSluggingSystem(int riserBaseSection) {
@@ -11459,7 +11465,7 @@ public class TwoFluidPipe extends Pipeline {
    * the result is applicable and unstable.
    * </p>
    *
-   * @param riserBaseSection index of the first continuously rising section
+   * @param riserBaseSection index of the first rising section after the flowline
    * @param gasCapVoidFraction void fraction alpha-prime in the penetrating gas cap
    * @param staticChokePressureDropPa fixed choke pressure drop in Pa
    * @return explicit system-level stability result
@@ -11480,7 +11486,7 @@ public class TwoFluidPipe extends Pipeline {
    * applicable and unstable.
    * </p>
    *
-   * @param riserBaseSection index of the first continuously rising section
+   * @param riserBaseSection index of the first rising section after the flowline
    * @param gasCapVoidFraction void fraction alpha-prime in the penetrating gas cap
    * @param staticChokePressureDropPa fixed choke pressure drop in Pa
    * @param treatLiquidsAsMixture true to evaluate a gas-oil-water system with oil and water as one liquid

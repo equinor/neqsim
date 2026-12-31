@@ -290,7 +290,9 @@ For riser-induced (severe) slugging questions use the two screens described in t
 `neqsim-flow-assurance` skill: `TwoFluidPipe.evaluateSevereSluggingSystem(riserBaseSection)`
 (Taitel stability margin on a solved profile) and `SevereSlugAnalyser` (lumped dynamic model
 that also gives the riser-base pressure swing). Report the status, the pressure margin or
-swing with units, and the applicability limits. For oil–water–gas systems, alongside the
+swing with units, and the applicability limits. An S-riser or wave-shaped riser gives
+`NOT_VALIDATED_MULTI_LIMB_RISER`: report its metrics as indicators and run the resolved transient,
+never read it as stable. For oil–water–gas systems, alongside the
 mixture-basis screen above, report the all-oil/all-water bracket (`getThreePhaseBound()` on the
 default call) as a bracket, not as a validated three-phase prediction. Details: `docs/process/severe-slug-analyser.md`.
 
