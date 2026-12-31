@@ -44,7 +44,11 @@ public class AmineHeatOfAbsorption implements java.io.Serializable {
     AMDEA("aMDEA", 119.16, 0.8);
 
     private final String name;
+
+    /** Molar mass of the amine, in grams per mole. */
     private final double molarMass;
+
+    /** Maximum practical carbon-dioxide loading, in moles per mole of amine. */
     private final double maxLoading;
 
     /**
