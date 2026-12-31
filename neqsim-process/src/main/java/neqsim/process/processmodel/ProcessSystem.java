@@ -1313,6 +1313,13 @@ public class ProcessSystem extends SimulationBaseClass {
       return result;
     }
 
+    Map<StreamInterface, Pump> dynamicPumps = new IdentityHashMap<>();
+    for (ProcessEquipmentInterface unit : unitOperations) {
+      if (unit instanceof Pump pump && !pump.getCalculateSteadyState() && pump.getOutletStream() != null) {
+        dynamicPumps.put(pump.getOutletStream(), pump);
+      }
+    }
+
     // Validate each unit operation
     int feedStreamCount = 0;
     java.util.Set<String> names = new java.util.HashSet<>();
@@ -1338,6 +1345,19 @@ public class ProcessSystem extends SimulationBaseClass {
       // Count feed streams
       if (equipment.getClass().getSimpleName().contains("Stream")) {
         feedStreamCount++;
+      }
+
+      if (equipment instanceof HeatExchanger exchanger && exchanger.isDynamicModelEnabled()
+          && !exchanger.isThermalVariablePressureEnabled()) {
+        for (int side = 0; side < 2; side++) {
+          Pump pump = dynamicPumps.get(exchanger.getInStream(side));
+          if (pump != null) {
+            result.addWarning(name + ".thermalPressure",
+                name + " side " + side + " requires fixed pressure but pump " + pump.getName()
+                    + " can vary discharge pressure",
+                "Hold pressure constant or enable variable pressure for single-phase thermal dynamics");
+          }
+        }
       }
 
       // Validate individual equipment
