@@ -7,6 +7,11 @@ import neqsim.thermo.characterization.BioFeedstock;
 /**
  * Screening digestion model based on prescribed volatile-solids destruction and methane yield.
  *
+ * <p>
+ * Digester temperature and retention time do not enter the calculation: the same feed gives the same biogas at every
+ * temperature and in every tank volume. Use {@link FirstOrderHydrolysisDigestionModel} when these conditions matter.
+ * </p>
+ *
  * @author NeqSim team
  * @version 1.0
  */
@@ -38,6 +43,7 @@ public class EmpiricalYieldDigestionModel implements AnaerobicDigestionModel {
 
     List<String> warnings = new ArrayList<String>();
     warnings.add("Screening model uses prescribed conversion and yield; calibrate before design use");
+    warnings.add("Prescribed conversion and yield do not change with digester temperature or retention time");
     return new AnaerobicDigestionResult(getModelIdentifier(), getFidelity(), getEvidenceReference(), feedKgPerDay,
         totalSolids, volatileSolids, destroyedVs, methane, carbonDioxide, h2s, methaneFraction, feedCarbon, warnings);
   }
@@ -54,6 +60,12 @@ public class EmpiricalYieldDigestionModel implements AnaerobicDigestionModel {
         * input.getSulfurToGasFraction();
     double h2sKmolPerDay = sulfurKgPerDay / 32.065;
     return h2sKmolPerDay * 22.414;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public boolean usesOperatingConditions() {
+    return false;
   }
 
   /** {@inheritDoc} */

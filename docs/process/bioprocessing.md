@@ -1236,6 +1236,19 @@ Three conversion-model levels are available:
 - `CalibratedFirstOrderHydrolysisDigestionModel` applies fitted kinetic parameters, an evidence reference, and explicit
   retention-time and temperature validity ranges.
 
+`EmpiricalYieldDigestionModel` is the default. **It gives the same biogas at every digester temperature and in every
+vessel volume.** Call `useFirstOrderHydrolysisModel()` when temperature or retention time is part of the question, and
+set the vessel volume too. Sewage sludge at 10 t/hr with 8 % total solids gives this dry biogas in Nm³/day:
+
+| Digester temperature | Default model | First-order, 5000 m³ (21 days) | First-order, default 10 m³ (1 hour) |
+|---|---|---|---|
+| 20 °C | 3716 | 1280 | 29 |
+| 38 °C | 3716 | 3716 | 50 |
+| 55 °C | 3716 | 3716 | 69 |
+
+The first-order temperature factor is limited to 0.25 to 2.0, so it is constant below 15 °C and above 45 °C with the
+default basis. It does not fall when a culture gets too hot.
+
 The first-order model uses:
 
 $$X = X_{max}\left(1-e^{-k\theta}\right)f_T$$
@@ -1261,6 +1274,23 @@ digester.run();
 StreamInterface biogas = digester.getBiogasOutStream();
 StreamInterface digestate = digester.getDigestateOutStream();
 ```
+
+Total solids, VS/TS, VS destruction and methane content are fractions. A percentage such as 8 for 8 % is refused, and
+the message gives the fraction. Total solids must be above 0 and below 1. The digester temperature must be between 0 and
+100 °C, with the unit `K`, `C` or `F`.
+
+`getCalculationWarnings()` returns the limits of the conversion model and the operating warnings. The JSON result has
+them as `calculationWarnings`. `getOperatingWarnings()` returns only the second group, which is empty at normal
+conditions. These are screening limits, not design criteria:
+
+| Condition | Warning |
+|---|---|
+| Temperature below 4 °C or above 70 °C | No active culture; the biogas is not valid |
+| Default model and default yields outside 30 to 60 °C | The yield is not corrected to this temperature |
+| Total solids above 40 % | Too little water, also for dry digestion |
+| Retention time below 5 days | The culture is washed out; check the vessel volume |
+
+The default model gives the last warning only when you have set a vessel volume.
 
 For concept studies, configure the characterized feed and kinetic model explicitly:
 
@@ -1556,8 +1586,8 @@ StreamInterface biomethane = module.getBiomethaneOutStream();
 ```
 
 `setFeedstock(BioFeedstock)` and `setDigestionModel(AnaerobicDigestionModel)` propagate the characterized basis and
-selected fidelity to the internal digester. The module result map includes dry mass closure, carbon closure, and model
-fidelity for use in concept-evaluation tables.
+selected fidelity to the internal digester. The module result map includes dry mass closure, carbon closure, model
+fidelity, and the digester's `calculationWarnings` for use in concept-evaluation tables.
 
 ### GasificationSynthesisModule
 

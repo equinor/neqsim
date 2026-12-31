@@ -2,6 +2,7 @@ package neqsim.process.equipment.reactor.digestion;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import neqsim.thermo.characterization.BioFeedstock;
 
 /**
@@ -13,12 +14,23 @@ import neqsim.thermo.characterization.BioFeedstock;
  * full anaerobic-digestion state model.
  * </p>
  *
+ * <p>
+ * The temperature factor {@code fT = Q10^((T - Tref) / 10)} is limited to the range 0.25 to 2. With the default basis
+ * (35 C, Q10 = 2) it is constant below 15 C and above 45 C. It never falls at high temperature, so the model does not
+ * show that a culture dies. A result with a limited factor carries a warning.
+ * </p>
+ *
  * @author NeqSim team
  * @version 1.0
  */
 public class FirstOrderHydrolysisDigestionModel extends EmpiricalYieldDigestionModel {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+
+  /** Lower limit of the temperature factor. */
+  private static final double MINIMUM_TEMPERATURE_FACTOR = 0.25;
+  /** Upper limit of the temperature factor. */
+  private static final double MAXIMUM_TEMPERATURE_FACTOR = 2.0;
 
   /** Reference temperature in Kelvin. */
   private double referenceTemperatureK = 308.15;
@@ -47,8 +59,9 @@ public class FirstOrderHydrolysisDigestionModel extends EmpiricalYieldDigestionM
     double totalSolids = feedKgPerDay * feedstock.getTotalSolidsFraction();
     double volatileSolids = totalSolids * feedstock.getVolatileSolidsFraction();
 
-    double temperatureFactor = Math.pow(q10, (input.getTemperatureK() - referenceTemperatureK) / 10.0);
-    temperatureFactor = Math.max(0.25, Math.min(2.0, temperatureFactor));
+    double unlimitedFactor = Math.pow(q10, (input.getTemperatureK() - referenceTemperatureK) / 10.0);
+    double temperatureFactor = Math.max(MINIMUM_TEMPERATURE_FACTOR,
+        Math.min(MAXIMUM_TEMPERATURE_FACTOR, unlimitedFactor));
     double kineticConversion = 1.0
         - Math.exp(-feedstock.getHydrolysisRatePerDay() * input.getHydraulicRetentionTimeDays());
     double maximumDestruction = Double.isNaN(input.getVsDestructionOverride()) ? feedstock.getMaximumVsDestruction()
@@ -68,6 +81,11 @@ public class FirstOrderHydrolysisDigestionModel extends EmpiricalYieldDigestionM
     double feedCarbon = totalSolids * feedstock.getCarbonFraction();
 
     List<String> warnings = getCalculationWarnings(input);
+    if (temperatureFactor != unlimitedFactor) {
+      warnings.add(String.format(Locale.ROOT,
+          "Temperature factor %.3g at %.1f C is limited to %.2f; the result does not change with temperature beyond the limit",
+          unlimitedFactor, input.getTemperatureK() - 273.15, temperatureFactor));
+    }
     return new AnaerobicDigestionResult(getModelIdentifier(), getFidelity(), getEvidenceReference(), feedKgPerDay,
         totalSolids, volatileSolids, destroyedVs, methane, carbonDioxide, h2s, methaneFraction, feedCarbon, warnings);
   }
@@ -97,6 +115,12 @@ public class FirstOrderHydrolysisDigestionModel extends EmpiricalYieldDigestionM
     List<String> warnings = new ArrayList<String>();
     warnings.add("First-order model requires calibration of hydrolysis rate and maximum degradability");
     return warnings;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public boolean usesOperatingConditions() {
+    return true;
   }
 
   /** {@inheritDoc} */
