@@ -57,6 +57,28 @@ def default_equipment_data(data, case):
                 lines.append("PR = %s" % psr_extract.fmt_value(ex["pressure_ratio"], 3))
         elif cat == "pump" and r.get("power_kw") is not None:
             lines.append("W = %s kW" % psr_extract.fmt_value(r["power_kw"], 3))
+        elif cat == "expander" and r.get("power_kw") is not None:
+            # Negative power in the model is power taken out of the gas.
+            lines.append(
+                "W recovered = %s kW" % psr_extract.fmt_value(-r["power_kw"], 4)
+            )
+            for name, key in (
+                ("eta_s", "isentropic_efficiency"),
+                ("eta_p", "polytropic_efficiency"),
+            ):
+                if ex.get(key) is not None:
+                    lines.append("%s = %s" % (name, psr_extract.fmt_value(ex[key], 3)))
+        elif cat == "column" and ex.get("reboiler_duty_kw") is not None:
+            lines.append("Q reb = %s kW" % psr_extract.fmt_value(ex["reboiler_duty_kw"], 5))
+            if ex.get("reboiler_temperature_c") is not None:
+                lines.append(
+                    "T reb = %s C" % psr_extract.fmt_value(ex["reboiler_temperature_c"], 4)
+                )
+            if ex.get("rich_loading") is not None and ex.get("lean_loading") is not None:
+                lines.append(
+                    "lean/rich %s/%s mol/mol"
+                    % tuple(psr_extract.fmt_value(ex[k], 3) for k in ("lean_loading", "rich_loading"))
+                )
         elif cat in ("heater", "cooler", "exchanger") and r.get("duty_kw") is not None:
             lines.append("Q = %s kW" % psr_extract.fmt_value(r["duty_kw"], 4))
             if outs:

@@ -113,8 +113,8 @@ class BarrierRegisterRunnerTest {
   @Test
   void testScreeningBoundaryAndImpairedBarrierExclusion() {
     String json = "{\"registerId\":\"BR-1\",\"barriers\":["
-        + "{\"id\":\"B-1\",\"name\":\"Available but unqualified\",\"status\":\"AVAILABLE\",\"pfd\":0.01},"
-        + "{\"id\":\"B-2\",\"name\":\"Impaired\",\"status\":\"IMPAIRED\",\"pfd\":0.01}]}";
+        + "{\"id\":\"B-1\",\"name\":\"Available but unqualified\",\"type\":\"PREVENTION\",\"status\":\"AVAILABLE\",\"pfd\":0.01},"
+        + "{\"id\":\"B-2\",\"name\":\"Impaired\",\"type\":\"PREVENTION\",\"status\":\"IMPAIRED\",\"pfd\":0.01}]}";
     JsonObject first = JsonParser.parseString(BarrierRegisterRunner.run(json)).getAsJsonObject();
     JsonObject second = JsonParser.parseString(BarrierRegisterRunner.run(json)).getAsJsonObject();
 
@@ -153,8 +153,8 @@ class BarrierRegisterRunnerTest {
   void testInvalidBarrierFieldsFailAdmissionTogether() {
     String request = "{\"registerId\":\"BR-1\",\"barriers\":["
         + "{\"id\":\"B-1\",\"pfd\":0.01,\"type\":\"PREVENTION\",\"status\":\"AVAILABLE\"},"
-        + "{\"id\":\"B-3\",\"pfd\":5.0},{\"id\":\"B-4\",\"type\":\"banana\"},"
-        + "{\"id\":\"B-5\",\"pfd\":-0.2},{\"id\":\"B-6\",\"status\":\"VERIFIED\"}]}";
+        + "{\"id\":\"B-3\",\"type\":\"BOTH\",\"pfd\":5.0},{\"id\":\"B-4\",\"type\":\"banana\"},"
+        + "{\"id\":\"B-5\",\"type\":\"BOTH\",\"pfd\":-0.2},{\"id\":\"B-6\",\"type\":\"BOTH\",\"status\":\"VERIFIED\"}]}";
     JsonObject result = JsonParser.parseString(BarrierRegisterRunner.run(request)).getAsJsonObject();
     assertEquals("error", result.get("status").getAsString());
     assertEquals("INVALID_INPUT", result.get("code").getAsString());
@@ -181,7 +181,7 @@ class BarrierRegisterRunnerTest {
   @Test
   void testEmbeddedBarrierCannotBypassAdmission() {
     String request = "{\"register\":{\"registerId\":\"BR-X\",\"safetyCriticalElements\":["
-        + "{\"id\":\"SCE-1\",\"barriers\":[{\"id\":\"BAD\",\"pfd\":0,\"status\":42}]}]}}";
+        + "{\"id\":\"SCE-1\",\"barriers\":[{\"id\":\"BAD\",\"type\":\"BOTH\",\"pfd\":0,\"status\":42}]}]}}";
     JsonObject result = JsonParser.parseString(BarrierRegisterRunner.run(request)).getAsJsonObject();
     assertEquals("error", result.get("status").getAsString());
     assertEquals(2, result.getAsJsonObject("validation").getAsJsonArray("findings").size());
@@ -195,13 +195,147 @@ class BarrierRegisterRunnerTest {
   void testValidBoundaryAndOmittedValuesRemainAdvisory() {
     String request = "{\"registerId\":\"BR-X\",\"barriers\":["
         + "{\"id\":\"B-1\",\"pfd\":1,\"type\":\" mitigation \",\"status\":\"out-of-service\"},"
-        + "{\"id\":\"B-2\",\"pfd\":null}]}";
+        + "{\"id\":\"B-2\",\"type\":\"BOTH\",\"pfd\":null}]}";
     JsonObject result = JsonParser.parseString(BarrierRegisterRunner.run(request)).getAsJsonObject();
     assertEquals("success", result.get("status").getAsString());
     assertFalse(result.getAsJsonObject("validation").get("valid").getAsBoolean());
     assertEquals(0, result.getAsJsonObject("lopaHandoff").getAsJsonArray("layers").size());
     assertEquals(2, result.getAsJsonObject("lopaHandoff").getAsJsonArray("excluded").size());
     assertTrue(result.toString().contains("OUT_OF_SERVICE"));
+  }
+
+  /** The complete catalog example keeps a passed gate without warnings. */
+  @Test
+  void testCompleteRegisterPassesTheGate() {
+    JsonObject result = runRegister(exampleRegister());
+    assertTrue(result.getAsJsonObject("validation").get("valid").getAsBoolean());
+    assertEquals("passed", verdict(result));
+    assertFalse(result.has("warnings"));
+  }
+
+  /** A misspelled performance standard gives a warning that names the barrier and the identifier. */
+  @Test
+  void testUnknownPerformanceStandardGivesWarningVerdict() {
+    JsonObject register = exampleRegister();
+    firstBarrier(register).addProperty("performanceStandardId", "PS-DOES-NOT-EXIST");
+    JsonObject result = runRegister(register);
+
+    assertEquals("success", result.get("status").getAsString());
+    assertFalse(result.getAsJsonObject("validation").get("valid").getAsBoolean());
+    assertEquals("warning", verdict(result));
+    String summary = summary(result);
+    assertTrue(summary.contains("B-HIPPS-101") && summary.contains("PS-DOES-NOT-EXIST"), summary);
+    assertEquals(summary, result.getAsJsonArray("warnings").get(0).getAsString());
+    assertTrue(result.getAsJsonObject("validation").toString().contains("No performance standard is linked."));
+    assertEquals(1, result.getAsJsonObject("lopaHandoff").getAsJsonArray("layers").size());
+  }
+
+  /** A single finding is the whole summary, also when no identifier was given at all. */
+  @Test
+  void testMissingPerformanceStandardIsQuotedInSummary() {
+    JsonObject register = exampleRegister();
+    firstBarrier(register).remove("performanceStandardId");
+    JsonObject result = runRegister(register);
+
+    assertEquals("warning", verdict(result));
+    assertEquals("SCE SCE-V-101: Barrier B-HIPPS-101: No performance standard is linked.", summary(result));
+  }
+
+  /** An SCE that names an undefined barrier was accepted as valid, because the link was dropped without a finding. */
+  @Test
+  void testUnknownBarrierAndEvidenceReferencesAreReported() {
+    JsonObject register = exampleRegister();
+    JsonObject element = register.getAsJsonArray("safetyCriticalElements").get(0).getAsJsonObject();
+    element.getAsJsonArray("barrierRefs").add("B-MISSING");
+    firstBarrier(register).getAsJsonArray("evidenceRefs").add("EV-MISSING");
+    JsonObject result = runRegister(register);
+
+    assertEquals("warning", verdict(result));
+    JsonArray findings = result.getAsJsonObject("validation").getAsJsonArray("findings");
+    assertEquals(2, findings.size());
+    assertEquals("Barrier B-HIPPS-101: evidenceRefs EV-MISSING is not defined in evidence.",
+        findings.get(0).getAsJsonObject().get("message").getAsString());
+    assertEquals("SCE SCE-V-101: barrierRefs B-MISSING is not defined in barriers.",
+        findings.get(1).getAsJsonObject().get("message").getAsString());
+  }
+
+  /** A reference to a standard or evidence that the barrier carries itself is resolved. */
+  @Test
+  void testReferenceToEmbeddedRecordsIsResolved() {
+    JsonObject register = exampleRegister();
+    JsonObject barrier = firstBarrier(register);
+    JsonObject standard = register.getAsJsonArray("performanceStandards").get(0).getAsJsonObject().deepCopy();
+    standard.addProperty("id", "PS-EMBEDDED");
+    barrier.add("performanceStandard", standard);
+    barrier.addProperty("performanceStandardId", "PS-EMBEDDED");
+    JsonObject evidence = register.getAsJsonArray("evidence").get(0).getAsJsonObject().deepCopy();
+    evidence.addProperty("evidenceId", "EV-EMBEDDED");
+    JsonArray embedded = new JsonArray();
+    embedded.add(evidence);
+    barrier.add("evidence", embedded);
+    barrier.getAsJsonArray("evidenceRefs").add("EV-EMBEDDED");
+
+    JsonObject result = runRegister(register);
+    assertEquals("passed", verdict(result), result.getAsJsonObject("validation").toString());
+  }
+
+  /** An error finding fails the gate and is quoted, also when warnings come before it. */
+  @Test
+  void testErrorFindingFailsTheGate() {
+    JsonObject empty = new JsonObject();
+    empty.addProperty("registerId", "BR-EMPTY");
+    assertEquals("failed", verdict(runRegister(empty)));
+
+    JsonObject register = exampleRegister();
+    firstBarrier(register).addProperty("performanceStandardId", "PS-DOES-NOT-EXIST");
+    register.getAsJsonArray("safetyCriticalElements").get(0).getAsJsonObject().remove("id");
+    JsonObject result = runRegister(register);
+    assertEquals("failed", verdict(result));
+    assertTrue(summary(result).contains("SCE id is missing."), summary(result));
+  }
+
+  /** A barrier without a type is refused, because a guessed type changes the QRA multipliers. */
+  @Test
+  void testMissingBarrierTypeIsRefused() {
+    JsonObject withoutType = exampleRegister();
+    firstBarrier(withoutType).remove("type");
+    JsonObject withNull = exampleRegister();
+    firstBarrier(withNull).add("type", com.google.gson.JsonNull.INSTANCE);
+    for (JsonObject register : new JsonObject[] {withoutType, withNull}) {
+      JsonObject result = runRegister(register);
+      assertEquals("error", result.get("status").getAsString());
+      assertEquals(1, result.getAsJsonObject("validation").getAsJsonArray("findings").size());
+      String message = result.get("message").getAsString();
+      assertTrue(message.contains("B-HIPPS-101") && message.contains("type is missing"), message);
+      assertTrue(message.contains("MITIGATION"), message);
+      assertFalse(result.has("qraHandoff"));
+    }
+  }
+
+  /** Reads the register of the catalog example. */
+  private static JsonObject exampleRegister() {
+    return JsonParser.parseString(ExampleCatalog.getExample("safety", "barrier-register")).getAsJsonObject()
+        .getAsJsonObject("register");
+  }
+
+  /** Returns the first barrier of a register. */
+  private static JsonObject firstBarrier(JsonObject register) {
+    return register.getAsJsonArray("barriers").get(0).getAsJsonObject();
+  }
+
+  /** Runs a register through the runner. */
+  private static JsonObject runRegister(JsonObject register) {
+    return JsonParser.parseString(BarrierRegisterRunner.run(register.toString())).getAsJsonObject();
+  }
+
+  /** Reads the verdict of the quality gate. */
+  private static String verdict(JsonObject result) {
+    return result.getAsJsonObject("qualityGate").get("verdict").getAsString();
+  }
+
+  /** Reads the summary of the quality gate. */
+  private static String summary(JsonObject result) {
+    return result.getAsJsonObject("qualityGate").get("summary").getAsString();
   }
 
   /** Requires the stable bounded advisory error envelope. */

@@ -9,8 +9,8 @@ package neqsim.process.equipment.electrolyzer;
  *
  * <ul>
  * <li><b>Reversible voltage</b> from the Nernst equation, temperature-corrected from 1.229 V at 25&nbsp;&deg;C using
- * d{@code E_rev}/d{@code T} = -0.85 mV/K (Larminie &amp; Dicks, Fuel Cell Systems Explained, 2nd ed., 2003, Ch.
- * 2).</li>
+ * d{@code E_rev}/d{@code T} = -0.85 mV/K (Larminie &amp; Dicks, Fuel Cell Systems Explained, 2nd ed., 2003, Ch. 2).
+ * Steam above 100&nbsp;&deg;C has its own line, see {@link #reversibleVoltage(double)}.</li>
  * <li><b>Activation overpotential</b> from a Tafel form {@code A &middot; ln(j / j0)} with technology-specific Tafel
  * slope {@code A} and exchange current density {@code j0}.</li>
  * <li><b>Ohmic + diffusion losses</b> from an effective area-specific resistance {@code R} multiplied by current
@@ -36,6 +36,27 @@ public class ElectrolyzerIVCharacteristic implements java.io.Serializable {
 
   /** dE_rev/dT (V/K), Larminie &amp; Dicks. */
   private static final double DE_REV_DT = -0.85e-3;
+
+  /** Above this temperature the feed is steam at 1 bar (K). */
+  private static final double STEAM_TEMPERATURE_K = 373.15;
+
+  /** Reference temperature of the two lines for steam (K). */
+  private static final double STEAM_REFERENCE_K = 400.0;
+
+  /** Reversible voltage of steam at 400 K (V), from a Gibbs energy of formation of -223.90 kJ/mol. */
+  private static final double E_REV_STEAM_400K = 1.1603;
+
+  /** Change of the reversible voltage of steam (V/K), from the Gibbs energies of formation at 400 and 1000 K. */
+  private static final double DE_REV_STEAM_DT = -2.705e-4;
+
+  /** Thermoneutral voltage of liquid water at 25 &deg;C (V), from an enthalpy of formation of -285.83 kJ/mol. */
+  static final double V_THERMONEUTRAL_LIQUID = 1.481;
+
+  /** Thermoneutral voltage of steam at 400 K (V), from an enthalpy of formation of -242.85 kJ/mol. */
+  private static final double V_THERMONEUTRAL_STEAM_400K = 1.2585;
+
+  /** Change of the thermoneutral voltage of steam (V/K), from the enthalpies of formation at 400 and 1000 K. */
+  private static final double DV_THERMONEUTRAL_STEAM_DT = 4.33e-5;
 
   private final ElectrolyzerTechnology technology;
 
@@ -170,10 +191,41 @@ public class ElectrolyzerIVCharacteristic implements java.io.Serializable {
    * @return reversible cell voltage (V)
    */
   public double getReversibleVoltage(double temperatureK) {
-    if (temperatureK <= 0.0) {
+    return reversibleVoltage(temperatureK);
+  }
+
+  /**
+   * Lowest voltage that can split water at 1 bar: {@code E = -dG_f / 2F}.
+   *
+   * <p>
+   * Liquid water and steam have different entropy, so there is one line for each. The liquid line would give 0.57 V at
+   * 800 &deg;C, where steam needs 0.98 V. The steam line goes through the JANAF Gibbs energies of formation at 400 and
+   * 1000 K. The two lines differ by 2 mV at 100 &deg;C. The effect of pressure is not included.
+   * </p>
+   *
+   * @param temperatureK water temperature (K), must be positive
+   * @return reversible cell voltage (V)
+   * @throws IllegalArgumentException if the temperature is not a positive number
+   */
+  static double reversibleVoltage(double temperatureK) {
+    if (!(temperatureK > 0.0)) {
       throw new IllegalArgumentException("temperatureK must be positive");
     }
-    return E_REV_25C + DE_REV_DT * (temperatureK - 298.15);
+    return temperatureK <= STEAM_TEMPERATURE_K ? E_REV_25C + DE_REV_DT * (temperatureK - 298.15)
+        : E_REV_STEAM_400K + DE_REV_STEAM_DT * (temperatureK - STEAM_REFERENCE_K);
+  }
+
+  /**
+   * Voltage where the electrical work covers the whole reaction enthalpy, {@code V = -dH_f / 2F}. A cell below it takes
+   * up heat. Steam has a lower value than liquid water, because its heat of evaporation is supplied before the cell.
+   *
+   * @param temperatureK water temperature (K)
+   * @param steam true for a steam feed, false for liquid water
+   * @return thermoneutral cell voltage (V)
+   */
+  static double thermoneutralVoltage(double temperatureK, boolean steam) {
+    return steam ? V_THERMONEUTRAL_STEAM_400K + DV_THERMONEUTRAL_STEAM_DT * (temperatureK - STEAM_REFERENCE_K)
+        : V_THERMONEUTRAL_LIQUID;
   }
 
   /**

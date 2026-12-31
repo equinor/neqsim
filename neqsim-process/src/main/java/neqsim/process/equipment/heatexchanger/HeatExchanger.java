@@ -199,6 +199,8 @@ public class HeatExchanger extends Heater
   private double heatTransferArea = 0.0;
   /** Whether the dynamic heat exchanger model is enabled. */
   private volatile boolean dynamicModelEnabled = false;
+  /** Allow imposed pressure changes at fixed mass in single-phase thermal cells. */
+  private volatile boolean thermalVariablePressureEnabled;
   /** Number of counterflow cells; zero in older serialized models means one. */
   private volatile int thermalCellCount = 1;
   /** Whether thermal cells may hold several equilibrium phases; false in older serialized models. */
@@ -2850,6 +2852,27 @@ public class HeatExchanger extends Heater
   }
 
   /**
+   * Enables imposed inlet pressures on both single-phase circuits. Configure before initialization or call run() again.
+   * Each cell retains its mass and has equal inlet and outlet mass flow. Its compliant volume follows the EOS. The
+   * enthalpy balance uses the previous cell volume times the imposed pressure increment in Pa. This first-order
+   * approximation assumes uniform pressure per circuit and does not model rigid-volume hydraulics or pressure loss.
+   *
+   * @param enabled true to allow varying pressure at fixed composition, false for fixed pressure (default)
+   */
+  public void setThermalVariablePressureEnabled(boolean enabled) {
+    thermalVariablePressureEnabled = enabled;
+  }
+
+  /**
+   * Reports the pressure boundary condition used for thermal dynamics.
+   *
+   * @return true for imposed variable pressure
+   */
+  public boolean isThermalVariablePressureEnabled() {
+    return thermalVariablePressureEnabled;
+  }
+
+  /**
    * Returns the number of axial thermal cells.
    *
    * @return cell count; one is the original mixed model
@@ -3168,7 +3191,7 @@ public class HeatExchanger extends Heater
       }
     }
     ThermalState initialized = new ThermalState(result.temperatures, result.enthalpies, mass, initial.signatures,
-        structuralConfiguration());
+        structuralConfiguration(), thermalVariablePressureEnabled ? result.fluids : null);
     publish(result, id);
     thermalState = initialized;
     stepStart = null;
@@ -3208,13 +3231,20 @@ public class HeatExchanger extends Heater
     Evaluation result = solve(fluids, start, dt);
     double oldEnergy = start.energy();
     ThermalState accepted = new ThermalState(result.temperatures, result.enthalpies, start.mass, start.signatures,
-        start.structure);
+        start.structure, thermalVariablePressureEnabled ? result.fluids : null);
     double boundaryPower = 0.0;
     for (int side = 0; side < 2; side++) {
       boundaryPower += getInStream(side).getFlowRate("kg/sec")
           * (fluids[side].getEnthalpy("J/kg") - result.enthalpies[outletNode(side, getThermalCellCount())]);
     }
-    Balance receipt = new Balance(oldEnergy, accepted.energy(), dt * boundaryPower, dt);
+    double pressureWork = 0.0;
+    if (thermalVariablePressureEnabled) {
+      for (int node = 0; node < start.mass.length; node++) {
+        pressureWork += start.pressureWork(node, fluids[node / getThermalCellCount()]);
+      }
+    }
+    Balance receipt = new Balance(oldEnergy, accepted.energy(), dt * boundaryPower, dt, pressureWork,
+        thermalVariablePressureEnabled);
     double startTime = repeated ? stepStartTime : getTime();
     if (!Double.isFinite(startTime + dt) || !Double.isFinite(receipt.getResidualJ())) {
       throw new IllegalArgumentException("Thermal interval overflows the finite clock or first-law receipt");
@@ -3239,7 +3269,7 @@ public class HeatExchanger extends Heater
   }
 
   /**
-   * Returns fluid-plus-wall thermal inventory on this constant-pressure model basis.
+   * Returns fluid enthalpy plus wall sensible energy.
    *
    * @return thermal inventory in J, or NaN before initialization
    */
@@ -3280,10 +3310,10 @@ public class HeatExchanger extends Heater
     values.put("steadyOnlyUaWPerK", getUAvalue());
     String phaseBasis = thermalPhaseEquilibriumEnabled ? "HOMOGENEOUS_EQUILIBRIUM_FIXED_COMPOSITION" : "SINGLE_PHASE";
     values.put("model",
-        phaseBasis
-            + (getThermalCellCount() == 1 ? "_FIXED_PRESSURE_TWO_MIXED_FLUIDS_AND_WALL"
-                : "_FIXED_PRESSURE_COUNTERFLOW_CELLS_AND_WALL")
+        phaseBasis + (thermalVariablePressureEnabled ? "_IMPOSED_PRESSURE" : "_FIXED_PRESSURE")
+            + (getThermalCellCount() == 1 ? "_TWO_MIXED_FLUIDS_AND_WALL" : "_COUNTERFLOW_CELLS_AND_WALL")
             + (thermalSecondOrderCellsEnabled ? "_FLOW_WEIGHTED_FILM_TEMPERATURE" : ""));
+    values.put("variablePressureEnabled", thermalVariablePressureEnabled);
     values.put("phaseEquilibriumEnabled", thermalPhaseEquilibriumEnabled);
     values.put("secondOrderCellsEnabled", thermalSecondOrderCellsEnabled);
     values.put("integrator", "BACKWARD_EULER_ENTHALPY_NEWTON_EJML");
@@ -3363,6 +3393,7 @@ public class HeatExchanger extends Heater
     setHeatTransferArea(snapshot.configuration[6]);
     thermalCellCount = snapshot.cellCount;
     thermalPhaseEquilibriumEnabled = snapshot.phaseEquilibrium;
+    thermalVariablePressureEnabled = snapshot.variablePressure;
     thermalSecondOrderCellsEnabled = snapshot.secondOrderCells;
     dynamicModelEnabled = snapshot.enabled;
     setWallTemperature(snapshot.wallTemperature);
@@ -3391,6 +3422,9 @@ public class HeatExchanger extends Heater
    * @throws IllegalArgumentException if a thermal model prerequisite is absent
    */
   private void validateThermalConfiguration() {
+    if (thermalVariablePressureEnabled && thermalPhaseEquilibriumEnabled) {
+      throw new IllegalArgumentException("Variable pressure requires single-phase thermal cells");
+    }
     double[] positive = {getWallMass(), getWallCp(), getHeatTransferArea(), getShellSideHtc(), getTubeSideHtc()};
     for (double value : positive) {
       if (!Double.isFinite(value) || value <= 0.0) {
@@ -3466,7 +3500,7 @@ public class HeatExchanger extends Heater
     }
     Arrays.fill(temperatures, 2 * cells, 3 * cells, wall);
     return new ThermalState(temperatures, enthalpies, masses, new String[] {signature(fluids[0]), signature(fluids[1])},
-        structuralConfiguration());
+        structuralConfiguration(), thermalVariablePressureEnabled ? inventory : null);
   }
 
   /**
@@ -3476,13 +3510,16 @@ public class HeatExchanger extends Heater
    * @param fluids current detached inlet fluids
    */
   private void requireSameInventory(ThermalState start, SystemInterface[] fluids) {
-    if (!Arrays.equals(start.structure, structuralConfiguration()) || start.mass.length != 2 * getThermalCellCount()) {
+    if (thermalVariablePressureEnabled != (start.volume != null)
+        || !Arrays.equals(start.structure, structuralConfiguration())
+        || start.mass.length != 2 * getThermalCellCount()) {
       throw new IllegalArgumentException("Wall/holdup configuration changed; reinitialize with run() before dynamics");
     }
     for (int side = 0; side < 2; side++) {
       if (!sameInventorySignature(start.signatures[side], signature(fluids[side]))) {
         throw new IllegalArgumentException(
-            "Pressure, composition, salinity or property package changed during dynamics");
+            "Pressure, composition, salinity or property package changed during dynamics at " + getName() + " side "
+                + side + " (" + getInStream(side).getName() + "), check phase and pressure mode");
       }
     }
   }
@@ -3552,7 +3589,7 @@ public class HeatExchanger extends Heater
   }
 
   /**
-   * Identifies a supported fixed-composition, fixed-pressure property basis.
+   * Identifies a supported fixed-composition property basis and pressure or phase constraint.
    *
    * @param fluid normalized initialized fluid
    * @return deterministic identity excluding temperature and throughput
@@ -3564,8 +3601,16 @@ public class HeatExchanger extends Heater
       throw new IllegalArgumentException("Audited thermal fluids are SRK, PR, reference IF97 water and seawater");
     }
     StringBuilder value = new StringBuilder(fluid.getClass().getName());
-    value.append('|').append(fluid.getPressure("bara")).append('|').append(fluid.getModelName()).append('|')
-        .append(fluid.getMixingRule());
+    if (thermalVariablePressureEnabled) {
+      double pressure = fluid.getPressure("Pa");
+      if (!Double.isFinite(pressure) || pressure <= 0.0) {
+        throw new IllegalArgumentException("Thermal pressure must be positive and finite");
+      }
+      value.append('|').append(fluid.getPhase(0).getType());
+    } else {
+      value.append('|').append(fluid.getPressure("bara"));
+    }
+    value.append('|').append(fluid.getModelName()).append('|').append(fluid.getMixingRule());
     if (fluid instanceof SystemSeawater) {
       value.append('|').append(((SystemSeawater) fluid).getSalinity());
     }
@@ -3630,6 +3675,12 @@ public class HeatExchanger extends Heater
       maximum = Math.max(maximum, fluid.getTemperature());
     }
     double tolerance = residualTolerance(inlet, start, dt, maximum - minimum);
+    // Compression or expansion can move temperature outside the initial and inlet extrema.
+    if (thermalVariablePressureEnabled
+        && (start.pressure[0] != inlet[0].getPressure("Pa") || start.pressure[1] != inlet[1].getPressure("Pa"))) {
+      minimum = 1.0e-6;
+      maximum = Double.POSITIVE_INFINITY;
+    }
     Evaluation evaluated = evaluate(inlet, start, temperature, dt);
     for (int iteration = 0; iteration < 40; iteration++) {
       // Bound the energy residual at small dt without asking for sub-ulp temperature changes.
@@ -3720,6 +3771,9 @@ public class HeatExchanger extends Heater
         double wallTransfer = conductance[side] * (filmTemperature - temperature[wall]);
         residual[node] = start.mass[node] / dt * (enthalpy[node] - start.enthalpy[node])
             + massFlow * (enthalpy[node] - upstreamEnthalpy) + wallTransfer;
+        if (thermalVariablePressureEnabled) {
+          residual[node] -= start.pressureWork(node, inlet[side]) / dt;
+        }
         residual[wall] -= wallTransfer;
         if (side == 0) {
           firstSideDuty += wallTransfer;
@@ -4010,6 +4064,9 @@ public class HeatExchanger extends Heater
     private final double[] enthalpy;
     /** Nominal fixed fluid masses. */
     private final double[] mass;
+    /** Cell volumes in cubic metres and circuit pressures in Pa for imposed pressure only. */
+    private final double[] volume;
+    private final double[] pressure;
     /** Composition and pressure identities. */
     private final String[] signatures;
     /** Wall and nominal-volume parameters. */
@@ -4023,14 +4080,36 @@ public class HeatExchanger extends Heater
      * @param mass nominal fixed fluid masses
      * @param signatures composition and pressure identities
      * @param structure wall and nominal-volume parameters
+     * @param states one state per circuit or per cell, null for fixed pressure
      */
     private ThermalState(double[] temperature, double[] enthalpy, double[] mass, String[] signatures,
-        double[] structure) {
+        double[] structure, SystemInterface[] states) {
+      volume = states == null ? null : new double[mass.length];
+      pressure = states == null ? null : new double[2];
+      if (states != null) {
+        for (int node = 0; node < mass.length; node++) {
+          int side = node / (mass.length / 2);
+          SystemInterface fluid = states[states.length == 2 ? side : node];
+          volume[node] = mass[node] / fluid.getDensity("kg/m3");
+          pressure[side] = fluid.getPressure("Pa");
+        }
+      }
       this.temperature = temperature.clone();
       this.enthalpy = enthalpy.clone();
       this.mass = mass.clone();
       this.signatures = signatures.clone();
       this.structure = structure.clone();
+    }
+
+    /**
+     * Integrates V dP with the start volume so the temperature Jacobian is unchanged.
+     *
+     * @param node fluid cell index
+     * @param inlet imposed end state for this circuit
+     * @return pressure contribution to enthalpy in J
+     */
+    private double pressureWork(int node, SystemInterface inlet) {
+      return volume[node] * (inlet.getPressure("Pa") - pressure[node / (mass.length / 2)]);
     }
 
     /**
@@ -4062,6 +4141,8 @@ public class HeatExchanger extends Heater
     private final double initialEnergyJ;
     private final double finalEnergyJ;
     private final double boundaryEnergyJ;
+    private final double pressureWorkJ;
+    private final boolean variablePressure;
     private final double seconds;
 
     /**
@@ -4071,8 +4152,12 @@ public class HeatExchanger extends Heater
      * @param end final inventory in J
      * @param boundary net inlet-minus-outlet enthalpy over the interval in J
      * @param dt interval duration in seconds
+     * @param work integrated pressure term in J
+     * @param imposed true for variable pressure
      */
-    private Balance(double initial, double end, double boundary, double dt) {
+    private Balance(double initial, double end, double boundary, double dt, double work, boolean imposed) {
+      pressureWorkJ = work;
+      variablePressure = imposed;
       initialEnergyJ = initial;
       finalEnergyJ = end;
       boundaryEnergyJ = boundary;
@@ -4098,12 +4183,21 @@ public class HeatExchanger extends Heater
     }
 
     /**
-     * Compares accumulation against net boundary energy.
+     * Reads the pressure term in the enthalpy balance, positive for compression.
+     *
+     * @return sum of initial cell volume times pressure change in J
+     */
+    public double getPressureWorkJ() {
+      return pressureWorkJ;
+    }
+
+    /**
+     * Compares accumulation against net boundary energy and pressure work.
      *
      * @return signed first-law residual in J
      */
     public double getResidualJ() {
-      return getAccumulationJ() - boundaryEnergyJ;
+      return getAccumulationJ() - boundaryEnergyJ - pressureWorkJ;
     }
 
     /**
@@ -4119,7 +4213,9 @@ public class HeatExchanger extends Heater
       values.put("accumulationJ", getAccumulationJ());
       values.put("residualJ", getResidualJ());
       values.put("timeStepSeconds", seconds);
-      values.put("basis", "FIXED_MASS_CONSTANT_PRESSURE_ENTHALPY_INVENTORY_AND_METAL");
+      values.put("pressureWorkJ", pressureWorkJ);
+      values.put("basis", variablePressure ? "FIXED_MASS_IMPOSED_PRESSURE_ENTHALPY_AND_METAL_WITH_V_DP"
+          : "FIXED_MASS_CONSTANT_PRESSURE_ENTHALPY_INVENTORY_AND_METAL");
       return values;
     }
   }
@@ -4152,6 +4248,7 @@ public class HeatExchanger extends Heater
     private final boolean enabled;
     private final int cellCount;
     private final boolean phaseEquilibrium;
+    private final boolean variablePressure;
     private final boolean secondOrderCells;
     private final Balance balance;
     private final Stream.TransientState[] outlets;
@@ -4184,6 +4281,7 @@ public class HeatExchanger extends Heater
       enabled = exchanger.isDynamicModelEnabled();
       cellCount = exchanger.getThermalCellCount();
       phaseEquilibrium = exchanger.isThermalPhaseEquilibriumEnabled();
+      variablePressure = exchanger.isThermalVariablePressureEnabled();
       secondOrderCells = exchanger.isThermalSecondOrderCellsEnabled();
       balance = exchanger.lastBalance;
       outlets = new Stream.TransientState[] {((Stream) exchanger.getOutStream(0)).captureTransientState(),

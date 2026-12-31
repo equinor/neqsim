@@ -509,6 +509,9 @@ print(summary["validation"])
 | Which areas on which sheet | `pfd_sheets: [{title, areas}]` in the basis |
 | BFD blocks | `bfd_blocks: [{name, areas, tags, description}]`; select areas, exact unit tags or both. First block wins; unassigned units appear in Other units. |
 | Symbol positions | `layout_overrides: {tag: {x: mm, y: mm}}` in the basis (positions are in the layout spec) |
+| Equipment symbols | Same class-to-symbol rules as the draw.io exporter (`DrawioSymbolClassifier`), read from `devtools/psr_templates/equipment_symbols.json`: exact class first, then superclasses |
+| Columns | Absorber: packed column, gas in near the bottom and solvent in near the top. Amine regenerator: tray column with overhead condenser and reboiler, rich solvent in near the top, with reboiler duty, reboiler temperature and lean/rich loading under the tag |
+| Package units | Labelled box with a dashed inner frame; not flagged |
 | Equipment without a symbol | Drawn as a generic box with the NeqSim class under the tag, listed in the legend, flagged `EQ-GENERIC-SYMBOL` |
 | Balance tolerances | `tolerances: {mass_rel: ..., energy_rel: ...}` in the basis (defaults in `psr_balances.DEFAULT_TOLERANCES`) |
 | Known balance exceptions | `known_balance_exceptions: [{id, explanation}]` in the basis |

@@ -2653,7 +2653,8 @@ public class NeqSimTools {
   @Tool(description = "Validate and transform an evidence-linked safety barrier register. "
       + "Accepts at most 65536 UTF-8 bytes, 100 items per collection, 256 object members, "
       + "4096 characters per text value, and 12 nested levels. Returns advisory validation "
-      + "findings and screening handoffs for LOPA, SIL, bow-tie, and QRA. It does not identify "
+      + "findings and screening handoffs for LOPA, SIL, bow-tie, and QRA. The quality gate follows "
+      + "the findings: passed only without findings. Every barrier needs a type. It does not identify "
       + "hazards, verify barrier independence/effectiveness, establish standards compliance, "
       + "authorize plant action, or replace qualified process-safety review.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Run barrier register", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runBarrierRegister(@ToolArg(description = "JSON with 'register' containing registerId, evidence, "

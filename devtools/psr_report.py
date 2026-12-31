@@ -24,6 +24,7 @@ import psr_balances
 import psr_basis
 import psr_connectivity
 import psr_extract
+import psr_symbols
 from docx import Document
 from docx.enum.section import WD_ORIENT, WD_SECTION
 from docx.enum.table import WD_TABLE_ALIGNMENT
@@ -1094,11 +1095,14 @@ class ReportBuilder:
         for cat in (
             "gas_turbine",
             "compressor",
+            "expander",
             "pump",
             "cooler",
             "heater",
             "exchanger",
             "separator",
+            "column",
+            "reactor",
             "valve",
             "mixer",
             "splitter",
@@ -1221,7 +1225,10 @@ class ReportBuilder:
                     extras = u["results"][c]["extras"]
                     rows.append([u["tag"], c] + [fmt_value(extras.get(k), 5) for k in keys])
             return header, rows
-        if cat == "compressor":
+        if cat in ("compressor", "expander"):
+            efficiencies = {"polytropic_efficiency": "Polytropic eff."}
+            if cat == "expander":
+                efficiencies["isentropic_efficiency"] = "Isentropic eff."
             header = [
                 "Tag",
                 "Case",
@@ -1229,7 +1236,7 @@ class ReportBuilder:
                 "P out (bara)",
                 "Pressure ratio",
                 "Shaft power (kW)",
-                "Polytropic eff.",
+                *efficiencies.values(),
                 "Speed (rpm)",
             ]
             rows = []
@@ -1247,7 +1254,7 @@ class ReportBuilder:
                             fmt_value(sout.get("p_bara"), 4),
                             fmt_value(ex.get("pressure_ratio"), 4),
                             fmt_value(r.get("power_kw"), 5),
-                            fmt_value(ex.get("polytropic_efficiency"), 3),
+                            *(fmt_value(ex.get(k), 3) for k in efficiencies),
                             _value_with_origin(
                                 ex.get("speed_rpm"),
                                 (r.get("value_origin") or {}).get("speed_rpm"),
@@ -1473,7 +1480,9 @@ class ReportBuilder:
         import matplotlib.pyplot as plt
 
         comp = [
-            u for u in self.data["equipment"] if u["category"] in ("compressor", "pump")
+            u
+            for u in self.data["equipment"]
+            if u["category"] in ("compressor", "expander", "pump")
         ]
         comp_max = max(
             [
@@ -1657,7 +1666,7 @@ class ReportBuilder:
                     u["tag"],
                     u["java_class"],
                     u["category"]
-                    + (" (generic symbol)" if u["category"] == "other" else ""),
+                    + (" (generic symbol)" if psr_symbols.is_generic(u) else ""),
                     u["area"],
                     " ".join(u["inlet_streams"]),
                     " ".join(u["outlet_streams"]),

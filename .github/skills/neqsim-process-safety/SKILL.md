@@ -1,8 +1,8 @@
 ---
 name: neqsim-process-safety
-version: "1.7.2"
+version: "1.7.3"
 description: "Process safety methodology - barriers, PSFs/SCEs, HAZOP, LOPA, SIL per IEC 61511, integrated safety response, change revalidation, bow-tie, risk matrix, TR3001 overpressure studies, trapped-liquid rupture. USE WHEN: a task needs barrier registers, hazard identification, LOPA, SIF SIL assignment, ESD/blowdown/relief/flare evidence, safety revalidation, overpressure governing cases, PFP demand or risk evaluation. Anchors on neqsim.process.safety.barrier, .risk, .overpressure, .rupture."
-last_verified: "2026-12-27"
+last_verified: "2026-12-30"
 requires:
   java_packages: [neqsim.process.safety.barrier, neqsim.process.safety.risk, neqsim.process.safety.overpressure, neqsim.process.safety.rupture, neqsim.process.safety.risk.sis.nog070, neqsim.process.safety.esd, neqsim.process.safety.api14c, neqsim.process.safety.compliance]
 ---
@@ -104,14 +104,16 @@ Recommended sequence:
 5. Run MCP `runBarrierRegister` to get validation findings plus `lopaHandoff`,
    `silHandoff`, `bowTieHandoff`, and `qraHandoff` blocks.
 
-Supply PFD in `(0,1]` when known, type `PREVENTION`, `MITIGATION` or `BOTH`,
+Supply PFD in `(0,1]` when known, always a type `PREVENTION`, `MITIGATION` or `BOTH`,
 and status `AVAILABLE`, `IMPAIRED`, `BYPASSED`, `OUT_OF_SERVICE` or `UNKNOWN`.
-Invalid explicit values block the register handoff; correct the reported fields
+Invalid values and a missing type block the register handoff; correct the reported fields
 rather than assigning a different barrier type or claiming credit.
 
 Credit rule: do not claim LOPA credit unless the barrier is `AVAILABLE`, has a valid
 PFD, has a linked performance standard, and has traceable evidence. Missing evidence
-must remain visible as a validation finding.
+must remain visible as a validation finding. The quality gate follows the findings:
+`warning` for an incomplete register and `failed` for an error, so resolve or report
+every entry of `validation.findings` before the handoffs are used.
 
 ## Method 1 — HAZOP Guidewords
 

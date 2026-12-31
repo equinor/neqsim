@@ -2,6 +2,8 @@ package neqsim.process.equipment.electrolyzer;
 
 import neqsim.process.mechanicaldesign.electrolyzer.ElectrolyzerMechanicalDesign;
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -133,7 +135,7 @@ public class Electrolyzer extends ProcessEquipmentBaseClass {
 
   // --- NIP-6: thermal model ---
   /** Thermoneutral voltage (V), HHV basis at 25 C (Larminie &amp; Dicks). */
-  private static final double V_THERMONEUTRAL = 1.481;
+  private static final double V_THERMONEUTRAL = ElectrolyzerIVCharacteristic.V_THERMONEUTRAL_LIQUID;
   /** Molar mass of water (kg/mol). */
   private static final double MW_H2O = 0.018015;
 
@@ -262,11 +264,24 @@ public class Electrolyzer extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Sets the cell voltage.
+   * Sets the fixed cell voltage. It is not used when an I-V characteristic is attached.
    *
-   * @param cellVoltage cell voltage in V
+   * <p>
+   * Water cannot be split below the reversible voltage, which is 1.23 V at 25 &deg;C, 1.18 V at 80 &deg;C and 0.98 V
+   * for steam at 800 &deg;C. {@link #run(UUID)} refuses a lower value, because the temperature of the water is known
+   * there. Between the reversible and the thermoneutral voltage (1.48 V for liquid water, 1.29 V for steam at 800
+   * &deg;C) the reaction takes up heat, which {@link #getVoltageFinding()} tells. Real low-temperature stacks use 1.6
+   * to 2.2 V.
+   * </p>
+   *
+   * @param cellVoltage cell voltage in V, must be a positive number
+   * @throws IllegalArgumentException if the voltage is not finite and positive
    */
   public void setCellVoltage(double cellVoltage) {
+    if (!Double.isFinite(cellVoltage) || cellVoltage <= 0.0) {
+      throw new IllegalArgumentException(
+          "Electrolyzer '" + getName() + "': cellVoltage must be a positive number in V, got " + cellVoltage);
+    }
     this.cellVoltage = cellVoltage;
   }
 
@@ -301,6 +316,7 @@ public class Electrolyzer extends ProcessEquipmentBaseClass {
     }
     double tempK = waterInlet.getTemperature("K");
     double inletPressure = waterInlet.getPressure("bara");
+    checkFixedVoltage(tempK);
     curtailedPower = 0.0;
     standby = false;
 
@@ -370,6 +386,55 @@ public class Electrolyzer extends ProcessEquipmentBaseClass {
     getEnergyPort("electricalPower").setDuty(stackPower);
     setEnergyStream(true);
     setCalculationIdentifier(id);
+  }
+
+  /**
+   * Refuses a fixed cell voltage that cannot split water. The hydrogen would hold more energy than the electricity and
+   * the heat that made it.
+   *
+   * <p>
+   * The limit follows the water temperature. It is never above the value at 25 &deg;C, so the default of 1.23 V is also
+   * accepted for colder water. An I-V characteristic starts at the reversible voltage and needs no check.
+   * </p>
+   *
+   * @param temperatureK water temperature in K
+   * @throws IllegalArgumentException if the fixed cell voltage is below the reversible voltage
+   */
+  private void checkFixedVoltage(double temperatureK) {
+    if (ivCharacteristic != null) {
+      return;
+    }
+    double lowest = ElectrolyzerIVCharacteristic.reversibleVoltage(Math.max(temperatureK, 298.15));
+    if (cellVoltage < lowest) {
+      throw new IllegalArgumentException(String.format(Locale.ROOT,
+          "Electrolyzer '%s': cellVoltage %.3f V is below the reversible voltage of %.3f V at %.1f degC. "
+              + "Water cannot be split below it. Use the operating voltage of the cell, "
+              + "typically 1.6-2.2 V for PEM and alkaline",
+          getName(), cellVoltage, lowest, temperatureK - 273.15));
+    }
+  }
+
+  /**
+   * Tells when the last run used a cell voltage below the thermoneutral voltage. The reaction then takes up more energy
+   * than the electricity gives. The rest must come as heat, from current losses in the stack or from outside.
+   *
+   * @return explanation with the voltages, or empty when the voltage is high enough or the stack did not produce
+   */
+  public Optional<String> getVoltageFinding() {
+    if (waterInlet == null || stackCurrent <= 0.0) {
+      return Optional.empty();
+    }
+    double temperatureK = waterInlet.getTemperature("K");
+    boolean steam = waterInlet.getThermoSystem().hasPhaseType("gas");
+    double thermoneutral = ElectrolyzerIVCharacteristic.thermoneutralVoltage(temperatureK, steam);
+    if (cellVoltage >= thermoneutral) {
+      return Optional.empty();
+    }
+    return Optional.of(String.format(Locale.ROOT,
+        "cell voltage %.3f V is below the thermoneutral voltage of %.3f V for %s at %.1f degC. "
+            + "The reaction then takes up heat, from current losses in the stack or from outside. "
+            + "This heat is not included in the stack power",
+        cellVoltage, thermoneutral, steam ? "steam" : "liquid water", temperatureK - 273.15));
   }
 
   /**
@@ -568,6 +633,19 @@ public class Electrolyzer extends ProcessEquipmentBaseClass {
     }
     double powerKW = stackPower / 1000.0;
     return powerKW / h2MassFlowKgPerHour;
+  }
+
+  /**
+   * Gets the higher heating value of the produced hydrogen divided by the stack power, from the most recent run. A
+   * value above 1 is only possible when heat is supplied too, see {@link #getVoltageFinding()}.
+   *
+   * @return stack efficiency on the 25 &deg;C HHV basis as a fraction, or {@code 0.0} without production
+   */
+  public double getStackEfficiencyHHV() {
+    if (hydrogenOutStream == null || stackPower <= 0.0) {
+      return 0.0;
+    }
+    return 2.0 * FARADAY_CONSTANT * V_THERMONEUTRAL * hydrogenOutStream.getFlowRate("mole/sec") / stackPower;
   }
 
   // ==========================================================================

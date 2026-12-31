@@ -2,7 +2,9 @@
 
 import copy
 import csv
+import importlib.util
 import os
+import subprocess
 import sys
 
 import pytest
@@ -173,7 +175,16 @@ def test_handoff_carries_the_origin():
 
 def test_start_values_and_origin_with_the_installed_neqsim():
     """The table of start values must agree with NeqSim, and a given value must never be left out."""
-    equipment = pytest.importorskip("neqsim").jneqsim.process.equipment
+    if importlib.util.find_spec("neqsim") is None:
+        pytest.skip("requires the installed neqsim package")
+    # The source integration tests must be free to start their own JVM with the checkout.
+    subprocess.run([sys.executable, os.path.abspath(__file__)], check=True)
+
+
+def _check_installed_start_values():
+    from neqsim import jneqsim
+
+    equipment = jneqsim.process.equipment
     for name, unit in (
         ("Separator", equipment.separator.Separator("V")),
         ("Compressor", equipment.compressor.Compressor("K")),
@@ -194,3 +205,7 @@ def test_start_values_and_origin_with_the_installed_neqsim():
     assert values == SIZE
     if hasattr(vessel, "isInternalDiameterSpecified"):
         assert origins == {}
+
+
+if __name__ == "__main__":
+    _check_installed_start_values()

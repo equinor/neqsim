@@ -232,32 +232,7 @@ public class GERG2008NH3 extends GERG2008 {
     th0i[NH3_IDX][6] = 7231.0;
     th0i[NH3_IDX][7] = 0.0;
 
-    applyIdealGasTransformation(NH3_IDX);
-  }
-
-  /**
-   * Apply the ideal gas parameter transformation for a single component.
-   *
-   * <p>
-   * Replicates the transformation from SetupGERG (n0i adjustments for reference state and Rsr scaling) for a newly
-   * added component.
-   * </p>
-   *
-   * @param idx component index to transform
-   */
-  private void applyIdealGasTransformation(int idx) {
-    double Rs = 8.31451;
-    double Rsr = Rs / RGERG;
-    double T0 = 298.15;
-    double d0 = 101.325 / RGERG / T0;
-
-    n0i[idx][3] = n0i[idx][3] - 1;
-    n0i[idx][2] = n0i[idx][2] + T0;
-    for (int j = 1; j <= 7; ++j) {
-      n0i[idx][j] = Rsr * n0i[idx][j];
-    }
-    n0i[idx][2] = n0i[idx][2] - T0;
-    n0i[idx][1] = n0i[idx][1] - Math.log(d0);
+    transformIdealGasParameters(NH3_IDX);
   }
 
   /**

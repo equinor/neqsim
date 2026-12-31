@@ -26,6 +26,8 @@ import math
 import os
 import time
 
+import psr_symbols
+
 SCHEMA = "neqsim.process_study_report.data/1"
 R_KJ_KMOL_K = 8.314462618
 DEFAULT_STD_T_C = 15.0
@@ -123,10 +125,16 @@ def class_chain(java_obj):
 
 
 def classify(chain):
-    """Map a class chain onto a coarse equipment category."""
+    """Map a class chain onto a coarse equipment category.
+
+    The category selects the calculations for a unit. The drawing symbol is a separate choice, see ``psr_symbols``.
+    """
     for simple in chain:
         if simple in ("Stream", "EquipmentStream", "VirtualStream", "NeqStream"):
             return "stream"
+    corrected = psr_symbols.class_category(chain)
+    if corrected:
+        return corrected
     for keyword, category in _CATEGORY_KEYWORDS:
         if keyword == "Stream":
             continue
@@ -204,6 +212,34 @@ def _absorber_ports(unit):
     return ins, outs
 
 
+_INLET_PHASE_GETTERS = (
+    ("gas", "getGasInStream"),
+    ("gas", "getSourGasInStream"),
+    ("liquid", "getSolventInStream"),
+    ("liquid", "getLeanAmineInStream"),
+    ("liquid", "getRichAmineInStream"),
+)
+
+
+def _inlet_phases(unit, inlet_ids, index_of, width):
+    """Phase that each inlet nozzle of an absorber or regenerator is made for, as ``{stream id: phase}``.
+
+    Args:
+        unit: Java unit operation.
+        inlet_ids: stream ids of the unit inlets; other streams are ignored.
+        index_of: function that gives the registered number of a Java stream, or None.
+        width: number of digits in a stream id.
+    """
+    phases = {}
+    for phase, getter in _INLET_PHASE_GETTERS:
+        stream = _try(unit, [getter])
+        index = index_of(stream) if stream is not None else None
+        sid = stream_number(index, width) if index is not None else None
+        if sid in inlet_ids:
+            phases.setdefault(sid, phase)
+    return phases
+
+
 def discover_topology(process):
     """Discover units and streams of a model. Returns (units, streams, areas).
 
@@ -242,6 +278,8 @@ def discover_topology(process):
                     "area": area_name,
                     "java_class": chain[0],
                     "category": category,
+                    "symbol": psr_symbols.find_symbol(chain, category),
+                    "equipment_type": psr_symbols.equipment_type(chain),
                     "_obj": unit,
                     "_ins": ins,
                     "_outs": outs,
@@ -342,6 +380,10 @@ def discover_topology(process):
                             roles.setdefault(sid, phase)
             if roles:
                 rec["outlet_phases"] = roles
+        if rec["category"] == "column":
+            inlets = _inlet_phases(unit["_obj"], rec["inlet_streams"], lambda s: reg.get(resolve(s)), width)
+            if inlets:
+                rec["inlet_phases"] = inlets
         rec["_obj"] = unit["_obj"]
         units.append(rec)
 
@@ -836,6 +878,16 @@ def unit_results(unit_rec, stream_res):
             res["duty_kw"] = sum(v for _, v in duties)
             for label, value in duties:
                 res["extras"]["%s_duty_kw" % label] = value
+        if hasattr(obj, "getReboilerDutyKW"):
+            # Amine regenerator: the model has no condenser duty, so duty_kw stays empty. The energy balance is then
+            # reported as not available instead of failing on the missing term.
+            for label, getter in (
+                ("reboiler_duty_kw", "getReboilerDutyKW"),
+                ("reboiler_temperature_c", "getReboilerTemperatureC"),
+                ("rich_loading", "getRichLoading"),
+                ("lean_loading", "getLeanLoading"),
+            ):
+                res["extras"][label] = _clean(_try(obj, [getter]))
     if category in ("compressor", "pump", "expander"):
         res["power_kw"] = _watts_to_kw(_try(obj, ["getPower"]))
     if (
@@ -871,12 +923,22 @@ def unit_results(unit_rec, stream_res):
         )
         if len(ins) == 2:
             res["duty_kw"] = _watts_to_kw(_try(obj, ["getCombustionDutyW"]))
-    if category == "compressor":
-        extras["isentropic_efficiency"] = _clean(_try(obj, ["getIsentropicEfficiency"]))
-        extras["polytropic_efficiency"] = _clean(_try(obj, ["getPolytropicEfficiency"]))
-        extras["polytropic_head_kj_kg"] = _clean(
-            _try(obj, ["getPolytropicHead"], "kJ/kg")
-        )
+    if category in ("compressor", "expander"):
+        # A compressor calculates both efficiencies. An expander uses only the one that it is specified with; the other
+        # getter still returns its default of 1, which must not be reported as a result.
+        by_path = _try(obj, ["usePolytropicCalc"]) if category == "expander" else None
+        if not by_path:
+            extras["isentropic_efficiency"] = _clean(
+                _try(obj, ["getIsentropicEfficiency"])
+            )
+        if category == "compressor" or by_path:
+            extras["polytropic_efficiency"] = _clean(
+                _try(obj, ["getPolytropicEfficiency"])
+            )
+        if category == "compressor":
+            extras["polytropic_head_kj_kg"] = _clean(
+                _try(obj, ["getPolytropicHead"], "kJ/kg")
+            )
         extras["speed_rpm"] = _clean(_try(obj, ["getSpeed"]))
         extras["pressure_ratio"] = (
             (outs[0]["p_bara"] / ins[0]["p_bara"])
@@ -997,7 +1059,7 @@ def extract_process(
             "n_components": len(components),
             "component_conflicts": list(registry.conflicts),
             "generic_symbol_units": [
-                u["tag"] for u in units if u["category"] == "other"
+                u["tag"] for u in units if psr_symbols.is_generic(u)
             ],
         },
         "cases": [{"id": case_id, "label": case_label}],
@@ -1008,7 +1070,7 @@ def extract_process(
     }
     for u in units:
         rec = {k: v for k, v in u.items() if k != "_obj"}
-        rec["generic_symbol"] = rec["category"] == "other"
+        rec["generic_symbol"] = psr_symbols.is_generic(rec)
         rec["design"], rec["design_origin"] = unit_design(u)
         rec["results"] = {case_id: unit_res[u["tag"]]}
         data["equipment"].append(rec)
