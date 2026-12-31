@@ -42,6 +42,14 @@ import neqsim.util.unit.TemperatureUnit;
  * optimization framework. Capacity constraints track power output vs rated capacity and thermal efficiency.
  * </p>
  *
+ * <p>
+ * Without a specified thermal efficiency, the power comes from a detailed cycle of air compressor, combustor and
+ * expander. The expander has an isentropic efficiency of 0.88 by default
+ * ({@link #setExpanderIsentropicEfficiency(double)}). The air compressor is ideal until
+ * {@code airCompressor.setIsentropicEfficiency(...)} is called, and the combustor has no pressure loss until
+ * {@link #setCombustorPressureLossFraction(double)} is called.
+ * </p>
+ *
  * @author asmund
  * @version $Id: $Id
  */
@@ -69,6 +77,12 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
    * (typically 2-3x stoichiometric) to limit the turbine inlet temperature.
    */
   private double excessAirFactor = 2.5;
+  /** Default isentropic efficiency of the expander, typical for an industrial gas turbine. */
+  private static final double DEFAULT_EXPANDER_EFFICIENCY = 0.88;
+  /** Isentropic efficiency of the expander in the detailed cycle; zero in a turbine saved before this field existed. */
+  private double expanderIsentropicEfficiency = DEFAULT_EXPANDER_EFFICIENCY;
+  /** Pressure loss in the combustor of the detailed cycle, as a fraction of the combustion pressure. */
+  private double combustorPressureLossFraction = 0.0;
   double expanderPower = 0.0;
   double compressorPower = 0.0;
   private double heat = 0.0;
@@ -476,6 +490,7 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
       throw new IllegalStateException("GasTurbine combustion requires a finite positive temperature estimate");
     }
     combustionProducts.setTemperature(temperatureEstimate);
+    combustionProducts.setPressure(getExpanderInletPressure());
     new ThermodynamicOperations(combustionProducts).PHflash(targetEnthalpy);
     combustionProducts.init(2);
     double enthalpyResidual = combustionProducts.getEnthalpy() - targetEnthalpy;
@@ -487,6 +502,7 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
 
     Expander expander = new Expander("expander", outStreamAir);
     expander.setOutletPressure(ThermodynamicConstantsInterface.referencePressure);
+    expander.setIsentropicEfficiency(getExpanderIsentropicEfficiency());
     expander.run(id);
 
     Cooler cooler1 = new Cooler("cooler1", expander.getOutletStream());
@@ -522,6 +538,73 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
         && Double.isFinite(power)) {
       calculatedThermalEfficiency = power / heatOfCombustion;
     }
+  }
+
+  /**
+   * Pressure of the hot gas that enters the expander.
+   *
+   * @return combustion pressure minus the combustor loss, in bara
+   * @throws IllegalStateException if the loss leaves no pressure to expand from
+   */
+  private double getExpanderInletPressure() {
+    double inletPressure = combustionpressure * (1.0 - combustorPressureLossFraction);
+    if (combustorPressureLossFraction > 0.0 && inletPressure <= ThermodynamicConstantsInterface.referencePressure) {
+      throw new IllegalStateException("GasTurbine " + getName() + ": the combustor pressure loss leaves "
+          + inletPressure + " bara before the expander, which is not above the outlet pressure");
+    }
+    return inletPressure;
+  }
+
+  /**
+   * Set the isentropic efficiency of the expander in the detailed cycle. The default is 0.88.
+   *
+   * <p>
+   * A lower efficiency gives less power and a hotter exhaust, because the work that is not recovered stays in the gas.
+   * The efficiency of the air compressor is separate: {@code airCompressor.setIsentropicEfficiency(...)}, with a
+   * default of 1.0. The value is not used when a thermal efficiency is specified.
+   * </p>
+   *
+   * @param efficiency isentropic efficiency, above 0 and up to 1
+   * @throws IllegalArgumentException if the efficiency is outside its range
+   */
+  public void setExpanderIsentropicEfficiency(double efficiency) {
+    if (!(efficiency > 0.0 && efficiency <= 1.0)) {
+      throw new IllegalArgumentException("GasTurbine " + getName()
+          + ": expander isentropic efficiency must be above 0 and up to 1, but is " + efficiency);
+    }
+    this.expanderIsentropicEfficiency = efficiency;
+  }
+
+  /**
+   * Get the isentropic efficiency of the expander in the detailed cycle.
+   *
+   * @return isentropic efficiency, above 0 and up to 1
+   */
+  public double getExpanderIsentropicEfficiency() {
+    return expanderIsentropicEfficiency > 0.0 ? expanderIsentropicEfficiency : DEFAULT_EXPANDER_EFFICIENCY;
+  }
+
+  /**
+   * Set the pressure loss in the combustor of the detailed cycle. The default is no loss.
+   *
+   * @param fraction loss as a fraction of the combustion pressure, from 0 to below 1; 0.04 is a typical value
+   * @throws IllegalArgumentException if the fraction is outside its range
+   */
+  public void setCombustorPressureLossFraction(double fraction) {
+    if (!(fraction >= 0.0 && fraction < 1.0)) {
+      throw new IllegalArgumentException("GasTurbine " + getName()
+          + ": combustor pressure loss must be a fraction from 0 to below 1, but is " + fraction);
+    }
+    this.combustorPressureLossFraction = fraction;
+  }
+
+  /**
+   * Get the pressure loss in the combustor of the detailed cycle.
+   *
+   * @return loss as a fraction of the combustion pressure
+   */
+  public double getCombustorPressureLossFraction() {
+    return combustorPressureLossFraction;
   }
 
   /**
