@@ -1,8 +1,11 @@
 package neqsim.process.equipment.util;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -122,6 +125,46 @@ class ProducedWaterDegassingSystemTest {
     assertThrows(IllegalArgumentException.class, model::build);
     model.setDissolvedGasComposition(new String[] {"water"}, new double[] {1.0});
     assertThrows(IllegalArgumentException.class, model::build);
+  }
+
+  /** Flag the reported assumed-loading outlier without changing either calculation. */
+  @Test
+  void assumedLoadingWarnsWhenMethaneExceedsHandbookScreening() {
+    ProducedWaterDegassingSystem model = model();
+    model.setWaterFlowRate(4500.0, "m3/hr");
+    model.setWaterTemperature(65.0, "C");
+    model.setInletPressure(12.0, "bara");
+    model.setDegasserPressure(1.8, "bara");
+    model.setCFUPressure(1.2, "bara");
+    model.setCaissonPressure(1.013, "bara");
+    model.setSalinity(45000.0, "ppm");
+    model.setDissolvedGasComposition(new String[] {"methane", "ethane", "propane", "CO2"},
+        new double[] {0.80, 0.08, 0.04, 0.08});
+    model.run();
+
+    assertEquals(159152.9, model.getTotalMethaneEmissionRate("kg/hr"), 0.1);
+    Map<String, Object> fixed = model.getValidationResults();
+    assertNotNull(fixed);
+    assertEquals(5.0, fixed.get("assumedGasLoadingMolPercent"));
+    assertFalse(fixed.containsKey("passesRegulatoryCriteria"));
+    List<?> warnings = (List<?>) fixed.get("warnings");
+    assertEquals(2, warnings.size());
+    assertTrue(warnings.get(0).toString().contains("Assumed 5 mol% inlet gas loading"));
+    assertTrue(warnings.get(1).toString().contains("1394179.4"));
+    assertTrue(warnings.get(1).toString().contains("6063.5"));
+    assertTrue(model.getEmissionsReport().contains(warnings.get(1).toString()));
+    assertTrue(model.getMethodComparisonReport().contains(warnings.get(1).toString()));
+    assertEquals(fixed, model.toMap().get("validation"));
+
+    model.setEquilibriumGasContact(0.05);
+    model.run();
+    assertEquals(477.9191, model.getTotalMethaneEmissionRate("kg/hr"), 0.1);
+    assertFalse(model.getMethodComparisonReport().contains("WARNINGS"));
+    assertFalse(model.toMap().containsKey("validation"));
+
+    model.useFixedGasLoading();
+    model.run();
+    assertEquals(warnings, model.getValidationResults().get("warnings"));
   }
 
   /**

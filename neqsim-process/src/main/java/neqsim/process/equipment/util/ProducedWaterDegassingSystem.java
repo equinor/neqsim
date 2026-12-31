@@ -1,7 +1,10 @@
 package neqsim.process.equipment.util;
 
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import neqsim.process.equipment.heatexchanger.Heater;
@@ -57,6 +60,8 @@ import neqsim.util.unit.TemperatureUnit;
  */
 public class ProducedWaterDegassingSystem implements Serializable {
   private static final long serialVersionUID = 1000L;
+  // Screening discrepancy trigger, independent of the laboratory GWR tolerance.
+  private static final double METHANE_HANDBOOK_WARNING_FACTOR = 5.0;
 
   private String name;
   private ProcessSystem process;
@@ -387,7 +392,7 @@ public class ProducedWaterDegassingSystem implements Serializable {
   }
 
   /**
-   * Get validation results comparing model predictions to lab data.
+   * Get loading and handbook diagnostics, plus comparisons to any supplied lab data.
    *
    * <p>
    * Returns deviation metrics for:
@@ -401,15 +406,28 @@ public class ProducedWaterDegassingSystem implements Serializable {
    * complete uncertainty assessment or evidence of regulatory compliance. Lab inputs do not tune the model.
    * </p>
    *
-   * @return map of validation metrics, or null if no lab data provided
+   * @return map of diagnostics and validation metrics, or null when neither is available
    */
   public Map<String, Object> getValidationResults() {
-    if (labGWR == null && labGasComposition == null) {
+    boolean hasLabData = labGWR != null || labGasComposition != null;
+    if (!hasLabData && !hasRun) {
       return null;
     }
-    checkRun();
+    List<String> warnings = getWarnings();
+    if (!hasLabData && warnings.isEmpty()) {
+      return null;
+    }
 
     Map<String, Object> validation = new HashMap<>();
+    if (contactGasPerWater == 0.0) {
+      validation.put("assumedGasLoadingMolPercent", 5.0);
+    }
+    if (!warnings.isEmpty()) {
+      validation.put("warnings", warnings);
+    }
+    if (!hasLabData) {
+      return validation;
+    }
 
     // Calculate model GWR
     double modelGWR = calculateModelGWR();
@@ -449,6 +467,42 @@ public class ProducedWaterDegassingSystem implements Serializable {
     validation.put("regulatoryTolerancePercent", 7.5);
 
     return validation;
+  }
+
+  /**
+   * Returns the assumed-loading and handbook-comparison warnings for an executed model.
+   *
+   * @return immutable list of warnings, empty when no screening warning applies
+   * @throws IllegalStateException if the model has not run
+   */
+  public List<String> getWarnings() {
+    checkRun();
+    List<String> warnings = new ArrayList<>();
+    if (contactGasPerWater == 0.0) {
+      warnings.add("Assumed 5 mol% inlet gas loading can substantially overstate dissolved gas emissions. "
+          + "For a gas/brine equilibrium screening, supply an explicit dry-gas/water mole ratio using "
+          + "setEquilibriumGasContact.");
+    }
+    double handbookMethane = conventionalMethaneTonnesPerYear();
+    double modeledMethane = getTotalMethaneEmissionRate("tonnes/year");
+    if (handbookMethane > 0.0 && modeledMethane > 0.0 && Math.max(modeledMethane / handbookMethane,
+        handbookMethane / modeledMethane) > METHANE_HANDBOOK_WARNING_FACTOR) {
+      warnings.add(String.format(Locale.ROOT,
+          "Modeled methane (%.1f tonnes/year) and the handbook screening estimate (%.1f tonnes/year) "
+              + "differ by more than a factor of %.0f. Check the inlet gas loading and comparison basis.",
+          modeledMethane, handbookMethane, METHANE_HANDBOOK_WARNING_FACTOR));
+    }
+    return List.copyOf(warnings);
+  }
+
+  /**
+   * Estimates annual methane from the water volume and pressure drop used in the comparison report.
+   *
+   * @return handbook methane estimate in tonnes/year
+   */
+  private double conventionalMethaneTonnesPerYear() {
+    return EmissionsCalculator.calculateConventionalCH4(waterFlowRate_kghr / 1000.0 * 8760.0,
+        inletPressure_bara - caissonPressure_bara);
   }
 
   /**
@@ -785,6 +839,7 @@ public class ProducedWaterDegassingSystem implements Serializable {
         ? String.format("    Gas contact:        %.6g mol/mol H2O (Soreide-Whitson BN 2026)%n", contactGasPerWater)
         : "    Fixed 5 mol% gas (SRK-CPA), salinity is metadata only\n");
     sb.append(String.format("    Salinity:           %.1f wt%% NaCl%n", salinity_wtpct));
+    appendWarnings(sb);
 
     sb.append("\n  EMISSIONS BY STAGE (kg/hr):\n");
     sb.append("    ─────────────────────────────────────────────────\n");
@@ -855,7 +910,7 @@ public class ProducedWaterDegassingSystem implements Serializable {
     double pressureDrop_bar = inletPressure_bara - caissonPressure_bara;
 
     // Conventional method calculations
-    double convCH4 = EmissionsCalculator.calculateConventionalCH4(annualWaterVolume_m3, pressureDrop_bar);
+    double convCH4 = conventionalMethaneTonnesPerYear();
     double convNMVOC = EmissionsCalculator.calculateConventionalNMVOC(annualWaterVolume_m3, pressureDrop_bar);
     double convCO2eq = convCH4 * EmissionsCalculator.GWP_METHANE + convNMVOC * EmissionsCalculator.GWP_NMVOC;
 
@@ -875,6 +930,7 @@ public class ProducedWaterDegassingSystem implements Serializable {
     sb.append(String.format("    Pressure drop:         %.1f bar%n", pressureDrop_bar));
     sb.append(String.format("    Handbook factors:      f_CH4=%.1f, f_nmVOC=%.1f g/m³/bar%n",
         EmissionsCalculator.HANDBOOK_F_CH4, EmissionsCalculator.HANDBOOK_F_NMVOC));
+    appendWarnings(sb);
 
     sb.append("\n  ANNUAL EMISSIONS (tonnes/year):\n");
     sb.append("    ─────────────────────────────────────────────────────────────\n");
@@ -912,6 +968,21 @@ public class ProducedWaterDegassingSystem implements Serializable {
     sb.append("\n╚════════════════════════════════════════════════════════════════╝\n");
 
     return sb.toString();
+  }
+
+  /**
+   * Appends the same screening warnings to either formatted report.
+   *
+   * @param report target report
+   */
+  private void appendWarnings(StringBuilder report) {
+    List<String> warnings = getWarnings();
+    if (!warnings.isEmpty()) {
+      report.append("\n  WARNINGS:\n");
+      for (String warning : warnings) {
+        report.append("    ").append(warning).append('\n');
+      }
+    }
   }
 
   /**
@@ -956,7 +1027,7 @@ public class ProducedWaterDegassingSystem implements Serializable {
     totals.put("CO2eq_tonnesperyear", getTotalCO2Equivalents("tonnes/year"));
     data.put("totalEmissions", totals);
 
-    // Add validation results if lab data provided
+    // Retain screening diagnostics even when laboratory data were not supplied.
     Map<String, Object> validation = getValidationResults();
     if (validation != null) {
       data.put("validation", validation);
