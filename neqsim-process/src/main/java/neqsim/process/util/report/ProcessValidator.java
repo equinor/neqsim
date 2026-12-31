@@ -18,6 +18,7 @@ import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.absorber.SimpleAmineRegenerator;
 import neqsim.process.equipment.heatexchanger.AirCooler;
 import neqsim.process.equipment.ejector.Ejector;
+import neqsim.process.equipment.electrolyzer.Electrolyzer;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.expander.Expander;
 import neqsim.process.equipment.expander.TurboExpanderCompressor;
@@ -135,6 +136,8 @@ public class ProcessValidator implements Serializable {
   public static final String SALT_NOT_IN_PHASES = "SALT_NOT_IN_PHASES";
   /** An amine or TEG is warmer than the highest normal reboiler temperature. */
   public static final String SOLVENT_DEGRADATION = "SOLVENT_DEGRADATION";
+  /** Code for an electrolyzer below the thermoneutral voltage, which needs heat that is not calculated. */
+  public static final String ELECTROLYZER_NEEDS_HEAT = "ELECTROLYZER_NEEDS_HEAT";
   /** Code for a separator that does not close its energy balance. */
   public static final String SEPARATOR_ENERGY_BALANCE = "SEPARATOR_ENERGY_BALANCE";
   /** Separators that split the feed at its own temperature. Other types have their own energy model. */
@@ -307,6 +310,7 @@ public class ProcessValidator implements Serializable {
     issues.addAll(solidFormationIssues(processSystem));
     issues.addAll(saltBalanceIssues(processSystem));
     issues.addAll(solventDegradationIssues(processSystem));
+    issues.addAll(electrolyzerVoltageIssues(processSystem));
     int issuesBeforeMassBalance = issues.size();
     checkMassBalance();
     if (issues.size() > issuesBeforeMassBalance) {
@@ -995,6 +999,24 @@ public class ProcessValidator implements Serializable {
       }
     }
     return issues;
+  }
+
+  /**
+   * Finds water electrolyzers that ran below the thermoneutral voltage.
+   *
+   * @param process solved process
+   * @return a warning for each electrolyzer that needs heat from outside
+   */
+  public static List<ValidationIssue> electrolyzerVoltageIssues(ProcessSystem process) {
+    List<ValidationIssue> found = new ArrayList<>();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (unit instanceof Electrolyzer) {
+        Electrolyzer stack = (Electrolyzer) unit;
+        stack.getVoltageFinding().ifPresent(text -> found.add(new ValidationIssue(Severity.WARNING, unit.getName(),
+            unit.getName() + ": " + text, stack.getCellVoltage(), ELECTROLYZER_NEEDS_HEAT)));
+      }
+    }
+    return found;
   }
 
   /**

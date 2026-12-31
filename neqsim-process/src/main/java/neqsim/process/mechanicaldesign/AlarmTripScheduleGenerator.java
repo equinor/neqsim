@@ -46,7 +46,12 @@ public class AlarmTripScheduleGenerator implements Serializable {
   /** Generated alarm/trip entries. */
   private List<AlarmTripEntry> entries = new ArrayList<AlarmTripEntry>();
 
-  /** Service type classification. */
+  /**
+   * Categories of measurements used in the alarm and trip schedule.
+   *
+   * @author NeqSim
+   * @version 1.0
+   */
   public enum ServiceType {
     /** Pressure measurement. */
     PRESSURE,
@@ -58,7 +63,12 @@ public class AlarmTripScheduleGenerator implements Serializable {
     FLOW
   }
 
-  /** Alarm priority classification. */
+  /**
+   * Priority categories assigned to generated alarm and trip setpoints.
+   *
+   * @author NeqSim
+   * @version 1.0
+   */
   public enum AlarmPriority {
     /** Low priority. */
     LOW,
@@ -296,15 +306,25 @@ public class AlarmTripScheduleGenerator implements Serializable {
    * @version 1.0
    */
   public static class AlarmTripEntry implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
+    /** Equipment tag name. */
     private String equipmentTag;
+    /** Tag identifying the measurement instrument. */
     private String instrumentTag;
+    /** Service type measured by the instrument. */
     private ServiceType serviceType;
+    /** Alarm limit category, such as LO or HIHI. */
     private String setpointType;
+    /** Numeric alarm or trip setpoint. */
     private double setpointValue;
+    /** Engineering unit for the setpoint. */
     private String unit;
+    /** Priority assigned to the alarm or trip. */
     private AlarmPriority priority;
+    /** Type of response associated with the setpoint. */
     private String actionType;
+    /** Human-readable purpose of the setpoint. */
     private String description;
 
     /**

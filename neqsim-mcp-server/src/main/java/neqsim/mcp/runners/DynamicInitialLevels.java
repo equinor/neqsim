@@ -23,12 +23,16 @@ import neqsim.process.processmodel.ProcessSystem;
  * @version 1.0
  */
 final class DynamicInitialLevels {
+  /** JSON property containing initial separator levels. */
   private static final String FIELD = "initialLevels";
+  /** Input-shape guidance for initial separator levels. */
   private static final String SHAPE = "Give one entry for each three-phase separator, for example "
       + "[{\"separator\": \"V-101\", \"oilLevel_m\": 1.2, \"interfaceLevel_m\": 0.6}]. Both heights are measured from "
       + "the vessel bottom.";
+  /** Properties accepted in each initial-level entry. */
   private static final List<String> KNOWN = Arrays.asList("separator", "oilLevel_m", "interfaceLevel_m");
 
+  /** Explicit initial levels indexed by separator. */
   private final Map<ThreePhaseSeparator, JsonObject> given = new LinkedHashMap<>();
 
   /**

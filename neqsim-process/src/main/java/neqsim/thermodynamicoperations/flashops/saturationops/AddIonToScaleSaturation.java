@@ -21,14 +21,22 @@ import neqsim.util.database.NeqSimDataBase;
 public class AddIonToScaleSaturation extends ConstantDutyTemperatureFlash {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
+
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(AddIonToScaleSaturation.class);
 
+  /** Relative-solubility tolerance used to determine scale saturation. */
   private static final double SATURATION_TOLERANCE = 1e-6;
+  /** Maximum number of trial ion doses. */
   private static final int MAX_DOSE_TRIALS = 36;
+
+  /** Name of the scale-forming salt to evaluate. */
   String scaleSaltName = "";
+  /** Name of the ion added to reach scale saturation. */
   String nameOfIonToBeAdded = "";
+  /** Index of the aqueous phase used for the saturation calculation. */
   private final int phaseNumber;
+  /** Tabular results from the scale-saturation calculation. */
   String[][] resultTable = null;
 
   /**

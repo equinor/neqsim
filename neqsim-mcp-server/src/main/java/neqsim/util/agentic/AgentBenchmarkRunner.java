@@ -37,6 +37,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * @version 1.0
  */
 public final class AgentBenchmarkRunner {
+  /** Logger for benchmark execution diagnostics. */
   private static final Logger logger = LogManager.getLogger(AgentBenchmarkRunner.class);
 
   /** Problems the declared description does not fully determine, with the missing input. */

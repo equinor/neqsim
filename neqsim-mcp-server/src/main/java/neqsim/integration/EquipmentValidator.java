@@ -12,10 +12,10 @@ import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.StreamInterface;
 
 /**
- * Validators for process equipment (Separator, DistillationColumn, Heater, Cooler, etc.).
+ * Validates process equipment such as separators, columns, heaters and coolers.
  *
- * <p>
  * Checks:
+ *
  * <ul>
  * <li>Feed stream(s) properly connected</li>
  * <li>Operating parameters (pressure, temperature) in valid ranges</li>

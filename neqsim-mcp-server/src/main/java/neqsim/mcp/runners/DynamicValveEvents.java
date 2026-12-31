@@ -24,9 +24,13 @@ import neqsim.process.processmodel.ProcessSystem;
  * @version 1.0
  */
 final class DynamicValveEvents {
+  /** Validated valve movements in submission order. */
   private final List<Move> moves = new ArrayList<>();
+  /** Actual opening samples keyed by valve name. */
   private final JsonObject openings = new JsonObject();
+  /** Valves whose openings are recorded. */
   private final Map<String, ThrottlingValve> valves = new LinkedHashMap<>();
+  /** Sorted integration boundaries including requested samples and event endpoints. */
   private final TreeSet<Double> grid = new TreeSet<>();
 
   /**
@@ -173,10 +177,15 @@ final class DynamicValveEvents {
    * @version 1.0
    */
   private static final class Move {
+    /** Valve controlled by this event. */
     private final ThrottlingValve valve;
+    /** Event start time in seconds. */
     private final double start;
+    /** Event end time in seconds. */
     private final double end;
+    /** Requested valve opening in percent. */
     private final double target;
+    /** Valve opening at the start of travel. */
     private double initial;
 
     /**

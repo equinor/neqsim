@@ -19,6 +19,9 @@ import java.util.List;
  */
 public final class AlarmReporter {
 
+  /**
+   * Creates an alarm reporting utility.
+   */
   private AlarmReporter() {
     // Utility class
   }

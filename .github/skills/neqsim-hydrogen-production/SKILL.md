@@ -234,7 +234,10 @@ heat substitution as evidence of current efficiency.
 
 `getCellVoltage(j, T_K) = E_rev(T) + A · log10(j / j0) + R · j`
 
-- `E_rev(T) = 1.229 V + (-0.85 mV/K) · (T - 298.15)` (Larminie & Dicks)
+- `E_rev(T) = 1.229 V + (-0.85 mV/K) · (T - 298.15)` for liquid water (Larminie & Dicks)
+- `E_rev(T) = 1.1603 V + (-0.2705 mV/K) · (T - 400)` for steam above 100 °C (JANAF), 0.978 V at 800 °C
+- `run()` refuses a fixed cell voltage below `E_rev`. Below the thermoneutral voltage (1.48 V, or 1.29 V for steam at
+  800 °C) it warns with `getVoltageFinding()`, in MCP `ELECTROLYZER_NEEDS_HEAT`: heat is needed that is not in the power
 - Tafel slope `A`, exchange current `j0`, ASR `R` are technology defaults
 - Below `j0` the model returns `E_rev` (no spurious negative overpotential)
 

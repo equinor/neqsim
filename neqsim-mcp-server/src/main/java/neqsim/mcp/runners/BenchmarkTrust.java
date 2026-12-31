@@ -30,6 +30,7 @@ import com.google.gson.JsonObject;
  */
 public final class BenchmarkTrust {
 
+  /** JSON serializer for benchmark-trust reports. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /**
@@ -243,6 +244,11 @@ public final class BenchmarkTrust {
   // Per-tool trust builders
   // ═══════════════════════════════════════════════════════════════════════════
 
+  /**
+   * Builds trust metadata for thermodynamic flash calculations.
+   *
+   * @return flash-calculation trust metadata
+   */
   private static JsonObject buildFlashTrust() {
     JsonObject trust = new JsonObject();
     trust.addProperty("maturityLevel", "VALIDATED");
@@ -293,6 +299,11 @@ public final class BenchmarkTrust {
     return trust;
   }
 
+  /**
+   * Builds trust metadata for process simulations.
+   *
+   * @return process-simulation trust metadata
+   */
   private static JsonObject buildProcessTrust() {
     JsonObject trust = new JsonObject();
     trust.addProperty("maturityLevel", "VALIDATED");
@@ -387,6 +398,11 @@ public final class BenchmarkTrust {
     return trust;
   }
 
+  /**
+   * Builds trust metadata for PVT laboratory simulations.
+   *
+   * @return PVT trust metadata
+   */
   private static JsonObject buildPVTTrust() {
     JsonObject trust = new JsonObject();
     trust.addProperty("maturityLevel", "VALIDATED");
@@ -408,6 +424,11 @@ public final class BenchmarkTrust {
     return trust;
   }
 
+  /**
+   * Builds trust metadata for flow-assurance calculations.
+   *
+   * @return flow-assurance trust metadata
+   */
   private static JsonObject buildFlowAssuranceTrust() {
     JsonObject trust = new JsonObject();
     trust.addProperty("maturityLevel", "TESTED");
@@ -431,6 +452,11 @@ public final class BenchmarkTrust {
     return trust;
   }
 
+  /**
+   * Builds trust metadata for standards-based property calculations.
+   *
+   * @return standards-calculation trust metadata
+   */
   private static JsonObject buildStandardsTrust() {
     JsonObject trust = new JsonObject();
     trust.addProperty("maturityLevel", "VALIDATED");
@@ -454,6 +480,11 @@ public final class BenchmarkTrust {
     return trust;
   }
 
+  /**
+   * Builds trust metadata for pipeline calculations.
+   *
+   * @return pipeline trust metadata
+   */
   private static JsonObject buildPipelineTrust() {
     JsonObject trust = new JsonObject();
     trust.addProperty("maturityLevel", "TESTED");
@@ -590,6 +621,11 @@ public final class BenchmarkTrust {
     return trust;
   }
 
+  /**
+   * Builds trust metadata for reservoir calculations.
+   *
+   * @return reservoir trust metadata
+   */
   private static JsonObject buildReservoirTrust() {
     JsonObject trust = new JsonObject();
     trust.addProperty("maturityLevel", "TESTED");
@@ -605,6 +641,11 @@ public final class BenchmarkTrust {
     return trust;
   }
 
+  /**
+   * Builds trust metadata for field-economics calculations.
+   *
+   * @return economics trust metadata
+   */
   private static JsonObject buildEconomicsTrust() {
     JsonObject trust = new JsonObject();
     trust.addProperty("maturityLevel", "TESTED");
@@ -626,6 +667,11 @@ public final class BenchmarkTrust {
     return trust;
   }
 
+  /**
+   * Builds trust metadata for dynamic simulations.
+   *
+   * @return dynamic-simulation trust metadata
+   */
   private static JsonObject buildDynamicTrust() {
     JsonObject trust = new JsonObject();
     trust.addProperty("maturityLevel", "EXPERIMENTAL");
@@ -641,6 +687,11 @@ public final class BenchmarkTrust {
     return trust;
   }
 
+  /**
+   * Builds trust metadata for bioprocess simulations.
+   *
+   * @return bioprocess trust metadata
+   */
   private static JsonObject buildBioprocessTrust() {
     JsonObject trust = new JsonObject();
     trust.addProperty("maturityLevel", "EXPERIMENTAL");
@@ -655,6 +706,11 @@ public final class BenchmarkTrust {
     return trust;
   }
 
+  /**
+   * Builds trust metadata for cross-validation calculations.
+   *
+   * @return cross-validation trust metadata
+   */
   private static JsonObject buildCrossValidationTrust() {
     JsonObject trust = new JsonObject();
     trust.addProperty("maturityLevel", "VALIDATED");
@@ -669,6 +725,11 @@ public final class BenchmarkTrust {
     return trust;
   }
 
+  /**
+   * Builds trust metadata for parametric studies.
+   *
+   * @return parametric-study trust metadata
+   */
   private static JsonObject buildParametricTrust() {
     JsonObject trust = new JsonObject();
     trust.addProperty("maturityLevel", "VALIDATED");
@@ -683,6 +744,11 @@ public final class BenchmarkTrust {
     return trust;
   }
 
+  /**
+   * Builds trust metadata for phase-envelope calculations.
+   *
+   * @return phase-envelope trust metadata
+   */
   private static JsonObject buildPhaseEnvelopeTrust() {
     JsonObject trust = new JsonObject();
     trust.addProperty("maturityLevel", "VALIDATED");
@@ -696,6 +762,11 @@ public final class BenchmarkTrust {
     return trust;
   }
 
+  /**
+   * Builds trust metadata for property-table calculations.
+   *
+   * @return property-table trust metadata
+   */
   private static JsonObject buildPropertyTableTrust() {
     JsonObject trust = new JsonObject();
     trust.addProperty("maturityLevel", "VALIDATED");
@@ -709,6 +780,11 @@ public final class BenchmarkTrust {
     return trust;
   }
 
+  /**
+   * Builds trust metadata for equipment-sizing calculations.
+   *
+   * @return equipment-sizing trust metadata
+   */
   private static JsonObject buildEquipmentSizingTrust() {
     JsonObject trust = new JsonObject();
     trust.addProperty("maturityLevel", "TESTED");

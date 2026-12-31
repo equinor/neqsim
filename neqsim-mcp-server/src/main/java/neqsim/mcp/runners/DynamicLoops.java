@@ -31,11 +31,17 @@ final class DynamicLoops {
   /** Largest accepted end deviation of a controlled level, as a fraction of the vessel. */
   private static final double LEVEL_TOLERANCE = 0.05;
 
+  /** Controllers indexed by tag. */
   private final Map<String, ControllerDeviceInterface> controllers;
+  /** Valves bound to controllers, indexed by loop tag. */
   private final Map<String, ThrottlingValve> valves = new LinkedHashMap<>();
+  /** Loop specifications indexed by controller tag. */
   private final Map<String, JsonObject> loops = new LinkedHashMap<>();
+  /** Consecutive fully open step counts for each loop. */
   private final Map<String, Integer> openSteps = new HashMap<>();
+  /** Longest fully open step count observed for each loop. */
   private final Map<String, Integer> longestOpen = new HashMap<>();
+  /** Whether loops were inferred rather than explicitly configured. */
   private final boolean inferred;
 
   /**

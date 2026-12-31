@@ -88,7 +88,7 @@ the audit candidates and confirm it against the P&ID; never guess a connection.
 `the cases do not share one topology` means `build(case)` changed the equipment; `BASIS-STATUS` warns while the basis
 is a draft; `BAL-NOTES` lists separator/scrubber re-flash, component-splitter and recycle-tear residuals that are
 equipment bookkeeping, not closure errors (shown with their size, never as PASS); `EQ-GENERIC-SYMBOL` lists unit
-types drawn with the generic box; long linear chains split over several sheets - tune `--max-units-per-sheet`.
+types drawn with the generic box (package units have their own labelled box and are not listed); long linear chains split over several sheets - tune `--max-units-per-sheet`.
 
 ## When to use
 

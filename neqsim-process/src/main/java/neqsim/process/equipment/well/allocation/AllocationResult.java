@@ -12,17 +12,37 @@ import java.util.Map;
  * @version 1.0
  */
 public class AllocationResult implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
+  /** Time at which this allocation result was created. */
   private final Instant timestamp;
+
+  /** Allocated oil rates by well name, in Sm3/day. */
   private final Map<String, Double> oilRates;
+
+  /** Allocated gas rates by well name, in Sm3/day. */
   private final Map<String, Double> gasRates;
+
+  /** Allocated water rates by well name, in Sm3/day. */
   private final Map<String, Double> waterRates;
+
+  /** Allocation uncertainty by well name. */
   private final Map<String, Double> uncertainties;
+
+  /** Total allocated oil rate, in Sm3/day. */
   private final double totalOilRate;
+
+  /** Total allocated gas rate, in Sm3/day. */
   private final double totalGasRate;
+
+  /** Total allocated water rate, in Sm3/day. */
   private final double totalWaterRate;
+
+  /** Relative allocation imbalance. */
   private final double allocationError;
+
+  /** Whether the allocation imbalance is below the configured balance threshold. */
   private final boolean balanced;
 
   /**

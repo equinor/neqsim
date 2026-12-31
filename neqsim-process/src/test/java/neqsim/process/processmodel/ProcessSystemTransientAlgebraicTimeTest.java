@@ -3,6 +3,7 @@ package neqsim.process.processmodel;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import neqsim.process.equipment.ProcessEquipmentBaseClass;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.util.Recycle;
 import neqsim.thermo.system.SystemSrkEos;
@@ -90,6 +91,58 @@ public class ProcessSystemTransientAlgebraicTimeTest extends neqsim.NeqSimTest {
     assertEquals(4.0, recycle.getTime(), 0.0);
     assertEquals(previousIdentifier, recycle.getCalculationIdentifier());
     assertEquals(previousOutletIdentifier, recycle.getOutletStream().getCalculationIdentifier());
+  }
+
+  /** Check physical time and accumulated mass across independent dynamic branches. */
+  @Test
+  public void semiImplicitDynamicInventoryAdvancesOncePerStep() {
+    for (boolean parallel : new boolean[] {false, true}) {
+      ProcessSystem process = new ProcessSystem();
+      process.setAutomaticInitialStateSnapshotEnabled(false);
+      process.setIntegrationMethod(ProcessSystem.IntegrationMethod.SEMI_IMPLICIT);
+      process.setTransientThreadPoolSize(4);
+      process.setParallelTransientEnabled(parallel);
+      try {
+        Inventory[] units = new Inventory[64];
+        for (int i = 0; i < units.length; i++) {
+          units[i] = new Inventory("tank" + i);
+          process.add(units[i]);
+        }
+        for (int i = 0; i < 20; i++) {
+          process.runTransient(0.25, UUID.randomUUID());
+        }
+        assertEquals(5.0, process.getTime(), 0.0);
+        for (Inventory unit : units) {
+          assertEquals(5.0, unit.getTime(), 0.0);
+          assertEquals(10.0, unit.massKg, 0.0);
+        }
+      } finally {
+        process.setParallelTransientEnabled(false);
+      }
+    }
+  }
+
+  /** Constant net inflow of 2 kg/s without equipment-specific UUID deduplication. */
+  private static final class Inventory extends ProcessEquipmentBaseClass {
+    private static final long serialVersionUID = 1L;
+    private double massKg;
+
+    Inventory(String name) {
+      super(name);
+      setCalculateSteadyState(false);
+    }
+
+    @Override
+    public void run(UUID id) {
+      setCalculationIdentifier(id);
+    }
+
+    @Override
+    public void runTransient(double dt, UUID id) {
+      massKg += 2.0 * dt;
+      increaseTime(dt);
+      setCalculationIdentifier(id);
+    }
   }
 
   private static Recycle createRecycle(double flowRate) {

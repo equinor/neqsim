@@ -76,8 +76,10 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  */
 public class FlashRunner {
 
-  /** Tells which volume a TV flash uses, because the equation of state also has one without volume correction. */
+  /** Default temperature used when the request omits a temperature, in kelvin. */
   private static final double DEFAULT_TEMPERATURE_K = 288.15;
+
+  /** Default pressure used when the request omits a pressure, in bara. */
   private static final double DEFAULT_PRESSURE_BARA = 1.01325;
 
   /** Flash types where the temperature is given, and not only a start value for the solution. */
@@ -87,14 +89,18 @@ public class FlashRunner {
   private static final List<String> NEEDS_PRESSURE = List.of("TP", "PH", "PS", "dewPointT", "bubblePointT",
       "hydrateTP");
 
+  /** Volume convention used when interpreting a TV flash result. */
   private static final String TV_VOLUME_BASIS = "volume with volume correction: mass divided by the reported density";
 
+  /** JSON serializer used for flash requests and responses. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
+  /** Flash type names accepted by the runner, including long-form aliases. */
   private static final List<String> SUPPORTED_FLASH_TYPES = Collections
       .unmodifiableList(Arrays.asList("TP", "PH", "PS", "TV", "dewPointT", "dewPointP", "bubblePointT", "bubblePointP",
           "hydrateTP", "dewPointTemperature", "dewPointPressure", "bubblePointTemperature", "bubblePointPressure"));
 
+  /** Thermodynamic model names accepted by the runner. */
   private static final List<String> SUPPORTED_MODELS = Collections
       .unmodifiableList(Arrays.asList("SRK", "PR", "CPA", "ECPA", "GERG2008", "PCSAFT", "UMRPRU"));
 
