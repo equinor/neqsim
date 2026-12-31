@@ -44,7 +44,6 @@ class AdiabaticPipeEnergyBalanceTest extends neqsim.NeqSimTest {
       assertEquals(heavy > 0.0 ? 2 : 1, inlet.getThermoSystem().getNumberOfPhases());
       AdiabaticPipe pipe = pipe(inlet);
       pipe.setOutletElevation(30.0);
-      pipe.setEnergyBalanceEnabled(true);
       pipe.run();
       StreamInterface outlet = pipe.getOutletStream();
       assertTrue(outlet.getPressure() < inlet.getPressure());
@@ -57,7 +56,6 @@ class AdiabaticPipeEnergyBalanceTest extends neqsim.NeqSimTest {
   void transientStepUsesCurrentFeedAndHonorsThermalMode() {
     Stream inlet = feed(0.0);
     AdiabaticPipe pipe = pipe(inlet);
-    pipe.setEnergyBalanceEnabled(true);
     pipe.run();
     inlet.setFlowRate(8.0, "kg/sec");
     inlet.run();
@@ -73,15 +71,15 @@ class AdiabaticPipeEnergyBalanceTest extends neqsim.NeqSimTest {
     Stream inlet = feed(0.0);
     AdiabaticPipe pipe = pipe(inlet);
     pipe.setOutletPressure(69.0);
-    pipe.setEnergyBalanceEnabled(true);
     pipe.run();
     assertEquals(69.0, pipe.getOutletStream().getPressure(), 1.0e-8);
     assertEquals(power(inlet, 0.0), power(pipe.getOutletStream(), 0.0), 0.05);
   }
 
   @Test
-  void retainsDefaultAndSpecifiedTemperatures() {
+  void retainsOptOutAndSpecifiedTemperatures() {
     AdiabaticPipe pipe = pipe(feed(0.0));
+    pipe.setEnergyBalanceEnabled(false);
     pipe.run();
     assertEquals(313.15, pipe.getOutletStream().getTemperature(), 1.0e-8);
     pipe.setEnergyBalanceEnabled(true);

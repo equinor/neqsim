@@ -1174,9 +1174,11 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
         thermoSystem = flashSeed.clone();
       }
       ThermodynamicOperations thermoOps = new ThermodynamicOperations(thermoSystem);
-      if (refineEnergy && attempt > 0) {
+      if (refineEnergy) {
+        // Request the configured accuracy on the first solve. Reserve the stricter margin for a retry.
+        double margin = attempt == 0 ? 1.0 : CONSERVATIVE_TRANSIENT_VU_SOLVER_MARGIN;
         double solverEnergyTolerance = Math.min(TRANSIENT_VU_ENERGY_TOLERANCE,
-            CONSERVATIVE_TRANSIENT_VU_SOLVER_MARGIN * limitJ / Math.max(Math.abs(specifiedEnergyJ), 1.0));
+            margin * limitJ / Math.max(Math.abs(specifiedEnergyJ), 1.0));
         thermoOps.VUflash(specifiedVolumeM3, specifiedEnergyJ, "m3", "J", warmStartInitialization,
             solverEnergyTolerance);
       } else {

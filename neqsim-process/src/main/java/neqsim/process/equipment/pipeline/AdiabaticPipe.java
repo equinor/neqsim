@@ -22,8 +22,8 @@ import neqsim.util.exception.InvalidOutputException;
  * Single-phase hydraulic pipe model.
  *
  * <p>
- * The default TP flash retains the inlet temperature unless an outlet temperature is specified. For an adiabatic
- * energy balance, call {@link #setEnergyBalanceEnabled(boolean)} with {@code true}. Pressure drop follows from
+ * The default adiabatic outlet flash conserves total energy. Call {@link #setEnergyBalanceEnabled(boolean)} with
+ * {@code false} to retain the inlet temperature unless an outlet temperature is specified. Pressure drop follows from
  * friction and elevation changes and is phase-aware: a gas phase uses the compressible general flow equation (P₁² − P₂²
  * form) while an incompressible liquid phase uses the Darcy-Weisbach equation. Both share the same Haaland friction
  * factor, giving results consistent with the Beggs and Brills single-phase limit.
@@ -94,7 +94,7 @@ public class AdiabaticPipe extends Pipeline implements neqsim.process.design.Aut
 
   double inletPressure = 0;
   boolean setTemperature = false;
-  private boolean energyBalanceEnabled;
+  private boolean energyBalanceEnabled = true;
   boolean setPressureOut = false;
   protected double temperatureOut = 270;
   protected double pressureOut = 0.0;
@@ -112,7 +112,7 @@ public class AdiabaticPipe extends Pipeline implements neqsim.process.design.Aut
   private transient boolean singlePhaseModelWarningLogged = false;
 
   /**
-   * Enables an adiabatic outlet flash after the hydraulic calculation. The default retains the historical TP flash.
+   * Enables an adiabatic outlet flash after the hydraulic calculation. Enabled by default for new pipes.
    * An explicit outlet temperature or nonadiabatic operation takes precedence. The model assumes homogeneous velocity
    * and a constant bore. It does not iterate the hydraulic pressure loss against the corrected temperature.
    *

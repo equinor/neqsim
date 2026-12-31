@@ -57,6 +57,7 @@ public class Recycle extends ProcessEquipmentBaseClass
 
   protected ArrayList<StreamInterface> streams = new ArrayList<StreamInterface>(0);
   private ArrayList<String> downstreamProperty = new ArrayList<String>(0);
+  private boolean preserveTransientInletState;
   protected int numberOfInputStreams = 0;
   protected StreamInterface mixedStream;
   StreamInterface lastIterationStream = null;
@@ -528,6 +529,26 @@ public class Recycle extends ProcessEquipmentBaseClass
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
+    evaluateReturn(id, false);
+  }
+
+  /**
+   * Enables direct transfer of an already equilibrated single inlet during transient stepping. The caller must
+   * supply a flashed inlet. Mixing or specifying downstream properties still requires the normal flash.
+   *
+   * @param enabled true to preserve the incoming phase split and enthalpy without a redundant TP flash
+   */
+  public void setPreserveTransientInletState(boolean enabled) {
+    preserveTransientInletState = enabled;
+  }
+
+  /**
+   * Evaluates the return stream and convergence diagnostics.
+   *
+   * @param id calculation identifier
+   * @param preserveInlet transfer a single unconstrained equilibrium inlet unchanged
+   */
+  private void evaluateReturn(UUID id, boolean preserveInlet) {
     componentFlowResiduals = null;
     aqueousTracerResiduals = null;
     aqueousTracerAbsoluteResiduals = null;
@@ -569,7 +590,7 @@ public class Recycle extends ProcessEquipmentBaseClass
       mixedStream.getThermoSystem().setTemperature(guessTemperature());
       testOps.PHflash(enthalpy, 0);
       // logger.info("filan temp " + mixedStream.getTemperature());
-    } else {
+    } else if (!preserveInlet || !downstreamProperty.isEmpty()) {
       setDownstreamProperties();
       testOps.TPflashForModel();
     }
@@ -636,9 +657,10 @@ public class Recycle extends ProcessEquipmentBaseClass
    * <p>
    * The same recycle object is used in both simulation modes. A steady-state {@link ProcessSystem} may call
    * {@link #run(UUID)} repeatedly until the tear stream converges. A transient process calls this method once in
-   * flowsheet order for each evaluation of an accepted physical timestep, so the previously accepted outlet state is
-   * consumed upstream before the current inlet state is published for the following evaluation. This breaks the
-   * algebraic loop without requiring the flowsheet to replace its steady-state recycle with a separate dynamic unit.
+   * flowsheet order. A consumer scheduled before this unit sees the previous return. For an explicit dynamic
+   * separator with an algebraic outlet train, evaluate the train on the start-of-step withdrawals, then this recycle,
+   * then the inlet mixer and finally the separator. This returns material and energy in the same interval without
+   * integrating the vessel twice. A purely algebraic loop without an inventory requires a separate convergence solve.
    * </p>
    *
    * <p>
@@ -660,7 +682,11 @@ public class Recycle extends ProcessEquipmentBaseClass
     try {
       accelerationMethod = AccelerationMethod.DIRECT_SUBSTITUTION;
       adaptiveAcceleration = false;
-      run(id);
+      if (preserveTransientInletState && getClass() == Recycle.class) {
+        evaluateReturn(id, true);
+      } else {
+        run(id);
+      }
     } finally {
       accelerationMethod = configuredAccelerationMethod;
       adaptiveAcceleration = configuredAdaptiveAcceleration;
@@ -1966,6 +1992,7 @@ public class Recycle extends ProcessEquipmentBaseClass
     restoreBaseTransientState(snapshot.baseState);
     streams.clear();
     streams.addAll(snapshot.streams);
+    preserveTransientInletState = snapshot.preserveTransientInletState;
     downstreamProperty = new ArrayList<String>(snapshot.downstreamProperty);
     numberOfInputStreams = snapshot.numberOfInputStreams;
     mixedStream = snapshot.mixedStream;
@@ -2050,6 +2077,7 @@ public class Recycle extends ProcessEquipmentBaseClass
     private final String stateIdentity;
     private final ProcessEquipmentTransientState baseState;
     private final ArrayList<StreamInterface> streams;
+    private final boolean preserveTransientInletState;
     private final ArrayList<String> downstreamProperty;
     private final int numberOfInputStreams;
     private final StreamInterface mixedStream;
@@ -2102,6 +2130,7 @@ public class Recycle extends ProcessEquipmentBaseClass
       stateIdentity = source.getTransientStateIdentity();
       baseState = source.captureBaseTransientState();
       streams = new ArrayList<StreamInterface>(source.streams);
+      preserveTransientInletState = source.preserveTransientInletState;
       downstreamProperty = new ArrayList<String>(source.downstreamProperty);
       numberOfInputStreams = source.numberOfInputStreams;
       mixedStream = source.mixedStream;
