@@ -225,8 +225,10 @@ inventories and initialization identity. Recovery checks connected tray componen
 publication, tries an isolated simultaneous correction from that state, and can further refine the
 component closure if product reconciliation still changes the ratio. An initial checkpoint after
 at most twenty sequential sweeps allows an earlier simultaneous correction; this intermediate
-state is only a seed and cannot be adopted without passing the same physical gates. If that
-correction fails, recovery continues with the full sequential convergence target. A provisional refinement
+state is only a seed and cannot be adopted without passing the same physical gates. When a
+simultaneous correction replaces the tray solution, its convergence report uses its own balance
+and MESH residuals. The preceding sequential sweep's inventory-growth reading belongs to the
+discarded state. If the correction fails, recovery continues with the full sequential convergence target. A provisional refinement
 checks physical qualification before attempting the tightest component target. Pumparound returns
 and draws are included on the inner control-volume basis while the outer tear is open; their
 inventories cancel when the tear converges. Ratio-constrained Newton
