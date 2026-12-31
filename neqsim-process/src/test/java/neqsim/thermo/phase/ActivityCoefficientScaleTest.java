@@ -3,6 +3,7 @@ package neqsim.thermo.phase;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -136,6 +137,7 @@ class ActivityCoefficientScaleTest {
   }
 
   /** The documented offset between the default mole fraction pH and the molal pH is log10(55.51). */
+  @Tag("slow")
   @Test
   void electrolyteCpaPHScalesDifferByTheWaterMolality() {
     SystemInterface fluid = new SystemElectrolyteCPAstatoil(298.15, 1.01325);

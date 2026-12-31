@@ -166,6 +166,7 @@ class TwoFluidPipeAnnularFlowingFrictionTest {
   }
 
   /** The solved inlet pressure of the rich gas line is within 8 per cent of OLGA, the earlier form is not. */
+  @Tag("slow")
   @Test
   void richGasLineInletPressureFollowsOlga() {
     Assertions.assertFalse(new TwoFluidPipe("default").isAnnularFlowingDensityFriction());

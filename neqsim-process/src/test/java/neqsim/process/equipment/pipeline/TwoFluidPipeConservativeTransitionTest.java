@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.lang.reflect.Field;
 import java.util.UUID;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.pipeline.twophasepipe.TwoFluidComponentTransport;
 import neqsim.process.equipment.pipeline.twophasepipe.TwoFluidSection;
@@ -40,6 +41,7 @@ class TwoFluidPipeConservativeTransitionTest {
    *
    * @throws Exception if dew-point calculation or diagnostic inventory access fails
    */
+  @Tag("slow")
   @Test
   void closedRichGasCondensesAndEvaporatesOnRefinedThermalPaths() throws Exception {
     SystemInterface template = fluid();

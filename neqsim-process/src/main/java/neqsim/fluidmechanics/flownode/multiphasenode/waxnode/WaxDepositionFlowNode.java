@@ -42,7 +42,7 @@ public class WaxDepositionFlowNode extends MultiPhaseFlowNode {
     super(system, pipe);
     this.flowNodeType = "wax deposition node";
     this.interphaseTransportCoefficient = new InterphaseStratifiedFlow(this);
-    this.fluidBoundary = new neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfercalc.nonequilibriumfluidboundary.filmmodelboundary.KrishnaStandartFilmModel(
+    this.fluidBoundary = new neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfer.nonequilibriumfluid.filmmodel.KrishnaStandartFilmModel(
         this);
   }
 

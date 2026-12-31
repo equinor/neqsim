@@ -22,6 +22,7 @@ import javax.tools.ToolProvider;
 import neqsim.NeqSimTest;
 import neqsim.thermo.system.SystemGERGwaterEos;
 import neqsim.thermo.system.SystemInterface;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -84,8 +85,9 @@ class SalesContractDocumentationTest extends NeqSimTest {
 
   /** Extract, compile, and execute the literal complete Java program published in the guide. */
   @Test
+  @Tag("documentation")
   void literalSalesContractQuickStartCompilesAndRuns() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     Path guidePath = repositoryRoot.resolve("docs/standards/sales_contracts.md");
     String guide = new String(Files.readAllBytes(guidePath), StandardCharsets.UTF_8);
 

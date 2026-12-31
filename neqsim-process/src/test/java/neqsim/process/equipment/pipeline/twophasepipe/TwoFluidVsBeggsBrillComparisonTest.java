@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -1917,6 +1918,7 @@ class TwoFluidVsBeggsBrillComparisonTest {
     assertTrue(avgHoldup >= 0 && avgHoldup <= 1, "Holdup should be between 0 and 1");
   }
 
+  @Tag("slow")
   @Test
   @DisplayName("Long pipeline with water accumulation in low spots")
   void testLongPipelineWaterAccumulation() {

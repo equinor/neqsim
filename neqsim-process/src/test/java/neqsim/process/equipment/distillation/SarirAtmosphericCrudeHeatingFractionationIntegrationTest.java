@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import neqsim.process.equipment.distillation.SarirAtmosphericFractionationCase.OperatingInputs;
@@ -25,6 +26,7 @@ public class SarirAtmosphericCrudeHeatingFractionationIntegrationTest {
       0.334647647989, 0.384225077321, 0.421408149319, 0.458591221318, 0.495774293317, 0.545351722649, 0.743661439976};
 
   /** Carry one qualified characterized state through both heaters and the atmospheric column. */
+  @Tag("slow")
   @Test
   @Timeout(value = 240, unit = TimeUnit.SECONDS)
   public void solvedHeatingOutletFeedsQualifiedFractionation() {

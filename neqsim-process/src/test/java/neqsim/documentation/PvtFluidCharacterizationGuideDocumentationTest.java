@@ -19,6 +19,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.NeqSimTest;
@@ -36,6 +37,7 @@ public class PvtFluidCharacterizationGuideDocumentationTest extends NeqSimTest {
   Path temporaryDirectory;
 
   @Test
+  @Tag("documentation")
   void guideStatesUnitsRoutesAndEngineeringBoundaries() throws Exception {
     String guide = readGuide();
     String prose = guide.replaceAll("\\s+", " ");
@@ -59,6 +61,7 @@ public class PvtFluidCharacterizationGuideDocumentationTest extends NeqSimTest {
   }
 
   @Test
+  @Tag("documentation")
   void publishedProgramCompilesAndRunsWithAssertions() throws Exception {
     Matcher fence = EXECUTABLE_JAVA.matcher(readGuide());
 
@@ -82,7 +85,7 @@ public class PvtFluidCharacterizationGuideDocumentationTest extends NeqSimTest {
   }
 
   private String readGuide() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     return new String(Files.readAllBytes(repositoryRoot.resolve(GUIDE)), StandardCharsets.UTF_8);
   }
 

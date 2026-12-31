@@ -204,7 +204,8 @@ class TPflashWetCondensateAqueousRecoveryTest {
    * @return fluid at 288.15 K and 1.01325 bara
    */
   private SystemInterface fluid(double hydrocarbonFlow, double waterRatio, boolean multiphase) {
-    SystemInterface fluid = EclipseFluidReadWrite.read("src/test/java/neqsim/thermo/util/readwrite/pa_universal.e300");
+    SystemInterface fluid = EclipseFluidReadWrite
+        .read("neqsim-process/src/test/java/neqsim/thermo/util/readwrite/pa_universal.e300");
     EclipseFluidReadWrite.addWaterToFluid(fluid, 0.5);
     double[] composition = fluid.getMolarComposition();
     for (int component = 0; component < composition.length - 1; component++) {

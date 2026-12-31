@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.pipeline.PipeBeggsAndBrills;
 import neqsim.process.equipment.reservoir.SimpleReservoir;
@@ -70,6 +71,7 @@ class FieldDevelopmentNPVTest {
    * Full field development NPV calculation matching the Colab notebook. Runs reservoir production simulation to
    * generate a production profile, then feeds it into the CashFlowEngine for NPV calculation with Norwegian taxes.
    */
+  @Tag("slow")
   @Test
   void testSubseaTiebackNPV() {
     // ========================================================================

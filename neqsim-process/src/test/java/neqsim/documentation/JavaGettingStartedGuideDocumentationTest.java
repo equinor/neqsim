@@ -19,6 +19,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -44,14 +45,15 @@ public class JavaGettingStartedGuideDocumentationTest extends neqsim.NeqSimTest 
    * @throws Exception if a documentation or source file cannot be read
    */
   @Test
+  @Tag("documentation")
   void guideMatchesStableReleaseAndCurrentApis() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/java-getting-started.md"));
     String quickstart = read(repositoryRoot.resolve("docs/quickstart/java-quickstart.md"));
     String heaterSource = read(
-        repositoryRoot.resolve("src/main/java/neqsim/process/equipment/heatexchanger/Heater.java"));
+        repositoryRoot.resolve("neqsim-process/src/main/java/neqsim/process/equipment/heatexchanger/Heater.java"));
     String compressorSource = read(
-        repositoryRoot.resolve("src/main/java/neqsim/process/equipment/compressor/Compressor.java"));
+        repositoryRoot.resolve("neqsim-process/src/main/java/neqsim/process/equipment/compressor/Compressor.java"));
 
     Matcher release = Pattern.compile("<artifactId>neqsim</artifactId>\\s*<version>(\\d+\\.\\d+\\.\\d+)</version>")
         .matcher(quickstart);
@@ -70,8 +72,9 @@ public class JavaGettingStartedGuideDocumentationTest extends neqsim.NeqSimTest 
   }
 
   @Test
+  @Tag("documentation")
   void everyJavaProgramCompilesAndRunsWithAssertions() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/java-getting-started.md"));
 
     Matcher fences = JAVA_FENCE.matcher(guide);
@@ -93,10 +96,11 @@ public class JavaGettingStartedGuideDocumentationTest extends neqsim.NeqSimTest 
    * @throws Exception if a documentation or test source cannot be read
    */
   @Test
+  @Tag("documentation")
   void documentedSeparatorTestSelectorsExist() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String separatorTestSource = read(
-        repositoryRoot.resolve("src/test/java/neqsim/process/equipment/separator/SeparatorTest.java"));
+        repositoryRoot.resolve("neqsim-process/src/test/java/neqsim/process/equipment/separator/SeparatorTest.java"));
 
     for (String relativePath : Arrays.asList("README.md", "docs/java-getting-started.md", "docs/development/BUILD.md",
         "docs/development/GETTING_STARTED_DEVELOPER.md", "docs/development/PROJECT_STRUCTURE_RECOMMENDATIONS.md")) {

@@ -19,6 +19,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -32,11 +33,13 @@ public class DensityModelsGuideDocumentationTest extends neqsim.NeqSimTest {
   Path temporaryDirectory;
 
   @Test
+  @Tag("documentation")
   void guideMatchesCurrentDensityApisAndBoundaries() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/physical_properties/density_models.md"));
-    String costaldTest = read(repositoryRoot.resolve(
-        "src/test/java/neqsim/physicalproperties/methods/liquidphysicalproperties/" + "density/CostaldTest.java"));
+    String costaldTest = read(repositoryRoot
+        .resolve("neqsim-process/src/test/java/neqsim/physicalproperties/methods/liquidphysicalproperties/"
+            + "density/CostaldTest.java"));
 
     assertNotNull(neqsim.thermo.system.SystemInterface.class.getMethod("setLiquidDensityModel", String.class));
     assertEquals(double.class,
@@ -59,8 +62,9 @@ public class DensityModelsGuideDocumentationTest extends neqsim.NeqSimTest {
   }
 
   @Test
+  @Tag("documentation")
   void publishedUsageProgramCompilesAndRunsWithAssertions() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/physical_properties/density_models.md"));
     int start = guide.indexOf("## Usage Example");
     int end = guide.indexOf("## Model Selection Guide", start);

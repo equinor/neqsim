@@ -144,8 +144,8 @@ class BarrierRegisterRunnerTest {
     }
     barriers.append("]}");
     assertError(barriers.toString(), "INVALID_INPUT");
-    assertError("{\"name\":\"" + repeat('x', 4097) + "\"}", "INVALID_INPUT");
-    assertError("{\"padding\":\"" + repeat('x', 65536) + "\"}", "REQUEST_TOO_LARGE");
+    assertError("{\"name\":\"" + "x".repeat(4097) + "\"}", "INVALID_INPUT");
+    assertError("{\"padding\":\"" + "x".repeat(65536) + "\"}", "REQUEST_TOO_LARGE");
   }
 
   /** Reports every malformed barrier value and prevents all quantitative handoffs. */
@@ -347,10 +347,4 @@ class BarrierRegisterRunnerTest {
     assertFalse(result.get("standardConformanceClaimed").getAsBoolean());
   }
 
-  /** Java 8-compatible character repetition for admission fixtures. */
-  private static String repeat(char value, int count) {
-    char[] chars = new char[count];
-    java.util.Arrays.fill(chars, value);
-    return new String(chars);
-  }
 }

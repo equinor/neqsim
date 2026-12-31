@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.reservoir.InflowPerformance;
 import neqsim.thermo.system.SystemInterface;
@@ -98,6 +99,7 @@ class FlowlineWellGroupTest {
   }
 
   /** A tall riser prevents delivery even though the wells can flow at the lower pressure bound. */
+  @Tag("slow")
   @Test
   void noOperatingPointDiscardsTrialRates() {
     FlowlineWellGroup g = group();
@@ -111,6 +113,7 @@ class FlowlineWellGroupTest {
   }
 
   /** The gas meter is independent of the liquid rate, even for a non-producing active well. */
+  @Tag("slow")
   @Test
   void fixedInjectionConservesGasAndIncreasesLowGorProduction() {
     FlowlineWellGroup g = group();

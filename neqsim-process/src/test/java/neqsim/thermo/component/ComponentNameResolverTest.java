@@ -31,6 +31,7 @@ import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.thermo.system.SystemInterface;
@@ -282,6 +283,7 @@ public class ComponentNameResolverTest {
 
   /** The component package guide must publish one complete, unit-explicit Java program. */
   @Test
+  @Tag("documentation")
   public void componentPackageGuideHasOneExecutableProgram() throws Exception {
     String guide = readComponentGuide();
 
@@ -300,6 +302,7 @@ public class ComponentNameResolverTest {
 
   /** Compiles the exact component guide fence for Java 17 and executes it with assertions enabled. */
   @Test
+  @Tag("documentation")
   public void componentPackageGuideCompilesAndRuns() throws Exception {
     Matcher fence = COMPONENT_GUIDE_JAVA.matcher(readComponentGuide());
     assertTrue(fence.find(), "Executable component example is missing");
@@ -321,7 +324,7 @@ public class ComponentNameResolverTest {
 
   /** Reads the component package guide from the repository root. */
   private String readComponentGuide() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     return new String(Files.readAllBytes(repositoryRoot.resolve(COMPONENT_GUIDE)), StandardCharsets.UTF_8)
         .replace("\r\n", "\n");
   }

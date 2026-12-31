@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.processmodel.ProcessModel;
@@ -155,6 +156,7 @@ class RealGasFannoPipeReleaseModelTest extends neqsim.NeqSimTest {
     }
   }
 
+  @Tag("slow")
   @Test
   void coupledInventoryConservesAndRefines() {
     double[] pressurePa = new double[3];

@@ -3,6 +3,7 @@ package neqsim.process.equipment.network;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -235,6 +236,7 @@ class WellNetworkJsonSolverTest {
   }
 
   /** Coupling settings reach the outer loop, and the reply shows which loop stopped the calculation. */
+  @Tag("slow")
   @Test
   void couplingSettingsControlAndExplainTheOuterLoop() {
     JsonObject network = mixedWaterCutDefinition();

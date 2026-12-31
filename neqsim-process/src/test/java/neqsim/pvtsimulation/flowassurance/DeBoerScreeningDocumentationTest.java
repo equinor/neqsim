@@ -19,6 +19,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.NeqSimTest;
@@ -42,8 +43,9 @@ public class DeBoerScreeningDocumentationTest extends NeqSimTest {
    * @throws Exception if the documentation cannot be read, compiled, loaded, or executed
    */
   @Test
+  @Tag("documentation")
   void publishedDeBoerProgramCompilesAndRunsWithAssertions() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/pvtsimulation/flowassurance/asphaltene_deboer_screening.md"));
     Matcher exactExample = EXACT_EXAMPLE.matcher(guide);
 
@@ -68,8 +70,9 @@ public class DeBoerScreeningDocumentationTest extends NeqSimTest {
    * @throws Exception if the documentation cannot be read
    */
   @Test
+  @Tag("documentation")
   void guideRetainsInputAndEngineeringBoundaries() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/pvtsimulation/flowassurance/asphaltene_deboer_screening.md"));
     String normalized = guide.replaceAll("\\s+", " ");
     String lowerGuide = normalized.toLowerCase(Locale.ROOT);

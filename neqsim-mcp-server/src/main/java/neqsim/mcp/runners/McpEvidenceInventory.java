@@ -466,7 +466,7 @@ public final class McpEvidenceInventory {
       evidenceSources = new String[] {"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/AutomationRunner.java",
           "neqsim-process/src/main/java/neqsim/process/automation/ProcessAutomation.java",
           "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/AutomationVariableWriteContractTest.java",
-          "src/test/java/neqsim/process/automation/ProcessAutomationTest.java",
+          "neqsim-process/src/test/java/neqsim/process/automation/ProcessAutomationTest.java",
           "neqsim-mcp-server/tests/protocol/test_simulation_variable_write_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/SIMULATION_VARIABLE_WRITE_CONTRACT.md"};
@@ -477,7 +477,7 @@ public final class McpEvidenceInventory {
       evidenceSources = new String[] {"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/AutomationRunner.java",
           "neqsim-process/src/main/java/neqsim/process/processmodel/lifecycle/ProcessSystemState.java",
           "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/McpRunnerContractTest.java",
-          "src/test/java/neqsim/process/processmodel/lifecycle/ProcessSystemStateTest.java",
+          "neqsim-process/src/test/java/neqsim/process/processmodel/lifecycle/ProcessSystemStateTest.java",
           "neqsim-mcp-server/tests/protocol/test_simulation_state_snapshot_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/SIMULATION_STATE_SNAPSHOT_CONTRACT.md"};
@@ -488,7 +488,7 @@ public final class McpEvidenceInventory {
       evidenceSources = new String[] {"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/AutomationRunner.java",
           "neqsim-process/src/main/java/neqsim/process/processmodel/lifecycle/ProcessSystemState.java",
           "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/McpRunnerContractTest.java",
-          "src/test/java/neqsim/process/processmodel/lifecycle/ProcessSystemStateTest.java",
+          "neqsim-process/src/test/java/neqsim/process/processmodel/lifecycle/ProcessSystemStateTest.java",
           "neqsim-mcp-server/tests/protocol/test_simulation_state_snapshot_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/SIMULATION_STATE_SNAPSHOT_CONTRACT.md"};
@@ -692,7 +692,7 @@ public final class McpEvidenceInventory {
     case "designUtilities":
       benchmarkApplicability = "NOT_APPLICABLE_CANONICAL_UTILITY_DESIGN_SCREENING_SOFTWARE_CONTRACT";
       evidenceSources = new String[] {"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/UtilityDesignRunner.java",
-          "src/test/java/neqsim/process/util/utilitydesign/UtilityComponentsTest.java",
+          "neqsim-process/src/test/java/neqsim/process/util/utilitydesign/UtilityComponentsTest.java",
           "neqsim-mcp-server/src/main/java/neqsim/mcp/server/NeqSimTools.java",
           "neqsim-mcp-server/tests/protocol/test_utility_design_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
@@ -705,7 +705,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/src/main/java/neqsim/mcp/runners/NorsokS001Clause10ReviewRunner.java",
           "neqsim-process/src/main/java/neqsim/process/safety/processsafetysystem/ProcessSafetySystemReviewEngine.java",
           "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/NorsokS001Clause10ReviewRunnerTest.java",
-          "src/test/java/neqsim/process/safety/processsafetysystem/ProcessSafetySystemReviewEngineTest.java",
+          "neqsim-process/src/test/java/neqsim/process/safety/processsafetysystem/ProcessSafetySystemReviewEngineTest.java",
           "neqsim-mcp-server/src/main/java/neqsim/mcp/server/NeqSimTools.java",
           "neqsim-mcp-server/tests/protocol/test_norsok_s001_clause10_review_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
@@ -729,7 +729,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/src/main/java/neqsim/mcp/runners/SafetySystemPerformanceRunner.java",
           "neqsim-process/src/main/java/neqsim/process/safety/barrier/SafetySystemPerformanceAnalyzer.java",
           "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/SafetySystemPerformanceRunnerTest.java",
-          "src/test/java/neqsim/process/safety/barrier/SafetySystemPerformanceAnalyzerTest.java",
+          "neqsim-process/src/test/java/neqsim/process/safety/barrier/SafetySystemPerformanceAnalyzerTest.java",
           "neqsim-mcp-server/src/main/java/neqsim/mcp/server/NeqSimTools.java",
           "neqsim-mcp-server/tests/protocol/test_safety_system_performance_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",

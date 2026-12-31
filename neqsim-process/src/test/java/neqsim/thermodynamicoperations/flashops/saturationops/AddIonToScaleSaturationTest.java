@@ -2,6 +2,7 @@ package neqsim.thermodynamicoperations.flashops.saturationops;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -23,6 +24,7 @@ class AddIonToScaleSaturationTest {
    *
    * @throws IsNaNException if the saturation operation fails
    */
+  @Tag("slow")
   @Test
   void addsIronInUndersaturatedSideriteBrine() throws IsNaNException {
     SystemInterface brine = new SystemElectrolyteCPAstatoil(298.15, 10.0);

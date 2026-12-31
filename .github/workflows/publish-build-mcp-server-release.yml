@@ -45,6 +45,7 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
+          cache-read-only: true
 
       # Package an inventory that matches this commit; the generator is stdlib-only.
       - name: Regenerate engineering capability inventory for this commit
@@ -73,13 +74,13 @@ jobs:
         run: |
           mvn -B -ntp -Pserver clean package -Dneqsim.version="$VERSION" \
             -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
-          for jar in "target/neqsim-process-$VERSION.jar" \
+          for jar in "neqsim-process/target/neqsim-process-$VERSION.jar" \
                      "neqsim-distribution/target/neqsim-$VERSION.jar" \
                      "neqsim-distribution/target/neqsim-$VERSION-shaded.jar"; do
             unzip -tq "$jar"
             unzip -p "$jar" neqsim/thermo/system/SystemSrkEos.class > "$jar.class"
             test -s "$jar.class"
-            cmp "target/neqsim-process-$VERSION.jar.class" "$jar.class"
+            cmp "neqsim-process/target/neqsim-process-$VERSION.jar.class" "$jar.class"
           done
 
       - name: Verify the packaged engineering capability inventory

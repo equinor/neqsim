@@ -30,6 +30,7 @@ import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -153,8 +154,9 @@ class TEGDehydrationTutorialTest extends NeqSimTest {
 
   /** Extract, compile, and execute the literal complete Java program published in the tutorial. */
   @Test
+  @Tag("documentation")
   void literalTegEquilibriumScreeningCompilesAndRuns() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     Path guidePath = repositoryRoot.resolve("docs/tutorials/teg_dehydration_tutorial.md");
     String guide = new String(Files.readAllBytes(guidePath), StandardCharsets.UTF_8);
 

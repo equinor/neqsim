@@ -296,6 +296,7 @@ class PTPhaseEnvelopeContinuityTest extends neqsim.NeqSimTest {
    *
    * @throws IOException if the composition resource cannot be read
    */
+  @Tag("slow")
   @Test
   void testUmrPruMulticomponentEnvelopeIsContinuous() throws IOException {
     SystemInterface fluid = new SystemUMRPRUMCEos(T_K, P_BARA);

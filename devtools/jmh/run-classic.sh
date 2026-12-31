@@ -11,7 +11,7 @@ for artifact in org.openjdk.jmh:jmh-core:1.37 org.openjdk.jmh:jmh-generator-annp
   net.sf.jopt-simple:jopt-simple:5.0.4 org.apache.commons:commons-math3:3.6.1; do
   "${mvn[@]}" dependency:copy -Dartifact="$artifact" -DoutputDirectory="$out"
 done
-cp="$out:$out/*:target/classes:$(cat "$out/cp")"
+cp="$out:$out/*:neqsim-process/target/classes:$(cat "$out/cp")"
 "$JAVA_HOME/bin/javac" --release 17 -cp "$cp" -d "$out" \
   -processor org.openjdk.jmh.generators.BenchmarkProcessor "$src"
 "$JAVA_HOME/bin/java" -cp "$cp" org.openjdk.jmh.Main ClassicMixingBenchmark \

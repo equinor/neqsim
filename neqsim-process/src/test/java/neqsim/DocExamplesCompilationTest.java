@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.ToDoubleFunction;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import neqsim.fluidmechanics.flowsolver.AxialDispersionBoundaryCondition;
@@ -877,6 +878,7 @@ public class DocExamplesCompilationTest {
    *
    * @throws Exception if the EOS scale-potential calculation fails
    */
+  @Tag("slow")
   @Test
   public void testScalePredictionApiDocExamples() throws Exception {
     ScalePredictionCalculator calc = new ScalePredictionCalculator();
@@ -2446,7 +2448,7 @@ public class DocExamplesCompilationTest {
   @Test
   void testMercuryDistributionStudyExample() {
     SystemInterface e300Fluid = neqsim.thermo.util.readwrite.EclipseFluidReadWrite
-        .read("src/test/java/neqsim/thermo/util/readwrite/fluid1.e300");
+        .read("neqsim-process/src/test/java/neqsim/thermo/util/readwrite/fluid1.e300");
     SystemInterface fluid = neqsim.thermo.util.mercury.MercuryFluidConverter.toUmrPruMc(e300Fluid, 100.0, "ug/Sm3");
 
     ProcessSystem process = new ProcessSystem();

@@ -458,6 +458,7 @@ class ChemistryRunnerTest {
   /**
    * NeqSim-Colab issue 805: calcite in four waters. The range is from PHREEQC with phreeqc.dat and pitzer.dat.
    */
+  @Tag("slow")
   @Test
   void calciteFollowsPhreeqc() {
     Object[][] waters = {{298.15, 0.05, 0.002, 0.002, 2.0, 3.0, 0.05, 0.07},

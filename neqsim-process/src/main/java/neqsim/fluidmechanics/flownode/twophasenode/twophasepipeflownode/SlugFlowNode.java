@@ -64,7 +64,7 @@ public class SlugFlowNode extends TwoPhaseFlowNode {
     super(system, pipe);
     this.flowNodeType = "slug";
     this.interphaseTransportCoefficient = new InterphaseSlugFlow(this);
-    this.fluidBoundary = new neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfercalc.nonequilibriumfluidboundary.filmmodelboundary.KrishnaStandartFilmModel(
+    this.fluidBoundary = new neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfer.nonequilibriumfluid.filmmodel.KrishnaStandartFilmModel(
         this);
   }
 
@@ -79,7 +79,7 @@ public class SlugFlowNode extends TwoPhaseFlowNode {
     super(system, pipe);
     this.flowNodeType = "slug";
     this.interphaseTransportCoefficient = new InterphaseSlugFlow(this);
-    this.fluidBoundary = new neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfercalc.nonequilibriumfluidboundary.filmmodelboundary.KrishnaStandartFilmModel(
+    this.fluidBoundary = new neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfer.nonequilibriumfluid.filmmodel.KrishnaStandartFilmModel(
         this);
   }
 

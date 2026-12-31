@@ -20,6 +20,7 @@ import java.util.UUID;
 import java.util.function.DoubleSupplier;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.capacity.CapacityConstraint;
 import neqsim.process.equipment.capacity.CapacityConstraint.ConstraintSeverity;
@@ -646,6 +647,7 @@ public class FieldToFacilityOptimizationAcceptanceTest {
    * Verify independent early- and late-life field definitions retain complete multi-slice evidence and expose a
    * separator-to-shared-power bottleneck migration without carrying mutable model state between periods.
    */
+  @Tag("slow")
   @Test
   void evaluatesIndependentLifecyclePeriodsWithMovingHostBottlenecks() {
     assertThrows(IllegalArgumentException.class,

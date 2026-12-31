@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
@@ -50,6 +51,7 @@ class PipelineDryingStudyTest {
   }
 
   /** Twice the gas flow dries in about half the time. */
+  @Tag("slow")
   @Test
   void dryingTimeFollowsTheGasFlow() {
     double[] time = new double[2];

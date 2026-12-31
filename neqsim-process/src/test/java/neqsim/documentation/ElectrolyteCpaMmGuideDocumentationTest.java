@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.Collections;
 import java.util.List;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.phase.PhaseElectrolyteCPAMM;
 import neqsim.thermo.phase.PhaseInterface;
@@ -23,6 +24,7 @@ public class ElectrolyteCpaMmGuideDocumentationTest extends neqsim.NeqSimTest {
    * @throws Exception if the page cannot be read
    */
   @Test
+  @Tag("documentation")
   void pageHoldsTheTestedExamples() throws Exception {
     String page = new String(Files.readAllBytes(Paths.get("docs", "thermo", "electrolyte_cpa_mm.md")),
         StandardCharsets.UTF_8);

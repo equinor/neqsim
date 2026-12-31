@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.safety.release.ReleaseFlowResult.Station;
 import neqsim.thermo.system.SystemInterface;
@@ -30,6 +31,7 @@ class HomogeneousEquilibriumRichardsonBenchmarkTest extends neqsim.NeqSimTest {
    *
    * @throws Exception when the retained dataset or generated receipts cannot be read or written
    */
+  @Tag("slow")
   @Test
   void publishedWellMixedSeriesRetainsIndependentMulticomponentEvidence() throws Exception {
     List<Benchmark> benchmarks = Benchmark.readAll();
@@ -212,7 +214,7 @@ class HomogeneousEquilibriumRichardsonBenchmarkTest extends neqsim.NeqSimTest {
      * @throws Exception when the retained dataset cannot be read
      */
     private static List<Benchmark> readAll() throws Exception {
-      Path path = Paths.get("src", "test", "resources", "neqsim", "process", "safety", "release",
+      Path path = Paths.get("neqsim-process", "src", "test", "resources", "neqsim", "process", "safety", "release",
           "richardson-natural-gas-propane-2006.csv");
       List<String> lines = Files.readAllLines(path, StandardCharsets.UTF_8);
       assertTrue(lines.get(0).contains("publishedHemDischargeCoefficient"));

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import neqsim.process.equipment.distillation.SarirAtmosphericFractionationCase.OperatingInputs;
@@ -53,6 +54,7 @@ public class SarirAtmosphericSideStripperContactScreenTest {
   }
 
   /** Qualify both published side-stripper rows on explicit single equilibrium contacts. */
+  @Tag("slow")
   @Test
   @Timeout(value = 240, unit = TimeUnit.SECONDS)
   public void publishedSideStripperRowsProduceClosedEquilibriumContacts() {
@@ -66,6 +68,7 @@ public class SarirAtmosphericSideStripperContactScreenTest {
   }
 
   /** Convergence and closed contacts do not qualify an inverted kerosene/diesel boiling order. */
+  @Tag("slow")
   @Test
   @Timeout(value = 240, unit = TimeUnit.SECONDS)
   public void rigorouslyConvergedUnorderedProductsFailClosed() {
@@ -137,6 +140,7 @@ public class SarirAtmosphericSideStripperContactScreenTest {
   }
 
   /** A qualified column with explicitly invalid zero-flow side draws must remain inadmissible. */
+  @Tag("slow")
   @Test
   @Timeout(value = 240, unit = TimeUnit.SECONDS)
   public void rigorouslyConvergedDrySideDrawsFailClosed() {

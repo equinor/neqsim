@@ -101,6 +101,7 @@ class KClCO2Kamps2007LoadingTrendAssessmentTest {
    *
    * @throws Exception if the source fixture cannot be read
    */
+  @Tag("slow")
   @Test
   void concentratedKclRetainsAqueousIonsDuringWaterInventoryIteration() throws Exception {
     KClCO2Kamps2007IndependentTransferAssessmentTest.SourcePoint point = KClCO2Kamps2007IndependentTransferAssessmentTest

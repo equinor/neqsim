@@ -23,6 +23,7 @@ import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.thermo.system.SystemInterface;
@@ -39,6 +40,7 @@ class ThermodynamicExtensionGuideDocumentationTest {
   Path temporaryDirectory;
 
   @Test
+  @Tag("documentation")
   void completeJavaExamplesCompileAndPassTheirDocumentedTests() throws Exception {
     String markdown = new String(Files.readAllBytes(Paths.get("docs/development/extending_thermodynamic_models.md")),
         StandardCharsets.UTF_8);

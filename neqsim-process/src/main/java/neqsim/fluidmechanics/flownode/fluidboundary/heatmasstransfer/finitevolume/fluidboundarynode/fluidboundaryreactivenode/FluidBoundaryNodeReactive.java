@@ -1,0 +1,33 @@
+/*
+ * FluidBoundaryNodeReactive.java
+ *
+ * Created on 8. august 2001, 14:50
+ */
+
+package neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfer.finitevolume.fluidboundarynode.fluidboundaryreactivenode;
+
+import neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfer.finitevolume.fluidboundarynode.FluidBoundaryNode;
+import neqsim.thermo.system.SystemInterface;
+
+/**
+ * FluidBoundaryNodeReactive class.
+ *
+ * @author esol
+ * @version $Id: $Id
+ */
+public class FluidBoundaryNodeReactive extends FluidBoundaryNode {
+  /**
+   * Constructor for FluidBoundaryNodeReactive.
+   */
+  public FluidBoundaryNodeReactive() {
+  }
+
+  /**
+   * Constructor for FluidBoundaryNodeReactive.
+   *
+   * @param system a {@link neqsim.thermo.system.SystemInterface} object
+   */
+  public FluidBoundaryNodeReactive(SystemInterface system) {
+    super(system);
+  }
+}

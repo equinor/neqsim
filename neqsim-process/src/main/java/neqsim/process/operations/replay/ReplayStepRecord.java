@@ -104,8 +104,7 @@ public class ReplayStepRecord implements Serializable {
   void putOutput(String tag, double predictedValue, double measuredValue) {
     predicted.put(tag, predictedValue);
     measured.put(tag, measuredValue);
-    double residual = ReplayBinding.isFinite(predictedValue) && ReplayBinding.isFinite(measuredValue)
-        ? predictedValue - measuredValue
+    double residual = Double.isFinite(predictedValue) && Double.isFinite(measuredValue) ? predictedValue - measuredValue
         : Double.NaN;
     residuals.put(tag, residual);
   }

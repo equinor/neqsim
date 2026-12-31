@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import com.google.gson.Gson;
@@ -107,6 +108,7 @@ public class CompressorAutomationWorkflowTest {
    *
    * @throws IOException if actual artifacts cannot be written or read
    */
+  @Tag("slow")
   @Test
   void workflowConsumesCanonicalRevisionAndWritesStrictNativeEvidence() throws IOException {
     Design design = CompressorAutomationWorkflow.designFromJson("{\"feedFlowKgPerSecond\":6.0}");
@@ -173,6 +175,7 @@ public class CompressorAutomationWorkflowTest {
    *
    * @throws IOException if actual artifacts cannot be written or read
    */
+  @Tag("slow")
   @Test
   @SuppressWarnings("unchecked")
   void integratedBlockedOutletStudyRetainsPhysicalAndTraceableEvidence() throws IOException {
@@ -238,6 +241,7 @@ public class CompressorAutomationWorkflowTest {
    *
    * @throws IOException if actual artifacts cannot be written or read
    */
+  @Tag("slow")
   @Test
   void explicitAcceptancePolicyProducesTraceableFailWithoutChangingPhysics() throws IOException {
     Design design = new Design();

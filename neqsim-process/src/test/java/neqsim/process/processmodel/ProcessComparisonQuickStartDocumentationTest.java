@@ -17,6 +17,7 @@ import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.NeqSimTest;
@@ -41,6 +42,7 @@ class ProcessComparisonQuickStartDocumentationTest extends NeqSimTest {
    * @throws Exception if the guide, compiler, or example invocation fails
    */
   @Test
+  @Tag("documentation")
   void literalProcessComparisonExampleCompilesAndRuns() throws Exception {
     String source = markedExampleSource(QUICK_START_MARKER, "ProcessComparisonQuickStart");
     assertFalse(source.contains("System.out"));

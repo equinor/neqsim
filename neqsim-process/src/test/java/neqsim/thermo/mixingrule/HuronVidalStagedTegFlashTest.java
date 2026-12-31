@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvFileSource;
 import neqsim.thermo.ThermodynamicModelTest;
@@ -35,6 +36,7 @@ class HuronVidalStagedTegFlashTest {
    * @param waterLiquid water liquid mole fraction defining the calibration coordinate
    * @param glycolGas independently predicted TEG vapor mole fraction
    */
+  @Tag("slow")
   @ParameterizedTest
   @CsvFileSource(resources = "/neqsim/thermo/mixingrule/pr-hv-water-fit/teg-flash-tielines.csv", numLinesToSkip = 1)
   void completeFlashesPreserveIndependentEndpoints(double temperature, double pressure, double waterLiquid,
