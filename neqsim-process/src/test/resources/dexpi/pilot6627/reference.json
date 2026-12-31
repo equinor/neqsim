@@ -1,0 +1,77 @@
+{
+  "revision": "A",
+  "source": "compression-A.xml",
+  "basis": "Synthetic concept only. All geometry assumed. Port positions in metres, independent of drawing coordinates. Straight spans are lower bounds, not hydraulic lengths.",
+  "feed": {
+    "temperature_K": 303.15,
+    "pressure_bara": 40,
+    "massFlow_kg_s": 10,
+    "moleFractions": {
+      "methane": 0.95,
+      "ethane": 0.04,
+      "water": 0.01
+    },
+    "eos": "SRK",
+    "multiphase": true
+  },
+  "compressor": {
+    "discharge_bara": 75,
+    "isentropicEfficiency": 0.78
+  },
+  "cooler": {
+    "outlet_K": 308.15
+  },
+  "envelopeXYZ_m": {
+    "eq1": [
+      2,
+      2,
+      5
+    ],
+    "eq2": [
+      4,
+      2,
+      2
+    ],
+    "eq3": [
+      4,
+      4,
+      3
+    ]
+  },
+  "portsXYZ_m": {
+    "vGas": [
+      2,
+      0,
+      3
+    ],
+    "kIn": [
+      6,
+      0,
+      3
+    ],
+    "kOut": [
+      10,
+      0,
+      3
+    ],
+    "eIn": [
+      14,
+      0,
+      3
+    ]
+  },
+  "move": {
+    "equipment": "eq2",
+    "deltaXYZ_m": [
+      0,
+      3,
+      0
+    ]
+  },
+  "check": {
+    "method": "3-4-5 right triangle for both lines",
+    "baselineSpan_m": 4,
+    "movedSpan_m": 5,
+    "absoluteTolerance_m": 1e-9
+  }
+}

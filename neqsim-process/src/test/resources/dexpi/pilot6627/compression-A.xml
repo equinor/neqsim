@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PlantModel>
+  <!-- Synthetic compression pilot, revision A. Feed, liquid drain and product are boundary ports. -->
+  <Equipment ID="eq1" TagName="V-101" ComponentClass="Separator">
+    <Nozzle ID="vFeed" ComponentClass="Nozzle"/>
+    <Nozzle ID="vGas" ComponentClass="Nozzle"/>
+    <Nozzle ID="vLiquid" ComponentClass="Nozzle"/>
+  </Equipment>
+  <Equipment ID="eq2" TagName="K-101" ComponentClass="CentrifugalCompressor">
+    <Nozzle ID="kIn" ComponentClass="Nozzle"/>
+    <Nozzle ID="kOut" ComponentClass="Nozzle"/>
+  </Equipment>
+  <Equipment ID="eq3" TagName="E-101" ComponentClass="AirCoolingSystem">
+    <Nozzle ID="eIn" ComponentClass="Nozzle"/>
+    <Nozzle ID="eProduct" ComponentClass="Nozzle"/>
+  </Equipment>
+  <PipingNetworkSystem ID="gas">
+    <PipingNetworkSegment ID="L-101">
+      <Connection FromID="vGas" ToID="kIn"/>
+    </PipingNetworkSegment>
+    <PipingNetworkSegment ID="L-102">
+      <Connection FromID="kOut" ToID="eIn"/>
+    </PipingNetworkSegment>
+  </PipingNetworkSystem>
+</PlantModel>
