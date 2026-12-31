@@ -78,6 +78,8 @@ def _equipment(data):
             row = _pick(r, EQUIPMENT_KEYS)
             if r.get("extras"):
                 row["extras"] = dict(r["extras"])
+            if r.get("value_origin"):
+                row["value_origin"] = dict(r["value_origin"])
             by_case[case["id"]] = row
         out.append(
             {
@@ -88,6 +90,7 @@ def _equipment(data):
                 "inlet_streams": list(e.get("inlet_streams", [])),
                 "outlet_streams": list(e.get("outlet_streams", [])),
                 "design": dict(e.get("design") or {}),
+                "design_origin": dict(e.get("design_origin") or {}),
                 "by_case": by_case,
             }
         )

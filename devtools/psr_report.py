@@ -23,6 +23,7 @@ import textwrap
 import psr_balances
 import psr_basis
 import psr_connectivity
+import psr_extract
 from docx import Document
 from docx.enum.section import WD_ORIENT, WD_SECTION
 from docx.enum.table import WD_TABLE_ALIGNMENT
@@ -152,6 +153,25 @@ def significant(value, digits):
         return "0"
     decimals = max(0, digits - 1 - int(math.floor(math.log10(abs(value)))))
     return "%.*f" % (decimals, value)
+
+
+def _value_with_origin(value, origin, sig):
+    """Table text of a size or speed; ``origin`` is its entry from ``psr_extract.separate_start_values`` or None."""
+    status = (origin or {}).get("status")
+    if status == psr_extract.NOT_GIVEN:
+        return "not given"
+    text = fmt_value(value, sig)
+    return text + " (unconfirmed)" if status == psr_extract.UNCONFIRMED else text
+
+
+def _values_with_origin(values, origins, sig):
+    """List ``key=value`` texts, with the values that were not given last."""
+    origins = origins or {}
+    keys = list(values or {}) + [k for k in origins if k not in (values or {})]
+    return [
+        "%s=%s" % (k, _value_with_origin((values or {}).get(k), origins.get(k), sig))
+        for k in keys
+    ]
 
 
 class Resolver:
@@ -1228,7 +1248,11 @@ class ReportBuilder:
                             fmt_value(ex.get("pressure_ratio"), 4),
                             fmt_value(r.get("power_kw"), 5),
                             fmt_value(ex.get("polytropic_efficiency"), 3),
-                            fmt_value(ex.get("speed_rpm"), 4),
+                            _value_with_origin(
+                                ex.get("speed_rpm"),
+                                (r.get("value_origin") or {}).get("speed_rpm"),
+                                4,
+                            ),
                         ]
                     )
             return header, rows
@@ -1586,6 +1610,37 @@ class ReportBuilder:
             self.P("[%d] %s" % (i, ref))
 
     # ── appendices ──
+    def _start_value_table(self):
+        """List the sizes and speeds that nobody chose, so that a reader has one place to check them."""
+        entries = psr_extract.start_value_rows(self.data)
+        if not entries:
+            return
+        self.P("Sizes and speeds that are not confirmed as engineering choices", bold=True)
+        self.P(
+            "NeqSim gives a new unit a start value for its size or speed. 'Not given' means that nobody replaced it; the value "
+            "is therefore left out of this report. 'Unconfirmed' means that the value equals the start value and the model does "
+            "not record whether it was given on purpose. Neither may be compared with a data sheet before it is confirmed."
+        )
+        rows = []
+        for entry in entries:
+            label, unit = psr_extract.VALUE_LABELS[entry["key"]]
+            rows.append(
+                [
+                    entry["tag"],
+                    label,
+                    " ".join(entry["cases"]) or "all",
+                    "not given" if entry["status"] == psr_extract.NOT_GIVEN else "unconfirmed",
+                    "%g %s" % (entry["start_value"], unit),
+                ]
+            )
+        self.table(
+            ["Tag", "Quantity", "Case", "Status", "Start value in NeqSim"],
+            rows,
+            caption="Sizes and speeds not confirmed as engineering choices",
+            font=7,
+            align=["left"] * 5,
+        )
+
     def appendices(self):
         data, cs = self.data, self.cases
         comps = [c["name"] for c in data["components"]]
@@ -1595,8 +1650,7 @@ class ReportBuilder:
         rows = []
         for u in data["equipment"]:
             des = ", ".join(
-                "%s=%s" % (k, fmt_value(v, 3))
-                for k, v in (u.get("design") or {}).items()
+                _values_with_origin(u.get("design"), u.get("design_origin"), 3)
             )
             rows.append(
                 [
@@ -1638,7 +1692,7 @@ class ReportBuilder:
                         fmt_value(r.get("duty_kw"), 5),
                         fmt_value(r.get("power_kw"), 5),
                         fmt_value(r.get("dp_bar"), 4),
-                        "; ".join("%s=%s" % (k, fmt_value(v, 4)) for k, v in ex.items())
+                        "; ".join(_values_with_origin(ex, r.get("value_origin"), 4))
                         or "-",
                     ]
                 )
@@ -1650,6 +1704,7 @@ class ReportBuilder:
             widths=[52, 14, 28, 32, 24, 160],
             align=["left", "left", "right", "right", "right", "left"],
         )
+        self._start_value_table()
         self.H("Appendix B Stream tables", 1)
         idle = psr_basis.documented_zero_flows(self.basis, data["streams"], cs)
         for (sid, case), (state, reason) in idle.items():
