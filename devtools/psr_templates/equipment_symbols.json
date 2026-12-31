@@ -1,0 +1,1232 @@
+{
+  "schema": "neqsim.equipment_symbols/1",
+  "source": "neqsim.process.processmodel.diagram.DrawioSymbolClassifier",
+  "classes": {
+    "AbsorptionColumn": {
+      "role": "EQUIPMENT",
+      "symbol": "column_packed",
+      "description": "Absorber"
+    },
+    "AdiabaticPipe": {
+      "role": "EQUIPMENT",
+      "symbol": "pipeline",
+      "description": "Pipeline"
+    },
+    "AdiabaticTwoPhasePipe": {
+      "role": "EQUIPMENT",
+      "symbol": "pipeline",
+      "description": "Pipeline"
+    },
+    "Adjuster": {
+      "role": "LOGIC",
+      "description": "Calculation block"
+    },
+    "AdsorptionBed": {
+      "role": "EQUIPMENT",
+      "symbol": "adsorber_bed",
+      "description": "Adsorber"
+    },
+    "AirCooler": {
+      "role": "EQUIPMENT",
+      "symbol": "air_cooler",
+      "description": "Air cooler"
+    },
+    "AmmoniaSynthesisReactor": {
+      "role": "EQUIPMENT",
+      "symbol": "reactor_fixed_bed",
+      "description": "Reactor"
+    },
+    "AnaerobicDigester": {
+      "role": "EQUIPMENT",
+      "symbol": "reactor_stirred",
+      "description": "Stirred reactor"
+    },
+    "AnnularLeakagePath": {
+      "role": "NOT_DRAWN",
+      "description": "Analysis object"
+    },
+    "AntiSurgeCalculator": {
+      "role": "LOGIC",
+      "description": "Calculation block"
+    },
+    "AutothermalReformer": {
+      "role": "EQUIPMENT",
+      "symbol": "reactor_fixed_bed",
+      "description": "Reactor"
+    },
+    "BatteryStorage": {
+      "role": "EQUIPMENT",
+      "symbol": "battery",
+      "description": "Battery storage"
+    },
+    "BioFeedstockPreparation": {
+      "role": "EQUIPMENT",
+      "symbol": "process_block",
+      "description": "Feedstock preparation"
+    },
+    "BiogasUpgrader": {
+      "role": "EQUIPMENT",
+      "symbol": "package_unit",
+      "description": "Biogas upgrader"
+    },
+    "BiomassGasifier": {
+      "role": "EQUIPMENT",
+      "symbol": "furnace",
+      "description": "Furnace"
+    },
+    "BlackOilSeparator": {
+      "role": "EQUIPMENT",
+      "symbol": "separator_three_phase",
+      "description": "Three-phase separator"
+    },
+    "BlowdownValve": {
+      "role": "EQUIPMENT",
+      "symbol": "actuated_valve",
+      "description": "Blowdown valve"
+    },
+    "CO2Electrolyzer": {
+      "role": "EQUIPMENT",
+      "symbol": "electrolyzer",
+      "description": "Electrolyzer"
+    },
+    "CO2ImpurityKineticReactor": {
+      "role": "EQUIPMENT",
+      "symbol": "reactor_fixed_bed",
+      "description": "Reactor"
+    },
+    "Calculator": {
+      "role": "LOGIC",
+      "description": "Calculation block"
+    },
+    "CatalyticTubeReformer": {
+      "role": "EQUIPMENT",
+      "symbol": "reactor_tubular",
+      "description": "Tubular reactor"
+    },
+    "CementDegradationModel": {
+      "role": "NOT_DRAWN",
+      "description": "Analysis object"
+    },
+    "CharCoalFilter": {
+      "role": "EQUIPMENT",
+      "symbol": "filter",
+      "description": "Filter"
+    },
+    "CheckValve": {
+      "role": "EQUIPMENT",
+      "symbol": "check_valve",
+      "description": "Check valve"
+    },
+    "ClausCatalyticConverter": {
+      "role": "EQUIPMENT",
+      "symbol": "reactor_fixed_bed",
+      "description": "Claus converter"
+    },
+    "ClausReactionFurnace": {
+      "role": "EQUIPMENT",
+      "symbol": "furnace",
+      "description": "Furnace"
+    },
+    "CombinedCycleSystem": {
+      "role": "EQUIPMENT",
+      "symbol": "package_unit",
+      "description": "Combined cycle"
+    },
+    "CommittedEnergyGenerator": {
+      "role": "EQUIPMENT",
+      "symbol": "generator",
+      "description": "Generator"
+    },
+    "ComponentCaptureUnit": {
+      "role": "EQUIPMENT",
+      "symbol": "process_block",
+      "description": "Component capture"
+    },
+    "ComponentSplitter": {
+      "role": "EQUIPMENT",
+      "symbol": "process_block",
+      "description": "Component splitter"
+    },
+    "Compressor": {
+      "role": "EQUIPMENT",
+      "symbol": "compressor",
+      "description": "Compressor"
+    },
+    "CompressorShaftCalculator": {
+      "role": "LOGIC",
+      "description": "Calculation block"
+    },
+    "CompressorTrain": {
+      "role": "EQUIPMENT",
+      "symbol": "compressor",
+      "description": "Compressor train"
+    },
+    "Condenser": {
+      "role": "EQUIPMENT",
+      "symbol": "heater_cooler",
+      "description": "Condenser"
+    },
+    "ControlValve": {
+      "role": "EQUIPMENT",
+      "symbol": "control_valve",
+      "description": "Control valve"
+    },
+    "Cooler": {
+      "role": "EQUIPMENT",
+      "symbol": "heater_cooler",
+      "description": "Cooler"
+    },
+    "CryogenicSeparator": {
+      "role": "EQUIPMENT",
+      "symbol": "vessel_vertical",
+      "description": "Cryogenic separator"
+    },
+    "Crystallizer": {
+      "role": "EQUIPMENT",
+      "symbol": "vessel_conical",
+      "description": "Crystallizer"
+    },
+    "DexpiProcessUnit": {
+      "role": "EQUIPMENT",
+      "symbol": "process_block",
+      "description": "Process unit"
+    },
+    "DexpiStream": {
+      "role": "STREAM",
+      "description": "Stream"
+    },
+    "DistillationColumn": {
+      "role": "EQUIPMENT",
+      "symbol": "column_trays",
+      "description": "Distillation column"
+    },
+    "Dryer": {
+      "role": "EQUIPMENT",
+      "symbol": "dryer",
+      "description": "Dryer"
+    },
+    "ESDValve": {
+      "role": "EQUIPMENT",
+      "symbol": "actuated_valve",
+      "description": "ESD valve"
+    },
+    "ESPPump": {
+      "role": "EQUIPMENT",
+      "symbol": "pump",
+      "description": "Electric submersible pump"
+    },
+    "Ejector": {
+      "role": "EQUIPMENT",
+      "symbol": "ejector",
+      "description": "Ejector"
+    },
+    "ElectricMotor": {
+      "role": "EQUIPMENT",
+      "symbol": "motor",
+      "description": "Electric motor"
+    },
+    "Electrolyzer": {
+      "role": "EQUIPMENT",
+      "symbol": "electrolyzer",
+      "description": "Electrolyzer"
+    },
+    "EndFlash": {
+      "role": "EQUIPMENT",
+      "symbol": "vessel_horizontal",
+      "description": "End flash drum"
+    },
+    "EnergyConverter": {
+      "role": "EQUIPMENT",
+      "symbol": "process_block",
+      "description": "Energy converter"
+    },
+    "EnergyNetworkSolver": {
+      "role": "NOT_DRAWN",
+      "description": "Analysis object"
+    },
+    "EnzymeTreatment": {
+      "role": "EQUIPMENT",
+      "symbol": "reactor_stirred",
+      "description": "Stirred reactor"
+    },
+    "EquilibriumStream": {
+      "role": "STREAM",
+      "description": "Stream"
+    },
+    "Expander": {
+      "role": "EQUIPMENT",
+      "symbol": "expander",
+      "description": "Expander"
+    },
+    "ExpanderOld": {
+      "role": "EQUIPMENT",
+      "symbol": "expander",
+      "description": "Expander"
+    },
+    "FermentationReactor": {
+      "role": "EQUIPMENT",
+      "symbol": "reactor_stirred",
+      "description": "Stirred reactor"
+    },
+    "Fermenter": {
+      "role": "EQUIPMENT",
+      "symbol": "reactor_stirred",
+      "description": "Stirred reactor"
+    },
+    "FieldWellNetworkProcessUnit": {
+      "role": "EQUIPMENT",
+      "symbol": "package_unit",
+      "description": "Pipe network"
+    },
+    "Filter": {
+      "role": "EQUIPMENT",
+      "symbol": "filter",
+      "description": "Filter"
+    },
+    "FiniteRateCombustionReactor": {
+      "role": "EQUIPMENT",
+      "symbol": "furnace",
+      "description": "Furnace"
+    },
+    "FiredHeater": {
+      "role": "EQUIPMENT",
+      "symbol": "fired_heater",
+      "description": "Fired heater"
+    },
+    "Flare": {
+      "role": "EQUIPMENT",
+      "symbol": "flare",
+      "description": "Flare"
+    },
+    "FlareStack": {
+      "role": "EQUIPMENT",
+      "symbol": "flare",
+      "description": "Flare"
+    },
+    "FlexiblePipe": {
+      "role": "EQUIPMENT",
+      "symbol": "pipeline",
+      "description": "Flowline"
+    },
+    "FloatingSubstructure": {
+      "role": "NOT_DRAWN",
+      "description": "Non-process item"
+    },
+    "FlowRateAdjuster": {
+      "role": "LOGIC",
+      "description": "Calculation block"
+    },
+    "FlowSetter": {
+      "role": "LOGIC",
+      "description": "Calculation block"
+    },
+    "FuelCell": {
+      "role": "EQUIPMENT",
+      "symbol": "electrolyzer",
+      "description": "Fuel cell"
+    },
+    "FuelGasSystem": {
+      "role": "EQUIPMENT",
+      "symbol": "package_unit",
+      "description": "Utility system"
+    },
+    "FurnaceBurner": {
+      "role": "EQUIPMENT",
+      "symbol": "furnace",
+      "description": "Furnace"
+    },
+    "GORfitter": {
+      "role": "LOGIC",
+      "description": "Calculation block"
+    },
+    "GasFlotationUnit": {
+      "role": "EQUIPMENT",
+      "symbol": "flotation_unit",
+      "description": "Gas flotation unit"
+    },
+    "GasScrubber": {
+      "role": "EQUIPMENT",
+      "symbol": "scrubber",
+      "description": "Gas scrubber"
+    },
+    "GasScrubberSimple": {
+      "role": "EQUIPMENT",
+      "symbol": "scrubber",
+      "description": "Gas scrubber"
+    },
+    "GasTurbine": {
+      "role": "EQUIPMENT",
+      "symbol": "gas_turbine",
+      "description": "Gas turbine"
+    },
+    "GasTurbineUnit": {
+      "role": "EQUIPMENT",
+      "symbol": "gas_turbine",
+      "description": "Gas turbine"
+    },
+    "GasTurbineVendorPerformance": {
+      "role": "EQUIPMENT",
+      "symbol": "gas_turbine",
+      "description": "Gas turbine"
+    },
+    "Gearbox": {
+      "role": "EQUIPMENT",
+      "symbol": "gearbox",
+      "description": "Gearbox"
+    },
+    "Generator": {
+      "role": "EQUIPMENT",
+      "symbol": "generator",
+      "description": "Generator"
+    },
+    "GibbsReactor": {
+      "role": "EQUIPMENT",
+      "symbol": "reactor_fixed_bed",
+      "description": "Reactor"
+    },
+    "GibbsReactorCO2": {
+      "role": "EQUIPMENT",
+      "symbol": "reactor_fixed_bed",
+      "description": "Reactor"
+    },
+    "H2SScavenger": {
+      "role": "EQUIPMENT",
+      "symbol": "injection_point",
+      "description": "H2S scavenger injection"
+    },
+    "HIPPSValve": {
+      "role": "EQUIPMENT",
+      "symbol": "actuated_valve",
+      "description": "HIPPS valve"
+    },
+    "HRSG": {
+      "role": "EQUIPMENT",
+      "symbol": "boiler_hrsg",
+      "description": "Heat recovery steam generator"
+    },
+    "HeatExchanger": {
+      "role": "EQUIPMENT",
+      "symbol": "heat_exchanger",
+      "description": "Heat exchanger"
+    },
+    "Heater": {
+      "role": "EQUIPMENT",
+      "symbol": "heater_cooler",
+      "description": "Heater"
+    },
+    "Hydrocyclone": {
+      "role": "EQUIPMENT",
+      "symbol": "hydrocyclone",
+      "description": "Hydrocyclone"
+    },
+    "IdealGasPipeDecompression": {
+      "role": "NOT_DRAWN",
+      "description": "Analysis object"
+    },
+    "IncompressiblePipeFlow": {
+      "role": "EQUIPMENT",
+      "symbol": "pipeline",
+      "description": "Pipeline"
+    },
+    "InhibitorInjectionPoint": {
+      "role": "EQUIPMENT",
+      "symbol": "injection_point",
+      "description": "Chemical injection"
+    },
+    "InjectionConformanceMonitor": {
+      "role": "NOT_DRAWN",
+      "description": "Analysis object"
+    },
+    "Inverter": {
+      "role": "EQUIPMENT",
+      "symbol": "inverter",
+      "description": "Inverter"
+    },
+    "IronIonSaturationStream": {
+      "role": "STREAM",
+      "description": "Stream"
+    },
+    "IronSulfideOxidationSource": {
+      "role": "EQUIPMENT",
+      "symbol": "reactor_fixed_bed",
+      "description": "Reactor"
+    },
+    "JetPump": {
+      "role": "EQUIPMENT",
+      "symbol": "ejector",
+      "description": "Jet pump"
+    },
+    "LNGAgeingScenario": {
+      "role": "EQUIPMENT",
+      "symbol": "tank_cryogenic",
+      "description": "LNG tank"
+    },
+    "LNGHeatExchanger": {
+      "role": "EQUIPMENT",
+      "symbol": "multistream_hx",
+      "description": "Multi-stream heat exchanger"
+    },
+    "LNGTank": {
+      "role": "EQUIPMENT",
+      "symbol": "tank_cryogenic",
+      "description": "LNG tank"
+    },
+    "LevelControlValve": {
+      "role": "EQUIPMENT",
+      "symbol": "control_valve",
+      "description": "Control valve"
+    },
+    "LiquidLiquidExtractor": {
+      "role": "EQUIPMENT",
+      "symbol": "column_extraction",
+      "description": "Liquid-liquid extractor"
+    },
+    "LoadMappedEnergyConverter": {
+      "role": "EQUIPMENT",
+      "symbol": "process_block",
+      "description": "Energy converter"
+    },
+    "LoopedPipeNetwork": {
+      "role": "EQUIPMENT",
+      "symbol": "package_unit",
+      "description": "Pipe network"
+    },
+    "LubeOilSystem": {
+      "role": "EQUIPMENT",
+      "symbol": "package_unit",
+      "description": "Utility system"
+    },
+    "MPFMfitter": {
+      "role": "LOGIC",
+      "description": "Calculation block"
+    },
+    "Manifold": {
+      "role": "EQUIPMENT",
+      "symbol": "manifold",
+      "description": "Manifold"
+    },
+    "MapTurboExpanderCompressor": {
+      "role": "EQUIPMENT",
+      "symbol": "turbo_expander_compressor",
+      "description": "Turbo-expander compressor"
+    },
+    "MembraneSeparator": {
+      "role": "EQUIPMENT",
+      "symbol": "membrane",
+      "description": "Membrane separator"
+    },
+    "MercuryRemovalBed": {
+      "role": "EQUIPMENT",
+      "symbol": "adsorber_bed",
+      "description": "Mercury removal bed"
+    },
+    "MinimumFlowSpill": {
+      "role": "EQUIPMENT",
+      "symbol": "compressor",
+      "description": "Compressor with minimum-flow spill"
+    },
+    "Mixer": {
+      "role": "EQUIPMENT",
+      "symbol": "junction",
+      "description": "Mixing point"
+    },
+    "MoleFractionControllerUtil": {
+      "role": "LOGIC",
+      "description": "Calculation block"
+    },
+    "MooringSystem": {
+      "role": "NOT_DRAWN",
+      "description": "Non-process item"
+    },
+    "MountainCavern": {
+      "role": "EQUIPMENT",
+      "symbol": "tank",
+      "description": "Storage cavern"
+    },
+    "MultiBurnerFiredHeater": {
+      "role": "EQUIPMENT",
+      "symbol": "fired_heater",
+      "description": "Fired heater"
+    },
+    "MultiCompartmentReservoir": {
+      "role": "EQUIPMENT",
+      "symbol": "reservoir",
+      "description": "Reservoir"
+    },
+    "MultiEffectEvaporator": {
+      "role": "EQUIPMENT",
+      "symbol": "evaporator",
+      "description": "Evaporator"
+    },
+    "MultiStreamHeatExchanger": {
+      "role": "EQUIPMENT",
+      "symbol": "multistream_hx",
+      "description": "Multi-stream heat exchanger"
+    },
+    "MultiStreamHeatExchanger2": {
+      "role": "EQUIPMENT",
+      "symbol": "multistream_hx",
+      "description": "Multi-stream heat exchanger"
+    },
+    "MultiVariableAdjuster": {
+      "role": "LOGIC",
+      "description": "Calculation block"
+    },
+    "MultiphasePipe": {
+      "role": "EQUIPMENT",
+      "symbol": "pipeline",
+      "description": "Pipeline"
+    },
+    "NeqGasScrubber": {
+      "role": "EQUIPMENT",
+      "symbol": "scrubber",
+      "description": "Gas scrubber"
+    },
+    "NeqHeater": {
+      "role": "EQUIPMENT",
+      "symbol": "heater_cooler",
+      "description": "Heater"
+    },
+    "NeqSimUnit": {
+      "role": "EQUIPMENT",
+      "symbol": "process_block",
+      "description": "Process unit"
+    },
+    "NeqStream": {
+      "role": "STREAM",
+      "description": "Stream"
+    },
+    "NonEquilibriumReleaseInventory": {
+      "role": "NOT_DRAWN",
+      "description": "Analysis object"
+    },
+    "OffshoreEnergySystem": {
+      "role": "EQUIPMENT",
+      "symbol": "package_unit",
+      "description": "Power system"
+    },
+    "OnePhasePipeLine": {
+      "role": "EQUIPMENT",
+      "symbol": "pipeline",
+      "description": "Pipeline"
+    },
+    "Orifice": {
+      "role": "EQUIPMENT",
+      "symbol": "orifice",
+      "description": "Restriction orifice"
+    },
+    "PLEM": {
+      "role": "EQUIPMENT",
+      "symbol": "subsea_manifold",
+      "description": "Subsea manifold"
+    },
+    "PLET": {
+      "role": "EQUIPMENT",
+      "symbol": "subsea_manifold",
+      "description": "PLET"
+    },
+    "PSACascade": {
+      "role": "EQUIPMENT",
+      "symbol": "adsorber_bed",
+      "description": "PSA unit"
+    },
+    "PSDValve": {
+      "role": "EQUIPMENT",
+      "symbol": "actuated_valve",
+      "description": "PSD valve"
+    },
+    "PackedColumn": {
+      "role": "EQUIPMENT",
+      "symbol": "column_packed",
+      "description": "Packed column"
+    },
+    "PartialOxidationReactor": {
+      "role": "EQUIPMENT",
+      "symbol": "reactor_fixed_bed",
+      "description": "Reactor"
+    },
+    "PipeBeggsAndBrills": {
+      "role": "EQUIPMENT",
+      "symbol": "pipeline",
+      "description": "Pipeline"
+    },
+    "PipeFlowNetwork": {
+      "role": "EQUIPMENT",
+      "symbol": "package_unit",
+      "description": "Pipe network"
+    },
+    "PipeGray": {
+      "role": "EQUIPMENT",
+      "symbol": "pipeline",
+      "description": "Pipeline"
+    },
+    "PipeHagedornBrown": {
+      "role": "EQUIPMENT",
+      "symbol": "pipeline",
+      "description": "Pipeline"
+    },
+    "PipeMukherjeeAndBrill": {
+      "role": "EQUIPMENT",
+      "symbol": "pipeline",
+      "description": "Pipeline"
+    },
+    "Pipeline": {
+      "role": "EQUIPMENT",
+      "symbol": "pipeline",
+      "description": "Pipeline"
+    },
+    "PlatformPowerSystemUnit": {
+      "role": "EQUIPMENT",
+      "symbol": "package_unit",
+      "description": "Power system"
+    },
+    "PlugFlowReactor": {
+      "role": "EQUIPMENT",
+      "symbol": "reactor_tubular",
+      "description": "Tubular reactor"
+    },
+    "PressureControlValve": {
+      "role": "EQUIPMENT",
+      "symbol": "control_valve",
+      "description": "Control valve"
+    },
+    "PressureDrop": {
+      "role": "EQUIPMENT",
+      "symbol": "orifice",
+      "description": "Pressure drop"
+    },
+    "PressureFilter": {
+      "role": "EQUIPMENT",
+      "symbol": "filter",
+      "description": "Filter"
+    },
+    "PressureSwingAdsorptionBed": {
+      "role": "EQUIPMENT",
+      "symbol": "adsorber_bed",
+      "description": "Adsorber"
+    },
+    "PrimeMover": {
+      "role": "EQUIPMENT",
+      "symbol": "process_block",
+      "description": "Prime mover"
+    },
+    "ProcessModuleBaseClass": {
+      "role": "EQUIPMENT",
+      "symbol": "package_unit",
+      "description": "Process module"
+    },
+    "ProducedWaterDegassingSystem": {
+      "role": "EQUIPMENT",
+      "symbol": "package_unit",
+      "description": "Utility system"
+    },
+    "ProducedWaterTreatmentTrain": {
+      "role": "EQUIPMENT",
+      "symbol": "package_unit",
+      "description": "Produced water treatment"
+    },
+    "ProductionRateFitter": {
+      "role": "LOGIC",
+      "description": "Calculation block"
+    },
+    "Pump": {
+      "role": "EQUIPMENT",
+      "symbol": "pump",
+      "description": "Pump"
+    },
+    "PyrolysisReactor": {
+      "role": "EQUIPMENT",
+      "symbol": "furnace",
+      "description": "Furnace"
+    },
+    "QualifiedCO2ImpurityKineticReactor": {
+      "role": "EQUIPMENT",
+      "symbol": "reactor_fixed_bed",
+      "description": "Reactor"
+    },
+    "QuenchSection": {
+      "role": "EQUIPMENT",
+      "symbol": "vessel_vertical",
+      "description": "Quench section"
+    },
+    "RateBasedAbsorber": {
+      "role": "EQUIPMENT",
+      "symbol": "column_packed",
+      "description": "Absorber"
+    },
+    "RateBasedPackedColumn": {
+      "role": "EQUIPMENT",
+      "symbol": "column_packed",
+      "description": "Packed column"
+    },
+    "ReBoiler": {
+      "role": "EQUIPMENT",
+      "symbol": "reboiler",
+      "description": "Reboiler"
+    },
+    "ReactiveTray": {
+      "role": "EQUIPMENT",
+      "symbol": "process_block",
+      "description": "Column stage"
+    },
+    "ReactiveWasteHeatBoiler": {
+      "role": "EQUIPMENT",
+      "symbol": "heat_exchanger",
+      "description": "Waste heat boiler"
+    },
+    "RealGasPipeDecompression": {
+      "role": "NOT_DRAWN",
+      "description": "Analysis object"
+    },
+    "Reboiler": {
+      "role": "EQUIPMENT",
+      "symbol": "reboiler",
+      "description": "Reboiler"
+    },
+    "Recycle": {
+      "role": "LOGIC",
+      "description": "Recycle"
+    },
+    "RecycleFlowCoordinator": {
+      "role": "LOGIC",
+      "description": "Calculation block"
+    },
+    "ReformerFurnace": {
+      "role": "EQUIPMENT",
+      "symbol": "furnace",
+      "description": "Furnace"
+    },
+    "RefrigerationSystem": {
+      "role": "EQUIPMENT",
+      "symbol": "package_unit",
+      "description": "Refrigeration system"
+    },
+    "ReleaseInventory": {
+      "role": "NOT_DRAWN",
+      "description": "Analysis object"
+    },
+    "ReservoirCVDsim": {
+      "role": "EQUIPMENT",
+      "symbol": "reservoir",
+      "description": "Reservoir"
+    },
+    "ReservoirDiffLibsim": {
+      "role": "EQUIPMENT",
+      "symbol": "reservoir",
+      "description": "Reservoir"
+    },
+    "ReservoirTPsim": {
+      "role": "EQUIPMENT",
+      "symbol": "reservoir",
+      "description": "Reservoir"
+    },
+    "Riser": {
+      "role": "EQUIPMENT",
+      "symbol": "riser",
+      "description": "Riser"
+    },
+    "RotaryVacuumFilter": {
+      "role": "EQUIPMENT",
+      "symbol": "filter",
+      "description": "Filter"
+    },
+    "RuptureDisk": {
+      "role": "EQUIPMENT",
+      "symbol": "rupture_disk",
+      "description": "Rupture disc"
+    },
+    "SafetyReliefValve": {
+      "role": "EQUIPMENT",
+      "symbol": "safety_valve",
+      "description": "Safety valve"
+    },
+    "SafetyValve": {
+      "role": "EQUIPMENT",
+      "symbol": "safety_valve",
+      "description": "Safety valve"
+    },
+    "ScalePotentialCheckStream": {
+      "role": "STREAM",
+      "description": "Stream"
+    },
+    "ScrewPress": {
+      "role": "EQUIPMENT",
+      "symbol": "filter",
+      "description": "Screw press"
+    },
+    "ScrubColumn": {
+      "role": "EQUIPMENT",
+      "symbol": "column_trays",
+      "description": "Distillation column"
+    },
+    "Separator": {
+      "role": "EQUIPMENT",
+      "symbol": "vessel_horizontal",
+      "description": "Separator"
+    },
+    "SetPoint": {
+      "role": "LOGIC",
+      "description": "Calculation block"
+    },
+    "Setter": {
+      "role": "LOGIC",
+      "description": "Calculation block"
+    },
+    "ShortcutDistillationColumn": {
+      "role": "EQUIPMENT",
+      "symbol": "column_trays",
+      "description": "Distillation column"
+    },
+    "SimpleAbsorber": {
+      "role": "EQUIPMENT",
+      "symbol": "column_packed",
+      "description": "Absorber"
+    },
+    "SimpleAdsorber": {
+      "role": "EQUIPMENT",
+      "symbol": "adsorber_bed",
+      "description": "Adsorber"
+    },
+    "SimpleAmineAbsorber": {
+      "role": "EQUIPMENT",
+      "symbol": "column_packed",
+      "description": "Absorber"
+    },
+    "SimpleAmineRegenerator": {
+      "role": "EQUIPMENT",
+      "symbol": "column_trays",
+      "description": "Regenerator"
+    },
+    "SimpleFlowLine": {
+      "role": "EQUIPMENT",
+      "symbol": "pipeline",
+      "description": "Flowline"
+    },
+    "SimpleReservoir": {
+      "role": "EQUIPMENT",
+      "symbol": "reservoir",
+      "description": "Reservoir"
+    },
+    "SimpleTEGAbsorber": {
+      "role": "EQUIPMENT",
+      "symbol": "column_packed",
+      "description": "Absorber"
+    },
+    "SimpleTPoutPipeline": {
+      "role": "EQUIPMENT",
+      "symbol": "pipeline",
+      "description": "Pipeline"
+    },
+    "SimpleTray": {
+      "role": "EQUIPMENT",
+      "symbol": "process_block",
+      "description": "Column stage"
+    },
+    "SolarPanel": {
+      "role": "EQUIPMENT",
+      "symbol": "solar_panel",
+      "description": "Solar panel"
+    },
+    "SolidsCentrifuge": {
+      "role": "EQUIPMENT",
+      "symbol": "centrifuge",
+      "description": "Centrifuge"
+    },
+    "SolidsSeparator": {
+      "role": "EQUIPMENT",
+      "symbol": "vessel_conical",
+      "description": "Solids separator"
+    },
+    "Splitter": {
+      "role": "EQUIPMENT",
+      "symbol": "junction",
+      "description": "Split point"
+    },
+    "SpreadsheetBlock": {
+      "role": "LOGIC",
+      "description": "Calculation block"
+    },
+    "StaticMixer": {
+      "role": "EQUIPMENT",
+      "symbol": "junction",
+      "description": "Mixing point"
+    },
+    "StaticNeqMixer": {
+      "role": "EQUIPMENT",
+      "symbol": "junction",
+      "description": "Mixing point"
+    },
+    "StaticPhaseMixer": {
+      "role": "EQUIPMENT",
+      "symbol": "junction",
+      "description": "Mixing point"
+    },
+    "SteamHeater": {
+      "role": "EQUIPMENT",
+      "symbol": "heater_cooler",
+      "description": "Heater"
+    },
+    "SteamTurbine": {
+      "role": "EQUIPMENT",
+      "symbol": "steam_turbine",
+      "description": "Steam turbine"
+    },
+    "StirredTankReactor": {
+      "role": "EQUIPMENT",
+      "symbol": "reactor_stirred",
+      "description": "Stirred reactor"
+    },
+    "Stream": {
+      "role": "STREAM",
+      "description": "Stream"
+    },
+    "StreamSaturatorUtil": {
+      "role": "LOGIC",
+      "description": "Calculation block"
+    },
+    "StreamTransition": {
+      "role": "LOGIC",
+      "description": "Calculation block"
+    },
+    "StrippingColumn": {
+      "role": "EQUIPMENT",
+      "symbol": "column_trays",
+      "description": "Stripper"
+    },
+    "SubDewPointSulfurReactor": {
+      "role": "EQUIPMENT",
+      "symbol": "reactor_fixed_bed",
+      "description": "Claus converter"
+    },
+    "SubseaBooster": {
+      "role": "EQUIPMENT",
+      "symbol": "subsea_package",
+      "description": "Subsea booster"
+    },
+    "SubseaJumper": {
+      "role": "EQUIPMENT",
+      "symbol": "pipeline",
+      "description": "Flowline"
+    },
+    "SubseaManifold": {
+      "role": "EQUIPMENT",
+      "symbol": "subsea_manifold",
+      "description": "Subsea manifold"
+    },
+    "SubseaPowerCable": {
+      "role": "NOT_DRAWN",
+      "description": "Non-process item"
+    },
+    "SubseaSeparationStation": {
+      "role": "EQUIPMENT",
+      "symbol": "subsea_separator",
+      "description": "Subsea separation station"
+    },
+    "SubseaTree": {
+      "role": "EQUIPMENT",
+      "symbol": "well",
+      "description": "Subsea tree"
+    },
+    "SubseaWell": {
+      "role": "EQUIPMENT",
+      "symbol": "well",
+      "description": "Well"
+    },
+    "SuckerRodPump": {
+      "role": "EQUIPMENT",
+      "symbol": "pump_positive_displacement",
+      "description": "Sucker-rod pump"
+    },
+    "SulfurCondenser": {
+      "role": "EQUIPMENT",
+      "symbol": "heater_cooler",
+      "description": "Sulfur condenser"
+    },
+    "SulfurDepositionAnalyser": {
+      "role": "NOT_DRAWN",
+      "description": "Analysis object"
+    },
+    "SulfurFilter": {
+      "role": "EQUIPMENT",
+      "symbol": "filter",
+      "description": "Filter"
+    },
+    "SulfurOxidationReactor": {
+      "role": "EQUIPMENT",
+      "symbol": "reactor_fixed_bed",
+      "description": "Reactor"
+    },
+    "SulfurRecoveryUnit": {
+      "role": "EQUIPMENT",
+      "symbol": "package_unit",
+      "description": "Sulfur recovery unit"
+    },
+    "SyngasBurnerZone": {
+      "role": "EQUIPMENT",
+      "symbol": "furnace",
+      "description": "Furnace"
+    },
+    "TailGasTreatmentUnit": {
+      "role": "EQUIPMENT",
+      "symbol": "package_unit",
+      "description": "Sulfur recovery unit"
+    },
+    "Tank": {
+      "role": "EQUIPMENT",
+      "symbol": "tank",
+      "description": "Tank"
+    },
+    "ThermalIncinerator": {
+      "role": "EQUIPMENT",
+      "symbol": "furnace",
+      "description": "Furnace"
+    },
+    "ThermalUtilityConsumer": {
+      "role": "EQUIPMENT",
+      "symbol": "process_block",
+      "description": "Thermal utility"
+    },
+    "ThermalUtilitySource": {
+      "role": "EQUIPMENT",
+      "symbol": "process_block",
+      "description": "Thermal utility"
+    },
+    "ThreePhaseGasScrubber": {
+      "role": "EQUIPMENT",
+      "symbol": "scrubber",
+      "description": "Three-phase scrubber"
+    },
+    "ThreePhaseSeparator": {
+      "role": "EQUIPMENT",
+      "symbol": "separator_three_phase",
+      "description": "Three-phase separator"
+    },
+    "ThrottlingValve": {
+      "role": "EQUIPMENT",
+      "symbol": "valve",
+      "description": "Valve"
+    },
+    "TopsidePiping": {
+      "role": "EQUIPMENT",
+      "symbol": "pipeline",
+      "description": "Pipeline"
+    },
+    "Transformer": {
+      "role": "EQUIPMENT",
+      "symbol": "transformer",
+      "description": "Transformer"
+    },
+    "TransientPipe": {
+      "role": "EQUIPMENT",
+      "symbol": "pipeline",
+      "description": "Pipeline"
+    },
+    "TransientWellbore": {
+      "role": "EQUIPMENT",
+      "symbol": "riser",
+      "description": "Well tubing"
+    },
+    "TubingPerformance": {
+      "role": "EQUIPMENT",
+      "symbol": "riser",
+      "description": "Well tubing"
+    },
+    "TurboExpanderCompressor": {
+      "role": "EQUIPMENT",
+      "symbol": "turbo_expander_compressor",
+      "description": "Turbo-expander compressor"
+    },
+    "TwoFluidPipe": {
+      "role": "EQUIPMENT",
+      "symbol": "pipeline",
+      "description": "Pipeline"
+    },
+    "TwoPhasePipeLine": {
+      "role": "EQUIPMENT",
+      "symbol": "pipeline",
+      "description": "Pipeline"
+    },
+    "TwoPhaseSeparator": {
+      "role": "EQUIPMENT",
+      "symbol": "vessel_horizontal",
+      "description": "Separator"
+    },
+    "Umbilical": {
+      "role": "NOT_DRAWN",
+      "description": "Non-process item"
+    },
+    "UnisimCalculator": {
+      "role": "LOGIC",
+      "description": "Calculation block"
+    },
+    "UtilityAirSystem": {
+      "role": "EQUIPMENT",
+      "symbol": "package_unit",
+      "description": "Utility system"
+    },
+    "VLSolidTray": {
+      "role": "EQUIPMENT",
+      "symbol": "process_block",
+      "description": "Column stage"
+    },
+    "VesselDepressurization": {
+      "role": "EQUIPMENT",
+      "symbol": "vessel_vertical",
+      "description": "Vessel"
+    },
+    "VfpPipeline": {
+      "role": "EQUIPMENT",
+      "symbol": "pipeline",
+      "description": "Pipeline"
+    },
+    "VirtualStream": {
+      "role": "STREAM",
+      "description": "Stream"
+    },
+    "WaterCooler": {
+      "role": "EQUIPMENT",
+      "symbol": "heater_cooler",
+      "description": "Cooler"
+    },
+    "WaterGasShiftReactor": {
+      "role": "EQUIPMENT",
+      "symbol": "reactor_fixed_bed",
+      "description": "Reactor"
+    },
+    "WaterHammerPipe": {
+      "role": "EQUIPMENT",
+      "symbol": "pipeline",
+      "description": "Pipeline"
+    },
+    "WaterStripperColumn": {
+      "role": "EQUIPMENT",
+      "symbol": "column_trays",
+      "description": "Stripper"
+    },
+    "WellFlow": {
+      "role": "EQUIPMENT",
+      "symbol": "well",
+      "description": "Well"
+    },
+    "WellFlowlineNetwork": {
+      "role": "EQUIPMENT",
+      "symbol": "package_unit",
+      "description": "Pipe network"
+    },
+    "WellSystem": {
+      "role": "EQUIPMENT",
+      "symbol": "well",
+      "description": "Well"
+    },
+    "WindFarm": {
+      "role": "EQUIPMENT",
+      "symbol": "wind_turbine",
+      "description": "Wind turbine"
+    },
+    "WindTurbine": {
+      "role": "EQUIPMENT",
+      "symbol": "wind_turbine",
+      "description": "Wind turbine"
+    }
+  }
+}

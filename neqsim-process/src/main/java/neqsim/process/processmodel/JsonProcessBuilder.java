@@ -67,6 +67,7 @@ import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.mixingrule.EosMixingRuleType;
 import neqsim.thermo.mixingrule.EosMixingRulesInterface;
 import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPCSAFT;
@@ -107,6 +108,9 @@ public class JsonProcessBuilder {
    * real flow and converge; the loop stops early as soon as {@code solved()}.
    */
   private static final int MAX_AUTORUN_PASSES = 15;
+
+  /** Phases that a fluid can be held in with forceSinglePhase. */
+  private static final List<String> FORCED_PHASE_NAMES = List.of("gas", "liquid", "oil", "aqueous");
 
   /** Lowest critical temperature in K of a component that can be a liquid next to liquid water. */
   private static final double MIN_CONDENSABLE_TC = 300.0;
@@ -1415,6 +1419,10 @@ public class JsonProcessBuilder {
         selectSolid(fluid, fluidDef.get("solidPhaseCheck"));
       }
 
+      if (fluidDef.has("forceSinglePhase")) {
+        forceSinglePhase(fluid, fluidDef.get("forceSinglePhase"));
+      }
+
       fluid.init(0);
       return fluid;
     } catch (Exception e) {
@@ -1445,6 +1453,29 @@ public class JsonProcessBuilder {
       throw new IllegalArgumentException("solidPhaseCheck can not be used with PC-SAFT, which gives no solid here");
     }
     fluid.setSolidPhaseCheck(component);
+  }
+
+  /**
+   * Holds a fluid as one phase of a given type through all units, for example an amine solvent as liquid.
+   *
+   * @param fluid fluid with all components and its mixing rule
+   * @param value gas, liquid, oil or aqueous, or false or null to let the fluid split
+   * @throws IllegalArgumentException if the value is not one of these, or together with a solid check
+   */
+  private static void forceSinglePhase(SystemInterface fluid, JsonElement value) {
+    boolean primitive = value.isJsonPrimitive();
+    if (value.isJsonNull() || primitive && "false".equals(value.getAsString())) {
+      return;
+    }
+    String name = primitive ? value.getAsString().trim().toLowerCase(Locale.ROOT) : "";
+    if (!FORCED_PHASE_NAMES.contains(name)) {
+      throw new IllegalArgumentException("forceSinglePhase must be one of " + FORCED_PHASE_NAMES + ", but is " + value);
+    }
+    if (fluid.doSolidPhaseCheck()) {
+      throw new IllegalArgumentException(
+          "forceSinglePhase can not be used together with solidPhaseCheck, because a solid is a second phase");
+    }
+    fluid.setForceSinglePhase(PhaseType.byDesc(name));
   }
 
   /**

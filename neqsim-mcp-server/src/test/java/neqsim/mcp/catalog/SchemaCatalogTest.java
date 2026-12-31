@@ -860,6 +860,41 @@ class SchemaCatalogTest {
       assertFalse(validate("run_water_hammer", flow + "}").get("valid").getAsBoolean());
     }
 
+    @ParameterizedTest
+    @CsvSource({"pitzerQualification,auto,true", "pitzerQualification,legacy,true",
+        "pitzerQualification,phreeqc-na-k-cl,true", "pitzerQualification,phreeqc-co2-na2so4,true",
+        "pitzerQualification,phreeqc-catalog,true", "pitzerQualification,phreeqc-scale-sulfate,false",
+        "pitzerQualification,phreeqc-ca-mg-cl-so4,false", "electrolyteScaleEquilibrium,phreeqc-catalog,true",
+        "electrolyteScaleEquilibrium,phreeqc-ca-mg-cl-so4,true",
+        "electrolyteMultiScaleEquilibrium,phreeqc-scale-sulfate,true",
+        "electrolyteScaleEquilibrium,phreeqc-na-k-cl,false",
+        "electrolyteMultiScaleEquilibrium,phreeqc-co2-na2so4,false", "electrolyteScaleEquilibrium,legacy,false",
+        "pitzerQualification,unknown,false"})
+    void chemistryDatasetDependsOnAnalysis(String analysis, String dataset, boolean expectedValid) {
+      String input = "{\"analysis\":\"" + analysis + "\",\"dataset\":\"" + dataset
+          + "\",\"temperature_K\":298.15,\"pressure_bara\":1.01325,"
+          + "\"components\":{\"water\":55.508,\"Na+\":0.5,\"K+\":0.5,\"Cl-\":1.0},\"mineral\":\"NaCl\"}";
+      JsonObject result = validate("run_chemistry", input);
+      assertEquals(expectedValid, result.get("valid").getAsBoolean(), result.toString());
+      if (!expectedValid) {
+        assertTrue(issues(result, "SCHEMA_VIOLATION").contains("$.dataset"), result.toString());
+      }
+    }
+
+    @Test
+    void qualificationPreflightAgreesWithRunner() {
+      String input = "{\"analysis\":\"pitzerQualification\",\"temperature_K\":298.15,"
+          + "\"pressure_bara\":1.01325,\"dataset\":\"phreeqc-na-k-cl\","
+          + "\"validationTarget\":\"AQUEOUS_ACTIVITY_COEFFICIENTS\","
+          + "\"components\":{\"water\":55.508,\"Na+\":0.5,\"K+\":0.5,\"Cl-\":1.0}}";
+      JsonObject preflight = validate("run_chemistry", input);
+      assertTrue(preflight.get("valid").getAsBoolean(), preflight.toString());
+      JsonObject data = JsonParser.parseString(new NeqSimTools().runChemistry(input)).getAsJsonObject()
+          .getAsJsonObject("data");
+      assertEquals("ACCEPTED", data.get("decision").getAsString());
+      assertTrue(data.get("publicationReady").getAsBoolean());
+    }
+
     @Test
     void chemistryReplyWarnsAndAcceptsBothNames() {
       NeqSimTools tools = new NeqSimTools();

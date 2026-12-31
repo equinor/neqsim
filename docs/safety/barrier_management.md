@@ -24,7 +24,8 @@ The workflow is intended for agent-assisted engineering where a document-reading
 Use `runBarrierRegister` when you have extracted or authored a barrier register in JSON. The tool returns:
 
 - `summary`: counts of SCEs, barriers, available barriers, impairments, evidence, and performance standards.
-- `validation`: findings with remediation hints for missing evidence, missing performance standards, unknown status, missing equipment tags, and unlinked barriers.
+- `validation`: findings with remediation hints for missing evidence, missing performance standards, unknown status, missing equipment tags, unlinked barriers, and references to records that the register does not define.
+- `qualityGate`: follows the findings. `passed` means no findings, `warning` means that the register is incomplete, and `failed` means that the register has an error or was refused. The summary quotes the most severe finding.
 - `lopaHandoff`: protection layers with PFD and RRF values, excluding barriers that are unavailable or lack traceable evidence/performance standards.
 - `silHandoff`: SIF-like candidates with target PFD, claimed PFD, achieved SIL band, proof-test interval, response time, and evidence summary.
 - `bowTieHandoff`: barrier records ready to copy into bow-tie workflows.
@@ -106,6 +107,8 @@ The essential input shape is:
   }
 }
 ```
+
+Every barrier needs a `type`: `PREVENTION`, `MITIGATION` or `BOTH`. A barrier without one is refused, because the type decides whether `qraHandoff` reduces the event frequency or the consequence. Define evidence, performance standards and barriers before the records that refer to them.
 
 ## Agent Extraction Guidance
 

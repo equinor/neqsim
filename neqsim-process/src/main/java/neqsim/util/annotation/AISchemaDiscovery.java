@@ -39,23 +39,41 @@ import java.util.stream.Collectors;
  * @version 1.0
  */
 public class AISchemaDiscovery implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+
+  /**
+   * Creates a schema discovery utility.
+   */
+  public AISchemaDiscovery() {
+  }
 
   /**
    * Schema for a discovered method.
    */
   public static class MethodSchema implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
 
+    /** Fully qualified class exposing the method. */
     private final String className;
+    /** Name of the discovered method. */
     private final String methodName;
+    /** Human-readable description of the method. */
     private final String description;
+    /** Functional category assigned to the method. */
     private final String category;
+    /** Example invocation text, if supplied. */
     private final String example;
+    /** Priority used to order discovered methods. */
     private final int priority;
+    /** Whether invoking the method is expected to avoid state changes. */
     private final boolean safe;
+    /** Search tags associated with the method. */
     private final String[] tags;
+    /** Schemas for the method parameters. */
     private final List<ParameterSchema> parameters;
+    /** Declared method return type. */
     private final String returnType;
 
     /**
@@ -86,42 +104,92 @@ public class AISchemaDiscovery implements Serializable {
       this.returnType = returnType;
     }
 
+    /**
+     * Returns the fully qualified class exposing the method.
+     *
+     * @return class name
+     */
     public String getClassName() {
       return className;
     }
 
+    /**
+     * Returns the discovered method name.
+     *
+     * @return method name
+     */
     public String getMethodName() {
       return methodName;
     }
 
+    /**
+     * Returns the human-readable method description.
+     *
+     * @return method description
+     */
     public String getDescription() {
       return description;
     }
 
+    /**
+     * Returns the method category.
+     *
+     * @return method category
+     */
     public String getCategory() {
       return category;
     }
 
+    /**
+     * Returns the example invocation text.
+     *
+     * @return example invocation
+     */
     public String getExample() {
       return example;
     }
 
+    /**
+     * Returns the discovery priority.
+     *
+     * @return method priority
+     */
     public int getPriority() {
       return priority;
     }
 
+    /**
+     * Returns whether the method is considered safe to invoke.
+     *
+     * @return true when invoking is expected to avoid state changes
+     */
     public boolean isSafe() {
       return safe;
     }
 
+    /**
+     * Returns the method's discovery tags.
+     *
+     * @return discovery tags
+     */
     public String[] getTags() {
       return tags;
     }
 
+    /**
+     * Returns the parameter schemas.
+     *
+     * @return parameter schemas
+     */
     public List<ParameterSchema> getParameters() {
       return parameters;
     }
 
+    /**
+     * Returns the declared return type.
+     *
+     * @return return type name
+     */
     public String getReturnType() {
       return returnType;
     }
@@ -161,16 +229,26 @@ public class AISchemaDiscovery implements Serializable {
    * Schema for a method parameter.
    */
   public static class ParameterSchema implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
 
+    /** Parameter name. */
     private final String name;
+    /** Java type or schema type name. */
     private final String type;
+    /** Human-readable parameter description. */
     private final String description;
+    /** Engineering unit, or an empty string when unitless. */
     private final String unit;
+    /** Minimum allowed parameter value. */
     private final double minValue;
+    /** Maximum allowed parameter value. */
     private final double maxValue;
+    /** Default parameter value represented as text. */
     private final String defaultValue;
+    /** Whether the exposed method requires this parameter. */
     private final boolean required;
+    /** Allowed option values, or an empty array when unrestricted. */
     private final String[] options;
 
     /**

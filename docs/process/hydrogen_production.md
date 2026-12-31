@@ -382,6 +382,12 @@ $$
 E_{rev}(T) = 1.229\;\text{V} + (-0.85\;\text{mV/K}) \cdot (T - 298.15\;\text{K})
 $$
 
+Above 100 °C the water is steam, and the voltage follows the JANAF Gibbs energies of formation instead (0.978 V at 800 °C):
+
+$$
+E_{rev}(T) = 1.1603\;\text{V} + (-0.2705\;\text{mV/K}) \cdot (T - 400\;\text{K})
+$$
+
 Tafel slope $A$, exchange current density $j_0$, and area-specific resistance
 $R$ are technology-specific defaults inside `ElectrolyzerIVCharacteristic`.
 Below $j_0$ the model returns $E_{rev}$ (no spurious negative overpotential).

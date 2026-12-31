@@ -178,6 +178,10 @@ String summaryJson = TwoFluidPipeReport.toSummaryJson(pipe);
 String eventsCsv = TwoFluidPipeReport.toSlugAndFlowAssuranceCsv(pipe);
 ```
 
+The hydrate and wax results need `setHydrateFormationTemperature` and `setWaxAppearanceTemperature`. Without
+them the summary text says `not assessed`, the event rows have no value, and the JSON has
+`hydrateRiskAssessed` and `waxRiskAssessed` as `false` without a risk result.
+
 ## Transient reporting
 
 A successful `runTransient(dt, id)` completes the requested interval to floating-point

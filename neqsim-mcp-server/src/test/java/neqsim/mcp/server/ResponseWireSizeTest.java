@@ -131,4 +131,30 @@ class ResponseWireSizeTest {
     assertTrue(bytes <= ResponseSizeGuard.getMaxBytes());
   }
 
+  /** The description gives the reply limit, and the smallest case count that it promises fits for a rich fluid. */
+  @Test
+  void batchDescriptionStatesTheReplyLimitAndAFittingCaseCount() {
+    String description = Arrays.stream(NeqSimTools.class.getMethods())
+        .filter(method -> "runBatch".equals(method.getName())).findFirst().orElseThrow()
+        .getAnnotation(io.quarkiverse.mcp.server.Tool.class).description();
+    assertTrue(description.contains(ResponseSizeGuard.getMaxBytes() + "-byte reply limit"), description);
+    assertTrue(description.contains("about 20 to 55 TP flashes") && description.contains("truncation.omitted"),
+        description);
+
+    JsonObject input = JsonParser.parseString("{\"components\":{\"methane\":0.70,\"ethane\":0.08,\"propane\":0.05,"
+        + "\"n-butane\":0.03,\"nitrogen\":0.02,\"CO2\":0.02,\"i-butane\":0.02,\"n-pentane\":0.02,\"i-pentane\":0.02,"
+        + "\"n-hexane\":0.02,\"n-heptane\":0.01,\"n-octane\":0.01},\"model\":\"SRK\",\"flashType\":\"TP\"}")
+        .getAsJsonObject();
+    JsonArray cases = new JsonArray();
+    for (int i = 0; i < 20; i++) {
+      cases.add(JsonParser.parseString("{\"temperature\":{\"value\":" + (-20 + 0.3 * i)
+          + ",\"unit\":\"C\"},\"pressure\":{\"value\":" + (20 + 0.2 * i) + ",\"unit\":\"bara\"}}"));
+    }
+    input.add("cases", cases);
+    JsonObject reply = JsonParser
+        .parseString(NeqSimTools.standardizeResponse("runBatch", BatchRunner.run(input.toString()), "general"))
+        .getAsJsonObject();
+    assertEquals("success", reply.get("status").getAsString());
+    assertEquals(20, reply.getAsJsonArray("results").size());
+  }
 }

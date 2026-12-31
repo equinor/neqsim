@@ -35,6 +35,7 @@ import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermo.system.SystemUMRPRUMCEos;
 import neqsim.thermo.util.DenseCo2DensityCheck;
+import neqsim.thermo.util.DensePhaseClassifier;
 import neqsim.thermo.util.IdealGasHeatCapacityCheck;
 import neqsim.thermo.util.SolidFormationCheck;
 import neqsim.thermo.util.gerg.ReferenceFluidMapping;
@@ -400,6 +401,7 @@ public class FlashRunner {
         phaseNames.add(fluid.getPhase(i).getPhaseTypeName());
       }
       meta.add("phases", phaseNames);
+      meta.add("denseFluid", GSON.toJsonTree(denseFluidFlags(fluid)));
       meta.add("transportModels", transport.describe(fluid, warnings));
       result.add("flash", meta);
 
@@ -1122,7 +1124,7 @@ public class FlashRunner {
       }
 
       FlashResult result = new FlashResult(model, flashType, fluid.getNumberOfPhases(), phaseNames, fluidResponse,
-          fluid.doMultiPhaseCheck());
+          fluid.doMultiPhaseCheck(), denseFluidFlags(fluid));
 
       ResultProvenance provenance = ResultProvenance.forFlash(model, flashType, mixingRule);
       provenance.setBenchmarkTrustLevel(BenchmarkTrust.getMaturityLevel("runFlash"));
@@ -1143,6 +1145,21 @@ public class FlashRunner {
       return typedError("RESPONSE_ERROR", "Failed to build response: " + e.getMessage(),
           "This is an internal error — please report it");
     }
+  }
+
+  /**
+   * Tells for each phase whether it is dense like a liquid. Above the critical temperature a single phase is named gas,
+   * also when it is as heavy as a liquid, so the name alone can be misleading for dense CO2.
+   *
+   * @param fluid fluid after the flash
+   * @return one flag per phase, in the same order as the phase names
+   */
+  static List<Boolean> denseFluidFlags(SystemInterface fluid) {
+    List<Boolean> flags = new ArrayList<>();
+    for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
+      flags.add(DensePhaseClassifier.isDense(fluid.getPhase(i)));
+    }
+    return flags;
   }
 
   /**

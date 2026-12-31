@@ -92,20 +92,31 @@ public class AdiabaticPipe extends Pipeline implements neqsim.process.design.Aut
    */
   private static final double PHASE_CHANGE_DENSITY_RATIO = 2.0;
 
+  /** Inlet pressure used by the pressure-drop calculation, in bara. */
   double inletPressure = 0;
+  /** Whether an outlet temperature has been specified. */
   boolean setTemperature = false;
   private boolean energyBalanceEnabled = true;
+  /** Whether a fixed outlet pressure has been specified. */
   boolean setPressureOut = false;
+  /** Specified outlet temperature, in kelvin. */
   protected double temperatureOut = 270;
+  /** Specified outlet pressure, in bara. */
   protected double pressureOut = 0.0;
+  /** Enthalpy change used by the pipe calculation. */
   double dH = 0.0;
+  /** Pipe specification used to derive the pipe geometry. */
   String pipeSpecification = "AP02";
 
   // Use parent's length, diameter, roughness, inletElevation, outletElevation
   // Override with local insideDiameter for backward compatibility
+  /** Local pipe inside diameter, in metres. */
   double insideDiameter = 0.1;
+  /** Local pipe-wall roughness, in metres. */
   double pipeWallRoughnessLocal = 1e-5;
+  /** Electrical design data for the pipeline. */
   PipelineElectricalDesign electricalDesign;
+  /** Instrument design data for the pipeline. */
   PipelineInstrumentDesign instrumentDesign;
 
   /** True after the warning for gas and liquid was logged for the present state. */

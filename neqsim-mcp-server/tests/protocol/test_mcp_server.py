@@ -1967,8 +1967,8 @@ def test_capabilities():
     guides = evidence.get("guides", {})
     limitations = evidence.get("knownLimitations", {})
     check(
-        "evidence inventory freezes 108 Java test classes",
-        tests.get("javaTestClassCount") == 108,
+        "evidence inventory freezes 110 Java test classes",
+        tests.get("javaTestClassCount") == 110,
         str(tests),
     )
     check(
@@ -3801,6 +3801,12 @@ def test_bridge_task_workflow_convert():
         "bridge convert status=success",
         r.get("status") == "success",
         r.get("message", ""),
+    )
+    check(
+        "bridge convert reads a reply given as JSON text",
+        r.get("qualityGate", {}).get("verdict")
+        == flash_r.get("qualityGate", {}).get("verdict"),
+        str(r.get("qualityGate")),
     )
 
 

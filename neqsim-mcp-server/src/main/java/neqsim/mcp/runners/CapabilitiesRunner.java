@@ -28,6 +28,7 @@ import neqsim.process.equipment.EquipmentFactory;
  */
 public class CapabilitiesRunner {
 
+  /** JSON serializer for the capabilities manifest. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
   /** Cached capabilities JSON (built once on first access). */
@@ -913,7 +914,7 @@ public class CapabilitiesRunner {
     contract.add("fluidFields",
         toJsonArray(Arrays.asList("model", "temperature", "pressure", "mixingRule", "components",
             "characterizedComponents", "e300FilePath", "mercuryContent", "binaryInteractionParameters",
-            "multiPhaseCheck", "solidPhaseCheck")));
+            "multiPhaseCheck", "solidPhaseCheck", "forceSinglePhase")));
     contract.add("unitFields", toJsonArray(Arrays.asList("type", "name", "inlet", "inlets", "fluidRef", "properties")));
     contract.add("connectionFields", toJsonArray(Arrays.asList("from", "sourcePort", "to", "targetPort", "type")));
     contract.add("supportedEquipmentTypes", toJsonArray(EquipmentFactory.getSupportedEquipmentTypes()));

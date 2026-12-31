@@ -3,7 +3,7 @@ title: draw.io PFD symbol map
 description: Which ISO 10628-style symbol the draw.io PFD exporter uses for each NeqSim unit operation class.
 ---
 
-Generated from `DrawioSymbolClassifier` (NeqSim 3.30.0 classes). Symbols are drawn close to ISO 10628-2 (equipment), ISA 5.1 (instruments) and IEC 60617 (electrical); conformity with a specific edition is not certified. Override per unit with `setSymbol(unitName, symbolKey)`. Classification walks the class hierarchy, so subclasses inherit the parent symbol, and `DrawioPfdExporterTest.everyUnitOperationHasADrawingRule` fails when a class has no rule.
+Generated from `DrawioSymbolClassifier` (NeqSim 3.30.0 classes). Symbols are drawn close to ISO 10628-2 (equipment), ISA 5.1 (instruments) and IEC 60617 (electrical); conformity with a specific edition is not certified. Override per unit with `setSymbol(unitName, symbolKey)`. Classification walks the class hierarchy, so subclasses inherit the parent symbol, and `DrawioPfdExporterTest.everyUnitOperationHasADrawingRule` fails when a class has no rule. The `process-report` drawings use the same rules from `devtools/psr_templates/equipment_symbols.json`; after a rule change, `DrawioSymbolMapExportTest` fails and writes the new file to copy.
 
 | Symbol | Drawn as | NeqSim unit operations (description) |
 |---|---|---|

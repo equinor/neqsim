@@ -7,6 +7,8 @@ import java.util.Map;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.util.DensePhaseClassifier;
 
 /**
  * Estimates interconnecting piping weight and material for a process system.
@@ -46,6 +48,9 @@ public class ProcessInterconnectionDesign implements java.io.Serializable {
 
   /** Maximum gas velocity [m/s] - erosional limit. */
   private static final double MAX_GAS_VELOCITY = 20.0;
+
+  /** Constant of the API RP 14E velocity limit in kg^0.5/(m^0.5 s), which is 100 in field units. */
+  private static final double EROSIONAL_CONSTANT = 122.0;
 
   /** Maximum liquid velocity [m/s]. */
   private static final double MAX_LIQUID_VELOCITY = 3.0;
@@ -492,7 +497,7 @@ public class ProcessInterconnectionDesign implements java.io.Serializable {
       if (isTwoPhase) {
         maxVelocity = MAX_TWOPHASE_VELOCITY;
       } else if (isGas) {
-        maxVelocity = MAX_GAS_VELOCITY;
+        maxVelocity = calcMaxGasVelocity(stream.getThermoSystem());
       } else {
         maxVelocity = MAX_LIQUID_VELOCITY;
       }
@@ -553,6 +558,30 @@ public class ProcessInterconnectionDesign implements java.io.Serializable {
     } catch (Exception e) {
       return null;
     }
+  }
+
+  /**
+   * Calculate the velocity limit of a stream that is named gas.
+   *
+   * <p>
+   * The fixed limit is for ordinary gas. Dense CO2 above 31 °C is also named gas, but it is as heavy as a liquid. A
+   * dense phase therefore gets the API RP 14E limit, 122 / sqrt(density), when that is lower. The limit is never below
+   * the limit for liquid.
+   * </p>
+   *
+   * @param fluid fluid with a gas phase and no liquid
+   * @return velocity limit in m/s
+   */
+  private static double calcMaxGasVelocity(SystemInterface fluid) {
+    if (!DensePhaseClassifier.hasDenseGas(fluid)) {
+      return MAX_GAS_VELOCITY;
+    }
+    double density = fluid.getDensity("kg/m3");
+    if (!(density > 0.0)) {
+      return MAX_LIQUID_VELOCITY;
+    }
+    double erosionalVelocity = EROSIONAL_CONSTANT / Math.sqrt(density);
+    return Math.max(MAX_LIQUID_VELOCITY, Math.min(MAX_GAS_VELOCITY, erosionalVelocity));
   }
 
   /**

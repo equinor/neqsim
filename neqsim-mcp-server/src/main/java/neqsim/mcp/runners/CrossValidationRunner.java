@@ -50,11 +50,15 @@ import neqsim.process.processmodel.ProcessSystem;
  */
 public class CrossValidationRunner {
 
+  /** JSON serializer used for cross-validation requests and results. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /** Maximum number of EoS models per comparison to prevent resource exhaustion. */
   private static final int MAX_MODELS = 10;
 
+  /**
+   * Creates no runner instance because all operations are static.
+   */
   private CrossValidationRunner() {
   }
 
@@ -438,27 +442,55 @@ public class CrossValidationRunner {
 
   // --- Helper classes ---
 
+  /**
+   * Requested output variable and unit for a model comparison.
+   */
   private static class CompareSpec {
+    /** Automation address of the variable to compare. */
     final String address;
+    /** Unit requested for the comparison output. */
     final String unit;
 
+    /**
+     * Creates a comparison specification.
+     *
+     * @param address automation address of the variable
+     * @param unit requested output unit
+     */
     CompareSpec(String address, String unit) {
       this.address = address;
       this.unit = unit;
     }
   }
 
+  /**
+   * Outcome and extracted values for one thermodynamic model run.
+   */
   private static class ModelRun {
+    /** Name of the requested thermodynamic model. */
     final String modelName;
+    /** Whether the process model converged. */
     boolean converged;
+    /** Name of the model used in the completed run. */
     String modelUsed = "";
+    /** Mixing rule used in the completed run. */
     String mixingRuleUsed = "";
+    /** Error message from the run, if it failed. */
     String error;
+    /** Wall-clock computation time in milliseconds. */
     long computationTimeMs;
+    /** Extracted values indexed by comparison address. */
     final Map<String, Double> values = new LinkedHashMap<>();
+    /** Errors encountered while extracting values. */
     final Map<String, String> extractionErrors = new LinkedHashMap<>();
+    /** Warnings produced during the run. */
     final List<String> warnings = new ArrayList<>();
 
+    /**
+     * Creates an outcome for the requested thermodynamic model.
+     *
+     * @param modelName requested model name
+     */
     ModelRun(String modelName) {
       this.modelName = modelName;
     }
@@ -524,6 +556,14 @@ public class CrossValidationRunner {
     }
   }
 
+  /**
+   * Encodes a structured error response.
+   *
+   * @param code machine-readable error code
+   * @param message human-readable error message
+   * @param remediation suggested corrective action
+   * @return serialized JSON error response
+   */
   private static String errorJson(String code, String message, String remediation) {
     JsonObject obj = new JsonObject();
     obj.addProperty("status", "error");

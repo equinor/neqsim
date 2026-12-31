@@ -46,10 +46,19 @@ import java.util.Random;
  * analyzer.setOilPriceDistribution(60.0, 90.0); // Uniform distribution
  * analyzer.setCapexDistribution(700, 900);
  * MonteCarloResult mc = analyzer.monteCarloAnalysis(1000);
- * System.out.println("NPV P10: " + mc.getNpvP10());
- * System.out.println("NPV P50: " + mc.getNpvP50());
- * System.out.println("NPV P90: " + mc.getNpvP90());
+ * System.out.println("NPV low case: " + mc.getNpvLow()); // 10th percentile
+ * System.out.println("NPV median: " + mc.getNpvP50());
+ * System.out.println("NPV high case: " + mc.getNpvHigh()); // 90th percentile
  * }</pre>
+ *
+ * <h2>Meaning of P10 and P90</h2>
+ *
+ * <p>
+ * P10 and P90 in this class are statistical percentiles: P10 is the low case, with 10 % of the outcomes below it. This
+ * is the same as in {@code MonteCarloRunner}. SPE-PRMS and {@link PscBidEconomics} name the cases after the probability
+ * of exceedance, where P90 is the low case. Use {@link MonteCarloResult#getNpvLow()} and
+ * {@link MonteCarloResult#getNpvHigh()} to be independent of the naming.
+ * </p>
  *
  * @author ESOL
  * @version 1.0
@@ -135,10 +144,21 @@ public class SensitivityAnalyzer implements Serializable {
    * cases for each parameter.
    * </p>
    *
-   * @param variationPercent variation as fraction (e.g., 0.20 for +/-20%)
+   * <p>
+   * The OPEX row varies the complete operating cost: the share of CAPEX, the fixed yearly amount and the amount per
+   * barrel together. Its name lists the terms that are in use, for example {@code OPEX (%CAPEX + MUSD/yr)}.
+   * </p>
+   *
+   * @param variationPercent variation as a fraction from 0 to 1 (e.g., 0.20 for +/-20%)
    * @return tornado analysis result
+   * @throws IllegalArgumentException if the variation is not a number from 0 to 1, for example 20 given for 20 %
    */
   public TornadoResult tornadoAnalysis(double variationPercent) {
+    // Above 1 the low case would have negative prices and costs. The negated test also refuses NaN.
+    if (!(variationPercent >= 0.0 && variationPercent <= 1.0)) {
+      throw new IllegalArgumentException(
+          "Tornado variation must be a fraction from 0 to 1, but was " + variationPercent + ". Use 0.20 for +/-20 %.");
+    }
     List<TornadoItem> items = new ArrayList<TornadoItem>();
 
     // Oil price sensitivity
@@ -165,11 +185,11 @@ public class SensitivityAnalyzer implements Serializable {
       }
     }));
 
-    // OPEX sensitivity
-    items.add(analyzeParameter("OPEX (%CAPEX)", variationPercent, new ParameterSetter() {
+    // OPEX sensitivity. The engine is a fresh copy of the base case, so its OPEX is scaled once.
+    items.add(analyzeParameter(describeOpexBasis(), variationPercent, new ParameterSetter() {
       @Override
       public void set(CashFlowEngine engine, double factor) {
-        engine.setOpexPercentOfCapex(baseCase.getOpexPercentOfCapex() * factor);
+        engine.scaleOpex(factor);
       }
     }));
 
@@ -284,6 +304,11 @@ public class SensitivityAnalyzer implements Serializable {
   /**
    * Sets OPEX factor distribution for Monte Carlo simulation.
    *
+   * <p>
+   * The factor applies to the complete operating cost: the share of CAPEX, the fixed yearly amount and the amount per
+   * barrel.
+   * </p>
+   *
    * @param minFactor minimum factor (e.g., 0.8 for -20%)
    * @param maxFactor maximum factor (e.g., 1.2 for +20%)
    */
@@ -345,8 +370,7 @@ public class SensitivityAnalyzer implements Serializable {
         }
       }
       if (opexFactorMax > opexFactorMin) {
-        double factor = uniformRandom(opexFactorMin, opexFactorMax);
-        trial.setOpexPercentOfCapex(baseCase.getOpexPercentOfCapex() * factor);
+        trial.scaleOpex(uniformRandom(opexFactorMin, opexFactorMax));
       }
       if (productionFactorMax > productionFactorMin) {
         scaleProductionProfile(trial, uniformRandom(productionFactorMin, productionFactorMax));
@@ -416,6 +440,30 @@ public class SensitivityAnalyzer implements Serializable {
    */
   private CashFlowEngine cloneEngine() {
     return baseCase.copy();
+  }
+
+  /**
+   * Names the OPEX row of the tornado after the cost terms that contribute to the base case.
+   *
+   * <p>
+   * The share of CAPEX has a default value, so it is often in use together with a fixed or variable OPEX that the user
+   * has set. Listing every term makes this visible.
+   * </p>
+   *
+   * @return row name with the units of all terms in use
+   */
+  private String describeOpexBasis() {
+    List<String> terms = new ArrayList<String>();
+    if (baseCase.getOpexPercentOfCapex() * baseCase.getTotalCapex() != 0.0) {
+      terms.add("%CAPEX");
+    }
+    if (baseCase.getFixedOpexPerYear() != 0.0) {
+      terms.add("MUSD/yr");
+    }
+    if (baseCase.getVariableOpexPerBoe() != 0.0) {
+      terms.add("USD/boe");
+    }
+    return terms.isEmpty() ? "OPEX (none)" : "OPEX (" + String.join(" + ", terms) + ")";
   }
 
   /**
@@ -740,15 +788,48 @@ public class SensitivityAnalyzer implements Serializable {
       return npvStdDev;
     }
 
+    /**
+     * Gets the 10th percentile of NPV, which is the low case. SPE-PRMS calls this case P90.
+     *
+     * @return NPV that 10 % of the outcomes are at or below, in MUSD
+     */
     public double getNpvP10() {
       return npvP10;
     }
 
+    /**
+     * Gets the median NPV.
+     *
+     * @return NPV in MUSD
+     */
     public double getNpvP50() {
       return npvP50;
     }
 
+    /**
+     * Gets the 90th percentile of NPV, which is the high case. SPE-PRMS calls this case P10.
+     *
+     * @return NPV that 90 % of the outcomes are at or below, in MUSD
+     */
     public double getNpvP90() {
+      return npvP90;
+    }
+
+    /**
+     * Gets the low NPV case, exceeded by 90 % of the outcomes. The name is the same in every percentile convention.
+     *
+     * @return low NPV in MUSD, the same value as {@link #getNpvP10()}
+     */
+    public double getNpvLow() {
+      return npvP10;
+    }
+
+    /**
+     * Gets the high NPV case, exceeded by 10 % of the outcomes. The name is the same in every percentile convention.
+     *
+     * @return high NPV in MUSD, the same value as {@link #getNpvP90()}
+     */
+    public double getNpvHigh() {
       return npvP90;
     }
 
@@ -756,14 +837,29 @@ public class SensitivityAnalyzer implements Serializable {
       return irrMean;
     }
 
+    /**
+     * Gets the 10th percentile of the rate of return, which is the low case. SPE-PRMS calls this case P90.
+     *
+     * @return rate of return as a fraction
+     */
     public double getIrrP10() {
       return irrP10;
     }
 
+    /**
+     * Gets the median rate of return.
+     *
+     * @return rate of return as a fraction
+     */
     public double getIrrP50() {
       return irrP50;
     }
 
+    /**
+     * Gets the 90th percentile of the rate of return, which is the high case. SPE-PRMS calls this case P10.
+     *
+     * @return rate of return as a fraction
+     */
     public double getIrrP90() {
       return irrP90;
     }
@@ -796,11 +892,11 @@ public class SensitivityAnalyzer implements Serializable {
       sb.append(String.format("Monte Carlo Analysis (%d iterations):%n", iterations));
       sb.append(String.format("  NPV Statistics:%n"));
       sb.append(String.format("    Mean: %.1f MUSD (StdDev: %.1f)%n", npvMean, npvStdDev));
-      sb.append(String.format("    P10: %.1f, P50: %.1f, P90: %.1f MUSD%n", npvP10, npvP50, npvP90));
+      sb.append(String.format("    P10 (low): %.1f, P50: %.1f, P90 (high): %.1f MUSD%n", npvP10, npvP50, npvP90));
       sb.append(String.format("    Probability NPV > 0: %.1f%%%n", probabilityPositiveNpv * 100));
       sb.append(String.format("  IRR Statistics:%n"));
-      sb.append(String.format("    Mean: %.1f%%, P10: %.1f%%, P50: %.1f%%, P90: %.1f%%%n", irrMean * 100, irrP10 * 100,
-          irrP50 * 100, irrP90 * 100));
+      sb.append(String.format("    Mean: %.1f%%, P10 (low): %.1f%%, P50: %.1f%%, P90 (high): %.1f%%%n", irrMean * 100,
+          irrP10 * 100, irrP50 * 100, irrP90 * 100));
       return sb.toString();
     }
   }

@@ -11,6 +11,7 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import neqsim.mcp.catalog.ExampleCatalog;
+import neqsim.mcp.catalog.SchemaCatalog;
 import neqsim.process.equipment.pipeline.PipeBeggsAndBrills;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.thermo.system.SystemInterface;
@@ -23,6 +24,10 @@ import neqsim.thermo.system.SystemSrkEos;
  * @version 1.0
  */
 class PipelineRunnerTest {
+  private static final String WET_GAS = "{\"nitrogen\":0.6,\"CO2\":2.0,\"methane\":76.0,\"ethane\":7.5,\"propane\":4.0,"
+      + "\"i-butane\":0.8,\"n-butane\":1.6,\"n-pentane\":1.1,\"n-hexane\":0.9,\"n-heptane\":1.3,\"n-octane\":1.2,"
+      + "\"nC10\":1.0,\"water\":2.0}";
+  private static final String DRY_GAS = "{\"methane\":0.95,\"ethane\":0.05}";
 
   @Test
   void testMultiphaseFlow() {
@@ -469,5 +474,175 @@ class PipelineRunnerTest {
         + "\"sectionLengths_m\":[100.0,150.0,200.0,250.0,300.0]," + "\"elevationProfile_m\":[0.0,-5.0,-10.0,-4.0,2.0],"
         + "\"heatTransferProfile_W_m2K\":[5.0,5.0,4.0,3.0,3.0],"
         + "\"surfaceTemperatureProfile_C\":[10.0,9.0,8.0,7.0,6.0]}}").getAsJsonObject();
+  }
+
+  /** NeqSim-Colab issue 1047: without thresholds nothing is assessed, and the reply says so instead of "no risk". */
+  @Test
+  void missingThresholdsAreNotAssessed() {
+    JsonObject unset = solve(hydrateLine(WET_GAS, "FULL", ""));
+    JsonObject data = unset.getAsJsonObject("data");
+    for (String name : new String[] {"hydrateRiskSectionCount", "distanceToHydrateRiskM", "hasWaxRisk"}) {
+      assertFalse(data.has(name) && !data.get(name).isJsonNull(), name + " must have no value: " + data.get(name));
+    }
+    assertFalse(data.get("hydrateRiskAssessed").getAsBoolean());
+    assertFalse(data.get("waxRiskAssessed").getAsBoolean());
+    assertTrue(hasWarning(unset, "Hydrate risk is not assessed"), unset.get("warnings").toString());
+    assertTrue(hasWarning(unset, "Wax risk is not assessed"), unset.get("warnings").toString());
+    assertEquals("warning", verdict(unset));
+  }
+
+  /** Crossed thresholds are counted from the reported temperatures. The hydraulic results do not change. */
+  @Test
+  void crossedThresholdsAreCounted() {
+    JsonObject reply = solve(
+        hydrateLine(WET_GAS, "FULL", ",\"hydrateFormationTemperature_C\":20.8,\"waxAppearanceTemperature_K\":303.15"));
+    JsonObject data = reply.getAsJsonObject("data");
+    JsonArray temperatures = data.getAsJsonObject("profile").getAsJsonArray("temperatureC");
+    int colder = 0;
+    double first = -1.0;
+    for (int i = 0; i < temperatures.size(); i++) {
+      if (temperatures.get(i).getAsDouble() < 20.8) {
+        colder++;
+        first = first < 0.0 ? data.getAsJsonObject("profile").getAsJsonArray("positionM").get(i).getAsDouble() : first;
+      }
+    }
+    assertTrue(colder > 0 && colder < temperatures.size(), "sections below the threshold: " + colder);
+    assertEquals(colder, data.get("hydrateRiskSectionCount").getAsInt());
+    assertEquals(first, data.get("distanceToHydrateRiskM").getAsDouble(), 1.0e-9);
+    assertTrue(data.get("hydrateRiskAssessed").getAsBoolean());
+    assertEquals(20.8, data.get("hydrateFormationTemperatureC").getAsDouble(), 1.0e-9);
+    assertTrue(data.get("hasWaxRisk").getAsBoolean());
+    assertEquals(30.0, data.get("waxAppearanceTemperatureC").getAsDouble(), 1.0e-9);
+    assertTrue(hasWarning(reply, "below the hydrate formation temperature of 20.8 C"), reply.toString());
+    assertTrue(hasWarning(reply, "below the wax appearance temperature of 30.0 C"), reply.toString());
+    assertFalse(hasWarning(reply, "not assessed"));
+    assertFalse(hasWarning(reply, "ignored"));
+    JsonObject reference = solve(hydrateLine(WET_GAS, "FULL", "")).getAsJsonObject("data");
+    for (String name : new String[] {"outletPressureBara", "outletTemperatureC", "averageLiquidHoldup"}) {
+      assertEquals(reference.get(name).getAsDouble(), data.get(name).getAsDouble(), 0.0, name);
+    }
+  }
+
+  /** A line that stays warmer than both thresholds has an assessed zero and passes. */
+  @Test
+  void uncrossedThresholdsGiveNoRisk() {
+    JsonObject reply = solve(
+        hydrateLine(WET_GAS, "SUMMARY", ",\"hydrateFormationTemperature_C\":5.0,\"waxAppearanceTemperature_C\":5.0"));
+    JsonObject data = reply.getAsJsonObject("data");
+    assertTrue(data.get("hydrateRiskAssessed").getAsBoolean());
+    assertEquals(0, data.get("hydrateRiskSectionCount").getAsInt());
+    assertEquals(-1.0, data.get("distanceToHydrateRiskM").getAsDouble());
+    assertTrue(data.get("waxRiskAssessed").getAsBoolean());
+    assertFalse(data.get("hasWaxRisk").getAsBoolean());
+    assertFalse(reply.has("warnings"), String.valueOf(reply.get("warnings")));
+  }
+
+  /** One threshold does not stand in for the other. */
+  @Test
+  void onlyTheMissingThresholdIsReported() {
+    JsonObject reply = solve(hydrateLine(WET_GAS, "MINIMUM", ",\"hydrateFormationTemperature_C\":5.0"));
+    assertFalse(hasWarning(reply, "Hydrate risk is not assessed"));
+    assertTrue(hasWarning(reply, "Wax risk is not assessed"));
+    assertFalse(reply.getAsJsonObject("data").has("waxRiskAssessed"), "MINIMUM has only the hydraulic results");
+  }
+
+  /** Dry, light gas can form neither hydrate nor wax, so there is no warning, but still no claim of an assessment. */
+  @Test
+  void dryLightGasGivesNoWarning() {
+    JsonObject reply = solve(hydrateLine(DRY_GAS, "SUMMARY", ""));
+    assertFalse(reply.has("warnings"), String.valueOf(reply.get("warnings")));
+    assertFalse(reply.getAsJsonObject("data").get("hydrateRiskAssessed").getAsBoolean());
+    assertFalse(reply.getAsJsonObject("data").has("hydrateRiskSectionCount"));
+  }
+
+  /** A value in the wrong unit would silently give no risk, or risk everywhere. */
+  @Test
+  void impossibleThresholdsAreRefused() {
+    for (String wrong : new String[] {"\"hydrateFormationTemperature_K\":20.8",
+        "\"hydrateFormationTemperature_C\":293.95", "\"hydrateFormationTemperature_C\":\"NaN\"",
+        "\"waxAppearanceTemperature_C\":-300.0", "\"waxAppearanceTemperature_K\":\"Infinity\""}) {
+      JsonObject reply = solve(hydrateLine(WET_GAS, "SUMMARY", "," + wrong));
+      assertEquals("error", reply.get("status").getAsString(), wrong);
+      assertTrue(reply.toString().contains(wrong.substring(1, wrong.indexOf(':') - 1)), reply.toString());
+    }
+  }
+
+  /** The correlation has no such check, so it names both settings and the solver that uses them. */
+  @Test
+  void beggsBrillNamesTheIgnoredThresholds() {
+    JsonObject reply = solve(
+        hydrateLine(WET_GAS, "SUMMARY", ",\"hydrateFormationTemperature_C\":20.8").replace("twoFluid", "beggsBrill"));
+    assertTrue(hasWarning(reply, "'hydrateFormationTemperature_C' is ignored by solver beggsBrill"), reply.toString());
+  }
+
+  /** The flowsheet route gives the same distinction, and accepts the threshold as a property. */
+  @Test
+  void flowsheetPipeGivesTheSameAnswer() {
+    String process = "{\"fluid\":{\"model\":\"SRK\",\"temperature\":333.15,\"pressure\":110.0,\"mixingRule\":\"classic\","
+        + "\"components\":{\"methane\":0.98,\"water\":0.02}},\"process\":[{\"type\":\"Stream\",\"name\":\"feed\","
+        + "\"properties\":{\"flowRate\":[20000,\"kg/hr\"]}},{\"type\":\"TwoFluidPipe\",\"name\":\"line\","
+        + "\"inlet\":\"feed\",\"properties\":{\"length\":12000,\"diameter\":0.3,\"numberOfSections\":20,"
+        + "\"heatTransferCoefficient\":3.0,\"surfaceTemperature\":[5.0,\"C\"]THRESHOLD}}]}";
+    String without = ProcessRunner.run(process.replace("THRESHOLD", ""));
+    assertTrue(without.contains("\"hydrateRiskAssessed\": false"), without);
+    assertFalse(without.contains("hydrateRiskSectionCount"), without);
+    String with = ProcessRunner.run(process.replace("THRESHOLD", ",\"hydrateFormationTemperature\":[20.8,\"C\"]"));
+    assertTrue(with.contains("\"hydrateRiskAssessed\": true"), with);
+    assertTrue(with.contains("hydrateRiskSectionCount"), with);
+  }
+
+  /** Clients find the settings in the published schema. */
+  @Test
+  void schemaHasTheThresholds() {
+    JsonObject pipe = JsonParser.parseString(SchemaCatalog.pipelineInputSchema()).getAsJsonObject()
+        .getAsJsonObject("properties").getAsJsonObject("pipe").getAsJsonObject("properties");
+    for (String name : new String[] {"hydrateFormationTemperature_C", "hydrateFormationTemperature_K",
+        "waxAppearanceTemperature_C", "waxAppearanceTemperature_K"}) {
+      assertTrue(pipe.has(name), name);
+    }
+  }
+
+  /**
+   * Builds the 12 km line of the issue.
+   *
+   * @param components component map as JSON
+   * @param detail detail level of the reply
+   * @param settings further pipe settings, starting with a comma
+   * @return pipeline input
+   */
+  private static String hydrateLine(String components, String detail, String settings) {
+    return "{\"components\":" + components + ",\"model\":\"SRK\",\"temperature_C\":60.0,\"pressure_bara\":110.0,"
+        + "\"flowRate\":{\"value\":20000,\"unit\":\"kg/hr\"},\"solver\":\"twoFluid\",\"detailLevel\":\"" + detail
+        + "\",\"pipe\":{\"diameter_m\":0.3,\"length_m\":12000,\"roughness_m\":4.5e-05,"
+        + "\"heatTransferCoefficient_W_m2K\":3.0,\"surfaceTemperature_C\":5.0,\"elevation_m\":0,"
+        + "\"numberOfIncrements\":60" + settings + "}}";
+  }
+
+  /**
+   * Searches the warnings of a reply.
+   *
+   * @param reply reply of the runner
+   * @param text text to find
+   * @return true when one warning contains the text
+   */
+  private static boolean hasWarning(JsonObject reply, String text) {
+    if (reply.has("warnings")) {
+      for (JsonElement warning : reply.getAsJsonArray("warnings")) {
+        if (warning.getAsString().contains(text)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Reads the verdict of the quality gate.
+   *
+   * @param reply reply of the runner
+   * @return verdict, or an empty text without a gate
+   */
+  private static String verdict(JsonObject reply) {
+    return reply.has("qualityGate") ? reply.getAsJsonObject("qualityGate").get("verdict").getAsString() : "";
   }
 }

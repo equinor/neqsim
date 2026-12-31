@@ -40,11 +40,13 @@ import com.google.gson.JsonParser;
  * @version 1.0
  */
 public final class AgenticEngineeringKernel implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
   /** JSON schema version emitted by this kernel. */
   public static final String SCHEMA_VERSION = "1.0";
 
+  /** JSON serializer used for kernel responses. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /**
@@ -1853,31 +1855,62 @@ public final class AgenticEngineeringKernel implements Serializable {
    * Mutable readiness score accumulator.
    */
   private static class ReadinessAccumulator {
+    /** Readiness score accumulated from completed checks. */
     double score;
+    /** Maximum score available from all checks. */
     double maxScore;
+    /** Per-check readiness results. */
     final JsonArray checklist = new JsonArray();
+    /** Critical readiness items that are missing. */
     final List<String> missingCritical = new ArrayList<String>();
+    /** Recommended actions to complete readiness. */
     final List<String> nextActions = new ArrayList<String>();
+
+    /**
+     * Creates an empty readiness accumulator.
+     */
+    private ReadinessAccumulator() {
+    }
   }
 
   /**
    * Mutable trust score accumulator.
    */
   private static class TrustScore {
+    /** Numeric score assigned to the evidence. */
     double score;
+    /** Overall trust verdict. */
     String verdict;
+    /** Confidence associated with the trust verdict. */
     String confidence;
+    /** Evidence factors that increase trust. */
     final List<String> positiveFactors = new ArrayList<String>();
+    /** Evidence factors that reduce trust. */
     final List<String> negativeFactors = new ArrayList<String>();
+    /** Recommendations for improving the evidence basis. */
     final List<String> recommendations = new ArrayList<String>();
+
+    /**
+     * Creates an empty trust-score accumulator.
+     */
+    private TrustScore() {
+    }
   }
 
   /**
    * Mutable metric range accumulator.
    */
   private static class MetricRange {
+    /** Lowest metric value observed. */
     double min = Double.POSITIVE_INFINITY;
+    /** Highest metric value observed. */
     double max = Double.NEGATIVE_INFINITY;
+
+    /**
+     * Creates an empty metric range.
+     */
+    private MetricRange() {
+    }
 
     /**
      * Adds a value to the range.
@@ -1903,7 +1936,15 @@ public final class AgenticEngineeringKernel implements Serializable {
    * Mutable constraint result accumulator.
    */
   private static class ConstraintResult {
+    /** Whether all evaluated constraints are feasible. */
     boolean feasible = true;
+    /** Findings produced while evaluating the constraints. */
     final List<String> findings = new ArrayList<String>();
+
+    /**
+     * Creates a feasible constraint result with no findings.
+     */
+    private ConstraintResult() {
+    }
   }
 }

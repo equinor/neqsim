@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import com.google.gson.GsonBuilder;
+import neqsim.util.constants.PureGasDensity;
 
 /**
  * Sustainability and life-cycle metrics tracker for biorefinery processes.
@@ -388,8 +389,8 @@ public class SustainabilityMetrics implements Serializable {
     energyReturnOnInvestment = totalEnergyConsumed > 0 ? totalEnergyOutput / totalEnergyConsumed : 0.0;
 
     // ── 5. Emissions calculation (tCO2eq/year) ──
-    double emissionsMethaneSlip = methaneNm3PerYear * (methaneSlipPercent / 100.0) * 0.678 * GWP_CH4 / 1000.0;
-    // 0.678 kg/Nm3 methane density at 0C
+    double emissionsMethaneSlip = methaneNm3PerYear * (methaneSlipPercent / 100.0) * PureGasDensity.METHANE_KG_PER_NM3
+        * GWP_CH4 / 1000.0;
 
     double emissionsGridElectricity = importedElectricityMWhPerYear * gridElectricityEmissionFactor; // MWh
     // *

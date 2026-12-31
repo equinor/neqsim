@@ -33,6 +33,20 @@ public interface AnaerobicDigestionModel extends Serializable {
   String getModelIdentifier();
 
   /**
+   * Tells whether the calculated yield depends on digester temperature and retention time.
+   *
+   * <p>
+   * A model with prescribed yields returns false, so that the digester can warn when it is used at conditions where
+   * such yields do not apply.
+   * </p>
+   *
+   * @return true if temperature and retention time change the result
+   */
+  default boolean usesOperatingConditions() {
+    return true;
+  }
+
+  /**
    * Returns a traceable calibration or model-evidence reference when available.
    *
    * @return evidence reference, or an empty string for uncalibrated models

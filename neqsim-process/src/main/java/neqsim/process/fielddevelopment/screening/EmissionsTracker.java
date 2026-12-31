@@ -13,6 +13,7 @@ import neqsim.process.fielddevelopment.concept.ReservoirInput;
 import neqsim.process.fielddevelopment.facility.BlockConfig;
 import neqsim.process.fielddevelopment.facility.BlockType;
 import neqsim.process.fielddevelopment.facility.FacilityConfig;
+import neqsim.util.constants.PureGasDensity;
 
 /**
  * Emissions tracker for concept-level CO2 intensity estimation.
@@ -30,7 +31,7 @@ import neqsim.process.fielddevelopment.facility.FacilityConfig;
  * Provides CO2 intensity metrics (kg CO2e per boe) for concept comparison. Production is counted with
  * {@link OilEquivalent}: 1000 Sm3 gas is 6.29 boe, the same as 1 Sm3 oil. For an oil concept the well rate is oil, and
  * the associated gas from the gas-oil ratio is added to the production and is the basis for flaring, fugitive emissions
- * and vented CO2.
+ * and vented CO2. Volumes in Sm3, at 15 &deg;C and 1 atm, are converted to mass with {@link PureGasDensity}.
  *
  * @author ESOL
  * @version 1.0
@@ -255,8 +256,7 @@ public class EmissionsTracker {
     double fugitiveSm3d = productionSm3d * FUGITIVE_PERCENT / 100.0;
     double annualFugitiveSm3 = fugitiveSm3d * 365.0;
 
-    // Convert to CO2e (methane density ~0.7 kg/m3)
-    double methaneKg = annualFugitiveSm3 * 0.7;
+    double methaneKg = annualFugitiveSm3 * PureGasDensity.METHANE_KG_PER_SM3;
     return methaneKg * METHANE_GWP / 1000.0; // tonnes CO2e
   }
 
@@ -314,8 +314,7 @@ public class EmissionsTracker {
     }
     double co2Percent = concept.getReservoir().getCo2Percent();
     double annualCO2Sm3 = gasProductionSm3d * co2Percent / 100.0 * 365.0;
-    // CO2 density ~1.98 kg/m3 at standard conditions
-    return annualCO2Sm3 * 1.98 / 1000.0;
+    return annualCO2Sm3 * PureGasDensity.CO2_KG_PER_SM3 / 1000.0;
   }
 
   /**

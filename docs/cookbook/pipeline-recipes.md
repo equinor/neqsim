@@ -1312,7 +1312,8 @@ print(f"Water dropout risk: {result.waterDropoutRisk}")
 ### Flow Assurance
 
 ```python
-# Set hydrate/wax appearance temperatures
+# Set hydrate/wax appearance temperatures. Without them the risk methods return False and 0, because nothing is
+# assessed. hasHydrateFormationTemperature() and hasWaxAppearanceTemperature() tell the two cases apart.
 pipe.setHydrateFormationTemperature(18.0, "C")
 pipe.setWaxAppearanceTemperature(35.0, "C")
 

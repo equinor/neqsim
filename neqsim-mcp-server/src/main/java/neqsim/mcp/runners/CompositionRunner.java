@@ -36,16 +36,25 @@ import com.google.gson.JsonParser;
  */
 public final class CompositionRunner {
 
+  /** Maximum encoded request size, in bytes. */
   private static final int MAX_REQUEST_BYTES = 16384;
+  /** Maximum length of a server or tool name. */
   private static final int MAX_NAME_LENGTH = 64;
+  /** Maximum length of descriptive metadata. */
   private static final int MAX_TEXT_LENGTH = 512;
+  /** Maximum length of a composition task description. */
   private static final int MAX_TASK_LENGTH = 4096;
+  /** Maximum number of entries in a metadata collection. */
   private static final int MAX_COLLECTION_ENTRIES = 64;
+  /** Maximum number of custom servers accepted by the runner. */
   private static final int MAX_CUSTOM_SERVERS = 32;
+  /** Number of built-in servers registered by default. */
   private static final int DEFAULT_SERVER_COUNT = 5;
+  /** Connection and credential field names excluded from server metadata. */
   private static final String[] CONNECTION_FIELDS = {"endpoint", "url", "command", "arguments", "environment",
       "headers", "credentials", "token", "apiKey", "secret"};
 
+  /** JSON serializer for composition responses. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /** Registry of known external MCP servers and their capabilities. */
@@ -561,6 +570,15 @@ public final class CompositionRunner {
   // Helpers
   // ═══════════════════════════════════════════════════════════════════════════
 
+  /**
+   * Reads a required nonempty string and enforces its maximum length.
+   *
+   * @param input request object
+   * @param field field name to read
+   * @param maxLength maximum permitted string length
+   * @return trimmed field value
+   * @throws IllegalArgumentException if the field is absent, not a string, empty, or too long
+   */
   private static String requiredString(JsonObject input, String field, int maxLength) {
     if (!input.has(field) || !input.get(field).isJsonPrimitive() || !input.get(field).getAsJsonPrimitive().isString()) {
       throw new IllegalArgumentException("Missing string field");
@@ -572,6 +590,16 @@ public final class CompositionRunner {
     return value;
   }
 
+  /**
+   * Reads an optional string and enforces its maximum length.
+   *
+   * @param input request object
+   * @param field field name to read
+   * @param defaultValue value returned when the field is absent
+   * @param maxLength maximum permitted string length
+   * @return trimmed field value or the default value
+   * @throws IllegalArgumentException if the field is not a string or is too long
+   */
   private static String optionalString(JsonObject input, String field, String defaultValue, int maxLength) {
     if (!input.has(field)) {
       return defaultValue;
@@ -586,6 +614,14 @@ public final class CompositionRunner {
     return value;
   }
 
+  /**
+   * Reads a bounded array of unique, nonempty strings.
+   *
+   * @param input request object
+   * @param field field name to read
+   * @return trimmed unique strings, or an empty list when the field is absent
+   * @throws IllegalArgumentException if the field is not a bounded array of valid strings
+   */
   private static List<String> stringArray(JsonObject input, String field) {
     List<String> values = new ArrayList<String>();
     if (!input.has(field)) {
@@ -609,6 +645,12 @@ public final class CompositionRunner {
     return values;
   }
 
+  /**
+   * Checks whether a server name belongs to the built-in registry.
+   *
+   * @param name server name
+   * @return {@code true} when the name identifies a built-in server
+   */
   private static boolean isBuiltInServer(String name) {
     return "cost-estimation".equals(name) || "plant-historian".equals(name) || "cad-3d".equals(name)
         || "document-extraction".equals(name) || "safety-analysis".equals(name);
@@ -677,6 +719,12 @@ public final class CompositionRunner {
    * Represents an external MCP server.
    */
   static class ExternalServer {
+    /**
+     * Creates an empty external-server record.
+     */
+    ExternalServer() {
+    }
+
     /** Server name. */
     String name = "";
 
@@ -728,6 +776,12 @@ public final class CompositionRunner {
    * A workflow template.
    */
   static class WorkflowTemplate {
+    /**
+     * Creates an empty workflow template.
+     */
+    WorkflowTemplate() {
+    }
+
     /** Template ID. */
     String id = "";
 

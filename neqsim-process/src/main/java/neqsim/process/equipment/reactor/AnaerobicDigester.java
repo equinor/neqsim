@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
@@ -38,6 +39,15 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * <li><b>Volatile solids (VS) destruction</b> — fraction of VS converted</li>
  * <li><b>Specific methane yield</b> — Nm3 CH4 / kg VS destroyed</li>
  * </ul>
+ *
+ * <h2>Conversion model</h2>
+ *
+ * <p>
+ * The default {@link EmpiricalYieldDigestionModel} uses the prescribed yields in the table below. They are values for a
+ * heated digester with normal retention time, and <b>do not change with digester temperature or vessel volume</b>. Call
+ * {@link #useFirstOrderHydrolysisModel()} when temperature or retention time is part of the question, and then also set
+ * the vessel volume. {@link #getCalculationWarnings()} tells which limits apply to a result.
+ * </p>
  *
  * <h2>Substrate Types</h2>
  *
@@ -104,6 +114,20 @@ public class AnaerobicDigester extends Fermenter {
   private static final long serialVersionUID = 1002L;
   /** Logger instance. */
   private static final Logger logger = LogManager.getLogger(AnaerobicDigester.class);
+  /** Zero degrees Celsius in Kelvin. */
+  private static final double ZERO_CELSIUS_IN_KELVIN = 273.15;
+  /** Lowest digester temperature with practical biogas production in Celsius (screening limit). */
+  private static final double MINIMUM_ACTIVE_TEMPERATURE_C = 4.0;
+  /** Highest digester temperature that a digester culture survives in Celsius (screening limit). */
+  private static final double MAXIMUM_ACTIVE_TEMPERATURE_C = 70.0;
+  /** Lowest temperature of a heated digester, the lower end of the mesophilic range, in Celsius. */
+  private static final double MINIMUM_HEATED_TEMPERATURE_C = 30.0;
+  /** Highest temperature of a heated digester, the upper end of the thermophilic range, in Celsius. */
+  private static final double MAXIMUM_HEATED_TEMPERATURE_C = 60.0;
+  /** Total solids above which even a dry digestion process needs added water (screening limit). */
+  private static final double MAXIMUM_PRACTICAL_TOTAL_SOLIDS = 0.40;
+  /** Retention time below which a stirred tank loses its methane-forming culture, in days (screening limit). */
+  private static final double MINIMUM_RETENTION_TIME_DAYS = 5.0;
 
   /**
    * Substrate type enumeration.
@@ -324,6 +348,11 @@ public class AnaerobicDigester extends Fermenter {
 
   /**
    * Selects the residence-time and temperature-sensitive first-order hydrolysis model.
+   *
+   * <p>
+   * Set the vessel volume too. The default of 10 m3 gives a retention time of minutes to hours at plant feed rates, and
+   * therefore almost no biogas.
+   * </p>
    */
   public void useFirstOrderHydrolysisModel() {
     digestionModel = new FirstOrderHydrolysisDigestionModel();
@@ -371,12 +400,56 @@ public class AnaerobicDigester extends Fermenter {
   /**
    * Sets the feed rate and total solids content.
    *
+   * <p>
+   * The solids are a mass fraction, not a percentage: use 0.08 for 8 %. Wet digestion normally runs below 0.15 and dry
+   * digestion up to about 0.40. A higher value gives a warning in the result.
+   * </p>
+   *
    * @param feedRateKgPerHr total wet feed rate in kg/hr
-   * @param totalSolidsFrac total solids fraction (0-1)
+   * @param totalSolidsFrac total solids mass fraction, above 0 and below 1
+   * @throws IllegalArgumentException if the solids fraction is not above 0 and below 1
    */
   public void setFeedRate(double feedRateKgPerHr, double totalSolidsFrac) {
+    requireTotalSolidsFraction(totalSolidsFrac);
     this.feedRateKgPerHr = feedRateKgPerHr;
-    this.totalSolidsFraction = Math.max(0.001, Math.min(1.0, totalSolidsFrac));
+    this.totalSolidsFraction = totalSolidsFrac;
+  }
+
+  /**
+   * Checks a total-solids fraction. A feed without solids gives no biogas, and a feed without water cannot be digested.
+   *
+   * @param fraction total solids mass fraction
+   * @throws IllegalArgumentException if the value is not above 0 and below 1
+   */
+  private static void requireTotalSolidsFraction(double fraction) {
+    if (!(fraction > 0.0 && fraction < 1.0)) {
+      throw new IllegalArgumentException(
+          "Total solids must be a mass fraction above 0 and below 1, but it is " + fraction + percentageHint(fraction));
+    }
+  }
+
+  /**
+   * Checks a fraction that may take both end values.
+   *
+   * @param name name of the value for the message
+   * @param fraction value to check
+   * @throws IllegalArgumentException if the value is not between 0 and 1
+   */
+  private static void requireFraction(String name, double fraction) {
+    if (!(fraction >= 0.0 && fraction <= 1.0)) {
+      throw new IllegalArgumentException(
+          name + " must be a fraction from 0 to 1, but it is " + fraction + percentageHint(fraction));
+    }
+  }
+
+  /**
+   * Suggests the fraction when a refused value looks like a percentage, which is the most common input error.
+   *
+   * @param value refused value
+   * @return text to append to the error message, empty if the value cannot be a percentage
+   */
+  private static String percentageHint(double value) {
+    return value > 1.0 && value < 100.0 ? ". For " + value + " % give " + value / 100.0 : "";
   }
 
   /**
@@ -401,17 +474,25 @@ public class AnaerobicDigester extends Fermenter {
    * Sets the VS/TS ratio (overrides the substrate type default).
    *
    * @param ratio VS/TS ratio (0-1)
+   * @throws IllegalArgumentException if the ratio is not between 0 and 1
    */
   public void setVSTSRatio(double ratio) {
-    this.vstsFraction = Math.max(0.0, Math.min(1.0, ratio));
+    requireFraction("VS/TS ratio", ratio);
+    this.vstsFraction = ratio;
   }
 
   /**
    * Sets the digester temperature in Kelvin.
    *
    * @param temperatureK temperature in Kelvin
+   * @throws IllegalArgumentException if water is not liquid at this temperature and atmospheric pressure
    */
   public void setDigesterTemperature(double temperatureK) {
+    double temperatureC = temperatureK - ZERO_CELSIUS_IN_KELVIN;
+    if (!(temperatureC > 0.0 && temperatureC < 100.0)) {
+      throw new IllegalArgumentException("Digester temperature must be between 0 and 100 C (273.15 and 373.15 K), "
+          + "but it is " + temperatureK + " K");
+    }
     this.digesterTemperature = temperatureK;
     updateTemperatureRegime();
   }
@@ -419,18 +500,25 @@ public class AnaerobicDigester extends Fermenter {
   /**
    * Sets the digester temperature with unit specification.
    *
+   * <p>
+   * The default conversion model does not use the temperature, see {@link #useFirstOrderHydrolysisModel()}.
+   * </p>
+   *
    * @param temperature temperature value
    * @param unit unit string ("K", "C", "F")
+   * @throws IllegalArgumentException if the unit is unknown, or if water is not liquid at this temperature and
+   * atmospheric pressure
    */
   public void setDigesterTemperature(double temperature, String unit) {
     if ("C".equalsIgnoreCase(unit)) {
-      this.digesterTemperature = temperature + 273.15;
+      setDigesterTemperature(temperature + ZERO_CELSIUS_IN_KELVIN);
     } else if ("F".equalsIgnoreCase(unit)) {
-      this.digesterTemperature = (temperature - 32.0) * 5.0 / 9.0 + 273.15;
+      setDigesterTemperature((temperature - 32.0) * 5.0 / 9.0 + ZERO_CELSIUS_IN_KELVIN);
+    } else if ("K".equalsIgnoreCase(unit)) {
+      setDigesterTemperature(temperature);
     } else {
-      this.digesterTemperature = temperature;
+      throw new IllegalArgumentException("Unknown temperature unit '" + unit + "'. Use K, C or F");
     }
-    updateTemperatureRegime();
   }
 
   /**
@@ -464,18 +552,22 @@ public class AnaerobicDigester extends Fermenter {
    * Sets the VS destruction override.
    *
    * @param fraction VS destruction fraction (0-1)
+   * @throws IllegalArgumentException if the fraction is not between 0 and 1
    */
   public void setVSDestruction(double fraction) {
-    this.vsDestruction = Math.max(0.0, Math.min(1.0, fraction));
+    requireFraction("VS destruction", fraction);
+    this.vsDestruction = fraction;
   }
 
   /**
    * Sets the methane fraction in biogas.
    *
    * @param fraction methane volume fraction (0-1)
+   * @throws IllegalArgumentException if the fraction is not between 0 and 1
    */
   public void setMethaneFraction(double fraction) {
-    this.methaneFraction = Math.max(0.0, Math.min(1.0, fraction));
+    requireFraction("Methane fraction", fraction);
+    this.methaneFraction = fraction;
   }
 
   /**
@@ -570,9 +662,11 @@ public class AnaerobicDigester extends Fermenter {
    */
   @Override
   public void run(UUID id) {
-    if (feedRateKgPerHr <= 0.0) {
+    if (!(feedRateKgPerHr > 0.0) || Double.isInfinite(feedRateKgPerHr)) {
       throw new IllegalStateException("Feed rate must be positive");
     }
+    // A characterized feedstock can also set the solids, without setFeedRate.
+    requireTotalSolidsFraction(totalSolidsFraction);
 
     // ── Step 1: Resolve parameters and operating conditions ──
     double effVstsRatio = Double.isNaN(vstsFraction)
@@ -650,6 +744,84 @@ public class AnaerobicDigester extends Fermenter {
 
     digesterHasRun = true;
     setCalculationIdentifier(id);
+  }
+
+  /**
+   * Returns the warnings of the last run about conditions where a digester does not work, or where the selected model
+   * does not apply.
+   *
+   * <p>
+   * The list is empty at normal conditions. The limits are screening values, not design criteria.
+   * </p>
+   *
+   * @return unmodifiable list of warnings, empty before the first run
+   */
+  public List<String> getOperatingWarnings() {
+    List<String> warnings = new ArrayList<String>();
+    if (digesterHasRun) {
+      addTemperatureWarning(warnings);
+      if (totalSolidsFraction > MAXIMUM_PRACTICAL_TOTAL_SOLIDS) {
+        warnings.add(String.format(Locale.ROOT,
+            "Total solids of %.0f %% is above %.0f %%, the practical limit of dry digestion; the feed needs more water",
+            100.0 * totalSolidsFraction, 100.0 * MAXIMUM_PRACTICAL_TOTAL_SOLIDS));
+      }
+      addRetentionTimeWarning(warnings);
+    }
+    return Collections.unmodifiableList(warnings);
+  }
+
+  /**
+   * Returns all warnings of the last run: the limits of the conversion model, followed by the operating warnings.
+   *
+   * @return unmodifiable list of warnings, empty before the first run
+   */
+  public List<String> getCalculationWarnings() {
+    List<String> warnings = new ArrayList<String>();
+    if (digestionResult != null) {
+      warnings.addAll(digestionResult.getWarnings());
+    }
+    warnings.addAll(getOperatingWarnings());
+    return Collections.unmodifiableList(warnings);
+  }
+
+  /**
+   * Adds a warning when no culture is active at the temperature, or when default yields are used outside the heated
+   * range that they are typical for. Yields that the caller has given are taken as valid for the temperature.
+   *
+   * @param warnings list to extend
+   */
+  private void addTemperatureWarning(List<String> warnings) {
+    double temperatureC = digesterTemperature - ZERO_CELSIUS_IN_KELVIN;
+    boolean usesDefaultYield = Double.isNaN(vsDestruction) || Double.isNaN(specificMethaneYield);
+    if (temperatureC < MINIMUM_ACTIVE_TEMPERATURE_C || temperatureC > MAXIMUM_ACTIVE_TEMPERATURE_C) {
+      warnings.add(String.format(Locale.ROOT,
+          "Digester temperature %.1f C is outside %.0f to %.0f C, where digester cultures are active; "
+              + "the calculated biogas is not valid",
+          temperatureC, MINIMUM_ACTIVE_TEMPERATURE_C, MAXIMUM_ACTIVE_TEMPERATURE_C));
+    } else if (!digestionModel.usesOperatingConditions() && usesDefaultYield
+        && (temperatureC < MINIMUM_HEATED_TEMPERATURE_C || temperatureC > MAXIMUM_HEATED_TEMPERATURE_C)) {
+      warnings.add(String.format(Locale.ROOT,
+          "The default yield is for a digester at %.0f to %.0f C and is not corrected to %.1f C; "
+              + "use the first-order hydrolysis model, or give measured VS destruction and methane yield",
+          MINIMUM_HEATED_TEMPERATURE_C, MAXIMUM_HEATED_TEMPERATURE_C, temperatureC));
+    }
+  }
+
+  /**
+   * Adds a warning when the retention time is too short for a stirred digester. A model with prescribed yields does not
+   * use the volume, so the default vessel volume gives no warning there.
+   *
+   * @param warnings list to extend
+   */
+  private void addRetentionTimeWarning(List<String> warnings) {
+    boolean volumeMatters = hasSpecifiedVesselVolume() || digestionModel.usesOperatingConditions();
+    if (volumeMatters && hydraulicRetentionTimeDays < MINIMUM_RETENTION_TIME_DAYS) {
+      warnings.add(String.format(Locale.ROOT,
+          "Retention time %.3g days in the %s vessel volume of %.1f m3 is below %.0f days, where a stirred digester loses its culture; "
+              + "check the vessel volume",
+          hydraulicRetentionTimeDays, hasSpecifiedVesselVolume() ? "specified" : "default", getVesselVolume(),
+          MINIMUM_RETENTION_TIME_DAYS));
+    }
   }
 
   /**
@@ -739,7 +911,7 @@ public class AnaerobicDigester extends Fermenter {
       results.put("dryMassClosureFraction", digestionResult.getMassClosureFraction());
       results.put("carbonClosureFraction", digestionResult.getCarbonClosureFraction());
       results.put("digestateSolids_kgPerDay", digestionResult.getDigestateSolidsKgPerDay());
-      results.put("calculationWarnings", digestionResult.getWarnings());
+      results.put("calculationWarnings", getCalculationWarnings());
     }
     return results;
   }

@@ -182,6 +182,16 @@ class FieldDevelopmentRunnerTest {
     }
   }
 
+  /** The field name says percent, but the value is a fraction. 4 would charge four times the investment per year. */
+  @Test
+  void refusesPercentageGivenAsShareOfCapex() {
+    JsonObject input = ncsReference();
+    JsonObject opex = new JsonObject();
+    opex.addProperty("percentOfCapex", 4.0);
+    input.add("opex", opex);
+    assertRejected(input, "ECONOMICS_ERROR", "fraction");
+  }
+
   @Test
   void validCashFlowsRetainTheirEndOfYearDiscountConvention() {
     double[] rates = {0.0, 0.08, 0.20, 1.0};

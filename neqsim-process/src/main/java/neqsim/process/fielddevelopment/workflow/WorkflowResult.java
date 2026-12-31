@@ -73,13 +73,13 @@ public class WorkflowResult implements Serializable {
   /** Net present value at configured discount rate (MUSD). */
   public double npv;
 
-  /** P10 NPV from Monte Carlo (MUSD) - only for DETAILED. */
+  /** Low NPV case from Monte Carlo, the 10th percentile (MUSD) - only for DETAILED. */
   public double npvP10;
 
   /** P50 NPV from Monte Carlo (MUSD) - only for DETAILED. */
   public double npvP50;
 
-  /** P90 NPV from Monte Carlo (MUSD) - only for DETAILED. */
+  /** High NPV case from Monte Carlo, the 90th percentile (MUSD) - only for DETAILED. */
   public double npvP90;
 
   /** Internal rate of return (0-1). */
@@ -193,9 +193,9 @@ public class WorkflowResult implements Serializable {
     }
     sb.append(String.format("| NPV | %.0f MUSD |\n", npv));
     if (fidelityLevel == FieldDevelopmentWorkflow.FidelityLevel.DETAILED) {
-      sb.append(String.format("| NPV P10 | %.0f MUSD |\n", npvP10));
+      sb.append(String.format("| NPV P10 (low) | %.0f MUSD |\n", npvP10));
       sb.append(String.format("| NPV P50 | %.0f MUSD |\n", npvP50));
-      sb.append(String.format("| NPV P90 | %.0f MUSD |\n", npvP90));
+      sb.append(String.format("| NPV P90 (high) | %.0f MUSD |\n", npvP90));
     }
     sb.append(String.format("| IRR | %.1f%% |\n", irr * 100));
     sb.append(String.format("| Payback | %.1f years |\n", paybackYears));

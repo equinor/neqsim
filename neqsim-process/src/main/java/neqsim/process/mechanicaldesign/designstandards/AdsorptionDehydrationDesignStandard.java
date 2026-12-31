@@ -16,6 +16,7 @@ public class AdsorptionDehydrationDesignStandard extends DesignStandard {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(AdsorptionDehydrationDesignStandard.class);
 
+  /** Water capacity used for molecular-sieve dehydration design. */
   private double molecularSieveWaterCapacity = 20;
 
   /**

@@ -295,6 +295,29 @@ class ReliefRunnerTest {
     assertEquals(200.0, sizing.get("requiredMassFlow_kg_s").getAsDouble(), 1e-9);
   }
 
+  /**
+   * Kv, its Reynolds number and the selected orifice belong together, and a liquid that is too thick gives a warning.
+   */
+  @Test
+  void viscousLiquidShowsBasisOfKv() {
+    JsonObject reply = run("{'case':'liquid','volumeFlowRate_m3_s':0.012,'liquidDensity_kg_m3':900,"
+        + "'setPressure_bara':10,'backPressure_bara':1.013,'viscosity_Pa_s':5}");
+    JsonObject sizing = reply.getAsJsonObject("sizing");
+    assertEquals("J", sizing.get("recommendedOrifice").getAsString());
+    assertEquals(688.0, sizing.get("requiredArea_mm2").getAsDouble(), 0.5);
+    JsonObject factors = reply.getAsJsonObject("correctionFactors");
+    assertEquals(0.572, factors.get("Kv_viscosityCorrection").getAsDouble(), 1.0e-9);
+    double diameter = Math.sqrt(4.0 * sizing.get("selectedArea_mm2").getAsDouble() * 1.0e-6 / Math.PI);
+    assertEquals(4.0 * 0.012 * 900.0 / (Math.PI * diameter * 5.0), factors.get("Re_selectedOrifice").getAsDouble(),
+        0.1);
+    assertFalse(reply.has("warnings"));
+
+    JsonObject tooThick = run("{'case':'liquid','volumeFlowRate_m3_s':0.0012,'liquidDensity_kg_m3':900,"
+        + "'setPressure_bara':10,'viscosity_Pa_s':20}");
+    assertTrue(tooThick.getAsJsonArray("warnings").get(0).getAsString().contains("too viscous"));
+    assertEquals("warning", tooThick.getAsJsonObject("qualityGate").get("verdict").getAsString());
+  }
+
   @Test
   void largeLiquidDemandGivesNumberOfValvesAndWarning() {
     assertNeedsSeveralValves(
