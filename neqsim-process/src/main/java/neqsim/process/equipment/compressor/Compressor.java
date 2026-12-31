@@ -4339,7 +4339,7 @@ public class Compressor extends TwoPortEquipment
     }
     // For multi-speed compressors, use the surge curve interpolation
     return getInletStream().getFlowRate("m3/hr")
-        / applyInletGuideVaneSurgeFlow(getCompressorChart().getSurgeCurve().getSurgeFlow(getPolytropicFluidHead())) - 1;
+        / applyInletGuideVaneSurgeFlow(getCompressorChart().getSurgeCurve().getSurgeFlow(getHeadInChartUnit())) - 1;
   }
 
   /**
@@ -4369,19 +4369,19 @@ public class Compressor extends TwoPortEquipment
   @Override
   public double getSurgeFlowRateMargin() {
     return getInletStream().getFlowRate("m3/hr")
-        - applyInletGuideVaneSurgeFlow(getCompressorChart().getSurgeCurve().getSurgeFlow(getPolytropicFluidHead()));
+        - applyInletGuideVaneSurgeFlow(getCompressorChart().getSurgeCurve().getSurgeFlow(getHeadInChartUnit()));
   }
 
   /** {@inheritDoc} */
   @Override
   public double getSurgeFlowRate() {
-    return applyInletGuideVaneSurgeFlow(getCompressorChart().getSurgeCurve().getSurgeFlow(getPolytropicFluidHead()));
+    return applyInletGuideVaneSurgeFlow(getCompressorChart().getSurgeCurve().getSurgeFlow(getHeadInChartUnit()));
   }
 
   /** {@inheritDoc} */
   @Override
   public double getSurgeFlowRateStd() {
-    return getCompressorChart().getSurgeCurve().getSurgeFlow(getPolytropicFluidHead()) * getInletPressure() / 1.01325
+    return getCompressorChart().getSurgeCurve().getSurgeFlow(getHeadInChartUnit()) * getInletPressure() / 1.01325
         * 288.15 / getInletTemperature() * 1.0 / getInletStream().getFluid().getZvolcorr();
   }
 
@@ -4657,7 +4657,7 @@ public class Compressor extends TwoPortEquipment
     if (stoneWallCurve == null || !stoneWallCurve.isActive()) {
       return false;
     }
-    double head = getPolytropicFluidHead();
+    double head = getHeadInChartUnit();
     double flow = getInletStream().getFlowRate("m3/hr");
     if (Double.isNaN(head) || Double.isNaN(flow)) {
       return false;
@@ -4666,36 +4666,45 @@ public class Compressor extends TwoPortEquipment
   }
 
   /**
-   * Calculate the distance to the stone wall (choke) limit.
+   * Polytropic head of the present operating point in the unit of the compressor map.
    *
    * <p>
-   * Returns a positive value indicating the percentage margin to stone wall. For example, 0.5 means the stone wall is
-   * 50% above the current flow rate.
+   * The surge and stone wall curves of a map are given in its head unit, metres or kJ/kg, while
+   * {@link #getPolytropicFluidHead()} is always in kJ/kg. Without a map in use the head unit has no meaning, and curves
+   * that stand alone are read in kJ/kg.
+   * </p>
+   *
+   * @return polytropic head in metres or kJ/kg
+   */
+  private double getHeadInChartUnit() {
+    double head = getPolytropicFluidHead();
+    CompressorChartInterface chart = getCompressorChart();
+    return chart.isUseCompressorChart() && "meter".equals(chart.getHeadUnit()) ? head * 1000.0 / 9.81 : head;
+  }
+
+  /**
+   * Calculate the distance to the stone wall (choke) limit at the running speed.
+   *
+   * <p>
+   * The value is a ratio. For example, 0.5 means that the stone wall flow is 50% above the current flow. A negative
+   * value means that the compressor is choked.
    * </p>
    *
    * <p>
-   * For single speed compressors where the stone wall curve is not active, this method uses the maximum flow point at
-   * the current speed. For multi-speed compressors, it uses the stone wall curve interpolation.
+   * The stone wall flow is where the speed line of the running speed ends, or where it meets the stone wall curve if
+   * that comes first. Outside the speeds of the map, the end of the nearest speed line is moved with the fan law when a
+   * stone wall curve is active.
    * </p>
    *
-   * @return distance to stone wall as a ratio (stone wall flow / current flow - 1)
+   * @return distance to stone wall as a ratio (stone wall flow / current flow - 1), or positive infinity when the map
+   * has no stone wall data
    */
   public double getDistanceToStoneWall() {
-    // For single speed compressors, stone wall curve is not active, so use
-    // getStoneWallFlowAtSpeed
-    if (!getCompressorChart().getStoneWallCurve().isActive()) {
-      double stoneWallFlowAtSpeed = getCompressorChart().getStoneWallFlowAtSpeed(getSpeed());
-      if (stoneWallFlowAtSpeed > 0) {
-        return stoneWallFlowAtSpeed / getInletStream().getFlowRate("m3/hr") - 1.0;
-      }
-      return Double.POSITIVE_INFINITY; // No stone wall data available
-    }
-    // For multi-speed compressors, use the stone wall curve interpolation
-    double stoneWallFlow = getCompressorChart().getStoneWallCurve().getStoneWallFlow(getPolytropicFluidHead());
+    double stoneWallFlow = CompressorChokeFlow.atSpeed(getCompressorChart(), getSpeed(), this::applyInletGuideVaneHead);
     if (stoneWallFlow > 0) {
       return stoneWallFlow / getInletStream().getFlowRate("m3/hr") - 1.0;
     }
-    return Double.POSITIVE_INFINITY;
+    return Double.POSITIVE_INFINITY; // No stone wall data available
   }
 
   /**
@@ -7612,7 +7621,7 @@ public class Compressor extends TwoPortEquipment
           && !(getAntiSurge() != null && getAntiSurge().isActive())) {
         try {
           double actualFlow = getInletStream().getFlowRate("m3/hr");
-          double polytropicHeadValue = getPolytropicFluidHead();
+          double polytropicHeadValue = getHeadInChartUnit();
           double surgeFlow = getCompressorChart().getSurgeCurve().getSurgeFlow(polytropicHeadValue);
           // Only flag as surge if actual flow is significantly below surge flow
           // Allow small tolerance (0.5%) to handle floating-point precision and
@@ -7632,7 +7641,7 @@ public class Compressor extends TwoPortEquipment
       if (getCompressorChart().getStoneWallCurve() != null && getCompressorChart().getStoneWallCurve().isActive()) {
         try {
           double actualFlow = getInletStream().getFlowRate("m3/hr");
-          double polytropicHeadValue = getPolytropicFluidHead();
+          double polytropicHeadValue = getHeadInChartUnit();
           if (getCompressorChart().getStoneWallCurve().isStoneWall(polytropicHeadValue, actualFlow)) {
             return false;
           }
@@ -7719,7 +7728,7 @@ public class Compressor extends TwoPortEquipment
           && !(getAntiSurge() != null && getAntiSurge().isActive())) {
         try {
           double actualFlow = getInletStream().getFlowRate("m3/hr");
-          double polytropicHeadValue = getPolytropicFluidHead();
+          double polytropicHeadValue = getHeadInChartUnit();
           double surgeFlow = getCompressorChart().getSurgeCurve().getSurgeFlow(polytropicHeadValue);
           // Only flag as surge if actual flow is significantly below surge flow
           // Allow small tolerance (0.5%) to handle floating-point precision and
@@ -7740,7 +7749,7 @@ public class Compressor extends TwoPortEquipment
       if (getCompressorChart().getStoneWallCurve() != null && getCompressorChart().getStoneWallCurve().isActive()) {
         try {
           double actualFlow = getInletStream().getFlowRate("m3/hr");
-          double polytropicHeadValue = getPolytropicFluidHead();
+          double polytropicHeadValue = getHeadInChartUnit();
           if (getCompressorChart().getStoneWallCurve().isStoneWall(polytropicHeadValue, actualFlow)) {
             double stonewallFlow = getCompressorChart().getStoneWallCurve().getStoneWallFlow(polytropicHeadValue);
             errors.add(String.format(

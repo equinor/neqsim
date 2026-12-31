@@ -1101,14 +1101,24 @@ System.out.println("Stone wall is " + (distanceToStoneWall * 100) + "% above cur
 For **multi-speed compressors** (curve is active):
 ```
 Distance to Surge = (Operating Flow / Surge Flow at Current Head) - 1
-Distance to Stone Wall = (Stone Wall Flow at Current Head / Operating Flow) - 1
+Distance to Stone Wall = (Stone Wall Flow at Running Speed / Operating Flow) - 1
 ```
+
+The stone wall flow at the running speed is the last flow of the speed line, or the flow where the speed line meets the
+stone wall curve if that is lower. Outside the speeds of the map, the end of the nearest speed line is scaled with speed.
+NeqSim 3.32.0 reads the stone wall curve at the current head instead, which can give a flow outside the map. With that
+version, use `chart.getStoneWallFlowAtSpeed(compressor.getSpeed()) / flow - 1`.
 
 For **single-speed compressors** (single-point curve):
 ```
 Distance to Surge = (Operating Flow / Single Surge Flow Point) - 1
 Distance to Stone Wall = (Single Stone Wall Flow Point / Operating Flow) - 1
 ```
+
+Give the surge and stone wall curves in the same head unit as the map (`setHeadUnit`, metres by default). The compressor
+methods convert the operating head to that unit. Curves that are used without a map are read in kJ/kg. If you call the curves yourself, with `isSurge(head, flow)` or
+`isStoneWall(head, flow)`, the head must be in the unit of the map, while `getPolytropicFluidHead()` is always in kJ/kg.
+In NeqSim 3.32.0 the compressor methods do not convert it, so use a map in kJ/kg there.
 
 ---
 
@@ -1870,7 +1880,7 @@ operating head, use `getSurgeCurve().getSurgeFlow(head)`.
 | Method | Description |
 |--------|-------------|
 | `getDistanceToSurge()` | Ratio margin above surge |
-| `getDistanceToStoneWall()` | Ratio margin below stone wall |
+| `getDistanceToStoneWall()` | Ratio margin below stone wall at the running speed |
 | `getSurgeFlowRate()` | Surge flow at current head (m³/hr) |
 | `getSurgeFlowRateMargin()` | Flow margin above surge (m³/hr) |
 | `isSurge(flow, head)` | Check if in surge |

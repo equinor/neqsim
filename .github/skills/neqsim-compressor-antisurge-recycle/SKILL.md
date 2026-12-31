@@ -3,7 +3,7 @@ name: neqsim-compressor-antisurge-recycle
 calculation_basis: "neqsim-java"
 version: "1.0.0"
 description: "Anti-surge recycle for centrifugal compressors in NeqSim: chart generation, AntiSurgeRecycleCalculator, dynamic AntiSurgeController, CompressorAntiSurgeApplication binding, MinimumSpeedRecycleControllerStructure split-range control, speed-solve convergence and recycle power/CO2 savings. USE WHEN: a task must protect a compressor from surge with a recycle loop, coordinate speed and recycle at minimum speed, or value avoided recycle."
-last_verified: "2026-12-28"
+last_verified: "2026-12-31"
 requires:
   python_packages: []
   java_packages:
@@ -152,6 +152,12 @@ stonewall curve**:
 After generation, the surge flow at the operating head is available through
 `Compressor.getSurgeFlowRate()` and the distance to surge through
 `Compressor.getDistanceToSurge()`.
+`Compressor.getDistanceToStoneWall()` gives the distance to choke at the running
+speed. In NeqSim 3.32.0 it reads the stonewall curve at the present head and can
+report a choke flow outside the map; use
+`chart.getStoneWallFlowAtSpeed(speed) / flow - 1` there. That version also reads
+surge and stonewall curves correctly only for maps in kJ/kg, so call
+`chart.setHeadUnit("kJ/kg")` and convert the heads.
 
 The `AntiSurgeRecycleModel` mirrors step 4 so you can estimate the recycle flow
 and flag whether chart generation (`needs_chart_generation`) is required before
