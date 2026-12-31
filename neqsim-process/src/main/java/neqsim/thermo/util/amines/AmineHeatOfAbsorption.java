@@ -88,10 +88,17 @@ public class AmineHeatOfAbsorption implements java.io.Serializable {
     }
   }
 
+  /** Amine species used in the heat-of-absorption calculation. */
   private AmineType amineType = AmineType.MEA;
-  private double amineConcentration = 0.30; // mass fraction
-  private double co2Loading = 0.0; // mol CO2 / mol amine
-  private double temperature = 313.15; // Kelvin
+
+  /** Amine mass fraction in the aqueous solution. */
+  private double amineConcentration = 0.30;
+
+  /** Carbon-dioxide loading, in mol CO2 per mol amine. */
+  private double co2Loading = 0.0;
+
+  /** Solution temperature, in kelvin. */
+  private double temperature = 313.15;
 
   /**
    * Constructor for AmineHeatOfAbsorption.

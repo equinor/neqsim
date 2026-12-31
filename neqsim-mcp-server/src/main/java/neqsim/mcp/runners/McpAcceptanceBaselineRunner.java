@@ -127,7 +127,12 @@ public final class McpAcceptanceBaselineRunner {
     return baseline;
   }
 
-  /** Executes and measures one catalog fixture. */
+  /**
+   * Executes a catalog fixture twice and records its acceptance measurements.
+   *
+   * @param fixture catalog fixture containing the runner input and expected metadata
+   * @return measured fixture result
+   */
   private static JsonObject measureFixture(JsonObject fixture) {
     String fixtureId = fixture.get("id").getAsString();
     String toolName = fixture.get("executionTool").getAsString();
@@ -208,7 +213,13 @@ public final class McpAcceptanceBaselineRunner {
     return result;
   }
 
-  /** Executes one production runner call and records elapsed wall time. */
+  /**
+   * Executes one production runner call and records elapsed wall time.
+   *
+   * @param toolName name of the runner to execute
+   * @param input serialized runner input
+   * @return runner response and elapsed time
+   */
   private static Observation execute(String toolName, String input) {
     long started = System.nanoTime();
     String responseText = "runFlash".equals(toolName) ? FlashRunner.run(input) : ProcessRunner.run(input);
@@ -217,7 +228,11 @@ public final class McpAcceptanceBaselineRunner {
     return new Observation(response, elapsedMillis);
   }
 
-  /** Builds environment identity for interpreting non-portable measurements. */
+  /**
+   * Builds environment identity for interpreting non-portable measurements.
+   *
+   * @return runtime and operating-system metadata
+   */
   private static JsonObject buildEnvironment() {
     Runtime runtime = Runtime.getRuntime();
     JsonObject environment = new JsonObject();
@@ -233,7 +248,13 @@ public final class McpAcceptanceBaselineRunner {
     return environment;
   }
 
-  /** Builds structural report coverage without claiming subjective usefulness. */
+  /**
+   * Builds structural report coverage without claiming subjective usefulness.
+   *
+   * @param response runner response to inspect
+   * @param toolName name of the runner that produced the response
+   * @return report-coverage evidence
+   */
   private static JsonObject buildReportEvidence(JsonObject response, String toolName) {
     JsonElement reportElement = findReport(response);
     JsonObject evidence = new JsonObject();
@@ -248,7 +269,13 @@ public final class McpAcceptanceBaselineRunner {
     return evidence;
   }
 
-  /** Builds explicit numerical balance coverage and never infers closure from success. */
+  /**
+   * Builds explicit numerical balance coverage and never infers closure from success.
+   *
+   * @param response runner response to inspect
+   * @param toolName name of the runner that produced the response
+   * @return balance-coverage evidence
+   */
   private static JsonObject buildBalanceEvidence(JsonObject response, String toolName) {
     JsonObject evidence = new JsonObject();
     if ("runFlash".equals(toolName)) {
@@ -270,7 +297,13 @@ public final class McpAcceptanceBaselineRunner {
     return evidence;
   }
 
-  /** Recursively finds explicitly named mass, component, or energy balance members. */
+  /**
+   * Recursively finds explicitly named mass, component, or energy balance members.
+   *
+   * @param element JSON value to inspect
+   * @param path path to the current value
+   * @param paths destination list for matching response paths
+   */
   private static void collectBalanceEvidencePaths(JsonElement element, String path, List<String> paths) {
     if (element == null || element.isJsonNull()) {
       return;

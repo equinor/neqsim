@@ -19,8 +19,15 @@ import neqsim.mcp.runners.TransportModels;
 @ApplicationScoped
 public class JsonTextInputSchemaGenerator implements InputSchemaGenerator<Map<String, Object>> {
 
+  /** Framework schema generator whose result is widened for JSON-text arguments. */
   @Inject
   GlobalInputSchemaGenerator frameworkSchemas;
+
+  /**
+   * Creates a schema generator for dependency injection.
+   */
+  public JsonTextInputSchemaGenerator() {
+  }
 
   /**
    * Widens JSON-text properties while preserving framework-generated metadata and scalar schemas.

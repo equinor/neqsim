@@ -17,6 +17,9 @@ import java.io.Serializable;
  * Consequently, the HYSYS rates retained here are operating specifications and must not be used as independent
  * yield-prediction validation.
  * </p>
+ *
+ * @author NeqSim Development Team
+ * @version 1.0
  */
 public final class AlDiwiniyaAtmosphericReference {
   /** Digital object identifier for the source article. */
@@ -31,11 +34,14 @@ public final class AlDiwiniyaAtmosphericReference {
   /** Source publication date in ISO-8601 format. */
   public static final String PUBLICATION_DATE = "2025-09-21";
 
+  /** Published cumulative TBP liquid-volume coordinates, in percent. */
   private static final double[] TBP_VOLUME_PERCENT = {2.0, 3.5, 5.0, 7.5, 10.0, 12.5, 15.0, 17.5, 20.0, 25.0, 30.0,
       35.0, 40.0, 45.0, 50.0, 55.0, 60.0};
+  /** Published TBP temperatures corresponding to {@link #TBP_VOLUME_PERCENT}, in degrees Celsius. */
   private static final double[] TBP_TEMPERATURE_CELSIUS = {40.0, 52.0, 62.0, 77.0, 95.0, 112.0, 128.0, 143.0, 159.0,
       189.0, 218.0, 249.0, 279.0, 310.0, 342.0, 373.0, 405.0};
 
+  /** Published plant and HYSYS product rates and draw temperatures, in source-table order. */
   private static final ProductReference[] PRODUCTS = {
       new ProductReference("Light Naphtha", true, 8.0, 8.0, 110.0, 109.0),
       new ProductReference("Total Heavy Naphtha", true, 2.0, 2.0, 135.0, 140.0),
@@ -44,6 +50,9 @@ public final class AlDiwiniyaAtmosphericReference {
       new ProductReference("Atmospheric residue", true, 41.0, 41.25, 295.0, 295.0),
       new ProductReference("Off gas", false, 1.0, 0.75, 60.0, 65.0)};
 
+  /**
+   * Prevents construction of this published-reference utility class.
+   */
   private AlDiwiniyaAtmosphericReference() {
   }
 
@@ -179,158 +188,296 @@ public final class AlDiwiniyaAtmosphericReference {
     return 100.0 * getMeasuredHydrocarbonLiquidProductRateM3PerHour() / getCrudeFeedRateM3PerHour();
   }
 
-  /** @return refinery crude capacity in barrels per day */
+  /**
+   * Returns the refinery crude capacity.
+   *
+   * @return crude capacity in barrels per day
+   */
   public static double getCrudeCapacityBarrelsPerDay() {
     return 10000.0;
   }
 
-  /** @return published crude feed rate in m3/h */
+  /**
+   * Returns the published crude feed rate.
+   *
+   * @return crude feed rate in m3/h
+   */
   public static double getCrudeFeedRateM3PerHour() {
     return 66.0;
   }
 
-  /** @return published crude API gravity at 15 degrees Celsius */
+  /**
+   * Returns the published crude API gravity at 15 degrees Celsius.
+   *
+   * @return crude API gravity
+   */
   public static double getCrudeApiGravityAt15C() {
     return 29.8;
   }
 
-  /** @return published crude density in kg/m3; source temperature is not stated */
+  /**
+   * Returns the published crude density; the source temperature is not stated.
+   *
+   * @return crude density in kg/m3
+   */
   public static double getCrudeDensityKgPerCubicMetre() {
     return 876.0;
   }
 
-  /** @return published crude total sulfur in mass percent */
+  /**
+   * Returns the published crude total sulfur content.
+   *
+   * @return total sulfur in mass percent
+   */
   public static double getCrudeSulfurMassPercent() {
     return 3.0;
   }
 
-  /** @return published crude salt content in ppm */
+  /**
+   * Returns the published crude salt content.
+   *
+   * @return salt content in ppm
+   */
   public static double getCrudeSaltPpm() {
     return 159.0;
   }
 
-  /** @return published water-and-bottom-sediment content in volume percent */
+  /**
+   * Returns the published water-and-bottom-sediment content.
+   *
+   * @return water-and-bottom-sediment in volume percent
+   */
   public static double getWaterAndBottomSedimentVolumePercent() {
     return 0.15;
   }
 
-  /** @return published kinematic viscosity at 20 degrees Celsius in cSt */
+  /**
+   * Returns the published kinematic viscosity at 20 degrees Celsius.
+   *
+   * @return kinematic viscosity in cSt
+   */
   public static double getKinematicViscosityAt20CCst() {
     return 12.7;
   }
 
-  /** @return crude temperature after the preheat train in degrees Celsius */
+  /**
+   * Returns the crude temperature after the preheat train.
+   *
+   * @return preheat outlet temperature in degrees Celsius
+   */
   public static double getPreheatOutletTemperatureCelsius() {
     return 150.0;
   }
 
-  /** @return furnace/column-feed temperature in degrees Celsius */
+  /**
+   * Returns the furnace and column-feed temperature.
+   *
+   * @return column-feed temperature in degrees Celsius
+   */
   public static double getColumnFeedTemperatureCelsius() {
     return 300.0;
   }
 
-  /** @return published column-feed gauge pressure in bar */
+  /**
+   * Returns the published column-feed gauge pressure.
+   *
+   * @return column-feed gauge pressure in bar
+   */
   public static double getColumnFeedPressureBarGauge() {
     return 1.5;
   }
 
-  /** @return number of published atmospheric-column stages */
+  /**
+   * Returns the number of published atmospheric-column stages.
+   *
+   * @return stage count
+   */
   public static int getColumnStageCount() {
     return 29;
   }
 
-  /** @return lower tray bordering the feed flash zone */
+  /**
+   * Returns the lower tray bordering the feed flash zone.
+   *
+   * @return lower feed flash-zone tray number
+   */
   public static int getFeedFlashZoneLowerTray() {
     return 3;
   }
 
-  /** @return upper tray bordering the feed flash zone */
+  /**
+   * Returns the upper tray bordering the feed flash zone.
+   *
+   * @return upper feed flash-zone tray number
+   */
   public static int getFeedFlashZoneUpperTray() {
     return 4;
   }
 
-  /** @return published top gauge pressure in bar */
+  /**
+   * Returns the published column-top gauge pressure.
+   *
+   * @return top gauge pressure in bar
+   */
   public static double getColumnTopPressureBarGauge() {
     return 0.75;
   }
 
-  /** @return published bottom gauge pressure in bar */
+  /**
+   * Returns the published column-bottom gauge pressure.
+   *
+   * @return bottom gauge pressure in bar
+   */
   public static double getColumnBottomPressureBarGauge() {
     return 1.2;
   }
 
-  /** @return defensive copy of heavy-naphtha draw tray numbers */
+  /**
+   * Returns the heavy-naphtha draw tray numbers.
+   *
+   * @return a new array of draw tray numbers
+   */
   public static int[] getHeavyNaphthaDrawTrays() {
     return new int[] {24, 22};
   }
 
-  /** @return kerosene draw tray number */
+  /**
+   * Returns the kerosene draw tray number.
+   *
+   * @return tray number
+   */
   public static int getKeroseneDrawTray() {
     return 15;
   }
 
-  /** @return gasoil draw tray number */
+  /**
+   * Returns the gasoil draw tray number.
+   *
+   * @return tray number
+   */
   public static int getGasoilDrawTray() {
     return 9;
   }
 
-  /** @return gasoil pump-around rate in m3/h */
+  /**
+   * Returns the gasoil pump-around rate.
+   *
+   * @return pump-around rate in m3/h
+   */
   public static double getGasoilPumpAroundRateM3PerHour() {
     return 3.0;
   }
 
-  /** @return gasoil pump-around return temperature in degrees Celsius */
+  /**
+   * Returns the gasoil pump-around return temperature.
+   *
+   * @return return temperature in degrees Celsius
+   */
   public static double getGasoilPumpAroundReturnTemperatureCelsius() {
     return 60.0;
   }
 
-  /** @return number of stages in each published side stripper */
+  /**
+   * Returns the number of stages in each published side stripper.
+   *
+   * @return side-stripper stage count
+   */
   public static int getSideStripperStageCount() {
     return 4;
   }
 
-  /** @return kerosene-stripper steam rate in kg/h */
+  /**
+   * Returns the kerosene-stripper steam rate.
+   *
+   * @return steam rate in kg/h
+   */
   public static double getKeroseneStripperSteamRateKgPerHour() {
     return 75.0;
   }
 
-  /** @return gasoil-stripper steam rate in kg/h */
+  /**
+   * Returns the gasoil-stripper steam rate.
+   *
+   * @return steam rate in kg/h
+   */
   public static double getGasoilStripperSteamRateKgPerHour() {
     return 125.0;
   }
 
-  /** @return bottom stripping-steam rate in kg/h */
+  /**
+   * Returns the bottom stripping-steam rate.
+   *
+   * @return steam rate in kg/h
+   */
   public static double getBottomSteamRateKgPerHour() {
     return 300.0;
   }
 
-  /** @return bottom stripping-steam temperature in degrees Celsius */
+  /**
+   * Returns the bottom stripping-steam temperature.
+   *
+   * @return steam temperature in degrees Celsius
+   */
   public static double getBottomSteamTemperatureCelsius() {
     return 220.0;
   }
 
-  /** @return bottom stripping-steam gauge pressure in bar */
+  /**
+   * Returns the bottom stripping-steam gauge pressure.
+   *
+   * @return gauge pressure in bar
+   */
   public static double getBottomSteamPressureBarGauge() {
     return 5.0;
   }
 
-  /** @return measured overhead water rate in m3/h */
+  /**
+   * Returns the measured overhead water rate.
+   *
+   * @return water rate in m3/h
+   */
   public static double getOverheadWaterRateM3PerHour() {
     return 0.4;
   }
 
   /**
    * Immutable published product operating-reference row.
+   *
+   * @author NeqSim Development Team
+   * @version 1.0
    */
   public static final class ProductReference implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
+
+    /** Exact product label from the source article. */
     private final String name;
+
+    /** Whether the product is a hydrocarbon liquid. */
     private final boolean hydrocarbonLiquid;
+
+    /** Measured plant product rate, in m3/h. */
     private final double plantRateM3PerHour;
+
+    /** HYSYS product rate, in m3/h. */
     private final double hysysRateM3PerHour;
+
+    /** Measured plant draw temperature, in degrees Celsius. */
     private final double plantDrawTemperatureCelsius;
+
+    /** HYSYS draw temperature, in degrees Celsius. */
     private final double hysysDrawTemperatureCelsius;
 
+    /**
+     * Creates a product operating-reference row.
+     *
+     * @param name exact source product label
+     * @param hydrocarbonLiquid whether the row is a hydrocarbon liquid
+     * @param plantRateM3PerHour measured plant product rate in m3/h
+     * @param hysysRateM3PerHour HYSYS product rate in m3/h
+     * @param plantDrawTemperatureCelsius measured plant draw temperature in degrees Celsius
+     * @param hysysDrawTemperatureCelsius HYSYS draw temperature in degrees Celsius
+     */
     private ProductReference(String name, boolean hydrocarbonLiquid, double plantRateM3PerHour,
         double hysysRateM3PerHour, double plantDrawTemperatureCelsius, double hysysDrawTemperatureCelsius) {
       this.name = name;
@@ -341,42 +488,74 @@ public final class AlDiwiniyaAtmosphericReference {
       this.hysysDrawTemperatureCelsius = hysysDrawTemperatureCelsius;
     }
 
-    /** @return exact source product label */
+    /**
+     * Returns the exact source product label.
+     *
+     * @return product label
+     */
     public String getName() {
       return name;
     }
 
-    /** @return true for the five liquid hydrocarbon product rows */
+    /**
+     * Returns whether this row represents a hydrocarbon liquid.
+     *
+     * @return true for a hydrocarbon liquid product
+     */
     public boolean isHydrocarbonLiquid() {
       return hydrocarbonLiquid;
     }
 
-    /** @return measured plant product rate in m3/h */
+    /**
+     * Returns the measured plant product rate.
+     *
+     * @return plant rate in m3/h
+     */
     public double getPlantRateM3PerHour() {
       return plantRateM3PerHour;
     }
 
-    /** @return imposed HYSYS product rate in m3/h */
+    /**
+     * Returns the HYSYS product rate.
+     *
+     * @return HYSYS rate in m3/h
+     */
     public double getHysysRateM3PerHour() {
       return hysysRateM3PerHour;
     }
 
-    /** @return measured plant draw temperature in degrees Celsius */
+    /**
+     * Returns the measured plant draw temperature.
+     *
+     * @return draw temperature in degrees Celsius
+     */
     public double getPlantDrawTemperatureCelsius() {
       return plantDrawTemperatureCelsius;
     }
 
-    /** @return calculated HYSYS draw temperature in degrees Celsius */
+    /**
+     * Returns the HYSYS draw temperature.
+     *
+     * @return draw temperature in degrees Celsius
+     */
     public double getHysysDrawTemperatureCelsius() {
       return hysysDrawTemperatureCelsius;
     }
 
-    /** @return signed source-convention rate error in percent */
+    /**
+     * Returns the signed source-convention rate error.
+     *
+     * @return rate error in percent
+     */
     public double getRateRelativeErrorPercent() {
       return calculateSignedRelativeErrorPercent(plantRateM3PerHour, hysysRateM3PerHour);
     }
 
-    /** @return signed source-convention draw-temperature error in percent */
+    /**
+     * Returns the signed source-convention draw-temperature error.
+     *
+     * @return draw-temperature error in percent
+     */
     public double getDrawTemperatureRelativeErrorPercent() {
       return calculateSignedRelativeErrorPercent(plantDrawTemperatureCelsius, hysysDrawTemperatureCelsius);
     }
