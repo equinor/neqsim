@@ -67,8 +67,8 @@ class OilEquivalentBasisTest {
     DetailedEmissionsReport report = calculator.setGasProduction(rate, unit).setFlaringRate(rate, unit).calculate();
 
     assertEquals(3.65, report.gasProductionMSm3PerYear, 1.0e-9);
-    // 98 % of 3.65 million Sm3 burns to 2.75 kg CO2/Sm3, and 2 % is methane slip of 0.7 kg/Sm3 with a GWP of 28
-    assertEquals(9836.75 + 1430.8, report.scope1Breakdown.get("Flaring"), 0.01);
+    // 98 % of 3.65 million Sm3 burns to 2.75 kg CO2/Sm3, and 2 % is methane slip of 0.67982 kg/Sm3 with a GWP of 28
+    assertEquals(9836.75 + 1389.56, report.scope1Breakdown.get("Flaring"), 0.01);
   }
 
   @ParameterizedTest
@@ -109,7 +109,7 @@ class OilEquivalentBasisTest {
     EmissionsTracker.EmissionsReport gas = emissions(FieldConcept.gasTieback("gas"));
     EmissionsTracker.EmissionsReport oil = emissions(FieldConcept.oilDevelopment("oil"));
 
-    assertRelative(1.62, gas.getIntensityKgCO2PerBoe());
+    assertRelative(1.61, gas.getIntensityKgCO2PerBoe());
     assertRelative(0.73, oil.getIntensityKgCO2PerBoe());
     assertEquals("LOW", gas.getIntensityClass());
     assertEquals("LOW", oil.getIntensityClass());
@@ -201,8 +201,8 @@ class OilEquivalentBasisTest {
     FieldConcept concept = FieldConcept.gasTieback("Gas tie-back", 25.0, 4, 1.0);
     FacilityConfig facility = FacilityBuilder.forConcept(concept).build();
     EmissionsTracker.EmissionsReport emissions = new EmissionsTracker().estimate(concept, facility);
-    assertRelative(14877.0, emissions.getTotalEmissionsTonnesPerYear());
-    assertRelative(1.62, emissions.getIntensityKgCO2PerBoe());
+    assertRelative(14794.0, emissions.getTotalEmissionsTonnesPerYear());
+    assertRelative(1.61, emissions.getIntensityKgCO2PerBoe());
     assertTrue(emissions.getEmissionSources().containsKey("flaring"));
 
     DetailedEmissionsCalculator detailedCalc = new DetailedEmissionsCalculator();
