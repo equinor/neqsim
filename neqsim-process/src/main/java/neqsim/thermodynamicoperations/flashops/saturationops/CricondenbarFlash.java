@@ -7,6 +7,7 @@ import neqsim.mathlib.linearalgebra.EjmlLinearAlgebra;
 import neqsim.mathlib.linearalgebra.LinearAlgebraOperations;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.thermodynamicoperations.phaseenvelopeops.multicomponentenvelopeops.PTPhaseEnvelopeMichelsen;
 
 /**
  * CricondenbarFlash class.
@@ -92,6 +93,16 @@ public class CricondenbarFlash extends ConstantDutyPressureFlash {
   public void run() {
     ThermodynamicOperations trace = new ThermodynamicOperations(system.clone());
     trace.calcPTphaseEnvelope();
+    if (((PTPhaseEnvelopeMichelsen) trace.getOperation()).isAqueousDewLineSeparated()) {
+      // The envelope is for the fluid without water, methanol or glycol, so the whole feed is not at equilibrium there.
+      double[] cricondenbar = trace.get("cricondenbar");
+      if (!Double.isFinite(cricondenbar[1])) {
+        throw new IllegalStateException("The envelope has no cricondenbar below the pressure limit");
+      }
+      system.setTemperature(cricondenbar[0]);
+      system.setPressure(cricondenbar[1]);
+      return;
+    }
     new ThermodynamicOperations(system).calcCricoP(trace.get("cricondenbar"), trace.get("cricondenbarX"),
         trace.get("cricondenbarY"));
   }

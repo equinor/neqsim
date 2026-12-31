@@ -117,7 +117,33 @@ limit of 1,000 bara. This is the normal case for refinery gas, recycle gas and c
 limit and the cricondentherm are then returned, `isDewLineOpen()` is true, `getOpenDewLineTemperature()` tells where the
 line was cut, and `isEnvelopeClosed()` is false. There is no critical point, bubble line or cricondenbar below the limit,
 so the cricondenbar is `NaN`. The pressure limit must be more than twice the pressure at the cricondentherm. With a lower
-limit, or when the hottest dew point is close to the limit as in wet hydrogen, the trace still throws.
+limit the trace still throws.
+
+**Water, methanol and glycol.** These components condense as an aqueous liquid of their own. Its dew line usually rises
+to the pressure limit and does not lead to the critical point of the gas, and 10 ppm of MEG is enough. The envelope is
+then traced without `water`, `methanol`, `ethanol`, `MEG`, `DEG` and `TEG`: it shows where a hydrocarbon or CO2 liquid
+forms beside the aqueous one. `isAqueousDewLineSeparated()` is true and `getSeparatedComponents()` names what was left
+out. The other line is in `getAqueousDewLineTemperatures()` and `getAqueousDewLinePressures()`, or `get("aqueousDewT")`
+and `get("aqueousDewP")`. It ends at the pressure limit, or where the gas itself condenses.
+
+```java
+ops.calcPTphaseEnvelope();
+PTPhaseEnvelopeMichelsen envelope = (PTPhaseEnvelopeMichelsen) ops.getOperation();
+double[] cricondentherm = envelope.getCricondenTherm(); // K and bara, of the gas without the aqueous components
+if (envelope.isAqueousDewLineSeparated()) {
+  double[] temperatures = envelope.getAqueousDewLineTemperatures(); // K, where the first aqueous liquid forms
+  double[] pressures = envelope.getAqueousDewLinePressures(); // bara
+}
+```
+
+For 90 % methane, 6 % ethane, 3 % propane and 1 % nitrogen with SRK, the cricondentherm is -43.6 °C and the cricondenbar
+67.4 bara. The aqueous dew line at 40 bara is at 28.5 °C with 10 ppm MEG and at 75.8 °C with 1 % water. Liquid can
+therefore form far outside the envelope. Use CPA for these components.
+
+When the envelope of the whole fluid is complete, it is returned as before and nothing is left out, for example for CO2
+with 0.5 % methanol. Methanol and ethanol dissolve in LPG. If the whole-fluid trace is not complete there, the envelope
+without the alcohol can be some degrees off: 71 °C instead of 79 °C for ethane and propane with 5 % ethanol. A fluid with
+ions, or with fewer than two other components, is not split.
 
 The opposite-side restart is traced independently: its temperature can exceed
 the last temperature on the failed branch without indicating that the branches

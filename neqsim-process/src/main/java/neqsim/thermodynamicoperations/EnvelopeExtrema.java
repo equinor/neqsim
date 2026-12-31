@@ -3,6 +3,7 @@ package neqsim.thermodynamicoperations;
 import neqsim.mathlib.linearalgebra.LinearAlgebraException;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermodynamicoperations.phaseenvelopeops.multicomponentenvelopeops.PTPhaseEnvelopeMichelsen;
 
 /**
  * Two local maxima of a mixture vapor-liquid envelope.
@@ -58,8 +59,12 @@ public record EnvelopeExtrema(double cricondenbar, double temperatureAtCriconden
     trace.calcPTphaseEnvelope();
     bar = trace.get("cricondenbar").clone();
     double[] therm = trace.get("cricondentherm").clone();
-    ops.calcCricoP(bar, trace.get("cricondenbarX"), trace.get("cricondenbarY"));
-    ops.calcCricoT(therm, trace.get("cricondenthermX"), trace.get("cricondenthermY"));
+    // An envelope without water, methanol or glycol has no equilibrium with the whole feed to refine against. The trace
+    // has already converged its extrema.
+    if (!((PTPhaseEnvelopeMichelsen) trace.getOperation()).isAqueousDewLineSeparated()) {
+      ops.calcCricoP(bar, trace.get("cricondenbarX"), trace.get("cricondenbarY"));
+      ops.calcCricoT(therm, trace.get("cricondenthermX"), trace.get("cricondenthermY"));
+    }
     if (!ordered(bar, therm)) {
       throw new IllegalStateException("Inconsistent phase-envelope maxima");
     }

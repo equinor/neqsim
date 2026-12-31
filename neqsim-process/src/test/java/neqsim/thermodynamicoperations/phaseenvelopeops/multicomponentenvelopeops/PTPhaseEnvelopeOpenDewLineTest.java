@@ -251,14 +251,17 @@ class PTPhaseEnvelopeOpenDewLineTest {
     assertFalse(envelope.isDewLineOpen());
   }
 
-  /** The hottest dew point of wet hydrogen is at the pressure limit itself, so there is no known cricondentherm. */
+  /** The water dew line of wet hydrogen is kept apart, and the envelope is that of the dry gas. */
   @Test
-  void dewLineThatStillGetsWarmerIsAnError() {
-    SystemInterface wet = fluid("SRK", "hydrogen 0.7 methane 0.29 water 0.01", 288.15, 1.01325);
-    PTPhaseEnvelopeMichelsen envelope = new PTPhaseEnvelopeMichelsen(wet, null, 1.0 - 1.0e-10, 1.0, false);
-    assertThrows(IllegalStateException.class, envelope::run);
-    assertFalse(envelope.isDewLineOpen());
-    assertTrue(Double.isNaN(envelope.getCricondenTherm()[0]));
+  void wetHydrogenGivesTheEnvelopeOfTheDryGas() {
+    PTPhaseEnvelopeMichelsen dry = trace(fluid("SRK", "hydrogen 0.7 methane 0.29", 288.15, 1.01325), false);
+    PTPhaseEnvelopeMichelsen wet = trace(fluid("SRK", "hydrogen 0.7 methane 0.29 water 0.01", 288.15, 1.01325), false);
+    assertTrue(wet.isAqueousDewLineSeparated());
+    assertEquals(dry.isDewLineOpen(), wet.isDewLineOpen());
+    assertEquals(dry.isBubbleLineOpen(), wet.isBubbleLineOpen());
+    assertEquals(dry.getCricondenTherm()[0], wet.getCricondenTherm()[0], 0.01);
+    double[] pressures = wet.getAqueousDewLinePressures();
+    assertTrue(pressures[pressures.length - 1] > 980.0);
   }
 
   /** Without a light gas a dew line that reaches the limit is still an error. */

@@ -147,88 +147,112 @@ class PhaseEnvelopeRunnerTest {
   }
 
   /**
-   * Polar components can lead to an open pressure-limited trace. Keep the converged samples, but do not certify global
-   * extrema or claim that the dew samples are a separate hydrocarbon or water branch.
+   * Runs the lean gas of NeqSim-Colab issue 937 with one more component.
    *
    * @param model equation of state
-   * @param component added polar component
-   * @param amount component mole fraction relative to one mole of dry gas
-   * @param expectedMaximumSampleTemperatureC reported maximum sampled dew temperature (not a qualified extremum)
+   * @param component added component
+   * @param amount moles of it compared with one mole of dry gas, or zero for the dry gas
+   * @return response of the tool
    */
-  @ParameterizedTest
-  @CsvSource({"SRK, MEG, 1e-5, 28.75", "SRK, water, 0.01, 133.32", "PR, water, 0.01, 156.12",
-      "CPA, water, 0.01, 148.78", "SRK, methanol, 0.005, 22.67"})
-  void wetTraceRetainsLimitAndDiagnosticPoints(String model, String component, double amount,
-      double expectedMaximumSampleTemperatureC) {
+  private static JsonObject runLeanGasWith(String model, String component, double amount) {
     JsonObject components = JsonParser
         .parseString("{\"methane\":0.90,\"ethane\":0.06,\"propane\":0.03,\"nitrogen\":0.01}").getAsJsonObject();
-    components.addProperty(component, amount);
+    if (amount > 0.0) {
+      components.addProperty(component, amount);
+    }
     JsonObject input = new JsonObject();
     input.addProperty("model", model);
     input.add("components", components);
-    JsonObject response = JsonParser.parseString(PhaseEnvelopeRunner.run(input.toString())).getAsJsonObject();
-    assertEquals("error", response.get("status").getAsString(), response::toString);
-    assertEquals("failed", response.getAsJsonObject("qualityGate").get("verdict").getAsString());
-    assertTrue(response.get("message").getAsString().contains(model));
-    assertTrue(response.get("message").getAsString().contains("pressure ceiling 1000.0 bara"));
-    assertTrue(response.get("message").getAsString().contains("dew trace"));
-    JsonObject data = response.getAsJsonObject("data");
-    assertNotNull(data);
-    assertFalse(data.get("traceComplete").getAsBoolean());
-    assertFalse(data.has("criticalPoints"));
-    assertFalse(response.has("criticalPoints"));
-    int dew = 0;
-    int bubble = 0;
-    double maxDewPressure = 0.0;
-    double maxSampleDewTemperatureC = Double.NEGATIVE_INFINITY;
-    for (JsonElement el : data.getAsJsonArray("envelope")) {
-      JsonObject point = el.getAsJsonObject();
-      double pressure = point.get("pressure_bara").getAsDouble();
-      double temperature = point.get("temperature_K").getAsDouble();
-      assertTrue(Double.isFinite(pressure) && pressure > 0.0 && pressure <= 1000.0);
-      assertTrue(Double.isFinite(temperature) && temperature > 0.0);
-      if ("dew".equals(point.get("branch").getAsString())) {
-        dew++;
-        maxDewPressure = Math.max(maxDewPressure, pressure);
-        maxSampleDewTemperatureC = Math.max(maxSampleDewTemperatureC, temperature - 273.15);
-      } else {
-        assertEquals("bubble", point.get("branch").getAsString());
-        bubble++;
-      }
-    }
-    assertTrue(dew >= 100, "Expected the retained high-pressure dew trace");
-    assertTrue(bubble > 0);
-    assertTrue(maxDewPressure > 980.0);
-    assertEquals(expectedMaximumSampleTemperatureC, maxSampleDewTemperatureC, 1.0);
-    assertEquals(dew, data.get("numberOfDewPoints").getAsInt());
-    assertEquals(bubble, data.get("numberOfBubblePoints").getAsInt());
-    assertEquals(dew + bubble, data.get("numberOfPoints").getAsInt());
+    return JsonParser.parseString(PhaseEnvelopeRunner.run(input.toString())).getAsJsonObject();
   }
 
   /**
-   * The dry lean gas and the CPA trace-MEG case are complete controls for the same reported feed.
+   * A gas with water, methanol or glycol gives the envelope of the gas without it, the aqueous dew line on its own, and
+   * a warning that says so.
    *
    * @param model equation of state
-   * @param meg amount of MEG compared with one mole of dry gas
-   * @param expectedCricondenthermC reported temperature in degrees Celsius
+   * @param component added component
+   * @param amount moles of it compared with one mole of dry gas
+   * @param aqueousMaximumC highest temperature of the aqueous dew line in degrees Celsius
+   * @param cricondenthermC cricondentherm of the dry gas in degrees Celsius
    */
   @ParameterizedTest
-  @CsvSource({"SRK, 0.0, -43.59", "PR, 0.0, -44.45", "CPA, 0.0, -44.28", "CPA, 1e-5, -46.59"})
-  void dryAndCpaTraceMegEnvelopeRemainsComplete(String model, double meg, double expectedCricondenthermC) {
-    JsonObject components = JsonParser
-        .parseString("{\"methane\":0.90,\"ethane\":0.06,\"propane\":0.03,\"nitrogen\":0.01}").getAsJsonObject();
-    if (meg > 0.0) {
-      components.addProperty("MEG", meg);
+  @CsvSource({"SRK, MEG, 1e-5, 28.75, -43.59", "SRK, water, 0.01, 133.32, -43.59", "PR, water, 0.01, 156.12, -44.45",
+      "CPA, water, 0.01, 148.78, -44.28", "SRK, methanol, 0.005, 22.67, -43.59"})
+  void aqueousDewLineIsGivenApartFromTheEnvelope(String model, String component, double amount, double aqueousMaximumC,
+      double cricondenthermC) {
+    JsonObject response = runLeanGasWith(model, component, amount);
+    assertEquals("success", response.get("status").getAsString(), response::toString);
+    assertEquals("warning", response.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    String warning = response.getAsJsonArray("warnings").get(0).getAsString();
+    assertTrue(warning.contains("without " + component), warning);
+    assertEquals(!"CPA".equals(model), warning.contains("CPA is the recommended model"), warning);
+    assertEquals(cricondenthermC,
+        response.getAsJsonObject("criticalPoints").getAsJsonObject("cricondentherm").get("temperature_C").getAsDouble(),
+        0.05);
+
+    JsonObject data = response.getAsJsonObject("data");
+    assertEquals(1, data.getAsJsonArray("separatedComponents").size());
+    assertEquals(component, data.getAsJsonArray("separatedComponents").get(0).getAsString());
+    double highestPressure = 0.0;
+    double highestTemperature = Double.NEGATIVE_INFINITY;
+    for (JsonElement element : data.getAsJsonArray("aqueousDewLine")) {
+      JsonObject point = element.getAsJsonObject();
+      assertEquals("aqueousDew", point.get("branch").getAsString());
+      highestPressure = Math.max(highestPressure, point.get("pressure_bara").getAsDouble());
+      highestTemperature = Math.max(highestTemperature, point.get("temperature_C").getAsDouble());
     }
-    JsonObject input = new JsonObject();
-    input.addProperty("model", model);
-    input.add("components", components);
-    JsonObject response = JsonParser.parseString(PhaseEnvelopeRunner.run(input.toString())).getAsJsonObject();
+    assertTrue(highestPressure > 980.0 && highestPressure <= 1000.0);
+    assertEquals(aqueousMaximumC, highestTemperature, 1.0);
+    for (JsonElement element : data.getAsJsonArray("envelope")) {
+      assertTrue(element.getAsJsonObject().get("temperature_C").getAsDouble() < cricondenthermC + 0.1);
+    }
+  }
+
+  /**
+   * The dry lean gas passes without a warning and without fields for an aqueous liquid.
+   *
+   * @param model equation of state
+   * @param cricondenthermC cricondentherm in degrees Celsius
+   */
+  @ParameterizedTest
+  @CsvSource({"SRK, -43.59", "PR, -44.45", "CPA, -44.28"})
+  void dryGasHasNoAqueousDewLine(String model, double cricondenthermC) {
+    JsonObject response = runLeanGasWith(model, "water", 0.0);
     assertEquals("success", response.get("status").getAsString(), response::toString);
     assertEquals("passed", response.getAsJsonObject("qualityGate").get("verdict").getAsString());
-    assertEquals(expectedCricondenthermC,
+    assertEquals(0, response.getAsJsonArray("warnings").size());
+    assertFalse(response.getAsJsonObject("data").has("aqueousDewLine"));
+    assertFalse(response.getAsJsonObject("data").has("separatedComponents"));
+    assertEquals(cricondenthermC,
         response.getAsJsonObject("criticalPoints").getAsJsonObject("cricondentherm").get("temperature_C").getAsDouble(),
-        1.0);
+        0.05);
+  }
+
+  /** Before, CPA gave -46.59 °C with a passed gate here, because the dew line was lost at 63 bara. */
+  @Test
+  void traceOfGlycolDoesNotMoveTheCricondentherm() {
+    JsonObject response = runLeanGasWith("CPA", "MEG", 1e-5);
+    assertEquals("success", response.get("status").getAsString(), response::toString);
+    assertEquals("warning", response.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertEquals(-44.28,
+        response.getAsJsonObject("criticalPoints").getAsJsonObject("cricondentherm").get("temperature_C").getAsDouble(),
+        0.05);
+  }
+
+  /** When the gas itself has no closed envelope, the error keeps the aqueous dew line beside the diagnostic points. */
+  @Test
+  void failedEnvelopeKeepsTheAqueousDewLine() {
+    JsonObject response = JsonParser
+        .parseString(PhaseEnvelopeRunner.run("{\"model\":\"SRK\",\"components\":{\"nitrogen\":0.50,\"methane\":0.43,"
+            + "\"ethane\":0.04,\"propane\":0.02,\"n-hexane\":0.01,\"water\":0.01}}"))
+        .getAsJsonObject();
+    assertEquals("error", response.get("status").getAsString());
+    assertEquals("failed", response.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    JsonObject data = response.getAsJsonObject("data");
+    assertFalse(data.get("traceComplete").getAsBoolean());
+    assertEquals("water", data.getAsJsonArray("separatedComponents").get(0).getAsString());
+    assertTrue(data.getAsJsonArray("aqueousDewLine").size() > 50);
   }
 
   @Test

@@ -131,11 +131,14 @@ public class PhaseEnvelopeRunner {
       addExtremum(criticalPoints, "criticalPoint", ops.get("criticalPoint1"));
 
       PTPhaseEnvelopeMichelsen tracer = (PTPhaseEnvelopeMichelsen) ops.getOperation();
-      String openLine = null;
+      JsonArray warnings = new JsonArray();
+      if (tracer.isAqueousDewLineSeparated()) {
+        warnings.add(describeAqueousDewLine(tracer, model));
+      }
       if (tracer.isDewLineOpen()) {
-        openLine = describeOpenDewLine(tracer);
+        warnings.add(describeOpenDewLine(tracer));
       } else if (tracer.isBubbleLineOpen()) {
-        openLine = describeOpenLine(tracer, criticalPoints.has("cricondenbar"));
+        warnings.add(describeOpenLine(tracer, criticalPoints.has("cricondenbar")));
       }
 
       // Build provenance
@@ -167,17 +170,16 @@ public class PhaseEnvelopeRunner {
       }
       data.addProperty("bubbleLineOpen", tracer.isBubbleLineOpen());
       data.addProperty("dewLineOpen", tracer.isDewLineOpen());
+      addAqueousDewLine(data, tracer);
       result.add("data", data);
-      if (openLine != null) {
-        JsonArray warnings = new JsonArray();
-        warnings.add(openLine);
+      if (!warnings.isEmpty()) {
         result.add("warnings", warnings);
-        provenance.addLimitation(openLine);
+        warnings.forEach(warning -> provenance.addLimitation(warning.getAsString()));
         result.add("provenance", GSON.toJsonTree(provenance));
       }
 
-      String gateVerdict = envelopePoints.size() > 0 && openLine == null ? "passed" : "warning";
-      String gateSummary = openLine != null ? openLine
+      String gateVerdict = envelopePoints.size() > 0 && warnings.isEmpty() ? "passed" : "warning";
+      String gateSummary = !warnings.isEmpty() ? warnings.get(0).getAsString()
           : envelopePoints.size() > 0 ? "Phase envelope calculation completed"
               : "Phase envelope calculation returned no data points";
       ApiEnvelope.applyStandardFields(result, "getPhaseEnvelope", provenance,
@@ -225,8 +227,44 @@ public class PhaseEnvelopeRunner {
     data.addProperty("numberOfBubblePoints", bubblePoints);
     data.addProperty("numberOfPoints", points.size());
     data.add("envelope", points);
+    addAqueousDewLine(data, (PTPhaseEnvelopeMichelsen) ops.getOperation());
     error.add("data", data);
     return GSON.toJson(error);
+  }
+
+  /**
+   * Adds the components that were left out of the envelope, and the dew line of the aqueous liquid they form. Nothing
+   * is added when the envelope is for the whole feed.
+   *
+   * @param data result data to extend
+   * @param tracer finished envelope
+   */
+  private static void addAqueousDewLine(JsonObject data, PTPhaseEnvelopeMichelsen tracer) {
+    if (!tracer.isAqueousDewLineSeparated()) {
+      return;
+    }
+    data.add("separatedComponents", GSON.toJsonTree(tracer.getSeparatedComponents()));
+    JsonArray points = new JsonArray();
+    addBranch(points, "aqueousDew", tracer.getAqueousDewLineTemperatures(), tracer.getAqueousDewLinePressures());
+    data.add("aqueousDewLine", points);
+  }
+
+  /**
+   * Explains to the caller that the envelope is for the feed without the components that form an aqueous liquid.
+   *
+   * @param tracer finished envelope
+   * @param model selected equation of state
+   * @return warning text
+   */
+  private static String describeAqueousDewLine(PTPhaseEnvelopeMichelsen tracer, String model) {
+    String components = String.join(", ", tracer.getSeparatedComponents());
+    double[] pressures = tracer.getAqueousDewLinePressures();
+    String line = pressures.length == 0 ? "The dew line of that liquid could not be calculated; use dewPointT flashes."
+        : String.format(java.util.Locale.ROOT, "Its dew line is in data.aqueousDewLine, from %.1f to %.1f bara.",
+            pressures[0], pressures[pressures.length - 1]);
+    String advice = model.contains("CPA") ? "" : " CPA is the recommended model with these components.";
+    return "The envelope, critical point, cricondenbar and cricondentherm are for the feed without " + components
+        + ", which forms an aqueous liquid of its own. Liquid can form outside this envelope. " + line + advice;
   }
 
   /**

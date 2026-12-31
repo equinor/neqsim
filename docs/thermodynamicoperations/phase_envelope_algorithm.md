@@ -368,13 +368,19 @@ $$
 $$
 
 This legacy check is available via `isEnvelopeClosed()`. It also returns false
-after a pressure or point-limit exit. For wet or inhibitor-containing gases, the
-traced dew branch can reach the pressure ceiling without closing. The MCP
-`getPhaseEnvelope` error retains finite diagnostic samples and branch counts
+after a pressure or point-limit exit. The MCP
+`getPhaseEnvelope` error then retains finite diagnostic samples and branch counts
 under `data.envelope`, with `traceComplete: false`, a failed quality gate and no
-global extrema. It does not certify separate hydrocarbon and polar-component
-dew boundaries. Use fixed-pressure dew-point calculations as a bounded
-alternative and verify the incipient phase and thermodynamic model. The
+global extrema.
+
+A gas with water, methanol, ethanol or a glycol has two boundaries that one two-phase trace cannot give together. Such a
+fluid is always started on the dew side. The pass is taken as an aqueous dew line when it ends without a critical point
+and more than half of the moles in the incipient liquid are aqueous components. The envelope of the whole fluid is still
+kept when the other pass went over the critical point and back to low pressure, and the aqueous line stays inside its
+extrema. Otherwise the aqueous line is stored apart, up to its highest pressure, and the trace is repeated on a copy of
+the feed without these components. The result is flagged with `isAqueousDewLineSeparated()`. The MCP tool returns the
+line as `data.aqueousDewLine`, names the components in `data.separatedComponents`, and sets the quality gate to
+`warning`. Flashes of the whole fluid confirm both lines in `PTPhaseEnvelopeAqueousDewLineTest`. The
 point-count heuristic alone does not prove that independently restarted segments meet or that the full boundary is
 stable. Inspect the structured segments before treating a partial trace as a
 complete dew-bubble-critical loop.

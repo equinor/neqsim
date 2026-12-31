@@ -60,6 +60,9 @@ benchmark trust metadata.
 `getPhaseEnvelope` accepts finite, nonnegative relative mole amounts with a finite positive total.
 A successful response includes `data.feed.components` with the normalized overall fractions and
 `data.feed.basis = "mole_fraction"`. Invalid amounts return `INVALID_COMPOSITION` before tracing.
+When water, methanol, ethanol or a glycol forms an aqueous liquid of its own, `data.envelope` and `criticalPoints` are for
+the feed without the components in `data.separatedComponents`. The dew line of the aqueous liquid is in
+`data.aqueousDewLine`, with the same point fields and branch `aqueousDew`, and the quality gate is `warning`.
 
 For `validateInput`, `status` records completion of the validation request. The engineering verdict
 is available in `valid`, `data.valid` and `validation.valid`. The quality gate is `failed` for
