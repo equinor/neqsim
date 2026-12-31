@@ -160,9 +160,22 @@ class AdiabaticPipeTwoPhaseTest {
   }
 
   @Test
+  void adiabaticPropaneFlashesPartiallyAndIsReported() {
+    Stream feed = feed(new String[] {"propane=1.0"}, 2.0e5, 14.0, 35.0);
+    AdiabaticPipe pipe = pipe(feed, 14000.0, 0.0);
+    List<ProcessValidator.ValidationIssue> found = issues(feed, pipe);
+    assertEquals(1, found.size());
+    assertEquals(2, pipe.getOutletStream().getFluid().getNumberOfPhases());
+    assertTrue(pipe.getOutletStream().getTemperature() < feed.getTemperature());
+    assertEquals(0.331826, found.get(0).value, 1.0e-5);
+  }
+
+  @Test
   void liquidThatBoilsCompletelyIsReported() {
     Stream feed = feed(new String[] {"propane=1.0"}, 2.0e5, 14.0, 35.0);
     AdiabaticPipe pipe = pipe(feed, 14000.0, 0.0);
+    // Holding the inlet temperature supplies the heat needed for complete vaporization.
+    pipe.setEnergyBalanceEnabled(false);
     List<ProcessValidator.ValidationIssue> found = issues(feed, pipe);
     assertEquals(1, found.size());
     assertEquals(1.0, found.get(0).value, 0.0);
