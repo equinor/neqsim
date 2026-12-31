@@ -327,7 +327,7 @@ No required properties. Operates at inlet conditions.
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
-| `splitNumber` | integer | — | Number of outlet streams |
+| `splitNumber` | integer | — | Number of outlet streams; alone it gives an even split. Must match the number of values if a split is also given |
 | `splitFactors` | `[number, ...]` | — | Split factors per outlet (e.g., `[0.5, 0.5]`) |
 
 ### DistillationColumn

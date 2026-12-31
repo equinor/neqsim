@@ -81,6 +81,7 @@ Pressure at any level → STAYS 100% OPEN (one-time device)
 // Setup separator with gas splitter
 Separator separator = new Separator("HP Separator", feedStream);
 Splitter gasSplitter = new Splitter("Gas Splitter", separator.getGasOutStream(), 2);
+gasSplitter.setSplitFactors(new double[] {0.999, 0.001}); // the relief branch is normally closed
 
 // Normal operation path
 ThrottlingValve pcv = new ThrottlingValve("PCV-001", gasSplitter.getSplitStream(0));

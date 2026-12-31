@@ -45,6 +45,7 @@ The PSV implements realistic hysteresis (blowdown) behavior to prevent valve cha
 // Setup equipment
 Separator separator = new Separator("HP Separator", feedStream);
 Splitter gasSplitter = new Splitter("Gas Splitter", separator.getGasOutStream(), 2);
+gasSplitter.setSplitFactors(new double[] {0.999, 0.001}); // the relief branch is normally closed
 ThrottlingValve pressureControlValve = new ThrottlingValve("PCV-001", gasSplitter.getSplitStream(0));
 SafetyValve pressureSafetyValve = new SafetyValve("PSV-001", gasSplitter.getSplitStream(1));
 

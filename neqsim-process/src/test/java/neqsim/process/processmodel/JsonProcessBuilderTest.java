@@ -1310,10 +1310,9 @@ class JsonProcessBuilderTest {
   void testSplitterSplitNumberDefaultsToEqualSplit() {
     // A Splitter configured with only a "splitNumber" (no explicit split
     // factors or per-outlet flow rates) must default to an EQUAL split across
-    // all outlets. Without this, setSplitNumber leaves the factors as
-    // [1, 0, ...], sending 100% of the flow to the first outlet and starving
-    // the other branches (which starves recycle-tear streams and makes
-    // cross-connected loops diverge).
+    // all outlets. Sending all flow to the first outlet starves the other
+    // branches, and with them recycle-tear streams, so that cross-connected
+    // loops diverge.
     String json = "{" + "\"fluid\": {" + "  \"model\": \"SRK\"," + "  \"temperature\": 298.15,"
         + "  \"pressure\": 50.0," + "  \"mixingRule\": \"classic\","
         + "  \"components\": {\"methane\": 0.80, \"ethane\": 0.10, \"propane\": 0.10}" + "}," + "\"process\": ["
@@ -1333,6 +1332,45 @@ class JsonProcessBuilderTest {
       StreamInterface branch = tee.getSplitStream(i);
       assertEquals(feedFlow / 3.0, branch.getFlowRate("kg/hr"), feedFlow * 1e-3,
           "Outlet " + i + " should carry one third of the feed flow");
+    }
+  }
+
+  /**
+   * Builds and runs a feed of 1000 kg/hr into a splitter.
+   *
+   * @param splitterProperties JSON properties of the splitter
+   * @return result of the build and run
+   */
+  private static SimulationResult runSplitter(String splitterProperties) {
+    return ProcessSystem.fromJsonAndRun("{\"fluid\": {\"model\": \"SRK\", \"temperature\": 298.15, \"pressure\": 50.0,"
+        + "\"mixingRule\": \"classic\", \"components\": {\"methane\": 0.9, \"ethane\": 0.1}}, \"process\": ["
+        + "{\"type\": \"Stream\", \"name\": \"feed\", \"properties\": {\"flowRate\": [1000.0, \"kg/hr\"]}},"
+        + "{\"type\": \"Splitter\", \"name\": \"tee\", \"inlet\": \"feed\", \"properties\": " + splitterProperties
+        + "}], \"autoRun\": true}");
+  }
+
+  @Test
+  void splitNumberKeepsTheSplitGivenBesideIt() {
+    for (String properties : new String[] {"{\"splitNumber\": 2, \"splitFactors\": [0.3, 0.7]}",
+        "{\"splitFactors\": [0.3, 0.7], \"splitNumber\": 2}",
+        "{\"flowRates\": [300.0, -1], \"flowUnit\": \"kg/hr\", \"splitNumber\": 2}"}) {
+      SimulationResult result = runSplitter(properties);
+      assertFalse(result.isError(), properties + " -> " + result);
+      neqsim.process.equipment.splitter.Splitter tee = (neqsim.process.equipment.splitter.Splitter) result
+          .getProcessSystem().getUnit("tee");
+      assertEquals(300.0, tee.getSplitStream(0).getFlowRate("kg/hr"), 1e-6, properties);
+      assertEquals(700.0, tee.getSplitStream(1).getFlowRate("kg/hr"), 1e-6, properties);
+    }
+  }
+
+  @Test
+  void splitNumberThatContradictsTheSplitIsRefused() {
+    for (String properties : new String[] {"{\"splitNumber\": 2, \"splitFactors\": [0.3, 0.3, 0.4]}",
+        "{\"splitNumber\": 3, \"flowRates\": [300.0, -1], \"flowUnit\": \"kg/hr\"}"}) {
+      SimulationResult result = runSplitter(properties);
+      assertTrue(result.isError(), properties);
+      assertTrue(result.getErrors().stream().anyMatch(error -> "SPLIT_NUMBER_MISMATCH".equals(error.getCode())),
+          properties + " -> " + result);
     }
   }
 

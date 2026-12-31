@@ -163,6 +163,13 @@ $$\dot{m}_k=f_k\dot{m}_{\mathrm{in}},\qquad\sum_k f_k=1$$
 normalizes the positive remainder. At least one value must be positive; `{7.0, 3.0}` therefore
 means a 70/30 split.
 
+Without split factors or outlet flow rates, the feed is divided evenly: a `Splitter` with two outlets
+sends half to each. The log and `validateSetup()` then say that the split is an assumption, and
+`isEvenSplitAssumed()` returns `true`. NeqSim 4.0.0-alpha.2 and earlier send the whole feed to outlet 0
+in this case. Set `{1.0, 0.0}` for a branch that is normally closed, such as a relief or recycle line.
+`setSplitNumber` keeps a split that was given for the same number of outlets, and returns to the even
+split when the number changes.
+
 Use `setFlowRates` when outlet rates are specified. `Splitter.REMAINDER` marks material left after
 fixed demands. Multiple remainder outlets share the available flow equally. If positive fixed
 demands exceed the feed, NeqSim scales them to the available flow and gives remainder outlets zero

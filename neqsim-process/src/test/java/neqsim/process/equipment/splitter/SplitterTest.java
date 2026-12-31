@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -111,6 +112,91 @@ class SplitterTest {
     assertSame(first, splitter.getSplitStream(0));
     assertSame(second, splitter.getSplitStream(1));
     assertEquals(40.0, heater.getOutletStream().getFlowRate("kg/hr"), 1e-7);
+  }
+
+  @Test
+  void feedIsDividedEvenlyWhenNoSplitIsGiven() {
+    inletStream.setFlowRate(100.0, "kg/hr");
+    inletStream.run();
+    for (int outlets = 1; outlets <= 4; outlets++) {
+      Splitter splitter = new Splitter("splitter", inletStream, outlets);
+      assertEquals(outlets, splitter.getSplitFactors().length);
+      splitter.run();
+      for (int i = 0; i < outlets; i++) {
+        assertEquals(1.0 / outlets, splitter.getSplitFactor(i), 1e-12);
+        assertEquals(100.0 / outlets, splitter.getSplitStream(i).getFlowRate("kg/hr"), 1e-7);
+      }
+      assertEquals(0.0, splitter.getMassBalance("kg/hr"), 1e-7);
+      assertEquals(outlets > 1, splitter.isEvenSplitAssumed(), "A single outlet needs no split");
+    }
+  }
+
+  @Test
+  void singleOutletWithoutSplitNumberTakesTheWholeFeed() {
+    Splitter splitter = new Splitter("splitter", inletStream);
+    splitter.run();
+    assertEquals(1.0, splitter.getSplitFactor(0), 0.0);
+    assertEquals(inletStream.getFlowRate("kg/hr"), splitter.getSplitStream(0).getFlowRate("kg/hr"), 1e-6);
+    assertTrue(splitter.validateSetup().getIssues().isEmpty(), splitter.validateSetup().getReport());
+  }
+
+  @Test
+  void validationTellsWhenTheEvenSplitIsAnAssumption() {
+    Splitter splitter = new Splitter("splitter", inletStream, 2);
+    assertTrue(splitter.validateSetup().isValid());
+    assertTrue(splitter.validateSetup().getReport().contains("divided evenly over 2 outlets"));
+
+    splitter.setSplitFactors(new double[] {0.5, 0.5});
+    assertFalse(splitter.isEvenSplitAssumed(), "An even split that the user gave is not an assumption");
+    assertTrue(splitter.validateSetup().getIssues().isEmpty(), splitter.validateSetup().getReport());
+
+    Splitter byFlow = new Splitter("splitter by flow", inletStream, 2);
+    byFlow.setFlowRates(new double[] {1.0, Splitter.REMAINDER}, "kg/hr");
+    assertFalse(byFlow.isEvenSplitAssumed());
+  }
+
+  @Test
+  void settingTheSameNumberOfOutletsKeepsTheSplit() {
+    inletStream.setFlowRate(100.0, "kg/hr");
+    inletStream.run();
+    Splitter splitter = new Splitter("splitter", inletStream, 2);
+    splitter.setSplitFactors(new double[] {0.3, 0.7});
+    splitter.setSplitNumber(2);
+    splitter.run();
+    assertEquals(30.0, splitter.getSplitStream(0).getFlowRate("kg/hr"), 1e-7);
+
+    splitter.setFlowRates(new double[] {20.0, Splitter.REMAINDER}, "kg/hr");
+    splitter.setSplitNumber(2);
+    splitter.run();
+    assertEquals(20.0, splitter.getSplitStream(0).getFlowRate("kg/hr"), 1e-7);
+
+    // The earlier split says nothing about a third outlet.
+    splitter.setSplitNumber(3);
+    splitter.run();
+    assertTrue(splitter.isEvenSplitAssumed());
+    assertEquals(100.0 / 3.0, splitter.getSplitStream(2).getFlowRate("kg/hr"), 1e-7);
+  }
+
+  @Test
+  void checkpointRestoresWhetherTheSplitWasGiven() {
+    Splitter splitter = new Splitter("splitter", inletStream, 2);
+    splitter.run();
+    Splitter.TransientState assumed = splitter.captureTransientState();
+    splitter.setSplitFactors(new double[] {0.3, 0.7});
+    splitter.restoreTransientState(assumed);
+    assertTrue(splitter.isEvenSplitAssumed());
+    assertEquals(0.5, splitter.getSplitFactor(0), 1e-12);
+  }
+
+  @Test
+  void splitterNeedsAtLeastOneOutlet() {
+    Splitter splitter = new Splitter("splitter", inletStream, 2);
+    splitter.setSplitFactors(new double[] {0.3, 0.7});
+    for (int outlets : new int[] {0, -1}) {
+      assertThrows(IllegalArgumentException.class, () -> splitter.setSplitNumber(outlets));
+      assertThrows(IllegalArgumentException.class, () -> new Splitter("none", inletStream, outlets));
+    }
+    assertEquals(0.3, splitter.getSplitFactor(0), 1e-12, "A refused number must not change the splitter");
   }
 
   @Test

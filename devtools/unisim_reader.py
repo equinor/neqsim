@@ -4401,8 +4401,8 @@ class UniSimToNeqSim:
             # splitter matches the converged UniSim division instead of the
             # builder's equal-division (1/N) default. When factors are known,
             # emit ONLY splitFactors (it also fixes the outlet count) and drop
-            # splitNumber, because splitNumber would otherwise reset the factors
-            # to [1, 0, ...] via the builder's generic property reflection.
+            # splitNumber, which older NeqSim versions let reset the factors
+            # to [1, 0, ...].
             split_factors = op.properties.get("split_factors")
             if not split_factors:
                 topo = {

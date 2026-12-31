@@ -85,6 +85,7 @@ Easy to add:
 ESDValve esdValve = new ESDValve("ESD-XV-101", stream);
 BlowdownValve bdValve = new BlowdownValve("BD-101", stream);
 Splitter splitter = new Splitter("Splitter", stream, 2);
+splitter.setSplitFactors(new double[] {1.0, 0.0}); // all gas to the process until the ESD acts
 
 // 2. Create logic sequence
 ESDLogic esdLogic = new ESDLogic("ESD Level 1");

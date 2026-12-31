@@ -156,6 +156,10 @@ An explicit unknown or out-of-range port such as `Feed Splitter.1` fails the bui
 with `INVALID_SPLITTER_PORT` before the process runs. A bare unit name or a generic
 outlet alias still selects branch zero. Check both branch rates before closing a recycle.
 
+Give the split of a `Splitter` as `splitFactors` or as `flowRates` with `flowUnit`, with one value per
+outlet. With only `splitNumber`, the feed is divided evenly. `splitNumber` is not needed beside the
+other two; if it differs from the number of values, the build fails with `SPLIT_NUMBER_MISMATCH`.
+
 ### Compressor maps in single-process JSON
 
 Use explicit `speeds`, `flows`, `heads` and `polytropicEfficiencies` for a measured map.

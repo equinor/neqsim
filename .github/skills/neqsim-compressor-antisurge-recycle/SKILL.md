@@ -229,6 +229,7 @@ process.add(recycle_gas)
 
 # 3. Splitter on the compressor discharge: branch 0 forward, branch 1 recycle.
 gas_splitter = splitter_pkg.Splitter("anti surge splitter", compressor.getOutletStream(), 2)
+gas_splitter.setSplitFactors([1.0, 0.0])  # no recycle until the calculator sets it; the default is 50/50
 gas_splitter.run()
 process.add(gas_splitter)
 
