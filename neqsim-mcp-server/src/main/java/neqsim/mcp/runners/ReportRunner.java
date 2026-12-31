@@ -77,7 +77,8 @@ public final class ReportRunner {
     }
 
     try {
-      JsonObject input = JsonParser.parseString(json).getAsJsonObject();
+      JsonObject input = ToolReplyArgument.parseObject(json, "reportJson");
+      ToolReplyArgument.parseInPlace(input, "data");
       String reportType = input.has("reportType") ? input.get("reportType").getAsString() : "process_summary";
       String title = input.has("title") ? input.get("title").getAsString() : "NeqSim Simulation Report";
       String author = input.has("author") ? input.get("author").getAsString() : "NeqSim MCP Server";
@@ -162,7 +163,7 @@ public final class ReportRunner {
       return GSON.toJson(report);
 
     } catch (Exception e) {
-      return errorJson("REPORT_ERROR", "Report generation failed: " + e.getMessage());
+      return errorJson("REPORT_ERROR", "Report generation failed: " + ToolReplyArgument.reasonOf(e));
     }
   }
 
@@ -737,6 +738,9 @@ public final class ReportRunner {
     err.addProperty("message", message);
     errors.add(err);
     error.add("errors", errors);
+    if (!"SOURCE_FAILED".equals(code)) {
+      ToolReplyArgument.addRefusal(error, message);
+    }
     return GSON.toJson(error);
   }
 }

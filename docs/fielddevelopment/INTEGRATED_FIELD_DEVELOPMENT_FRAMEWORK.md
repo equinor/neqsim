@@ -189,11 +189,13 @@ System.out.println("IRR: " + (result.getIrr() * 100) + "%");
 System.out.println("Payback: " + result.getPaybackYears() + " years");
 
 // Monte Carlo uncertainty analysis
-SensitivityAnalyzer analyzer = new SensitivityAnalyzer(engine);
-MonteCarloResult mcResult = analyzer.runMonteCarlo(1000);
-System.out.println("P10 NPV: " + mcResult.getPercentile(10));
-System.out.println("P50 NPV: " + mcResult.getPercentile(50));
-System.out.println("P90 NPV: " + mcResult.getPercentile(90));
+SensitivityAnalyzer analyzer = new SensitivityAnalyzer(engine, 0.08);
+analyzer.setOilPriceDistribution(50.0, 90.0);     // USD/bbl
+analyzer.setOpexFactorDistribution(0.8, 1.2);     // complete OPEX, +/-20%
+MonteCarloResult mcResult = analyzer.monteCarloAnalysis(1000);
+System.out.println("Low NPV case: " + mcResult.getNpvLow());    // 10th percentile
+System.out.println("Median NPV: " + mcResult.getNpvP50());
+System.out.println("High NPV case: " + mcResult.getNpvHigh());  // 90th percentile
 ```
 
 #### 7. Flow Assurance Screening (Hydrates, Wax, Corrosion)
@@ -1434,9 +1436,9 @@ analyzer.setCapexDistribution(800, 1200);
 analyzer.setProductionFactorDistribution(0.8, 1.2);
 
 MonteCarloResult mc = analyzer.monteCarloAnalysis(10000);
-System.out.println("P10: " + mc.getNpvP10() + " MUSD");
-System.out.println("P50: " + mc.getNpvP50() + " MUSD");
-System.out.println("P90: " + mc.getNpvP90() + " MUSD");
+System.out.println("Low case: " + mc.getNpvLow() + " MUSD");    // 10th percentile
+System.out.println("Median: " + mc.getNpvP50() + " MUSD");
+System.out.println("High case: " + mc.getNpvHigh() + " MUSD");  // 90th percentile
 ```
 
 ---

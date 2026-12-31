@@ -234,6 +234,7 @@ final class OperatingReport {
     for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
       JsonObject phase = new JsonObject();
       phase.addProperty("type", fluid.getPhase(i).getPhaseTypeName());
+      phase.addProperty("denseFluid", neqsim.thermo.util.DensePhaseClassifier.isDense(fluid.getPhase(i)));
       phase.addProperty("moleFraction", fluid.getBeta(i));
       phases.add(phase);
     }

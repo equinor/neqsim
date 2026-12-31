@@ -28,6 +28,18 @@ class SustainabilityMetricsTest {
   }
 
   @Test
+  void methaneSlipUsesDensityOfNormalCubicMetres() {
+    SustainabilityMetrics metrics = new SustainabilityMetrics();
+    metrics.setBiogasProductionNm3PerYear(4_000_000.0);
+    metrics.setMethaneContentFraction(0.60);
+    metrics.setMethaneSlipPercent(1.5);
+    metrics.calculate();
+
+    // 36,000 Nm3 methane of 0.71744 kg/Nm3, which is the density at 0 C, with a GWP of 29.8
+    assertEquals(769.67, metrics.getTotalEmissionsTCO2eqPerYear(), 0.01);
+  }
+
+  @Test
   void testFossilFuelDisplacement() {
     SustainabilityMetrics metrics = new SustainabilityMetrics();
     metrics.setElectricityProductionMWhPerYear(10000.0);

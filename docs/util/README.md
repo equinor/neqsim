@@ -167,6 +167,16 @@ aliases, so existing thermo consumers and reflective field lookup remain support
 `PressureUnit` and `RateUnit` use the utility constants directly, including the
 288.15 K standard-volume basis already used by the legacy rate conversions.
 
+`neqsim.util.constants.PureGasDensity` has the densities of pure CO2 and methane that convert a gas volume to mass. Use
+the density that belongs to the volume: Sm3 is at 15 °C and Nm3 is at 0 °C, both at 1 atm. The values follow from the
+constants above and the compression factors of ISO 6976:2016.
+
+| Constant | Value |
+|---|---|
+| `CO2_KG_PER_SM3` | 1.8719 kg/Sm3 |
+| `METHANE_KG_PER_SM3` | 0.67982 kg/Sm3 |
+| `METHANE_KG_PER_NM3` | 0.71744 kg/Nm3 |
+
 This is preparation for separate artifacts, **not an independent utilities JAR**.
 `BaseUnit` still implements `ThermodynamicConstantsInterface` to preserve existing
 assignments, casts, subclasses and serialization. That inherited dependency remains

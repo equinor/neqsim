@@ -1,7 +1,7 @@
 ---
 name: neqsim-production-optimization
 description: "Production optimization, bottleneck analysis, decline curves and history matching (Arps, Duong), material-balance surveillance (OGIP/OOIP, drive indices, aquifer) and IOR/EOR screening with NeqSim. USE WHEN: optimizing rates, finding facility bottlenecks, forecasting profiles, fitting decline curves, estimating reserves, allocating gas lift, comparing production scenarios, or generating Eclipse/OPM VFPPROD lift-curve tables from a NeqSim pipe model."
-last_verified: "2026-12-25"
+last_verified: "2026-12-31"
 ---
 
 # NeqSim Production Optimization Skill
@@ -650,6 +650,9 @@ double scope1Tonnes = report.getScope1Emissions();
 double detailedIntensity = report.getIntensity(); // kg CO2e/boe
 Map<String, Double> breakdown = report.getEmissionsBySource();
 ```
+
+Vented CO2 and released methane are converted from Sm3 at 15 °C with `neqsim.util.constants.PureGasDensity`
+(1.8719 and 0.67982 kg/Sm3). Do not use 1.98 or 0.717 kg/m3, which are for 0 °C.
 
 ---
 

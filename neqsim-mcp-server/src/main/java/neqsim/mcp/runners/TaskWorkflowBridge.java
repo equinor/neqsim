@@ -1,13 +1,13 @@
 package neqsim.mcp.runners;
 
+import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Map;
+import java.util.List;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import neqsim.mcp.model.ApiEnvelope;
 
 /**
@@ -48,7 +48,7 @@ public final class TaskWorkflowBridge {
    * <pre>
    * {
    *   "action": "toResultsJson",
-   *   "toolOutput": { ... },        // Raw output from any MCP tool
+   *   "toolOutput": { ... },        // Raw output from any MCP tool, as an object or as its JSON text
    *   "sourceRunner": "runFlash",    // Which tool produced this
    *   "taskTitle": "Methane density analysis",
    *   "approach": "Used SRK EOS with classic mixing rule",
@@ -58,7 +58,8 @@ public final class TaskWorkflowBridge {
    *
    * <p>
    * The quality gate of the reply is never better than the one of {@code toolOutput}. A failed calculation is still
-   * converted, so that it can be recorded, but its gate is {@code failed} and the conclusion says that it failed.
+   * converted, so that it can be recorded, but its gate is {@code failed} and the conclusion says that it failed. An
+   * output without numerical results gives a {@code warning}. {@link TaskKeyResults} lists the supported tools.
    * </p>
    *
    * @param json the bridge request JSON
@@ -70,11 +71,12 @@ public final class TaskWorkflowBridge {
     }
 
     try {
-      JsonObject input = JsonParser.parseString(json).getAsJsonObject();
+      JsonObject input = ToolReplyArgument.parseObject(json, "bridgeJson");
       String action = input.has("action") ? input.get("action").getAsString() : "toResultsJson";
 
       switch (action) {
       case "toResultsJson":
+        ToolReplyArgument.parseInPlace(input, "toolOutput");
         return convertToResultsJson(input);
       case "getSchema":
         return getResultsJsonSchema();
@@ -82,7 +84,7 @@ public final class TaskWorkflowBridge {
         return errorJson("Unknown action: " + action + ". Use toResultsJson or getSchema.");
       }
     } catch (Exception e) {
-      return errorJson("Bridge operation failed: " + e.getMessage());
+      return errorJson("Bridge operation failed: " + ToolReplyArgument.reasonOf(e));
     }
   }
 
@@ -95,19 +97,32 @@ public final class TaskWorkflowBridge {
   private static String convertToResultsJson(JsonObject input) {
     JsonObject results = new JsonObject();
 
-    String sourceRunner = input.has("sourceRunner") ? input.get("sourceRunner").getAsString() : "unknown";
     JsonObject toolOutput = input.has("toolOutput") ? input.getAsJsonObject("toolOutput") : null;
 
     if (toolOutput == null) {
       return errorJson("No toolOutput provided. Pass the raw output from an MCP tool.");
     }
+    JsonElement taskTitle = input.get("taskTitle");
+    if (taskTitle != null && !taskTitle.isJsonNull()) {
+      if (!taskTitle.isJsonPrimitive()) {
+        return errorJson("taskTitle must be a text");
+      }
+      if (!taskTitle.getAsString().isBlank()) {
+        results.addProperty("task_title", taskTitle.getAsString().trim());
+      }
+    }
+    String sourceRunner = sourceRunner(input, toolOutput);
 
     // key_results — extract the most important numerical values
-    JsonObject keyResults = extractKeyResults(toolOutput, sourceRunner);
-    results.add("key_results", keyResults);
+    TaskKeyResults keyResults = TaskKeyResults.read(toolOutput, sourceRunner);
+    results.add("key_results", keyResults.getKeyResults());
 
     // What the source says about itself decides the validation, the conclusion and the quality gate below
     JsonObject sourceGate = judgeSource(toolOutput, sourceRunner);
+
+    String missingResults = findMissingResults(sourceGate, keyResults, sourceRunner);
+    boolean onlyResultsMissing = missingResults != null && "passed".equals(verdictOf(sourceGate));
+    JsonObject handoffGate = onlyResultsMissing ? ApiEnvelope.qualityGate("warning", missingResults, true) : sourceGate;
 
     // validation — extract validation status
     JsonObject validation = extractValidation(toolOutput, sourceGate);
@@ -119,15 +134,15 @@ public final class TaskWorkflowBridge {
     results.addProperty("approach", approach);
 
     // conclusions
-    String conclusions = isText(input.get("conclusions")) ? input.get("conclusions").getAsString()
-        : describeOutcome(toolOutput, sourceRunner, sourceGate);
-    results.addProperty("conclusions", conclusions);
+    String outcome = onlyResultsMissing ? missingResults : describeOutcome(toolOutput, sourceRunner, sourceGate);
+    results.addProperty("conclusions",
+        isText(input.get("conclusions")) ? input.get("conclusions").getAsString() : outcome);
 
     // Empty placeholders for optional fields
     results.add("figure_captions", new JsonObject());
     results.add("figure_discussion", new JsonArray());
     results.add("equations", new JsonArray());
-    results.add("tables", new JsonArray());
+    results.add("tables", keyResults.getTables());
     results.add("references", new JsonArray());
 
     // Add source metadata
@@ -140,173 +155,48 @@ public final class TaskWorkflowBridge {
     JsonObject response = new JsonObject();
     response.addProperty("status", "success");
     response.add("resultsJson", results);
-    String summary = sourceGate.get("summary").getAsString();
+    String summary = handoffGate.get("summary").getAsString();
     response.add("validation",
         ApiEnvelope.validationStatus(!"failed".equals(verdictOf(sourceGate)), "source_calculation", summary));
-    response.add("qualityGate", sourceGate);
-    response.add("warnings", GSON.toJsonTree(ReportRunner.findWarnings(toolOutput)));
+    response.add("qualityGate", handoffGate);
+    List<String> warnings = new ArrayList<>(ReportRunner.findWarnings(toolOutput));
+    if (missingResults != null) {
+      warnings.add(missingResults);
+    }
+    response.add("warnings", GSON.toJsonTree(warnings));
 
     return GSON.toJson(response);
   }
 
   /**
-   * Extracts key results from various tool outputs.
+   * Reads the name of the tool that made the output.
    *
-   * @param output raw tool output
+   * @param input the bridge request
+   * @param toolOutput raw tool output
+   * @return the {@code sourceRunner} of the request, else the name that the output states, else {@code unknown}
+   */
+  private static String sourceRunner(JsonObject input, JsonObject toolOutput) {
+    if (input.has("sourceRunner")) {
+      return input.get("sourceRunner").getAsString();
+    }
+    return isText(toolOutput.get("tool")) ? toolOutput.get("tool").getAsString() : "unknown";
+  }
+
+  /**
+   * Checks that numbers were taken from the output. A report made without them would have no results, although the
+   * calculation itself passed.
+   *
+   * @param sourceGate verdict and reason from {@link #judgeSource(JsonObject, String)}
+   * @param keyResults results taken from the output
    * @param runner the source runner name
-   * @return key_results object with labeled values
+   * @return what is missing, or null when there are results or when the calculation failed and cannot have any
    */
-  private static JsonObject extractKeyResults(JsonObject output, String runner) {
-    JsonObject kr = new JsonObject();
-
-    switch (runner) {
-    case "runFlash":
-      extractFlashResults(output, kr);
-      break;
-    case "runProcess":
-      extractProcessResults(output, kr);
-      break;
-    case "runPVT":
-      extractPVTResults(output, kr);
-      break;
-    case "runPipeline":
-      extractPipelineResults(output, kr);
-      break;
-    case "calculateStandard":
-      extractStandardsResults(output, kr);
-      break;
-    case "runFieldEconomics":
-      extractEconomicsResults(output, kr);
-      break;
-    default:
-      // Generic: just flag the status
-      kr.addProperty("status", output.has("status") ? output.get("status").getAsString() : "n/a");
-      break;
+  private static String findMissingResults(JsonObject sourceGate, TaskKeyResults keyResults, String runner) {
+    if (keyResults.hasNumbers() || "failed".equals(verdictOf(sourceGate))) {
+      return null;
     }
-
-    return kr;
-  }
-
-  /**
-   * Extracts key flash results.
-   *
-   * @param output flash tool output
-   * @param kr key_results to populate
-   */
-  private static void extractFlashResults(JsonObject output, JsonObject kr) {
-    if (output.has("fluid")) {
-      JsonObject fluid = output.getAsJsonObject("fluid");
-      if (fluid.has("conditions")) {
-        JsonObject cond = fluid.getAsJsonObject("conditions");
-        if (cond.has("temperature_K")) {
-          double tK = cond.get("temperature_K").getAsDouble();
-          kr.addProperty("temperature_C", tK - 273.15);
-        }
-        if (cond.has("pressure_bara")) {
-          kr.add("pressure_bar", cond.get("pressure_bara"));
-        }
-      }
-      if (fluid.has("properties")) {
-        JsonObject props = fluid.getAsJsonObject("properties");
-        if (props.has("density_kgm3")) {
-          kr.add("density_kgm3", props.get("density_kgm3"));
-        }
-        if (props.has("molarMass_kgmol")) {
-          kr.add("molar_mass_kgmol", props.get("molarMass_kgmol"));
-        }
-      }
-    }
-    if (output.has("flash")) {
-      JsonObject flash = output.getAsJsonObject("flash");
-      if (flash.has("numberOfPhases")) {
-        kr.add("number_of_phases", flash.get("numberOfPhases"));
-      }
-    }
-  }
-
-  /**
-   * Extracts key process results.
-   *
-   * @param output process tool output
-   * @param kr key_results to populate
-   */
-  private static void extractProcessResults(JsonObject output, JsonObject kr) {
-    if (output.has("equipment")) {
-      kr.addProperty("equipment_count", output.getAsJsonArray("equipment").size());
-    }
-    if (output.has("streams")) {
-      kr.addProperty("stream_count", output.getAsJsonArray("streams").size());
-    }
-  }
-
-  /**
-   * Extracts key PVT results.
-   *
-   * @param output PVT tool output
-   * @param kr key_results to populate
-   */
-  private static void extractPVTResults(JsonObject output, JsonObject kr) {
-    if (output.has("results")) {
-      JsonObject pvtResults = output.getAsJsonObject("results");
-      if (pvtResults.has("saturationPressure_bara")) {
-        kr.add("saturation_pressure_bar", pvtResults.get("saturationPressure_bara"));
-      }
-    }
-    if (output.has("experiment")) {
-      kr.add("experiment_type", output.get("experiment"));
-    }
-  }
-
-  /**
-   * Extracts key pipeline results.
-   *
-   * @param output pipeline tool output
-   * @param kr key_results to populate
-   */
-  private static void extractPipelineResults(JsonObject output, JsonObject kr) {
-    if (output.has("results")) {
-      JsonObject pipeResults = output.getAsJsonObject("results");
-      if (pipeResults.has("pressureDrop_bar")) {
-        kr.add("pressure_drop_bar", pipeResults.get("pressureDrop_bar"));
-      }
-      if (pipeResults.has("outletTemperature_C")) {
-        kr.add("outlet_temperature_C", pipeResults.get("outletTemperature_C"));
-      }
-    }
-  }
-
-  /**
-   * Extracts key standards results.
-   *
-   * @param output standards tool output
-   * @param kr key_results to populate
-   */
-  private static void extractStandardsResults(JsonObject output, JsonObject kr) {
-    if (output.has("results") || output.has("properties")) {
-      JsonObject results = output.has("results") ? output.getAsJsonObject("results")
-          : output.getAsJsonObject("properties");
-      // Copy all standard result values
-      for (Map.Entry<String, JsonElement> entry : results.entrySet()) {
-        kr.add(entry.getKey(), entry.getValue());
-      }
-    }
-  }
-
-  /**
-   * Extracts key economics results.
-   *
-   * @param output economics tool output
-   * @param kr key_results to populate
-   */
-  private static void extractEconomicsResults(JsonObject output, JsonObject kr) {
-    if (output.has("results")) {
-      JsonObject econResults = output.getAsJsonObject("results");
-      for (String key : new String[] {"npv_musd", "irr_pct", "payback_years"}) {
-        if (econResults.has(key)) {
-          kr.add(key, econResults.get(key));
-        }
-      }
-    }
+    return "The bridge found no numerical results in the output of " + runner
+        + ". Add them to key_results before a report is made.";
   }
 
   /**
@@ -474,7 +364,10 @@ public final class TaskWorkflowBridge {
 
     JsonObject fields = new JsonObject();
     fields.addProperty("key_results",
-        "Object with labeled numerical results. Use suffixes like _C, _bar, _kg for auto-unit detection.");
+        "Object with labeled numerical results. Use suffixes like _C, _bar, _kg for auto-unit detection. "
+            + "toResultsJson writes the results of a flowsheet as unit.quantity_unit, for example K-101.power_kW.");
+    fields.addProperty("task_title",
+        "Title given as taskTitle. The report itself takes its title from study.title in study_config.yaml.");
     fields.addProperty("validation", "Object with pass/fail checks. Include 'acceptance_criteria_met': true/false. "
         + "toResultsJson always sets it: true only when the source calculation passed, otherwise with the reason in "
         + "'acceptance_note'.");
@@ -500,7 +393,8 @@ public final class TaskWorkflowBridge {
   }
 
   /**
-   * Formats an error response.
+   * Formats an error response. All errors of the bridge are about the request. A failed source calculation is not one
+   * of them, because it is converted.
    *
    * @param message the error message
    * @return JSON error string
@@ -509,6 +403,7 @@ public final class TaskWorkflowBridge {
     JsonObject error = new JsonObject();
     error.addProperty("status", "error");
     error.addProperty("message", message);
+    ToolReplyArgument.addRefusal(error, message);
     return GSON.toJson(error);
   }
 }

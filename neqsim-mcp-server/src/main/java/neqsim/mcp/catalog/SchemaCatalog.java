@@ -184,6 +184,7 @@ public final class SchemaCatalog {
     phases.put("items", phaseItems);
     phases.put("description", "Phase type names");
     flashProps.put("phases", phases);
+    flashProps.put("denseFluid", denseFluidSchema());
     flashProps.put("transportModels", transportModelSchema());
     flash.put("properties", flashProps);
     properties.put("flash", flash);
@@ -899,7 +900,7 @@ public final class SchemaCatalog {
     table.put("description", "Array of data rows, one per sweep point, each containing requested properties");
     Map<String, Object> rowItem = new LinkedHashMap<String, Object>();
     rowItem.put("type", "object");
-    rowItem.put("properties", Map.of("transportModels", transportModelSchema()));
+    rowItem.put("properties", Map.of("denseFluid", denseFluidSchema(), "transportModels", transportModelSchema()));
     table.put("items", rowItem);
     properties.put("table", table);
 
@@ -907,6 +908,18 @@ public final class SchemaCatalog {
     schema.put("required", Arrays.asList("status", "table"));
 
     return GSON.toJson(schema);
+  }
+
+  /**
+   * Describes the density flag reported for each phase.
+   *
+   * @return schema for the array of flags
+   */
+  private static Map<String, Object> denseFluidSchema() {
+    return Map.of("type", "array", "items", Map.of("type", "boolean"), "description",
+        "One flag per phase, in the order of phases. True when the density is above the estimated critical density, "
+            + "so the phase is dense like a liquid. A dense phase above the critical temperature, such as CO2 at 40 C "
+            + "and 100 bara, is named gas but has true here");
   }
 
   /**
@@ -1647,6 +1660,15 @@ public final class SchemaCatalog {
         numberArraySchema("Per-section ambient/surface temperatures in kelvin, twoFluid only"));
     pipeProps.put("steadyStateMaxWallClockTime_s",
         numberProp("Optional twoFluid steady-state wall-clock limit in seconds"));
+    pipeProps.put("hydrateFormationTemperature_C",
+        numberProp("Hydrate formation temperature in Celsius at the highest pressure in the line, twoFluid only. "
+            + "Sections below it are counted as hydrate risk; without it the hydrate risk is not assessed"));
+    pipeProps.put("hydrateFormationTemperature_K",
+        numberProp("Same in kelvin, used when hydrateFormationTemperature_C is missing"));
+    pipeProps.put("waxAppearanceTemperature_C", numberProp("Wax appearance temperature in Celsius, twoFluid only. "
+        + "hasWaxRisk tells if a section is below it; without it the wax risk is not assessed"));
+    pipeProps.put("waxAppearanceTemperature_K",
+        numberProp("Same in kelvin, used when waxAppearanceTemperature_C is missing"));
     pipeProps.put("inletElevation_m", numberProp("Inlet elevation in metres, together with outletElevation_m"));
     pipeProps.put("outletElevation_m", numberProp("Outlet elevation in metres, together with inletElevation_m"));
     pipeProps.put("angle_degrees", numberProp("Pipe angle from horizontal in degrees, beggsBrill only"));
@@ -2620,7 +2642,13 @@ public final class SchemaCatalog {
     properties.put("substrateType", enumProp("Substrate, which sets the default yields (anaerobicDigester)",
         Arrays.asList("SEWAGE_SLUDGE", "FOOD_WASTE", "MANURE", "CROP_RESIDUE", "ENERGY_CROP", "CUSTOM")));
     properties.put("totalSolidsFraction",
-        numberProp("Dry solids in the feed, mass fraction 0-1. Required for anaerobicDigester"));
+        numberProp("Dry solids in the feed, mass fraction above 0 and below 1, for example 0.08 for 8 %. "
+            + "Required for anaerobicDigester"));
+    properties.put("digestionModel",
+        enumProp(
+            "Conversion model (anaerobicDigester). PRESCRIBED_YIELD (default) gives the same biogas at every "
+                + "temperature_C and volume_m3. FIRST_ORDER_HYDROLYSIS uses both and needs volume_m3",
+            Arrays.asList("PRESCRIBED_YIELD", "FIRST_ORDER_HYDROLYSIS")));
     properties.put("specificMethaneYield_Nm3PerKgVS",
         numberProp("Methane yield in Nm3/kg volatile solids (anaerobicDigester); default from substrateType"));
     properties.put("vsDestruction",
@@ -3635,14 +3663,37 @@ public final class SchemaCatalog {
         + "a water in mg/L: those that its ions can form"));
     properties.put("model",
         enumProp("Electrolyte model; default pitzer", neqsim.mcp.runners.ChemistryRunner.SCALE_MODELS));
+    List<String> scaleDatasets = neqsim.mcp.runners.ChemistryRunner.SCALE_DATASETS;
+    List<String> qualificationDatasets = neqsim.mcp.runners.ChemistryRunner.PITZER_QUALIFICATION_DATASETS;
+    List<String> datasets = new ArrayList<>(scaleDatasets);
+    for (String dataset : qualificationDatasets) {
+      if (!datasets.contains(dataset)) {
+        datasets.add(dataset);
+      }
+    }
     properties.put("dataset",
-        enumProp("Pitzer parameters for the equilibrium analyses. Default phreeqc-scale-sulfate for a water with Ba or "
-            + "Sr, otherwise phreeqc-catalog", neqsim.mcp.runners.ChemistryRunner.SCALE_DATASETS));
+        enumProp("Pitzer parameters selected by analysis: scale equilibrium accepts " + scaleDatasets
+            + " (default phreeqc-scale-sulfate for Ba or Sr, otherwise phreeqc-catalog); pitzerQualification accepts "
+            + qualificationDatasets + " (default auto)", datasets));
     properties.put("validationTarget", stringProp("Qualification target name (pitzerQualification)"));
     neqsim.mcp.runners.ChemistryRunner.WATER_FIELD_ALIASES
         .forEach((alias, field) -> properties.put(alias, sameAs(field)));
     schema.put("properties", properties);
     schema.put("required", Collections.singletonList("analysis"));
+    schema
+        .put("allOf",
+            Arrays
+                .asList(
+                    Map.of("if",
+                        Map.of("required", List.of("analysis"), "properties",
+                            Map.of("analysis",
+                                Map.of("enum",
+                                    List.of("electrolyteScaleEquilibrium", "electrolyteMultiScaleEquilibrium")))),
+                        "then", Map.of("properties", Map.of("dataset", Map.of("enum", scaleDatasets)))),
+                    Map.of("if",
+                        Map.of("required", List.of("analysis"), "properties",
+                            Map.of("analysis", Map.of("const", "pitzerQualification"))),
+                        "then", Map.of("properties", Map.of("dataset", Map.of("enum", qualificationDatasets))))));
     return GSON.toJson(schema);
   }
 

@@ -12,12 +12,12 @@ import neqsim.process.fielddevelopment.concept.FieldConcept;
  * Regression tests for the fugitive methane CO2e basis in the screening EmissionsTracker.
  *
  * <p>
- * 1 MSm3/d of gas at 0.01% fugitive loss and 0.7 kg/Sm3 methane is 25.55 t CH4 per year, which is 715.4 t CO2e with the
- * IPCC AR5 100-year GWP of 28.
+ * 1 MSm3/d of gas at 0.01% fugitive loss and 0.67982 kg/Sm3 methane is 24.81 t CH4 per year, which is 694.8 t CO2e with
+ * the IPCC AR5 100-year GWP of 28.
  * </p>
  */
 class EmissionsTrackerTest {
-  private static final double EXPECTED_FUGITIVE_CO2E_TONNES = 715.4;
+  private static final double EXPECTED_FUGITIVE_CO2E_TONNES = 694.78;
 
   @Test
   @DisplayName("Fugitive CO2e for 1 MSm3/d uses the AR5 methane GWP")
@@ -26,8 +26,8 @@ class EmissionsTrackerTest {
 
     EmissionsTracker.EmissionsReport report = new EmissionsTracker().quickEstimate(concept);
 
-    assertEquals(EXPECTED_FUGITIVE_CO2E_TONNES, report.getFugitiveEmissionsTonnesPerYear(), 1e-6);
-    assertEquals(EXPECTED_FUGITIVE_CO2E_TONNES, report.getEmissionSources().get("fugitive"), 1e-6);
+    assertEquals(EXPECTED_FUGITIVE_CO2E_TONNES, report.getFugitiveEmissionsTonnesPerYear(), 0.01);
+    assertEquals(EXPECTED_FUGITIVE_CO2E_TONNES, report.getEmissionSources().get("fugitive"), 0.01);
   }
 
   @Test
@@ -42,7 +42,7 @@ class EmissionsTrackerTest {
     List<LifecycleEmissionsProfile.AnnualEmissions> annual = lifecycle.getAnnualEmissions();
 
     assertEquals(2, annual.size());
-    assertEquals(EXPECTED_FUGITIVE_CO2E_TONNES, annual.get(0).getFugitiveEmissionsTonnes(), 1e-6);
-    assertEquals(EXPECTED_FUGITIVE_CO2E_TONNES / 2.0, annual.get(1).getFugitiveEmissionsTonnes(), 1e-6);
+    assertEquals(EXPECTED_FUGITIVE_CO2E_TONNES, annual.get(0).getFugitiveEmissionsTonnes(), 0.01);
+    assertEquals(EXPECTED_FUGITIVE_CO2E_TONNES / 2.0, annual.get(1).getFugitiveEmissionsTonnes(), 0.01);
   }
 }

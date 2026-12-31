@@ -217,7 +217,9 @@ For MCP execution, `runPipeline` defaults to `beggsBrill`, which is isothermal u
 arrival temperature, and confirm `data.thermal.model` and `warnings`. Select `twoFluid`
 only when section-resolved mechanistic outputs are required. Then pass equal-length
 section-length, elevation, U-value, and ambient-temperature arrays and request
-`FULL`, `SUMMARY`, or `MINIMUM` through `detailLevel`. Preserve the returned
+`FULL`, `SUMMARY`, or `MINIMUM` through `detailLevel`. For a hydrate or wax answer, also give
+`hydrateFormationTemperature_C` and `waxAppearanceTemperature_C`; `hydrateRiskAssessed: false`
+means that nothing was checked, not that the line is safe. Preserve the returned
 `TwoFluidPipeResponse` as the agent-to-report handoff; do not create a parallel
 response schema. Gate the result on convergence, pressure-floor, and wall-clock
 findings, then apply the steady/transient limitations in the loaded

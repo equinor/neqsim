@@ -28,6 +28,7 @@ import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.util.monitor.TwoFluidPipeResponse;
 import neqsim.process.util.report.ReportConfig;
 import neqsim.process.util.report.ReportConfig.DetailLevel;
+import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPCSAFT;
@@ -82,6 +83,20 @@ public class PipelineRunner {
       "ambientTemperatureProfile_K"};
   private static final String[] WALL_CLOCK_LIMIT = {"steadyStateMaxWallClockTime_s"};
 
+  private static final String[] HYDRATE_TEMPERATURE_C = {"hydrateFormationTemperature_C"};
+  private static final String[] HYDRATE_TEMPERATURE_K = {"hydrateFormationTemperature_K"};
+  private static final String[] WAX_TEMPERATURE_C = {"waxAppearanceTemperature_C"};
+  private static final String[] WAX_TEMPERATURE_K = {"waxAppearanceTemperature_K"};
+
+  /**
+   * Range in kelvin for hydrate and wax temperatures. It is wide enough for every fluid, and refuses both a Celsius
+   * value in a kelvin field and a kelvin value in a Celsius field.
+   */
+  private static final double[] THRESHOLD_RANGE_K = {100.0, 500.0};
+
+  /** Molar mass in kg/mol of n-heptane, rounded down. A fluid without heavier components has no wax warning. */
+  private static final double WAX_MOLAR_MASS = 0.100;
+
   /** Pipe settings that the Beggs and Brill route uses. */
   private static final Set<String> BEGGS_AND_BRILL_SETTINGS = settingNames(LENGTH, DIAMETER, ROUGHNESS, INCREMENTS,
       ELEVATION_CHANGE, INLET_ELEVATION, OUTLET_ELEVATION, ANGLE, HEAT_TRANSFER_COEFFICIENT, SURFACE_TEMPERATURE_C,
@@ -91,7 +106,8 @@ public class PipelineRunner {
   private static final Set<String> TWO_FLUID_SETTINGS = settingNames(LENGTH, SECTION_LENGTHS, DIAMETER, ROUGHNESS,
       SECTIONS, ELEVATION_CHANGE, INLET_ELEVATION, OUTLET_ELEVATION, ELEVATION_PROFILE, HEAT_TRANSFER_COEFFICIENT,
       HEAT_TRANSFER_PROFILE, SURFACE_TEMPERATURE_C, SURFACE_TEMPERATURE_K, SURFACE_TEMPERATURE_PROFILE_C,
-      SURFACE_TEMPERATURE_PROFILE_K, WALL_CLOCK_LIMIT);
+      SURFACE_TEMPERATURE_PROFILE_K, WALL_CLOCK_LIMIT, HYDRATE_TEMPERATURE_C, HYDRATE_TEMPERATURE_K, WAX_TEMPERATURE_C,
+      WAX_TEMPERATURE_K);
 
   /** Descriptive entries of a pipe object that never affect a calculation. */
   private static final Set<String> DESCRIPTIVE_ENTRIES = settingNames(
@@ -273,7 +289,31 @@ public class PipelineRunner {
         return "flowRate can not be negative, but is " + flow;
       }
     }
+    for (String[] names : new String[][] {HYDRATE_TEMPERATURE_C, HYDRATE_TEMPERATURE_K, WAX_TEMPERATURE_C,
+        WAX_TEMPERATURE_K}) {
+      Double value = getOptionalDouble(input, pipeInput, names);
+      double offset = names[0].endsWith("_C") ? KELVIN_OFFSET : 0.0;
+      if (value != null && !(value + offset >= THRESHOLD_RANGE_K[0] && value + offset <= THRESHOLD_RANGE_K[1])) {
+        return String.format(Locale.ROOT, "%s must be between %.0f and %.0f, but is %s. Check the unit", names[0],
+            THRESHOLD_RANGE_K[0] - offset, THRESHOLD_RANGE_K[1] - offset, value);
+      }
+    }
     return null;
+  }
+
+  /**
+   * Reads a temperature that can be given in Celsius or in kelvin. The value in Celsius has priority.
+   *
+   * @param input runner input with top-level or nested pipe settings
+   * @param celsiusNames accepted names of the value in Celsius
+   * @param kelvinNames accepted names of the value in kelvin
+   * @return temperature in kelvin, or {@code null} when it is not given
+   */
+  private static Double temperatureInKelvin(JsonObject input, String[] celsiusNames, String[] kelvinNames) {
+    JsonObject pipeInput = getPipeInput(input);
+    Double celsius = getOptionalDouble(input, pipeInput, celsiusNames);
+    return celsius == null ? getOptionalDouble(input, pipeInput, kelvinNames)
+        : Double.valueOf(celsius.doubleValue() + KELVIN_OFFSET);
   }
 
   /**
@@ -370,6 +410,60 @@ public class PipelineRunner {
   }
 
   /**
+   * Reports the hydrate and wax assessment of a two-fluid pipe.
+   *
+   * <p>
+   * A threshold that was not given is reported, because the reply then has no answer about that risk. The message is
+   * left out when the fluid cannot form the solid at all: hydrate needs water, and wax needs heavy hydrocarbons.
+   * </p>
+   *
+   * @param pipe pipe after the calculation
+   * @param response complete results of the pipe
+   * @param warnings list to add to
+   */
+  private static void addHydrateAndWaxWarnings(TwoFluidPipe pipe, TwoFluidPipeResponse response,
+      List<String> warnings) {
+    SystemInterface fluid = pipe.getInletStream().getFluid();
+    if (!response.hydrateRiskAssessed) {
+      if (fluid.hasComponent("water")) {
+        warnings.add("Hydrate risk is not assessed, because no hydrate formation temperature is given. Give "
+            + "hydrateFormationTemperature_C in pipe. runFlash with flashType hydrateTP calculates it. Use the highest "
+            + "pressure in the line");
+      }
+    } else if (response.hydrateRiskSectionCount > 0) {
+      warnings.add(String.format(Locale.ROOT,
+          "%d of %d sections are below the hydrate formation temperature of %.1f C, the first at %.0f m",
+          response.hydrateRiskSectionCount, pipe.getTemperatureProfile().length, response.hydrateFormationTemperatureC,
+          response.distanceToHydrateRiskM));
+    }
+    if (!response.waxRiskAssessed) {
+      if (hasHeavyComponent(fluid)) {
+        warnings.add("Wax risk is not assessed, because no wax appearance temperature is given. Give "
+            + "waxAppearanceTemperature_C in pipe. runFlowAssurance with analysis waxAppearance calculates it");
+      }
+    } else if (response.hasWaxRisk) {
+      warnings.add(String.format(Locale.ROOT, "The line is below the wax appearance temperature of %.1f C",
+          response.waxAppearanceTemperatureC));
+    }
+  }
+
+  /**
+   * Checks for hydrocarbons from C7, which can stand for a heavy end that forms wax.
+   *
+   * @param fluid fluid in the pipe
+   * @return true when the fluid has such a component
+   */
+  private static boolean hasHeavyComponent(SystemInterface fluid) {
+    for (int i = 0; i < fluid.getNumberOfComponents(); i++) {
+      ComponentInterface component = fluid.getComponent(i);
+      if (component.getz() > 0.0 && component.isHydrocarbon() && component.getMolarMass() >= WAX_MOLAR_MASS) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
    * Runs the finite-volume two-fluid pipeline solver and serializes its typed response.
    *
    * @param input parsed pipeline input
@@ -400,6 +494,7 @@ public class PipelineRunner {
 
     TwoFluidPipeResponse response = new TwoFluidPipeResponse(pipe);
     addVelocityWarnings(pipe, response, warnings);
+    addHydrateAndWaxWarnings(pipe, response, warnings);
     DetailLevel detailLevel = parseDetailLevel(input);
     response.applyConfig(new ReportConfig(detailLevel));
 
@@ -558,6 +653,15 @@ public class PipelineRunner {
     Double wallClockLimit = getOptionalDouble(input, pipeInput, WALL_CLOCK_LIMIT);
     if (wallClockLimit != null) {
       pipe.setSteadyStateMaxWallClockTime(wallClockLimit.doubleValue());
+    }
+
+    Double hydrateTemperature = temperatureInKelvin(input, HYDRATE_TEMPERATURE_C, HYDRATE_TEMPERATURE_K);
+    if (hydrateTemperature != null) {
+      pipe.setHydrateFormationTemperature(hydrateTemperature.doubleValue(), "K");
+    }
+    Double waxTemperature = temperatureInKelvin(input, WAX_TEMPERATURE_C, WAX_TEMPERATURE_K);
+    if (waxTemperature != null) {
+      pipe.setWaxAppearanceTemperature(waxTemperature.doubleValue(), "K");
     }
   }
 

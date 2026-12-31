@@ -69,6 +69,10 @@ public class ChemistryRunner {
   public static final List<String> SCALE_DATASETS = Collections
       .unmodifiableList(Arrays.asList("phreeqc-catalog", "phreeqc-ca-mg-cl-so4", "phreeqc-scale-sulfate"));
 
+  /** Pitzer parameter selectors for the independent qualification analysis. */
+  public static final List<String> PITZER_QUALIFICATION_DATASETS = Collections
+      .unmodifiableList(Arrays.asList("auto", "legacy", "phreeqc-na-k-cl", "phreeqc-co2-na2so4", "phreeqc-catalog"));
+
   /** Activity models for the scale equilibrium analyses. */
   public static final List<String> SCALE_MODELS = Collections
       .unmodifiableList(Arrays.asList("pitzer", "electrolyte-cpa"));
@@ -1118,8 +1122,8 @@ public class ChemistryRunner {
       system.applyCompletePhreeqcPitzerCatalogParameters();
       return;
     default:
-      throw new IllegalArgumentException("Unknown Pitzer dataset selector '" + selector
-          + "'; use auto, legacy, phreeqc-na-k-cl, phreeqc-co2-na2so4, or phreeqc-catalog");
+      throw new IllegalArgumentException(
+          "Unknown Pitzer dataset selector '" + selector + "'; use one of " + PITZER_QUALIFICATION_DATASETS);
     }
   }
 

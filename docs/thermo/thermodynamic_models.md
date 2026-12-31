@@ -495,6 +495,23 @@ With water in the CO2, use CPA for the water content and the phases, and GERG-20
 pure CO2 above the critical pressure can have the name `gas` or `oil` in the results. The name does not say that the CO2
 has boiled or that it is an oil.
 
+`DensePhaseClassifier` tells whether a phase is dense like a liquid, whatever its name is. It compares the density of the
+phase with the estimated critical density of its composition, and it works for all fluids:
+
+```java
+import neqsim.thermo.util.DensePhaseClassifier;
+
+SystemInterface co2 = new SystemGERG2008Eos(313.15, 100.0);
+co2.addComponent("CO2", 1.0);
+new ThermodynamicOperations(co2).TPflash();
+String name = co2.getPhase(0).getPhaseTypeName();                              // gas
+boolean dense = DensePhaseClassifier.isDense(co2.getPhase(0));                 // true, 629 kg/m3
+double reduced = DensePhaseClassifier.getReducedDensity(co2.getPhase(0));      // 1.33
+```
+
+A reduced density of 1 is the limit. For a mixture the critical density is an estimate from the mole fractions, so
+treat values near 1 as uncertain. Dense natural gas at pipeline pressure can also be above the limit.
+
 ### 5.3 GERG-2008-H2 (Hydrogen Enhanced)
 
 Extension for hydrogen-rich blends with improved H2 binary parameters:

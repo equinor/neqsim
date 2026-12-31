@@ -62,6 +62,16 @@ $$
 | `sorg` | $S_{org}$ | Residual oil saturation to gas |
 | `sgcr` | $S_{gcr}$ | Critical gas saturation |
 
+Every saturation and every maximum relative permeability is a fraction from 0 to 1, and every Corey exponent and LET parameter is positive. A setter refuses any other value with an `IllegalArgumentException` that names the input.
+
+The end points must also leave a range where the phases can move, with at least 0.000001 between two rows. `generate()` and `toEclipseKeyword()` check this for the selected table and stop with an `IllegalStateException` if it is not met:
+
+| Table | Condition |
+|-------|-----------|
+| SWOF | $S_{wc} + S_{orw} < 1$ and, when `swcr` is set, $S_{wcr} \ge S_{wc}$ and $S_{wcr} + S_{orw} < 1$ |
+| SGOF, SLGOF | $S_{wc} + S_{org} + S_{gcr} < 1$ |
+| SOF3 | $S_{wc} + S_{orw} < 1$ and $S_{wc} + S_{org} < 1$ |
+
 ## Supported Table Types
 
 | Type | Eclipse Keyword | Columns | Use Case |
@@ -70,6 +80,10 @@ $$
 | SGOF | `SGOF` | Sg, Krg, Krog, Pcog | Gas-oil two-phase |
 | SOF3 | `SOF3` | So, Krow, Krog | Three-phase oil function |
 | SLGOF | `SLGOF` | Sl, Krg, Krog, Pcog | Liquid-gas function |
+
+### Oil Residuals in the SOF3 Table
+
+The two oil curves have different residual saturations: Krow is zero up to $S_{orw}$, and Krog is zero up to $S_{org}$. A simulator expects zero as the first value of both columns, and takes the critical oil saturation of each column from its last row with zero. The table therefore starts at the lower of the two residuals and has a row exactly at the higher one. The other rows are evenly spaced up to $1 - S_{wc}$.
 
 ## Usage Examples
 

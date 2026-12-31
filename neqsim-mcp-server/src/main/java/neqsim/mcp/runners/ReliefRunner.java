@@ -295,6 +295,12 @@ public final class ReliefRunner {
     factors.addProperty("Kd_dischargeCoefficient", round(res.getDischargeCoefficient(), 3));
     factors.addProperty("Kw_backPressureCorrection", round(res.getBackPressureCorrectionFactor(), 3));
     factors.addProperty("Kv_viscosityCorrection", round(res.getViscosityCorrectionFactor(), 3));
+    // The Reynolds number is infinite when the viscosity is so low that the division overflows. JSON has no infinity.
+    if (Double.isFinite(res.getReynoldsNumber())) {
+      factors.addProperty("Re_selectedOrifice", round(res.getReynoldsNumber(), 1));
+    }
+    factors.addProperty("KvBasis", "API 520 equation with the Reynolds number for the flow of one valve in the "
+        + "selected standard orifice (selectedArea_in2)");
     out.add("correctionFactors", factors);
     publishWarning(out, ReliefValveSizing.validateSizing(res));
 

@@ -967,7 +967,10 @@ public class NeqSimTools {
       + "studies and parameter sweeps. Define a base fluid, then provide an array of cases "
       + "each varying temperature, pressure, or composition. Much more efficient than "
       + "calling runFlash repeatedly. Returns per-case results with a summary. "
-      + "Max 500 cases per batch.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Run batch", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
+      + "Max 500 cases per batch, but the default 307200-byte reply limit is reached earlier: "
+      + "about 20 to 55 TP flashes fit, fewer with more components. Then status is partial, results holds "
+      + "the first cases, and truncation.omitted names the dropped case indices to send again in "
+      + "smaller batches.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Run batch", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runBatch(
       @ToolArg(description = "Base fluid composition as JSON object mapping component names "
           + "to mole fractions, e.g. {\"methane\": 0.85, \"ethane\": 0.10}. "
@@ -1580,7 +1583,8 @@ public class NeqSimTools {
   public String runBioprocess(@ToolArg(description = "JSON specification with: 'reactorType' (anaerobicDigester, "
       + "fermentation, gasifier, pyrolysis). For anaerobicDigester: 'substrateType' "
       + "(FOOD_WASTE, MANURE, SEWAGE_SLUDGE, etc.), 'feedRate_kgPerHr', "
-      + "'totalSolidsFraction', 'temperature_C'. For fermentation: 'kineticModel' "
+      + "'totalSolidsFraction' (0.08 for 8 %), 'volume_m3', 'temperature_C'. The default yield does not change with "
+      + "temperature; 'digestionModel' FIRST_ORDER_HYDROLYSIS does and needs 'volume_m3'. For fermentation: 'kineticModel' "
       + "(MONOD, CONTOIS), 'maxSpecificGrowthRate', 'yieldBiomass', 'yieldProduct'. "
       + "For gasifier: 'biomass' ({carbon, hydrogen, oxygen, nitrogen, sulfur, ash} in wt%, moisture as fraction), "
       + "'agentType' (AIR, OXYGEN, STEAM, AIR_STEAM), 'equivalenceRatio', 'steamToBiomassRatio', "
@@ -1870,8 +1874,8 @@ public class NeqSimTools {
       + "flow_assurance, equipment_design, custom.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Generate report", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String generateReport(@ToolArg(description = "JSON with: 'reportType' (process_summary|pvt_study|"
       + "parametric_sweep|flow_assurance|equipment_design|custom), 'title' (report "
-      + "title), 'data' (the whole reply of runProcess, runPVT, runFlash or another NeqSim tool), "
-      + "optional 'units' (field name to unit; else the unit is read from the end of the field name, "
+      + "title), 'data' (the whole reply of runProcess, runPVT, runFlash or another NeqSim tool, as a "
+      + "JSON object or as its JSON text), optional 'units' (field name to unit; else the unit is read from the end of the field name, "
       + "such as _K, _bara or _kg_s, and is never guessed), 'inputs', 'conclusions', 'author', "
       + "'includeValidation' (true/false), 'includeChartData' (true/false).") String reportJson) {
     String policyBlocked = enforceToolAccess("generateReport");
@@ -1899,7 +1903,7 @@ public class NeqSimTools {
    */
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Convert any MCP tool output into the task_solve results.json format "
-      + "for professional engineering report generation. Takes raw output from any tool "
+      + "for professional engineering report generation. Takes raw output, as a JSON object or as its JSON text, from any tool "
       + "(runFlash, runProcess, runPVT, runPipeline, calculateStandard, runFieldEconomics, etc.), "
       + "extracts key results, validation status, and produces the results.json schema "
       + "consumed by generate_report.py. Use action 'getSchema' for the full schema reference. "
@@ -1907,10 +1911,11 @@ public class NeqSimTools {
       + "Word/HTML engineering reports.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Bridge task workflow", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String bridgeTaskWorkflow(@ToolArg(description = "JSON with: 'action' ('toResultsJson' or 'getSchema'). "
       + "For toResultsJson: 'toolOutput' (raw output from any MCP tool), "
-      + "'sourceRunner' (tool name, e.g. 'runFlash'), optional 'taskTitle', "
+      + "'sourceRunner' (tool name, e.g. 'runFlash'), optional 'taskTitle' (written to task_title), "
       + "'approach' (methodology description), 'conclusions'. Give your own conclusions: without them the text "
       + "only names the tool and says whether it failed or needs review. The qualityGate of the reply repeats the "
-      + "verdict of toolOutput; the bridge itself checks no results.") String bridgeJson) {
+      + "verdict of toolOutput; the bridge itself checks no results. It is a warning when no numbers were found, as for "
+      + "tools other than runFlash, runProcess, runPVT, runPipeline, calculateStandard and runFieldEconomics.") String bridgeJson) {
     String policyBlocked = enforceToolAccess("bridgeTaskWorkflow");
     if (policyBlocked != null) {
       return policyBlocked;

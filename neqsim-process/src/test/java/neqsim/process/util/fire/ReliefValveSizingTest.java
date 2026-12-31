@@ -460,6 +460,98 @@ public class ReliefValveSizingTest {
     assertFalse(oneLess.isSingleOrificeAdequate());
   }
 
+  /** Sizes a valve for thick oil at 10 bara set pressure, 10 % overpressure and atmospheric back pressure. */
+  private static ReliefValveSizing.LiquidPSVSizingResult oilCase(double volumeFlow, double viscosity) {
+    return ReliefValveSizing.calculateLiquidReliefArea(volumeFlow, 900.0, 10.0e5, 0.10, 1.013e5, viscosity, false);
+  }
+
+  /** The API 520 factor written with metric units, independent of the code under test. */
+  private static double api520ViscosityFactor(double volumeFlow, double viscosity, double areaIn2) {
+    double reynolds = 900.0 * volumeFlow * Math.sqrt(4.0 / (Math.PI * areaIn2 * 6.4516e-4)) / viscosity;
+    return 1.0 / (0.9935 + 2.878 / Math.sqrt(reynolds) + 342.75 / Math.pow(reynolds, 1.5));
+  }
+
+  /** API 520 takes the Reynolds number from the selected orifice. Expected areas are from the hand calculation. */
+  @Test
+  void viscosityFactorUsesSelectedOrifice() {
+    double[][] viscosityAndArea = {{0.001, 393.81}, {0.5, 429.48}, {1.0, 450.67}, {2.0, 490.43}};
+    for (double[] expected : viscosityAndArea) {
+      ReliefValveSizing.LiquidPSVSizingResult result = oilCase(0.012, expected[0]);
+      assertEquals(expected[1], result.getRequiredAreaM2() * 1.0e6, 0.05);
+      assertEquals("H", result.getRecommendedOrifice());
+    }
+    ReliefValveSizing.LiquidPSVSizingResult thick = oilCase(0.012, 5.0);
+    assertEquals("J", thick.getRecommendedOrifice());
+    assertEquals(688.0, thick.getRequiredAreaM2() * 1.0e6, 0.5);
+    assertEquals(0.5724, thick.getViscosityCorrectionFactor(), 1.0e-4);
+    assertEquals("", ReliefValveSizing.validateSizing(thick));
+  }
+
+  /** An orifice that fits without viscosity but not with its own Kv must be passed over. */
+  @Test
+  void viscosityCanRequireTheNextOrifice() {
+    ReliefValveSizing.LiquidPSVSizingResult thin = oilCase(0.015, 0.001);
+    ReliefValveSizing.LiquidPSVSizingResult thick = oilCase(0.015, 1.0);
+    assertEquals("H", thin.getRecommendedOrifice());
+    double thinArea = thin.getRequiredAreaIn2();
+    assertTrue(thinArea / api520ViscosityFactor(0.015, 1.0, 0.785) > 0.785, "H is too small after its own correction");
+    assertEquals("J", thick.getRecommendedOrifice());
+    assertEquals(thinArea / api520ViscosityFactor(0.015, 1.0, 1.287), thick.getRequiredAreaIn2(), 1.0e-9);
+  }
+
+  /** Factor, area, orifice and capacity belong together over the whole range, and the smallest fitting size is used. */
+  @Test
+  void viscousResultIsConsistentAndSmallest() {
+    for (double volumeFlow = 0.002; volumeFlow < 3.0; volumeFlow *= 1.17) {
+      double previousArea = 0.0;
+      for (double viscosity = 1.0e-3; viscosity < 3.0; viscosity *= 1.9) {
+        ReliefValveSizing.LiquidPSVSizingResult result = oilCase(volumeFlow, viscosity);
+        int valves = result.getNumberOfValves();
+        double selected = result.getSelectedAreaIn2();
+        double inviscid = oilCase(volumeFlow, 0.0).getRequiredAreaIn2();
+        double kv = Math.min(1.0, api520ViscosityFactor(volumeFlow / valves, viscosity, selected));
+        // The code uses Kv = 1 from Re = 100000, where the equation gives 0.997.
+        assertEquals(Math.max(0.2, kv), result.getViscosityCorrectionFactor(), 0.003);
+        assertEquals(inviscid / result.getViscosityCorrectionFactor(), result.getRequiredAreaIn2(), 1.0e-9 * inviscid);
+        assertTrue(valves * selected >= result.getRequiredAreaIn2() * (1.0 - 1.0e-8));
+        assertTrue(result.getTotalMassFlowCapacity() >= result.getMassFlowRate() * (1.0 - 1.0e-8));
+        assertTrue(result.getRequiredAreaIn2() >= inviscid && result.getRequiredAreaIn2() > 0.0);
+        if (valves == 1) {
+          assertTrue(result.getRequiredAreaIn2() >= previousArea, "Thicker oil never needs a smaller single valve");
+          previousArea = result.getRequiredAreaIn2();
+          for (double smaller : ReliefValveSizing.STANDARD_ORIFICE_AREAS_IN2) {
+            if (smaller < selected && api520ViscosityFactor(volumeFlow, viscosity, smaller) >= 0.2) {
+              assertTrue(inviscid / api520ViscosityFactor(volumeFlow, viscosity, smaller) > smaller * 0.997);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /** The Kv equation is cut at 0.2. The reply must say that the area can then be too small. */
+  @Test
+  void tooViscousLiquidGivesFinding() {
+    ReliefValveSizing.LiquidPSVSizingResult result = oilCase(0.0012, 20.0);
+    assertTrue(result.isViscosityCorrectionAtLimit());
+    assertEquals(0.2, result.getViscosityCorrectionFactor(), 0.0);
+    assertTrue(result.getReynoldsNumber() < 22.0);
+    assertTrue(ReliefValveSizing.validateSizing(result).contains("too viscous"));
+    assertFalse(oilCase(0.012, 5.0).isViscosityCorrectionAtLimit());
+  }
+
+  /** No viscosity means no correction. A viscosity that is not a number must not be read as no correction. */
+  @Test
+  void viscosityBoundaries() {
+    ReliefValveSizing.LiquidPSVSizingResult none = oilCase(0.012, 0.0);
+    assertEquals(1.0, none.getViscosityCorrectionFactor(), 0.0);
+    assertTrue(Double.isInfinite(none.getReynoldsNumber()));
+    assertEquals("", ReliefValveSizing.validateSizing(none));
+    for (double viscosity : new double[] {Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}) {
+      assertThrows(IllegalArgumentException.class, () -> oilCase(0.012, viscosity));
+    }
+  }
+
   /** The limits of the standard sizes, rounding noise and the sizes between them. */
   @Test
   void orificeSelectionBoundaries() {
@@ -507,6 +599,7 @@ public class ReliefValveSizingTest {
     ReliefValveSizing.LiquidPSVSizingResult liquid = new ReliefValveSizing.LiquidPSVSizingResult(squareInch, 1.0, 10.0,
         0.01, "D", 0.110, 0.65, 1.0, 1.0);
     assertFalse(liquid.isSingleOrificeAdequate());
+    assertTrue(Double.isNaN(liquid.getReynoldsNumber()));
     assertEquals(1.1, liquid.getMassFlowCapacity(), 1.0e-12);
     assertTrue(ReliefValveSizing.validateSizing(liquid).contains("undersized"));
 

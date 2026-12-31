@@ -1,7 +1,7 @@
 ---
 name: neqsim-flow-assurance
 description: "Flow assurance patterns for NeqSim. USE WHEN: predicting hydrate, wax, asphaltene, CO2/H2S corrosion (NORSOK M-506), mineral scale and brine mixing, valve scale drift and remediation, sulfur S8 deposition, metal-loss screening, pipeline hydraulics, DNV-RP-F109/F105/F104/F110/F114 screening, water hammer, slug flow, thermal analysis or inhibitor dosing. Code patterns plus the governing standards for every threat."
-last_verified: "2026-12-28"
+last_verified: "2026-12-30"
 ---
 
 # Flow Assurance Analysis with NeqSim
@@ -924,7 +924,12 @@ for (double qgMSm3d : gasRates) {
 > flow-regime, inventory, erosion-margin, hydrate/wax, or slug profiles. Pass
 > `sectionLengths_m`, `elevationProfile_m`, `heatTransferProfile_W_m2K`, and
 > `surfaceTemperatureProfile_C` or `_K` as equal-length per-section arrays; the
-> lengths must sum to `length_m`. Bound expensive solves with
+> lengths must sum to `length_m`. For hydrate and wax risk, give
+> `hydrateFormationTemperature_C` (from `runFlash` with `hydrateTP`, at the highest
+> line pressure) and `waxAppearanceTemperature_C`. Without them `hydrateRiskAssessed`
+> and `waxRiskAssessed` are false and there is no risk result: report "not assessed",
+> never "no risk". NeqSim 3.32.0 and older give 0 sections and `hasWaxRisk: false`
+> there, and ignore both temperatures; compare `temperatureC` with the threshold. Bound expensive solves with
 > `steadyStateMaxWallClockTime_s`. Request `detailLevel: FULL` for spatial
 > profiles, `SUMMARY` for engineering KPIs without profiles, or `MINIMUM` for
 > the compact core result. The authoritative object is `TwoFluidPipeResponse`

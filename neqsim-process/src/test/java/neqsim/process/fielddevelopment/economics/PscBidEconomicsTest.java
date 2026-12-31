@@ -110,6 +110,8 @@ class PscBidEconomicsTest {
     PscBidEconomics.Distribution b = baseBid().monteCarlo(400, 42L, 0.25, 0.30, 0.20);
     assertEquals(a.getEmvP50(), b.getEmvP50(), 0.0);
     assertTrue(a.getEmvP90() <= a.getEmvP50() && a.getEmvP50() <= a.getEmvP10());
+    assertEquals(a.getEmvP90(), a.getEmvLow(), 0.0);
+    assertEquals(a.getEmvP10(), a.getEmvHigh(), 0.0);
     assertTrue(a.getProbabilityLoss() >= 1.0 - 0.30 - 1e-12, "dry outcome always loses money");
     assertTrue(a.getProbabilityLoss() <= 1.0);
   }

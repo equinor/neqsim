@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import neqsim.process.fielddevelopment.concept.OilEquivalent;
+import neqsim.util.constants.PureGasDensity;
 
 /**
  * Detailed emissions calculator for oil and gas facilities.
@@ -64,6 +65,11 @@ import neqsim.process.fielddevelopment.concept.OilEquivalent;
  * Gas rates are given in Sm3/day, MSm3/day or MMSm3/day, with /d as a short form of /day. M is the metric prefix mega,
  * so MSm3 is one <b>million</b> Sm3. MMSm3 is the oil field notation for the same million. Emission intensity uses
  * {@link OilEquivalent}: 1000 Sm3 gas is 6.29 boe, the same as 1 Sm3 oil.
+ * </p>
+ *
+ * <p>
+ * An Sm3 is a volume at 15 &deg;C and 1 atm. Vented CO2 and released methane are converted to mass with the densities
+ * at that state in {@link PureGasDensity}.
  * </p>
  *
  * <h2>Usage Example</h2>
@@ -277,11 +283,11 @@ public class DetailedEmissionsCalculator implements Serializable {
 
     // Uncombusted methane (slip)
     double unburntSm3 = annualFlaredSm3 * (1.0 - flareEfficiency);
-    double ch4Tonnes = unburntSm3 * 0.7 / 1000.0; // 0.7 kg/Sm³ methane density
+    double ch4Tonnes = unburntSm3 * PureGasDensity.METHANE_KG_PER_SM3 / 1000.0;
     double ch4CO2e = ch4Tonnes * GWP_CH4;
 
     // Any CO2 in the flare gas passes through
-    double passThruCO2 = annualFlaredSm3 * flareCO2ContentPercent / 100.0 * 1.98 / 1000.0;
+    double passThruCO2 = annualFlaredSm3 * flareCO2ContentPercent / 100.0 * PureGasDensity.CO2_KG_PER_SM3 / 1000.0;
 
     double totalFlaring = co2Tonnes + ch4CO2e + passThruCO2;
 
@@ -301,7 +307,7 @@ public class DetailedEmissionsCalculator implements Serializable {
     // Cold venting (direct methane release)
     if (coldVentingRateMSm3PerDay > 0) {
       double annualColdVentSm3 = coldVentingRateMSm3PerDay * 1e6 * 365.0;
-      double ch4Tonnes = annualColdVentSm3 * 0.7 / 1000.0;
+      double ch4Tonnes = annualColdVentSm3 * PureGasDensity.METHANE_KG_PER_SM3 / 1000.0;
       double ch4CO2e = ch4Tonnes * GWP_CH4;
       report.emissionsBySource.put("Cold venting", ch4CO2e);
       totalVenting += ch4CO2e;
@@ -311,7 +317,7 @@ public class DetailedEmissionsCalculator implements Serializable {
     if (tankBreathingRateSm3PerDay > 0) {
       double annualTankSm3 = tankBreathingRateSm3PerDay * 365.0;
       // Assume 80% methane equivalent
-      double ch4Tonnes = annualTankSm3 * 0.8 * 0.7 / 1000.0;
+      double ch4Tonnes = annualTankSm3 * 0.8 * PureGasDensity.METHANE_KG_PER_SM3 / 1000.0;
       double ch4CO2e = ch4Tonnes * GWP_CH4;
       report.emissionsBySource.put("Tank breathing", ch4CO2e);
       totalVenting += ch4CO2e;
@@ -320,7 +326,7 @@ public class DetailedEmissionsCalculator implements Serializable {
     // Process venting
     if (processVentingRateSm3PerDay > 0) {
       double annualProcessSm3 = processVentingRateSm3PerDay * 365.0;
-      double ch4Tonnes = annualProcessSm3 * 0.7 / 1000.0;
+      double ch4Tonnes = annualProcessSm3 * PureGasDensity.METHANE_KG_PER_SM3 / 1000.0;
       double ch4CO2e = ch4Tonnes * GWP_CH4;
       report.emissionsBySource.put("Process venting", ch4CO2e);
       totalVenting += ch4CO2e;
@@ -330,7 +336,7 @@ public class DetailedEmissionsCalculator implements Serializable {
     if (producedCO2ContentPercent > 0 && ventingProducedCO2) {
       double gasProductionSm3Year = gasProductionMSm3PerDay * 1e6 * 365.0;
       double co2Sm3 = gasProductionSm3Year * producedCO2ContentPercent / 100.0;
-      double co2Tonnes = co2Sm3 * 1.98 / 1000.0;
+      double co2Tonnes = co2Sm3 * PureGasDensity.CO2_KG_PER_SM3 / 1000.0;
       report.emissionsBySource.put("Produced CO2 venting", co2Tonnes);
       totalVenting += co2Tonnes;
     }
@@ -349,7 +355,7 @@ public class DetailedEmissionsCalculator implements Serializable {
     // Method 1: Percentage of throughput
     double gasThroughputSm3Year = gasProductionMSm3PerDay * 1e6 * 365.0;
     double fugitiveSm3 = gasThroughputSm3Year * fugitiveRatePercent / 100.0;
-    double ch4Tonnes = fugitiveSm3 * 0.7 / 1000.0;
+    double ch4Tonnes = fugitiveSm3 * PureGasDensity.METHANE_KG_PER_SM3 / 1000.0;
     double ch4CO2e = ch4Tonnes * GWP_CH4;
     totalFugitive += ch4CO2e;
 

@@ -139,6 +139,7 @@ public class BioprocessRunner {
       if (input.has("volume_m3")) {
         digester.setVesselVolume(input.get("volume_m3").getAsDouble());
       }
+      selectDigestionModel(digester, input);
 
       // Run
       ProcessSystem process = new ProcessSystem();
@@ -149,6 +150,13 @@ public class BioprocessRunner {
       // Build response
       JsonObject data = new JsonObject();
       data.addProperty("biogasFlowRate_Nm3PerDay", digester.getBiogasFlowRateNm3PerDay());
+      data.addProperty("methaneProduction_Nm3PerDay", digester.getMethaneProductionNm3PerDay());
+      data.addProperty("vsDestruction", digester.getActualVsDestruction());
+      if (input.has("volume_m3")) {
+        data.addProperty("hydraulicRetentionTime_days", digester.getHydraulicRetentionTimeDays());
+      }
+      data.addProperty("digestionModel", digester.getDigestionResult().getModelIdentifier());
+      data.add("modelLimitations", GSON.toJsonTree(digester.getDigestionResult().getWarnings()));
 
       JsonObject response = new JsonObject();
       response.addProperty("status", "success");
@@ -158,12 +166,37 @@ public class BioprocessRunner {
       provenance.setCalculationType("anaerobic digestion simulation");
       provenance.setConverged(true);
       provenance.setComputationTimeMs(System.currentTimeMillis() - startTime);
+      publishWarnings(response, digester.getOperatingWarnings(), provenance);
       response.add("provenance", GSON.toJsonTree(provenance));
 
       return GSON.toJson(response);
     } catch (Exception e) {
       return errorJson("AD_ERROR", "Anaerobic digestion simulation failed: " + e.getMessage(),
           "Check substrate type and feed parameters");
+    }
+  }
+
+  /**
+   * Selects the conversion model of the digester. Without a selection, the digester keeps its prescribed yields.
+   *
+   * @param digester digester to configure
+   * @param input the JSON input
+   * @throws IllegalArgumentException if the model is unknown, or if a model that needs the retention time has no volume
+   */
+  private static void selectDigestionModel(AnaerobicDigester digester, JsonObject input) {
+    if (!input.has("digestionModel")) {
+      return;
+    }
+    String model = input.get("digestionModel").getAsString();
+    if ("FIRST_ORDER_HYDROLYSIS".equalsIgnoreCase(model)) {
+      if (!input.has("volume_m3")) {
+        throw new IllegalArgumentException(
+            "digestionModel FIRST_ORDER_HYDROLYSIS needs 'volume_m3', because the yield depends on the retention time");
+      }
+      digester.useFirstOrderHydrolysisModel();
+    } else if (!"PRESCRIBED_YIELD".equalsIgnoreCase(model)) {
+      throw new IllegalArgumentException(
+          "Unknown digestionModel '" + model + "'. Use PRESCRIBED_YIELD or FIRST_ORDER_HYDROLYSIS");
     }
   }
 
