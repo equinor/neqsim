@@ -571,17 +571,17 @@ class ReportRunnerTest {
   @Test
   void taskWorkflowBridgeAlwaysSetsAcceptanceForAPassedSource() {
     String clean = "Results generated via runFlash tool.";
-    JsonObject response = bridge(
-        "{\"status\":\"success\",\"validation\":{\"valid\":true,\"phase\":\"input_and_flash\"},"
-            + "\"qualityGate\":{\"verdict\":\"passed\"}}",
-        "");
+    JsonObject response = bridge("{\"status\":\"success\",\"fluid\":{\"conditions\":{\"temperature_K\":300.0}},"
+        + "\"validation\":{\"valid\":true,\"phase\":\"input_and_flash\"},"
+        + "\"qualityGate\":{\"verdict\":\"passed\"}}", "");
     assertHandoff(response, "passed", true, clean);
     JsonObject validation = response.getAsJsonObject("resultsJson").getAsJsonObject("validation");
     assertEquals("input_and_flash", validation.get("phase").getAsString());
     assertFalse(validation.has("acceptance_note"));
 
     // Fields of an unexpected type must not stop the conversion.
-    response = bridge("{\"status\":\"success\",\"validation\":\"PASS\",\"qualityGate\":{\"verdict\":null}}", "");
+    response = bridge("{\"status\":\"success\",\"fluid\":{\"conditions\":{\"temperature_K\":300.0}},"
+        + "\"validation\":\"PASS\",\"qualityGate\":{\"verdict\":null}}", "");
     assertHandoff(response, "passed", true, clean);
     assertEquals("PASS",
         response.getAsJsonObject("resultsJson").getAsJsonObject("validation").get("source_validation").getAsString());

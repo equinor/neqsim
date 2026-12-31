@@ -363,7 +363,14 @@ def test_bridge_repeats_source_verdict(client):
             "failed",
         ),
         ({"status": "success", "qualityGate": {"verdict": "warning"}}, "warning"),
-        ({"status": "success", "qualityGate": {"verdict": "passed"}}, "passed"),
+        (
+            {
+                "status": "success",
+                "fluid": {"conditions": {"temperature_K": 300.0}},
+                "qualityGate": {"verdict": "passed"},
+            },
+            "passed",
+        ),
     ):
         result = payload(
             client.bridge({"sourceRunner": "runFlash", "toolOutput": source})
@@ -386,6 +393,31 @@ def test_bridge_repeats_source_verdict(client):
             "conclusion hides the source verdict",
             handoff,
         )
+
+
+def test_bridge_warns_without_results(client):
+    """A passed source without numbers must not give a passed handoff."""
+    source = {"status": "success", "qualityGate": {"verdict": "passed"}}
+    result = payload(
+        client.bridge(
+            {
+                "sourceRunner": "runProcess",
+                "taskTitle": "Export compression",
+                "toolOutput": source,
+            }
+        )
+    )
+    require(
+        result.get("qualityGate", {}).get("verdict") == "warning"
+        and "no numerical results" in str(result.get("warnings")),
+        "missing key results are not reported",
+        result,
+    )
+    require(
+        result.get("resultsJson", {}).get("task_title") == "Export compression",
+        "task title is lost",
+        result,
+    )
 
 
 def test_bridge_schema(client):
@@ -527,6 +559,7 @@ def main():
         ),
         ("results.json bridge", test_bridge_results_json),
         ("bridge repeats source verdict", test_bridge_repeats_source_verdict),
+        ("bridge warns without results", test_bridge_warns_without_results),
         ("bridge schema", test_bridge_schema),
         ("reply as JSON text", test_reply_as_json_text),
         (

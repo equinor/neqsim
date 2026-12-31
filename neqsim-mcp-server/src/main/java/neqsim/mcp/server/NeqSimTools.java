@@ -1911,10 +1911,11 @@ public class NeqSimTools {
       + "Word/HTML engineering reports.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Bridge task workflow", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String bridgeTaskWorkflow(@ToolArg(description = "JSON with: 'action' ('toResultsJson' or 'getSchema'). "
       + "For toResultsJson: 'toolOutput' (raw output from any MCP tool), "
-      + "'sourceRunner' (tool name, e.g. 'runFlash'), optional 'taskTitle', "
+      + "'sourceRunner' (tool name, e.g. 'runFlash'), optional 'taskTitle' (written to task_title), "
       + "'approach' (methodology description), 'conclusions'. Give your own conclusions: without them the text "
       + "only names the tool and says whether it failed or needs review. The qualityGate of the reply repeats the "
-      + "verdict of toolOutput; the bridge itself checks no results.") String bridgeJson) {
+      + "verdict of toolOutput; the bridge itself checks no results. It is a warning when no numbers were found, as for "
+      + "tools other than runFlash, runProcess, runPVT, runPipeline, calculateStandard and runFieldEconomics.") String bridgeJson) {
     String policyBlocked = enforceToolAccess("bridgeTaskWorkflow");
     if (policyBlocked != null) {
       return policyBlocked;
