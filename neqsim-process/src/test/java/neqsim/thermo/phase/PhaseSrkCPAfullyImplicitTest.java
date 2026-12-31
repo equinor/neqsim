@@ -2,12 +2,18 @@ package neqsim.thermo.phase;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.apache.commons.lang3.SerializationUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
+import neqsim.thermo.system.SystemSrkCPAstatoilAndersonMixing;
+import neqsim.thermo.system.SystemSrkCPAstatoilAndersonReduced;
+import neqsim.thermo.system.SystemSrkCPAstatoilBroydenImplicit;
 import neqsim.thermo.system.SystemSrkCPAstatoilFullyImplicit;
+import neqsim.thermo.system.SystemSrkCPAstatoilFullyImplicitReduced;
+import neqsim.thermo.system.SystemSrkCPAstatoilReduced;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
@@ -223,5 +229,83 @@ class PhaseSrkCPAfullyImplicitTest extends neqsim.NeqSimTest {
     // Just verify both complete without error - timing comparison is informational
     assertTrue(timeStd > 0, "Standard timing should be positive");
     assertTrue(timeImpl > 0, "Implicit timing should be positive");
+  }
+
+  /**
+   * Verify reduced volume derivatives (including third derivative) match standard CPA and multi-mole coupled solves
+   * converge accurately.
+   */
+  @Test
+  void testReducedVolumeDerivativesAndMultiMoleConvergence() {
+    SystemInterface std = new SystemSrkCPAstatoil(298.15, 50.0);
+    std.addComponent("water", 700.0);
+    std.addComponent("MEG", 300.0);
+    std.setMixingRule(10);
+    new ThermodynamicOperations(std).TPflash();
+    std.init(1);
+    PhaseSrkCPA ref = (PhaseSrkCPA) std.getPhase(0);
+
+    SystemInterface[] variants = {new SystemSrkCPAstatoilFullyImplicit(298.15, 50.0),
+        new SystemSrkCPAstatoilBroydenImplicit(298.15, 50.0), new SystemSrkCPAstatoilReduced(298.15, 50.0),
+        new SystemSrkCPAstatoilFullyImplicitReduced(298.15, 50.0), new SystemSrkCPAstatoilAndersonMixing(298.15, 50.0),
+        new SystemSrkCPAstatoilAndersonReduced(298.15, 50.0)};
+    for (SystemInterface sys : variants) {
+      sys.addComponent("water", 700.0);
+      sys.addComponent("MEG", 300.0);
+      sys.setMixingRule(10);
+      new ThermodynamicOperations(sys).TPflash();
+      sys.init(1);
+      PhaseSrkCPA phase = (PhaseSrkCPA) sys.getPhase(0);
+      String label = sys.getClass().getSimpleName();
+      assertEquals(50.0, phase.calcPressure(), 1.0e-5, label + " pressure residual");
+      assertEquals(ref.dFCPAdV(), phase.dFCPAdV(), Math.abs(ref.dFCPAdV()) * 1.0e-8, label + " dFCPAdV");
+      assertEquals(ref.dFCPAdVdV(), phase.dFCPAdVdV(), Math.abs(ref.dFCPAdVdV()) * 1.0e-8, label + " dFCPAdVdV");
+      assertEquals(ref.dFCPAdVdVdV(), phase.dFCPAdVdVdV(), Math.abs(ref.dFCPAdVdVdV()) * 1.0e-8,
+          label + " dFCPAdVdVdV");
+    }
+  }
+
+  /**
+   * Verify clone isolation, active-component switching, and Java serialization across all accelerated CPA phases.
+   */
+  @Test
+  void testAcceleratedPhasesCloneSwitchAndSerialize() {
+    SystemInterface stdMeg = new SystemSrkCPAstatoil(320.0, 10.0);
+    stdMeg.addComponent("water", 0.0);
+    stdMeg.addComponent("MEG", 1.0);
+    stdMeg.setMixingRule(10);
+    new ThermodynamicOperations(stdMeg).TPflash();
+    stdMeg.initProperties();
+    double expectedMegDensity = stdMeg.getDensity("kg/m3");
+
+    SystemInterface[] variants = {new SystemSrkCPAstatoilFullyImplicit(298.15, 10.0),
+        new SystemSrkCPAstatoilBroydenImplicit(298.15, 10.0), new SystemSrkCPAstatoilReduced(298.15, 10.0),
+        new SystemSrkCPAstatoilFullyImplicitReduced(298.15, 10.0), new SystemSrkCPAstatoilAndersonMixing(298.15, 10.0),
+        new SystemSrkCPAstatoilAndersonReduced(298.15, 10.0)};
+    for (SystemInterface sys : variants) {
+      sys.addComponent("water", 1.0);
+      sys.addComponent("MEG", 0.0);
+      sys.setMixingRule(10);
+      new ThermodynamicOperations(sys).TPflash();
+      sys.initProperties();
+      double waterDensity = sys.getDensity("kg/m3");
+
+      SystemInterface copy = sys.clone();
+      copy.setMolarComposition(new double[] {0.0, 1.0});
+      copy.init(0);
+      new ThermodynamicOperations(copy).TPflash();
+      copy.initProperties();
+
+      // Original must remain isolated
+      assertEquals(waterDensity, sys.getDensity("kg/m3"), 1.0e-12, sys.getClass().getSimpleName() + " clone isolation");
+
+      // Deserialized instance must lazily recreate transient solver workspaces
+      SystemInterface restored = SerializationUtils.roundtrip(copy);
+      restored.setTemperature(320.0);
+      new ThermodynamicOperations(restored).TPflash();
+      restored.initProperties();
+      assertEquals(expectedMegDensity, restored.getDensity("kg/m3"), expectedMegDensity * 1.0e-5,
+          sys.getClass().getSimpleName() + " deserialized MEG density");
+    }
   }
 }
