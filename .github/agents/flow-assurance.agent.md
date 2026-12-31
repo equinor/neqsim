@@ -1,6 +1,6 @@
 ---
 name: flow-assurance
-last_verified: "2026-12-28"
+last_verified: "2026-12-31"
 description: "Performs flow assurance studies using NeqSim — hydrate formation temperature and margin, MEG/methanol inhibitor dosing for wet-gas export and subsea lines, wax appearance temperature, asphaltene stability, naphthenate and organic-acid soap precipitation, CO2/H2S corrosion, metal-loss, on-bottom stability, free-span, global-buckling and pipe-soil screening, pipeline pressure drop, slug flow and thermal-hydraulic analysis. Steady-state and transient pipe flow with heat transfer."
 required_skills:
 - neqsim-phase-envelope
@@ -459,7 +459,10 @@ wellbore.setWellDepth(1300.0);
 wellbore.setFormationTemperature(277.15, 316.15);
 wellbore.setShutdownCoolingRate(6.0);
 wellbore.runShutdownSimulation(48.0, 1.0);
+boolean incomplete = wellbore.hasFailedFlashes(); // true: some depths have no result
 ```
+Static column with the local density. No mass balance and no expansion cooling, so do not use it for
+the lowest metal temperature during depressurization.
 
 ### CO2 Flow Corrections
 ```java

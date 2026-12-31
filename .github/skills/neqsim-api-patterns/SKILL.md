@@ -1446,16 +1446,22 @@ Map<String, Map<String, Double>> report = monitor.getFullReport();
 
 ```java
 TransientWellbore wellbore = new TransientWellbore("Shutdown", stream);
-wellbore.setWellDepth(1300.0);
-wellbore.setTubingDiameter(0.1571);
+wellbore.setWellDepth(1300.0);          // vertical depth, m
 wellbore.setFormationTemperature(273.15 + 4.0, 273.15 + 43.0);
+// Flowing temperatures at shut-in (depths m, temperatures K); the default is only a rough guess
+wellbore.setInitialTemperatureProfile(new double[] {0.0, 1300.0}, new double[] {278.15, 288.15});
 wellbore.setShutdownCoolingRate(6.0);   // tau = 6 hours
+wellbore.setDepressurizationRate(5.0);  // bar/h at the wellhead, 0 = constant
 wellbore.setNumberOfSegments(10);
 
 wellbore.runShutdownSimulation(48.0, 1.0);  // 48 hours, 1-hour steps
 List<TransientSnapshot> snaps = wellbore.getSnapshots();
 double maxH2 = wellbore.getMaxGasPhaseConcentration("hydrogen");
+boolean incomplete = wellbore.hasFailedFlashes(); // true: depths marked flashFailed have no result
 ```
+
+The pressure is a static column with the local density. The model has no mass balance, and no cooling
+from expansion or boiling, so do not use it for the lowest metal temperature.
 
 ### PipeBeggsAndBrills (Formation Temperature Gradient)
 
