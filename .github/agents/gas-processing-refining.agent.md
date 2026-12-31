@@ -1,6 +1,6 @@
 ---
 name: gas-processing-refining
-last_verified: "2026-12-19"
+last_verified: "2026-12-31"
 description: "Models gas-processing and refinery-type units with NeqSim - Claus sulfur recovery and tail gas, amine/membrane/PSA acid-gas removal, crude assay characterization, crude blending and hydrotreating balances, tray and packed (rate-based) column hydraulics, and produced-water/solids separation - and states which results are rigorous versus screening."
 required_skills:
 - neqsim-sulfur-recovery
@@ -62,7 +62,7 @@ in `neqsim-produced-water-and-solids-separation`. Report monthly and annual
 results separately where applicable; never turn the train's 30 mg/L flag into
 a permit verdict.
 
-1. **Classify rigorous vs screening** before quoting a number: the simple amine absorber is efficiency-based, hydrotreating receipts are algebraic balances, `PackedColumn` is still equilibrium stages, the produced-water train is an empirical stage screen.
+1. **Classify rigorous vs screening** before quoting a number: the simple amine absorber defaults to specified removal. Its optional Pitzer mode models one isothermal dry-gas contact for CO2 with MEA or MDEA. Regeneration uses an imposed CO2 fugacity and estimated duty. For other equipment, hydrotreating receipts are algebraic balances, `PackedColumn` is still equilibrium stages, the produced-water train is an empirical stage screen.
 2. **Fluid first.** Choose the EOS and mixing rule from the skill (numeric rule for CPA, amine thermo systems differ), then flash and `initProperties()` before reading transport properties.
 3. **Check the balance, not just convergence.** Sulfur recovery, acid-gas loading and component balances must close; zero or non-finite transfer outputs are not a result.
 4. **Benchmark** against the reference bands in the skill (for example Claus recovery 94-99.9 % for two to three stages) and report the gap.

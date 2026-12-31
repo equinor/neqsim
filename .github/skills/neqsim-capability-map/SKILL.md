@@ -1,7 +1,7 @@
 ---
 name: neqsim-capability-map
 description: "Structured inventory of NeqSim's capabilities by engineering discipline. USE WHEN: checking what NeqSim can do, planning implementations, assessing gaps for engineering tasks, or routing work to the right agent. Covers thermodynamics, process equipment, PVT, standards, mechanical design, flow assurance, safety, and economics."
-last_verified: "2026-12-27"
+last_verified: "2026-12-31"
 ---
 
 # NeqSim Capability Map
@@ -613,7 +613,7 @@ skill/agent orchestrates these APIs. See `docs/process/onshore_pipeline_design.m
 | **Dynamic simulation** | Limited transient capability | `runTransient()` on ProcessSystem |
 | **Reservoir coupling** | Simple reservoir only | No full reservoir simulator |
 | **Control system simulation** | PID, cascade/override/ratio/split-range structures, first-order MPC (`process.mpc`, `ModelPredictiveController`), alarms, instrument schedules, `DynamicProcessHelper` | No DCS/SIS emulation; see `neqsim-advanced-control-mpc-and-virtual-sensing` |
-| **Amine sweetening** | Efficiency-based `SimpleAmineAbsorber` / `SimpleAmineRegenerator`, Kent-Eisenberg and Desmukh-Mather thermo, `RateBasedAbsorber` packed mass transfer | Screening-level; no vendor-calibrated reactive rate model; see `neqsim-acid-gas-treating` |
+| **Amine sweetening** | Fixed removal or one Pitzer CO2 contact with `SimpleAmineAbsorber` / `SimpleAmineRegenerator`, Kent-Eisenberg and Desmukh-Mather thermo, `RateBasedAbsorber` packed mass transfer | Screening-level; no vendor-calibrated reactive rate model; see `neqsim-acid-gas-treating` |
 | **Membrane separation** | Basic membrane model | No detailed permeation |
 | **BWRS EOS** | Only CH4 + C2H6 parameterized | Use SRK/PR instead |
 | **NACE MR0175 material selection** | No systematic material logic | Manual standard lookup |
@@ -643,7 +643,7 @@ skill/agent orchestrates these APIs. See `docs/process/onshore_pipeline_design.m
 | Heavy HCs (C11-C36) | ✅ Good (TBP fractions) |
 | Common gases (N2, CO2, H2S, H2, O2) | ✅ Excellent |
 | Water, MEG, methanol, TEG | ✅ Good (CPA parameterized) |
-| Amines (MEA, DEA, MDEA) | ⚠️ Limited; electrolyte models lack the MEA and piperazine reactions and the DEA carbamate, so use `AmineKentEisenberg` for CO2 pressure over MEA |
+| Amines (MEA, DEA, MDEA) | `AmineSystem.getPitzerEquilibrium()` for aqueous MEA or MDEA with CO2. The generic electrolyte CPA reaction set lacks MEA and piperazine reactions and DEA carbamate. |
 | Sulfur species (S8, SO2, COS) | ⚠️ Partial |
 | Ionic species | ⚠️ Limited database |
 | Polymers | ⚠️ Few PC-SAFT parameters |
@@ -754,7 +754,7 @@ Always load the skill before using the classes; it records the verified API and 
 | Pipe-soil interaction (DNV-RP-F114)? | 🔧 | `DnvRpF114PipeSoilInteractionScreeningKernel` — current-edition caller-controlled vertical/axial/lateral demand-resistance margins; no geotechnical model derivation or conformity decision |
 | Monte Carlo? | ✅ | `MonteCarloSimulator` |
 | Heat integration? | ✅ | `PinchAnalyzer` |
-| Amine sweetening? | ⚠️ Screening | `SimpleAmineAbsorber`, Kent-Eisenberg; see `neqsim-acid-gas-treating` |
+| Amine sweetening? | ⚠️ Screening | `SimpleAmineAbsorber`, Pitzer CO2 equilibrium, Kent-Eisenberg. See `neqsim-acid-gas-treating` |
 | Biogas production? | ✅ | `AnaerobicDigester` |
 | Fermentation kinetics? | ✅ | `FermentationReactor` (Monod/Contois) |
 | Biogas upgrading? | ✅ | `BiogasUpgrader` (4 technologies) |

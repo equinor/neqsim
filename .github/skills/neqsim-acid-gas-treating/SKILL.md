@@ -1,7 +1,7 @@
 ---
 name: neqsim-acid-gas-treating
 description: "Guides NeqSim agents through acid-gas and contaminant removal with SimpleAmineAbsorber, SimpleAmineRegenerator, SystemKentEisenberg, SystemDesmukhMather, RateBasedAbsorber, MembraneSeparator, and PressureSwingAdsorptionBed. USE WHEN: screening CO2/H2S sweetening, setting up amine absorption and regeneration, comparing reactive amine thermodynamics, estimating H2S scavenger demand, or comparing membrane, adsorption, and staged-column alternatives."
-last_verified: "2026-12-26"
+last_verified: "2026-12-31"
 ---
 
 # Acid-Gas Treating with NeqSim
@@ -15,10 +15,19 @@ last_verified: "2026-12-26"
 - Inspect an adsorption bed, PSA cascade, or cyclic adsorption controller.
 - Verify component balances, acid-gas loading, H2 purity/recovery, and absorber/regenerator outputs.
 
-The equipment names do not all imply the same fidelity. `SimpleAmineAbsorber` applies configured
-removal efficiencies and transfers removed acid gas to a cloned solvent stream; it is not a reactive
-amine equilibrium or mass-transfer solver. `SimpleAmineRegenerator` uses simplified loading and duty
-balances. `RateBasedAbsorber` has Onda and Billet-Schultes transfer correlations, but requires
+For CO2 in dry natural gas with aqueous MEA or MDEA, use
+[`AmineSystem.getPitzerEquilibrium()`](../../../docs/thermo/amine_co2_solubility.md#pitzer-equilibrium-for-mea-and-mdea)
+for speciation and CO2 fugacity. For one isothermal contact enable
+`SimpleAmineAbsorber.setUsePitzerEquilibrium(true)`. Feed the same pressure on both inlets
+and hold the apparent solvent aqueous. For hot regeneration set full water reflux with
+`setOverheadWaterMolRatio(0.0)` and set the boundary using
+`SimpleAmineRegenerator.setPitzerEquilibrium(pressureBar, co2FugacityBar)`.
+Only CO2 transfers. Keep the gas EOS for fugacity and state that duty is estimated.
+The 31 December 2026 tests include 14 low-pressure comparisons and two examples at
+60 bara. At 70.3 bara in methane, 50 wt% MDEA predicted 0.782 mol/mol versus 0.886
+measured. Avoid relying on this model for rich solvent design without site data.
+
+By default the simple units apply specified removal efficiencies and simplified duty balances. `RateBasedAbsorber` has Onda and Billet-Schultes transfer correlations, but requires
 credible packing, fluid, and calibration inputs. `MembraneSeparator` and `PressureSwingAdsorptionBed`
 are simplified separation models. Use `AbsorptionColumn`/`StrippingColumn` or reactive thermo systems
 when their different physical basis fits the question, and state remaining validation gaps.
@@ -27,8 +36,8 @@ when their different physical basis fits the question, and state remaining valid
 
 | Class | Package | What it does | Verified key setters/getters |
 |---|---|---|---|
-| `SimpleAmineAbsorber` | `neqsim.process.equipment.absorber` | Efficiency-based CO2/H2S removal and solvent loading estimate | `setLeanAmineInStream(StreamInterface)`, `setCO2RemovalEfficiency(double)`, `getSweetGasOutStream()`, `getRichAmineLoading()`, `getHeatOfAbsorptionKW()`, `getLoadingWarnings()` |
-| `SimpleAmineRegenerator` | same | Simplified rich-solvent stripping and duty estimate | `setRichAmineInStream(StreamInterface)`, `setLeanLoadingTarget(double)`, `setOverheadWaterMolRatio(double)`, `getLeanLoading()`, `getReboilerDutyKW()`, `getSpecificReboilerDutyMJperKgAcidGas()` |
+| `SimpleAmineAbsorber` | `neqsim.process.equipment.absorber` | Fixed removal or a Pitzer CO2 contact | `setLeanAmineInStream(StreamInterface)`, `setCO2RemovalEfficiency(double)`, `getSweetGasOutStream()`, `getRichAmineLoading()`, `getHeatOfAbsorptionKW()`, `getLoadingWarnings()` |
+| `SimpleAmineRegenerator` | same | Fixed target or CO2 fugacity boundary and estimated duty | `setRichAmineInStream(StreamInterface)`, `setLeanLoadingTarget(double)`, `setOverheadWaterMolRatio(double)`, `getLeanLoading()`, `getReboilerDutyKW()`, `getSpecificReboilerDutyMJperKgAcidGas()` |
 | `AbsorptionColumn` | same | Tray/stage absorber based on `DistillationColumn` | `AbsorptionColumn(String,int)`, `addGasInStream(StreamInterface)`, `addSolventInStream(StreamInterface)`, `getGasLoadFactor()` |
 | `StrippingColumn` | same | Staged stripping column | `StrippingColumn(String,int)`, `addStrippingGasStream(StreamInterface)`, `addRichLiquidStream(StreamInterface)`, `getOverheadGasStream()` |
 | `RateBasedAbsorber` | same | Packed-column rate-transfer model | `setColumnDiameter(double)`, `setPackedHeight(double)`, `setMassTransferModel(MassTransferModel)`, `getHeightOfTransferUnit()` |
@@ -177,13 +186,13 @@ psa.run();
 
 ## Gotchas
 
-- `SimpleAmineAbsorber` is efficiency-based bookkeeping. The configured amine type, weight percent,
-  loadings, and circulation/packing calculations do not turn it into a reactive equilibrium model.
-- The simple absorber adds captured CO2/H2S to the lean-solvent clone only if that component already
+- The default absorber uses efficiency-based removal. Enable Pitzer explicitly to calculate transfer.
+  In Pitzer mode the solvent feed supplies the concentration and loading and can start free of CO2.
+- In fixed-removal mode the simple absorber adds captured CO2/H2S to the lean-solvent clone only if that component already
   exists in the solvent system. Include the acid-gas components (trace if needed) in the lean solvent
   or the absorber-side material balance will not include those captured moles. The absorber now logs
   a warning when removed CO2/H2S has no matching component in the lean solvent.
-- Read `SimpleAmineAbsorber.getLoadingWarnings()` after each run. The removal is an input, so a solvent
+- In fixed-removal mode read `SimpleAmineAbsorber.getLoadingWarnings()` after each run. The removal is an input, so a solvent
   rate that is far too low still gives the requested sweet gas. The warnings compare the CO2 pressure
   over the rich and lean amine (Kent-Eisenberg, within about a factor of two) with the gas. H2S is
   only checked against 1 mol acid gas per mol amine.
@@ -191,13 +200,13 @@ psa.run();
   MEA is 1,000 to 100,000 times too high. `chemicalReactionInit()` logs a warning, and
   `getChemicalReactionOperations().getMissingAmineReactions()` lists what is missing. For MEA use
   `AmineSystem.getCO2PartialPressure()` or `AmineKentEisenberg`; `getCO2PartialPressureRigorous()` returns NaN.
-- Both units accept `MEA`, `DEA`, `MDEA` and `AMDEA`. Other names throw `IllegalArgumentException`.
+- The default models in both units accept `MEA`, `DEA`, `MDEA` and `AMDEA`. Other names throw `IllegalArgumentException`.
 - A fluid model without the amine reactions sees the bound CO2 as free gas and flashes it out of the hot lean
   amine. Hold such a solvent as liquid with `fluid.setForceSinglePhase("AQUEOUS")` after `setMixingRule` (JSON fluid:
   `"forceSinglePhase": "aqueous"`). It then stays liquid through the loop, except in a mixer or separator with an inlet
   that is not held, on a column tray and in the acid gas of the regenerator. Do not hold it into a flash drum, which
   would give no gas. A held liquid has no bubble point, so NPSHa is NaN; `setForcePhaseTypes(false)` releases it.
-- `SimpleAmineRegenerator` counts CO2 and H2S together in loadings and duty. `setLeanLoadingTarget`
+- In fixed-target mode `SimpleAmineRegenerator` counts CO2 and H2S together in loadings and duty. `setLeanLoadingTarget`
   limits CO2 stripping only; H2S is stripped with the regeneration efficiency. The heating term is
   present whenever solvent flows. `getSpecificReboilerDutyMJperKgCO2()` is NaN when no CO2 is stripped;
   use the value per kg acid gas for H2S service.

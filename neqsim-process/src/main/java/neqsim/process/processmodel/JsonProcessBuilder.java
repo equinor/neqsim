@@ -3049,6 +3049,31 @@ public class JsonProcessBuilder {
     }
     for (Map.Entry<String, JsonElement> entry : properties.entrySet()) {
       String propName = entry.getKey();
+      if ("usePitzerEquilibrium".equals(propName) && equipment instanceof SimpleAmineAbsorber
+          && (!entry.getValue().isJsonPrimitive() || !entry.getValue().getAsJsonPrimitive().isBoolean())) {
+        errors.add(new SimulationResult.ErrorDetail("INVALID_PITZER_EQUILIBRIUM",
+            "Invalid usePitzerEquilibrium on " + equipment.getName(), equipment.getName(),
+            "Use true for a Pitzer contact or false for fixed removal."));
+        continue;
+      }
+      if ("pitzerEquilibrium".equals(propName) && equipment instanceof SimpleAmineRegenerator regenerator) {
+        // Apply both settings atomically. An invalid equilibrium boundary must not select fixed removal by default.
+        try {
+          JsonObject boundary = entry.getValue().getAsJsonObject();
+          if (!boundary.has("pressureBar") || !boundary.has("co2FugacityBar")
+              || !boundary.getAsJsonPrimitive("pressureBar").isNumber()
+              || !boundary.getAsJsonPrimitive("co2FugacityBar").isNumber()) {
+            throw new IllegalArgumentException("Expected numeric pressureBar and co2FugacityBar");
+          }
+          regenerator.setPitzerEquilibrium(boundary.get("pressureBar").getAsDouble(),
+              boundary.get("co2FugacityBar").getAsDouble());
+        } catch (RuntimeException ex) {
+          errors.add(new SimulationResult.ErrorDetail("INVALID_PITZER_EQUILIBRIUM",
+              "Invalid pitzerEquilibrium on " + equipment.getName(), equipment.getName(),
+              "Supply pressureBar and co2FugacityBar as numbers in bar and set overheadWaterMolRatio to zero."));
+        }
+        continue;
+      }
       if ("transientCalculationMode".equals(propName) && equipment instanceof Compressor) {
         try {
           ((Compressor) equipment)

@@ -11,6 +11,7 @@ import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -29,9 +30,10 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * </ul>
  *
  * <p>
- * The removal is an input, so the unit itself cannot tell if the solvent is able to do it. After each run the CO2
- * pressure over the rich and the lean amine is therefore compared with the CO2 pressure in the gas. See
- * {@link #getLoadingWarnings()}. The heat of absorption warms the rich amine.
+ * By default removal is an input, so the unit itself cannot tell if the solvent is able to do it. After each run the
+ * CO2 pressure over the rich and the lean amine is therefore compared with the CO2 pressure in the gas. See
+ * {@link #getLoadingWarnings()}. The heat of absorption warms the rich amine. For one isothermal contact with
+ * calculated CO2 transfer, see {@link #setUsePitzerEquilibrium(boolean)}.
  * </p>
  *
  * <h2>Design Parameters</h2>
@@ -93,6 +95,16 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
 
   /** Overall CO2 removal efficiency (0.0-1.0). */
   private double co2RemovalEfficiency = 0.90;
+
+  /** Select one isothermal EOS gas and Pitzer liquid equilibrium contact. */
+  private boolean usePitzerEquilibrium;
+
+  /** Fraction of feed CO2 transferred in the last equilibrium contact. */
+  private double pitzerRemoval = Double.NaN;
+
+  /** Inlet loading and concentration are determined by the stream when using Pitzer. */
+  private double pitzerLeanLoading = Double.NaN;
+  private double pitzerWtPct = Double.NaN;
 
   /** Overall H2S removal efficiency (0.0-1.0). */
   private double h2sRemovalEfficiency = 0.99;
@@ -291,7 +303,30 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
    * @return amine concentration in wt%
    */
   public double getAmineConcentrationWtPct() {
-    return amineConcentrationWtPct;
+    return usePitzerEquilibrium ? pitzerWtPct : amineConcentrationWtPct;
+  }
+
+  /**
+   * Enables one equilibrium contact at the lean solvent temperature and gas pressure. Both feeds must be connected and
+   * at the same pressure. Use a flashed dry natural gas (hydrocarbons, nitrogen and CO2), and a non-reactive water
+   * stream containing the selected MEA or MDEA and optionally CO2. The rich stream carries total absorbed CO2 as an
+   * apparent component and is held aqueous. Only CO2 transfers. The external cooling needed to maintain the contact
+   * temperature is outside the heat of absorption estimate. The removal, approach, concentration and lean loading
+   * settings do not prescribe the equilibrium result.
+   *
+   * @param enabled true for Pitzer equilibrium, false for the default fixed removal model
+   */
+  public void setUsePitzerEquilibrium(boolean enabled) {
+    usePitzerEquilibrium = enabled;
+  }
+
+  /**
+   * Reports whether CO2 transfer is calculated from the gas and liquid fugacities.
+   *
+   * @return true for the isothermal Pitzer contact
+   */
+  public boolean isUsePitzerEquilibrium() {
+    return usePitzerEquilibrium;
   }
 
   /**
@@ -306,10 +341,11 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
   /**
    * Gets the CO2 removal efficiency.
    *
-   * @return removal efficiency (0.0-1.0)
+   * @return specified removal efficiency or the last equilibrium transfer fraction (negative for desorption and NaN for
+   * zero inlet CO2)
    */
   public double getCO2RemovalEfficiency() {
-    return co2RemovalEfficiency;
+    return usePitzerEquilibrium ? pitzerRemoval : co2RemovalEfficiency;
   }
 
   /**
@@ -408,7 +444,7 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
    * @return mol acid gas per mol amine in lean solvent
    */
   public double getLeanAmineLoading() {
-    return leanAmineLoading;
+    return usePitzerEquilibrium ? pitzerLeanLoading : leanAmineLoading;
   }
 
   /**
@@ -460,9 +496,9 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
   }
 
   /**
-   * Gets the heat released by the acid gas that was absorbed in the last run. All of it goes to the rich amine.
+   * Gets the estimated heat released in the last run. In isothermal Pitzer mode this heat is removed externally.
    *
-   * @return heat of absorption in kW, zero when no lean amine is connected or nothing is absorbed
+   * @return heat of absorption in kW, negative for desorption
    */
   public double getHeatOfAbsorptionKW() {
     return heatOfAbsorption;
@@ -499,11 +535,11 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
   public double calcRequiredCirculationRate(double acidGasMolFlowMolPerSec, double amineDensityKgPerM3,
       double amineMolarMassKgPerMol) {
     requiredCirculationRate = 0.0;
-    double netLoading = richAmineLoading - leanAmineLoading;
+    double netLoading = richAmineLoading - getLeanAmineLoading();
     if (netLoading <= 0.0 || amineDensityKgPerM3 <= 0.0 || amineMolarMassKgPerMol <= 0.0) {
       return 0.0;
     }
-    double amineWeightFraction = amineConcentrationWtPct / 100.0;
+    double amineWeightFraction = getAmineConcentrationWtPct() / 100.0;
     double amineMolPerM3 = amineDensityKgPerM3 * amineWeightFraction / amineMolarMassKgPerMol;
     double acidGasToRemoveMolPerH = acidGasMolFlowMolPerSec * 3600.0;
     requiredCirculationRate = acidGasToRemoveMolPerH / (amineMolPerM3 * netLoading);
@@ -877,9 +913,71 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
     logger.warn("{}: {}", getName(), warning);
   }
 
+  /**
+   * Transfers the same CO2 flow between cloned streams, retaining the gas equation of state and the apparent solvent
+   * inventory. A neutral-solvent flash would incorrectly release chemically bound CO2.
+   *
+   * @param id calculation identifier for both outlets
+   * @throws IllegalStateException if either feed is missing or the sweet gas condenses
+   * @throws IllegalArgumentException if the feed pressures differ or a feed is outside the model
+   */
+  private void runPitzerContact(UUID id) {
+    if (sourGasInStream == null || leanAmineInStream == null) {
+      throw new IllegalStateException("Connect dry gas and aqueous amine feeds for Pitzer contact");
+    }
+    SystemInterface gas = sourGasInStream.getThermoSystem();
+    SystemInterface lean = leanAmineInStream.getThermoSystem();
+    if (Math.abs(gas.getPressure() - lean.getPressure()) > 1.0e-6) {
+      throw new IllegalArgumentException("Pitzer absorber gas and solvent pressures must match");
+    }
+    PitzerAmineFeed feed = PitzerAmineFeed.from(amineType, lean);
+    double transfer = feed.uptake(gas, lean.getTemperature());
+    SystemInterface sweet = gas.clone();
+    sweet.setForcePhaseTypes(false);
+    sweet.setTemperature(lean.getTemperature());
+    sweet.addComponent("CO2", -transfer);
+    sweet.init(0);
+    new ThermodynamicOperations(sweet).TPflash();
+    if (sweet.getNumberOfPhases() != 1 || !sweet.hasPhaseType(PhaseType.GAS)) {
+      throw new IllegalStateException("Pitzer contact requires a single dry gas outlet");
+    }
+    sweet.init(2);
+
+    SystemInterface rich = lean.clone();
+    if (!rich.hasComponent("CO2")) {
+      // A new component needs a complete set of EOS interactions, including in any inactive slots.
+      rich.setForcePhaseTypes(false);
+      rich.addComponent("CO2", 0.0);
+      rich.setMixingRule(lean.getMixingRule());
+    }
+    rich.addComponent("CO2", transfer);
+    rich.setForceSinglePhase(PhaseType.AQUEOUS);
+    rich.init(2);
+
+    double incoming = AmineSolvent.componentMoles(gas, "CO2");
+    pitzerRemoval = incoming > 0.0 ? transfer / incoming : Double.NaN;
+    pitzerLeanLoading = feed.loading();
+    pitzerWtPct = 100.0 * feed.fraction();
+    richAmineLoading = feed.loading() + transfer / feed.amineMoles();
+    heatOfAbsorption = AmineSolvent.fromName(amineType).heatOfAbsorption(transfer, 0.0, feed.fraction(),
+        0.5 * (feed.loading() + richAmineLoading), lean.getTemperature());
+    requiredCirculationRate = transfer > 0.0 && !lean.hasPhaseType(PhaseType.GAS) ? lean.clone().getFlowRate("m3/hr")
+        : 0.0;
+    loadingWarnings = new ArrayList<>();
+    sweetGasOutStream.setThermoSystem(sweet);
+    richAmineOutStream.setThermoSystem(rich);
+    sweetGasOutStream.setCalculationIdentifier(id);
+    richAmineOutStream.setCalculationIdentifier(id);
+    setCalculationIdentifier(id);
+  }
+
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
+    if (usePitzerEquilibrium) {
+      runPitzerContact(id);
+      return;
+    }
     if (sourGasInStream == null) {
       setCalculationIdentifier(id);
       return;
@@ -1028,17 +1126,23 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
     StringBuilder sb = new StringBuilder();
     sb.append("Amine Absorber Design Summary\n");
     sb.append("==============================\n");
-    sb.append(String.format("Amine type: %s at %.1f wt%%\n", amineType, amineConcentrationWtPct));
-    sb.append(String.format("CO2 removal efficiency: %.1f%%\n", co2RemovalEfficiency * 100.0));
-    sb.append(String.format("H2S removal efficiency: %.1f%%\n", h2sRemovalEfficiency * 100.0));
+    sb.append(String.format("Amine type: %s at %.1f wt%%\n", amineType, getAmineConcentrationWtPct()));
+    sb.append(String.format("CO2 removal efficiency: %.1f%%\n", getCO2RemovalEfficiency() * 100.0));
+    if (usePitzerEquilibrium) {
+      sb.append("One isothermal Pitzer contact, CO2 transfer only\n");
+    } else {
+      sb.append(String.format("H2S removal efficiency: %.1f%%\n", h2sRemovalEfficiency * 100.0));
+    }
     sb.append(String.format("Foaming margin: %.0f%%\n", foamingDesignMargin * 100.0));
     sb.append(String.format("Rich amine loading: %.3f mol/mol\n", richAmineLoading));
-    sb.append(String.format("Lean amine loading: %.3f mol/mol\n", leanAmineLoading));
+    sb.append(String.format("Lean amine loading: %.3f mol/mol\n", getLeanAmineLoading()));
     sb.append(String.format("Heat of absorption: %.1f kW\n", heatOfAbsorption));
     for (String warning : getLoadingWarnings()) {
       sb.append("WARNING: ").append(warning).append('\n');
     }
-    sb.append(String.format("Approach to equilibrium: %.0f%%\n", approachToEquilibrium * 100.0));
+    if (!usePitzerEquilibrium) {
+      sb.append(String.format("Approach to equilibrium: %.0f%%\n", approachToEquilibrium * 100.0));
+    }
     sb.append(String.format("Required circulation rate: %.1f m3/h\n", requiredCirculationRate));
     sb.append(String.format("Required packing height: %.1f m in %d sections\n", requiredPackingHeight,
         numberOfPackingSections));

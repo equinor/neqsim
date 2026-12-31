@@ -248,6 +248,31 @@
       "limitations": "Select the applicable solver and closures; transient behavior needs case-specific validation."
     },
     {
+      "id": "pitzer-amine-co2-removal",
+      "title": "CO2 absorption and regeneration in aqueous MEA and MDEA",
+      "domain": "chemistry",
+      "tool": "inspectApi",
+      "apis": [
+        "neqsim.thermo.util.amines.PitzerAmineEquilibrium",
+        "neqsim.thermo.util.amines.AmineSystem",
+        "neqsim.process.equipment.absorber.SimpleAmineAbsorber",
+        "neqsim.process.equipment.absorber.SimpleAmineRegenerator"
+      ],
+      "skills": [
+        "neqsim-electrolyte-systems",
+        "neqsim-acid-gas-treating"
+      ],
+      "agents": [
+        "thermo-fluid",
+        "gas-processing-refining"
+      ],
+      "testSources": [
+        "neqsim-process/src/test/java/neqsim/thermo/util/amines/PitzerAmineEquilibriumTest.java",
+        "neqsim-process/src/test/java/neqsim/process/equipment/absorber/PitzerAmineProcessTest.java"
+      ],
+      "limitations": "Opt-in single equilibrium contact with dry gas and imposed CO2 stripping fugacity. Only CO2 transfers. Use full water reflux. Rich concentrated MDEA needs additional high-pressure validation. No H2S, promoters or rate-based column."
+    },
+    {
       "id": "electrolyte-scale",
       "title": "Electrolyte scale screening",
       "domain": "chemistry",

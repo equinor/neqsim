@@ -1,7 +1,7 @@
 ---
 name: neqsim-electrolyte-systems
 description: "Electrolyte and brine chemistry guidance for NeqSim. USE WHEN: modeling produced water, scale prediction, CO2/H2S in aqueous systems, MEG/DEG injection, hydrate inhibitor dosing, or any system with ions, salts, or electrolytes. Covers SystemElectrolyteCPAstatoil setup, ion components, scale risk assessment, and brine handling patterns."
-last_verified: "2026-12-29"
+last_verified: "2026-12-31"
 ---
 
 # Electrolyte Systems Guide
@@ -15,6 +15,10 @@ such as `molality.Na+` (mol/kg water), `waterActivity` and
 `meanMolalActivityCoefficient.Na+.Cl-`. Single-ion coefficients depend on the
 reference convention. Use the thermo-fluid agent and the MCP server guide for
 the input example. Reactive speciation still needs a separate workflow.
+
+For CO2 in aqueous MEA or MDEA use the [dedicated molal Pitzer reactions](../../../docs/thermo/amine_co2_solubility.md#pitzer-equilibrium-for-mea-and-mdea)
+via `AmineSystem.getPitzerEquilibrium()`. Keep their H+ convention separate from the generic
+brine catalog and CPA-MM mole-fraction reaction data. See `neqsim-acid-gas-treating` for gas contact.
 
 ## When to Use Electrolyte Models
 

@@ -1,9 +1,11 @@
 ---
-title: "Amine CO2 Solubility (Kent-Eisenberg)"
-description: "Screening-level CO2 vapor-liquid equilibrium for aqueous alkanolamine solvents (MEA, DEA, MDEA, activated MDEA) using the Kent-Eisenberg apparent-equilibrium-constant model. Covers the validated screening API, validation status, equations, and usage examples."
-keywords: "amine, CO2 solubility, Kent-Eisenberg, MEA, DEA, MDEA, aMDEA, acid gas, absorption, loading, partial pressure, gas sweetening, carbon capture"
+title: "Amine CO2 Solubility (Kent-Eisenberg and Pitzer)"
+description: "Pitzer speciation and natural gas contact for MEA and MDEA. Screening-level CO2 vapor-liquid equilibrium for aqueous alkanolamine solvents (MEA, DEA, MDEA, activated MDEA) using the Kent-Eisenberg apparent-equilibrium-constant model. Covers the validated screening API, validation status, equations, and usage examples."
+keywords: "amine, Pitzer, CO2 solubility, Kent-Eisenberg, MEA, DEA, MDEA, aMDEA, acid gas, absorption, loading, partial pressure, gas sweetening, carbon capture"
 ---
 
+
+For reactive MEA or MDEA, see [Pitzer equilibrium](#pitzer-equilibrium-for-mea-and-mdea) below.
 
 NeqSim provides a fast, screening-level model for the solubility of carbon dioxide
 in aqueous alkanolamine solvents. It implements the classic
@@ -120,7 +122,135 @@ double dH = hoa.calcHeatOfAbsorptionCO2(); // kJ/mol CO2 (negative = exothermic)
 
 ---
 
-## Validation status
+## Pitzer equilibrium for MEA and MDEA
+
+Use `AmineSystem.getPitzerEquilibrium()` to obtain the CO2 fugacity, pH, individual species,
+ionic strength and water activity of a loaded solvent. This calculation leaves the existing
+Kent-Eisenberg getter and electrolyte CPA flash unchanged. Use the total analytical amount
+of CO2 for loading, including chemically bound carbon.
+
+```java
+import neqsim.thermo.util.amines.AmineSystem;
+import neqsim.thermo.util.amines.AmineSystem.AmineType;
+import neqsim.thermo.util.amines.PitzerAmineEquilibrium;
+
+AmineSystem solvent = new AmineSystem(AmineType.MEA, 313.15, 60.0);
+solvent.setAmineConcentration(0.30);
+solvent.setCO2Loading(0.35);
+PitzerAmineEquilibrium.Result r = solvent.getPitzerEquilibrium();
+double fugacityBar = r.co2FugacityBar();
+double leanLoading = PitzerAmineEquilibrium.loadingAtFugacity(
+    AmineType.MEA, 393.15, 2.0, 0.30, 0.20);
+```
+
+At 40 °C this gives 0.000680 bar CO2 fugacity, pH 9.145 and 2.402 mol of carbamate per kg
+of **free** water. At 120 °C and an imposed stripping fugacity of 0.20 bar the predicted
+lean loading is 0.249 mol CO2/mol MEA. The fugacity above a specified liquid can exceed
+total pressure. This indicates a driving force for desorption and does not describe a
+stable two-phase flash.
+
+### Reactions, activities and parameters
+
+Let A denote MEA or MDEA and AH+ the protonated amine. All logarithms in the parameter
+correlations are natural logs with temperature in K. Each solute activity is the molality
+times its activity coefficient divided by 1 mol/kg. Water uses a pure liquid standard state.
+
+| Reaction | Parameter source |
+|---|---|
+| H₂O ⇌ H⁺ + OH⁻ | Wagner et al., Table 9, I |
+| CO₂ + H₂O ⇌ H⁺ + HCO₃⁻ | Wagner et al., Table 9, II |
+| HCO₃⁻ ⇌ H⁺ + CO₃²⁻ | Wagner et al., Table 9, III |
+| AH⁺ ⇌ A + H⁺ | Wagner et al., Table 9, IV for MEA and Kamps and Maurer for MDEA |
+| MEA + HCO₃⁻ ⇌ MEACOO⁻ + H₂O | Wagner et al., Table 9, V, MEA only |
+
+The solver balances amine, carbon, charge and free water using H⁺ as the proton convention.
+One mole of water is consumed for each mole of hydroxide, bicarbonate or carbonate.
+The carbamate reaction returns the water consumed in bicarbonate formation. Multiply
+each reported molality by `freeWaterKg()` to recover moles per kg of **initial** water.
+
+- [Wagner et al. (2013)](https://doi.org/10.1021/je301030z) give the reaction and Henry
+  coefficients in Tables 9 and 10 and MEA interactions in Table 13.
+- [Ermatchkov et al. (2006)](https://doi.org/10.1021/ie0604270) give MDEA set II in
+  Table 4 and the ordered Pitzer sums in Appendix I. [Kamps and Maurer (1996)](https://doi.org/10.1021/je960141+)
+  give the dissociation constant of MDEAH⁺.
+- The implementation differentiates the same molal excess Gibbs energy for solutes and
+  water. It reuses NeqSim's Pitzer water Debye-Hückel coefficient and attenuation function.
+  It includes the ionic-strength dependence of MDEA–bicarbonate and the multiplicities of
+  repeated species in third virial terms. Unlisted interactions are zero only within each
+  specified amine fit. The ordinary [Pitzer salt catalog](pitzer_parameter_provenance.md) is unchanged.
+- CO2 fugacity equals the Henry coefficient times molecular CO2 activity times the Poynting
+  factor. NeqSim uses the water saturation pressure and the limiting molar volume from
+  [Villafáfila García, equation 2-23](https://backend.orbit.dtu.dk/ws/files/5459463/Ada%20Villafafila%20Garcia%2C%20ph.d..pdf).
+  Reaction constants have no additional pressure correction here.
+
+### Natural gas contact and regeneration
+
+Open the complete [MEA process](../../examples/process-json/pitzer-mea-co2-removal.json) or
+[MDEA process](../../examples/process-json/pitzer-mdea-co2-removal.json) using `ProcessSystem.fromJsonAndRun(json)`.
+The executable [process test](../../neqsim-process/src/test/java/neqsim/process/equipment/absorber/PitzerAmineProcessTest.java)
+shows both solvents, stream construction, repeat runs and a JSON round trip. Use a flashed
+dry gas with CO2 and a hydrocarbon or nitrogen carrier. Supply the solvent as apparent amine,
+water and optional CO2 at the same pressure. Hold the solvent stream aqueous with
+`setForceSinglePhase(PhaseType.AQUEOUS)` to keep the analytical carbon inventory intact.
+
+1. Connect the two feeds to `SimpleAmineAbsorber`, set its amine type, and enable
+   `setUsePitzerEquilibrium(true)`. Each trial updates the EOS gas composition as carbon
+   transfers. The outlet satisfies the gas and liquid CO2 fugacity equality at the inlet
+   solvent temperature. Gas fugacity is the product of mole fraction, fugacity coefficient
+   and total pressure. A loaded solvent can release CO2 into a cleaner gas.
+2. Connect the rich stream to `SimpleAmineRegenerator`. Set the same amine type, choose the
+   reboiler temperature in °C, set `setOverheadWaterMolRatio(0.0)` for full water reflux
+   and call `setPitzerEquilibrium(2.0, 0.20)` for 2 bara and 0.20 bar CO2 fugacity in the
+   stripping vapour. The imposed fugacity controls desorption. If the feed already contains
+   less CO2 than the equilibrium amount, the unit strips none.
+3. Read the sweet gas, rich solvent, lean solvent and overhead CO2 streams. The fixed
+   efficiencies and target loading are inactive in equilibrium mode. Process JSON records
+   `usePitzerEquilibrium` on the contactor and `pitzerEquilibrium` with `pressureBar` and
+   `co2FugacityBar` on the regenerator.
+
+The example uses 100 mol/s of dry gas at 60 bara with 88% methane, 5% ethane, 1% nitrogen
+and 6% CO2 by mole. An SRK gas at 35 °C contacts 12 mol/s of amine at 40 °C. The initial
+lean loading is the value returned by the 120 °C regeneration calculation. This closes
+the solvent material balance in one pass. Cooling and repressurisation are external.
+
+| Solvent | Lean loading | Rich loading | Sweet gas CO2, mol% | CO2 in overhead, mol/s |
+|---|---:|---:|---:|---:|
+| 30 wt% MEA | 0.2485 | 0.6011 | 1.847 | 4.231 |
+| 40 wt% MDEA | 0.0241 | 0.4787 | 0.575 | 5.456 |
+
+This is one isothermal equilibrium contact with a specified stripping boundary. Only CO2
+transfers. The results depend on the selected concentration and lean loading. They do not
+rank solvent kinetics or predict a column's stage count. Heat estimates use the existing
+shortcut correlations. The model does not solve the water vapour balance in the reboiler,
+hydrocarbon solubility, an adiabatic temperature profile or a closed energy recycle.
+
+### Checks and limits
+
+The numerical domain is 293.15–393.15 K and 0.1–100 bara. MEA accepts 10–35 wt% and
+0–0.80 mol CO2/mol amine. MDEA accepts 10–50 wt% and 0–1.20 mol/mol. Concentrations
+exclude CO2. These bounds exclude the turnover observed when extrapolating the MEA fit.
+The interaction regressions start at 313 K. The MEA carbamate constant above 333 K is
+extrapolated as in Wagner. H2S, other solutes and blends need separate parameters.
+
+[PitzerAmineEquilibriumTest](../../neqsim-process/src/test/java/neqsim/thermo/util/amines/PitzerAmineEquilibriumTest.java)
+compares liquid fugacity with measured low-pressure CO2 partial pressure, using 1 bara
+at 40 and 80 °C and 2.5 bara near 120 °C for the small Poynting correction. Mean absolute
+relative differences are 5.96% for six MEA points and 2.62% for eight MDEA points from
+the fitting studies. Those deviations include the approximation of gas fugacity by partial
+pressure. The test also checks the Gibbs–Duhem identity and the analytical balances.
+
+Five additional 30 wt% MEA measurements at 120 °C from
+[Arshad, Table 4.1](https://backend.orbit.dtu.dk/ws/portalfiles/portal/105171968/Muhammad_Waseem_Arshad_978_87_93054_55_4_Web.pdf)
+give loadings from 0.207 to 0.398 mol/mol. Using the reported partial pressures as
+fugacities gives 0.203 to 0.375 mol/mol, with a maximum absolute error of 0.023 mol/mol.
+
+High loading in concentrated MDEA needs particular care. [Dicko et al. (2010)](https://doi.org/10.1016/j.fluid.2009.11.012)
+report 0.886 mol/mol at 323.15 K and 70.30 bara in methane, with CO2 fugacity near
+4.09 bar. At this fugacity the model predicts 0.782 mol/mol. Conversely, at the measured
+loading it predicts 8.70 bar, over twice the reported fugacity. Use measured equilibrium
+data for the intended solvent and gas before sizing a contactor or regenerator.
+
+## Kent-Eisenberg validation status
 
 The model is adequate for solvent screening and loading/circulation estimates,
 but not for final tower rating.
@@ -173,7 +303,7 @@ Selected regression anchors (verified in
 > result is never substituted with zero partial pressure; check that the returned
 > value is finite before using it. Use `getCO2PartialPressure()` for design work.
 
-### Amines without reactions in the electrolyte model
+### Amines without reactions in the generic electrolyte flash
 
 Some amine reactions are switched off in the reaction database, because their constants are not qualified. The
 electrolyte models, such as `SystemElectrolyteCPAstatoil`, then keep the CO2 as dissolved gas:

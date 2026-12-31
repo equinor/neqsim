@@ -1631,7 +1631,7 @@ public class PhasePitzer extends PhaseGE {
    * @param temperatureKelvin temperature in K
    * @return Debye-Huckel A-phi coefficient
    */
-  private double getDebyeHuckelAphi(double temperatureKelvin) {
+  public static double getDebyeHuckelAphi(double temperatureKelvin) {
     double temperatureCelsius = temperatureKelvin - 273.15;
     double densityWater = 999.83 + 5.0948e-2 * temperatureCelsius - 7.5722e-3 * temperatureCelsius * temperatureCelsius
         + 3.8907e-5 * Math.pow(temperatureCelsius, 3.0) - 1.2e-7 * Math.pow(temperatureCelsius, 4.0);

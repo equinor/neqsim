@@ -1,7 +1,7 @@
 ---
 name: neqsim-process-extraction
 description: "Extracts process simulation data from unstructured sources (text, tables, PFDs, data sheets, STID/E3D line lists) and converts it to NeqSim JSON builder format or PipingRouteBuilder route models. USE WHEN: a user provides a process description, PFD, operating data, line-list table, or design document and wants a running NeqSim simulation. Covers equipment mapping, stream wiring, route hydraulics, unit conversion, composition normalization, and confidence scoring."
-last_verified: "2026-12-30"
+last_verified: "2026-12-31"
 ---
 
 # NeqSim Process Extraction Skill
@@ -842,7 +842,12 @@ Build dynamically with equal pressure ratio per stage:
 
 **Pattern:** sour gas → amine absorber ← lean amine; sweet gas out, rich amine to regenerator
 
-**Note:** `SimpleAmineAbsorber` removes the fractions of CO2 and H2S that you specify; it does not calculate them (see `neqsim-acid-gas-treating`). It needs two `inlets`, the sour gas first and the lean amine second. The lean amine must contain CO2 and H2S, also when the amounts are very small, because the removed gas is added to those components.
+For a dry gas and unpromoted MEA or MDEA, `"usePitzerEquilibrium": true` calculates CO2 transfer.
+Use a held aqueous solvent. Connect the rich liquid to the regenerator and supply
+`pitzerEquilibrium` with `pressureBar` and `co2FugacityBar`, and zero `overheadWaterMolRatio`.
+See the [MDEA example](../../../examples/process-json/pitzer-mdea-co2-removal.json).
+
+**Default mode** of `SimpleAmineAbsorber` removes the fractions of CO2 and H2S that you specify; it does not calculate them (see `neqsim-acid-gas-treating`). It needs two `inlets`, the sour gas first and the lean amine second. The lean amine must contain CO2 and H2S, also when the amounts are very small, because the removed gas is added to those components.
 
 ```json
 {
