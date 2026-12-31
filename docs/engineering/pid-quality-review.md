@@ -3,7 +3,7 @@ title: "P&ID Quality and Standards Review"
 description: "Recheck coordinated native P&ID packages and retain independent drawing and controlled standards evidence without assigning engineering approval."
 ---
 
-# P&ID quality and standards review
+<a id="pid-quality-and-standards-review"></a>
 
 Use `@pid-quality-review` after generation or regeneration. The reviewer combines
 the source model and registers with `@pfd-layout-review` and `@standards-review`.
