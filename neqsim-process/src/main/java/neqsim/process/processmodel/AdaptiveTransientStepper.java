@@ -198,6 +198,7 @@ final class AdaptiveTransientStepper {
    * @version 1.0
    */
   private static final class EventBoundary extends RuntimeException {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
     /** New event distance from the original trial start, in seconds. */
     private final double interval;

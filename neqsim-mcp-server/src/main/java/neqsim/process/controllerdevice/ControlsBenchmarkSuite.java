@@ -35,8 +35,12 @@ import neqsim.util.agentic.AgentBenchmarkSuite.BenchmarkReport;
  * @version 1.0
  */
 public final class ControlsBenchmarkSuite {
+  /** Fixed integration timestep used by the canonical benchmark cases, in seconds. */
   private static final double TIME_STEP_SECONDS = 1.0;
 
+  /**
+   * Creates no instances because all benchmark operations are static.
+   */
   private ControlsBenchmarkSuite() {
   }
 
@@ -54,23 +58,54 @@ public final class ControlsBenchmarkSuite {
 
   /** Immutable result for one canonical control case. */
   public static final class CaseResult implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1L;
+
+    /** Stable benchmark problem identifier. */
     private final String id;
+    /** Human-readable control-loop name. */
     private final String name;
+    /** Challenge applied during the case. */
     private final ChallengeType challengeType;
+    /** Simulation time trace, in seconds. */
     private final double[] timeSeconds;
+    /** Process-value trace. */
     private final double[] processValue;
+    /** Set-point trace. */
     private final double[] setPoint;
+    /** Controller or coordinated demand output trace, in percent. */
     private final double[] controllerOutput;
+    /** Standard controller performance metrics. */
     private final ControllerPerformanceMetrics metrics;
+    /** Final absolute control error relative to the final set point, in percent. */
     private final double finalRelativeErrorPercent;
+    /** Largest positive process-value excursion above the set point, in percent. */
     private final double overshootPercent;
+    /** Minimum process value in the trace. */
     private final double minimumProcessValue;
+    /** Maximum process value in the trace. */
     private final double maximumProcessValue;
+    /** Non-negative metric submitted to the agent benchmark suite. */
     private final double agentMetric;
+    /** Whether all physical and numerical acceptance checks passed. */
     private final boolean passed;
+    /** Concise evidence explaining the acceptance result. */
     private final String acceptanceDetail;
 
+    /**
+     * Creates an immutable result and derives its performance metrics from the traces.
+     *
+     * @param id stable benchmark problem identifier
+     * @param name human-readable control-loop name
+     * @param challengeType challenge applied during the case
+     * @param timeSeconds simulation time samples, in seconds
+     * @param processValue process-value samples
+     * @param setPoint set-point samples
+     * @param controllerOutput controller-output samples, in percent
+     * @param agentMetric metric submitted to the agent benchmark suite
+     * @param passed whether all acceptance checks passed
+     * @param acceptanceDetail concise acceptance evidence
+     */
     private CaseResult(String id, String name, ChallengeType challengeType, double[] timeSeconds, double[] processValue,
         double[] setPoint, double[] controllerOutput, double agentMetric, boolean passed, String acceptanceDetail) {
       this.id = id;
@@ -91,77 +126,137 @@ public final class ControlsBenchmarkSuite {
       this.acceptanceDetail = acceptanceDetail;
     }
 
-    /** @return stable benchmark problem identifier */
+    /**
+     * Returns the stable benchmark problem identifier.
+     *
+     * @return benchmark problem identifier
+     */
     public String getId() {
       return id;
     }
 
-    /** @return human-readable loop name */
+    /**
+     * Returns the human-readable control-loop name.
+     *
+     * @return control-loop name
+     */
     public String getName() {
       return name;
     }
 
-    /** @return applied challenge type */
+    /**
+     * Returns the challenge applied during the case.
+     *
+     * @return challenge type
+     */
     public ChallengeType getChallengeType() {
       return challengeType;
     }
 
-    /** @return simulation time in seconds */
+    /**
+     * Returns a copy of the simulation-time trace.
+     *
+     * @return time samples in seconds
+     */
     public double[] getTimeSeconds() {
       return timeSeconds.clone();
     }
 
-    /** @return process-value trace */
+    /**
+     * Returns a copy of the process-value trace.
+     *
+     * @return process-value samples
+     */
     public double[] getProcessValue() {
       return processValue.clone();
     }
 
-    /** @return set-point trace */
+    /**
+     * Returns a copy of the set-point trace.
+     *
+     * @return set-point samples
+     */
     public double[] getSetPoint() {
       return setPoint.clone();
     }
 
-    /** @return controller or coordinated demand trace in percent */
+    /**
+     * Returns a copy of the controller-output trace.
+     *
+     * @return controller or coordinated demand samples, in percent
+     */
     public double[] getControllerOutput() {
       return controllerOutput.clone();
     }
 
-    /** @return standard controller performance metrics */
+    /**
+     * Returns the calculated controller performance metrics.
+     *
+     * @return controller performance metrics
+     */
     public ControllerPerformanceMetrics getMetrics() {
       return metrics;
     }
 
-    /** @return final absolute control error divided by the final set point, in percent */
+    /**
+     * Returns the final absolute control error relative to the final set point.
+     *
+     * @return final relative error in percent
+     */
     public double getFinalRelativeErrorPercent() {
       return finalRelativeErrorPercent;
     }
 
-    /** @return largest positive process-value excursion above the instantaneous set point, in percent */
+    /**
+     * Returns the largest positive process-value excursion above the instantaneous set point.
+     *
+     * @return overshoot in percent
+     */
     public double getOvershootPercent() {
       return overshootPercent;
     }
 
-    /** @return minimum process value in the trace */
+    /**
+     * Returns the minimum process value in the trace.
+     *
+     * @return minimum process value
+     */
     public double getMinimumProcessValue() {
       return minimumProcessValue;
     }
 
-    /** @return maximum process value in the trace */
+    /**
+     * Returns the maximum process value in the trace.
+     *
+     * @return maximum process value
+     */
     public double getMaximumProcessValue() {
       return maximumProcessValue;
     }
 
-    /** @return non-negative value submitted to {@link AgentBenchmarkSuite} */
+    /**
+     * Returns the metric submitted to the agent benchmark suite.
+     *
+     * @return non-negative agent benchmark metric
+     */
     public double getAgentMetric() {
       return agentMetric;
     }
 
-    /** @return true when all physical and numerical acceptance checks passed */
+    /**
+     * Returns whether the case passed all physical and numerical acceptance checks.
+     *
+     * @return {@code true} when the case passed
+     */
     public boolean isPassed() {
       return passed;
     }
 
-    /** @return concise acceptance evidence */
+    /**
+     * Returns the concise evidence supporting the acceptance result.
+     *
+     * @return acceptance details
+     */
     public String getAcceptanceDetail() {
       return acceptanceDetail;
     }
@@ -169,21 +264,40 @@ public final class ControlsBenchmarkSuite {
 
   /** Aggregate immutable report for all canonical cases. */
   public static final class Report implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1L;
+
+    /** Canonical case results in execution order. */
     private final List<CaseResult> cases;
+    /** Report from the common agent benchmark infrastructure. */
     private final BenchmarkReport agentBenchmarkReport;
 
+    /**
+     * Creates the aggregate report.
+     *
+     * @param cases canonical case results
+     * @param agentBenchmarkReport common agent benchmark report
+     */
     private Report(List<CaseResult> cases, BenchmarkReport agentBenchmarkReport) {
       this.cases = new ArrayList<CaseResult>(cases);
       this.agentBenchmarkReport = agentBenchmarkReport;
     }
 
-    /** @return all six case results in stable execution order */
+    /**
+     * Returns the canonical case results in execution order.
+     *
+     * @return unmodifiable list of case results
+     */
     public List<CaseResult> getCases() {
       return Collections.unmodifiableList(cases);
     }
 
-    /** @return result with the requested identifier, or {@code null} */
+    /**
+     * Finds a case result by its identifier.
+     *
+     * @param id benchmark problem identifier
+     * @return matching case result, or {@code null} when absent
+     */
     public CaseResult getCase(String id) {
       for (CaseResult result : cases) {
         if (result.getId().equals(id)) {
@@ -193,12 +307,20 @@ public final class ControlsBenchmarkSuite {
       return null;
     }
 
-    /** @return report produced by the common agent benchmark infrastructure */
+    /**
+     * Returns the report from the common agent benchmark infrastructure.
+     *
+     * @return common agent benchmark report
+     */
     public BenchmarkReport getAgentBenchmarkReport() {
       return agentBenchmarkReport;
     }
 
-    /** @return true when every case and every agent benchmark comparison passed */
+    /**
+     * Returns whether every case and agent benchmark comparison passed.
+     *
+     * @return {@code true} when the full suite passed
+     */
     public boolean isPassed() {
       for (CaseResult result : cases) {
         if (!result.isPassed()) {
@@ -231,6 +353,11 @@ public final class ControlsBenchmarkSuite {
     return new Report(results, agentSuite.evaluate());
   }
 
+  /**
+   * Runs the integrating separator-level set-point and inflow-disturbance case.
+   *
+   * @return result of the level-control case
+   */
   private static CaseResult runLevelCase() {
     int steps = 240;
     Trace trace = new Trace(steps);
@@ -261,6 +388,11 @@ public final class ControlsBenchmarkSuite {
         "final relative error <= 1%; non-negative level and bounded valve output");
   }
 
+  /**
+   * Runs the pressure-control case with positive and negative load disturbances.
+   *
+   * @return result of the pressure-control case
+   */
   private static CaseResult runPressureCase() {
     int steps = 220;
     Trace trace = new Trace(steps);
@@ -290,6 +422,11 @@ public final class ControlsBenchmarkSuite {
         "final relative error <= 1.5%; bounded valve output after positive and negative load steps");
   }
 
+  /**
+   * Runs the cascade temperature-control and utility-flow case.
+   *
+   * @return result of the cascade-control case
+   */
   private static CaseResult runCascadeTemperatureCase() {
     int steps = 260;
     Trace trace = new Trace(steps);
@@ -326,6 +463,11 @@ public final class ControlsBenchmarkSuite {
         "final relative error <= 2%; inner-loop valve remains bounded");
   }
 
+  /**
+   * Runs the sequential split-range capacity-control case.
+   *
+   * @return result of the split-range case
+   */
   private static CaseResult runSplitRangeCase() {
     int steps = 240;
     Trace trace = new Trace(steps);
@@ -359,6 +501,11 @@ public final class ControlsBenchmarkSuite {
         passed, "final relative error <= 2%; second final element is exercised");
   }
 
+  /**
+   * Runs the anti-surge recycle case and compares it with an open-loop reference.
+   *
+   * @return result of the anti-surge case
+   */
   private static CaseResult runAntiSurgeCase() {
     AntiSurgeDynamicBenchmark closedLoop = new AntiSurgeDynamicBenchmark();
     closedLoop.run(true);
@@ -380,6 +527,11 @@ public final class ControlsBenchmarkSuite {
         "closed loop keeps positive margin while the controller-disabled reference crosses surge");
   }
 
+  /**
+   * Runs compressor speed and recycle coordination at minimum speed.
+   *
+   * @return result of the speed-recycle coordination case
+   */
   private static CaseResult runSpeedRecycleCoordinationCase() {
     int steps = 360;
     Trace trace = new Trace(steps);
@@ -424,6 +576,18 @@ public final class ControlsBenchmarkSuite {
         "final relative error <= 2%; speed, pressure-recycle and independent protection ranges are selected");
   }
 
+  /**
+   * Creates and initializes an automatic PID controller for a benchmark case.
+   *
+   * @param name controller name
+   * @param measurement measurement device supplying process value
+   * @param setPoint initial controller set point
+   * @param initialOutput initial manual output
+   * @param proportionalGain proportional gain
+   * @param integralTime integral time
+   * @param reverseActing whether the controller is reverse acting
+   * @return initialized automatic controller
+   */
   private static ControllerDeviceBaseClass createController(String name, MutableMeasurement measurement,
       double setPoint, double initialOutput, double proportionalGain, double integralTime, boolean reverseActing) {
     ControllerDeviceBaseClass controller = new ControllerDeviceBaseClass(name);
@@ -442,6 +606,14 @@ public final class ControlsBenchmarkSuite {
     return controller;
   }
 
+  /**
+   * Creates a manual controller for a benchmark case.
+   *
+   * @param name controller name
+   * @param measurement measurement device supplying process value
+   * @param output initial manual output
+   * @return initialized manual controller
+   */
   private static ControllerDeviceBaseClass createManualController(String name, MutableMeasurement measurement,
       double output) {
     ControllerDeviceBaseClass controller = new ControllerDeviceBaseClass(name);
@@ -452,10 +624,24 @@ public final class ControlsBenchmarkSuite {
     return controller;
   }
 
+  /**
+   * Calculates absolute process-value error relative to the set point.
+   *
+   * @param processValue process value
+   * @param setPoint target set point
+   * @return relative error in percent
+   */
   private static double relativeErrorPercent(double processValue, double setPoint) {
     return Math.abs(processValue - setPoint) / Math.max(Math.abs(setPoint), 1.0) * 100.0;
   }
 
+  /**
+   * Calculates the largest positive excursion above the set point in a trace.
+   *
+   * @param processValue process-value trace
+   * @param setPoint set-point trace
+   * @return largest overshoot in percent
+   */
   private static double calculateOvershootPercent(double[] processValue, double[] setPoint) {
     double maximumOvershoot = 0.0;
     for (int i = 0; i < processValue.length; i++) {
@@ -465,6 +651,12 @@ public final class ControlsBenchmarkSuite {
     return maximumOvershoot;
   }
 
+  /**
+   * Returns the minimum value in an array.
+   *
+   * @param values input values
+   * @return minimum value
+   */
   private static double minimum(double[] values) {
     double result = Double.POSITIVE_INFINITY;
     for (double value : values) {
@@ -473,6 +665,12 @@ public final class ControlsBenchmarkSuite {
     return result;
   }
 
+  /**
+   * Returns the maximum value in an array.
+   *
+   * @param values input values
+   * @return maximum value
+   */
   private static double maximum(double[] values) {
     double result = Double.NEGATIVE_INFINITY;
     for (double value : values) {
@@ -481,12 +679,27 @@ public final class ControlsBenchmarkSuite {
     return result;
   }
 
+  /**
+   * Holds sampled process values and controller outputs for one benchmark case.
+   *
+   * @author NeqSim
+   * @version 1.0
+   */
   private static final class Trace {
+    /** Simulation time samples, in seconds. */
     private final double[] timeSeconds;
+    /** Process-value samples. */
     private final double[] processValue;
+    /** Set-point samples. */
     private final double[] setPoint;
+    /** Controller-output samples, in percent. */
     private final double[] controllerOutput;
 
+    /**
+     * Allocates trace arrays for the specified number of simulation steps.
+     *
+     * @param steps number of steps, excluding the initial sample
+     */
     private Trace(int steps) {
       this.timeSeconds = new double[steps + 1];
       this.processValue = new double[steps + 1];
@@ -494,6 +707,15 @@ public final class ControlsBenchmarkSuite {
       this.controllerOutput = new double[steps + 1];
     }
 
+    /**
+     * Records one sample in each trace.
+     *
+     * @param index sample index
+     * @param time simulation time in seconds
+     * @param pv process value
+     * @param sp set point
+     * @param output controller output
+     */
     private void record(int index, double time, double pv, double sp, double output) {
       timeSeconds[index] = time;
       processValue[index] = pv;
@@ -501,6 +723,17 @@ public final class ControlsBenchmarkSuite {
       controllerOutput[index] = output;
     }
 
+    /**
+     * Creates a result object from the accumulated traces.
+     *
+     * @param id stable benchmark problem identifier
+     * @param name human-readable control-loop name
+     * @param challengeType challenge applied during the case
+     * @param agentMetric metric submitted to the agent benchmark suite
+     * @param passed whether all acceptance checks passed
+     * @param acceptanceDetail concise acceptance evidence
+     * @return immutable case result
+     */
     private CaseResult result(String id, String name, ChallengeType challengeType, double agentMetric, boolean passed,
         String acceptanceDetail) {
       return new CaseResult(id, name, challengeType, timeSeconds, processValue, setPoint, controllerOutput, agentMetric,
@@ -508,10 +741,25 @@ public final class ControlsBenchmarkSuite {
     }
   }
 
+  /**
+   * Measurement device whose value can be updated by a benchmark case.
+   *
+   * @author NeqSim
+   * @version 1.0
+   */
   private static final class MutableMeasurement extends MeasurementDeviceBaseClass {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1L;
+
+    /** Current measured value. */
     private double value;
 
+    /**
+     * Creates a measurement device with its initial value.
+     *
+     * @param name measurement-device name
+     * @param value initial measurement in percent
+     */
     private MutableMeasurement(String name, double value) {
       super(name, "percent");
       this.value = value;
@@ -519,10 +767,16 @@ public final class ControlsBenchmarkSuite {
       setMaximumValue(100.0);
     }
 
+    /**
+     * Updates the current measurement.
+     *
+     * @param value new measured value in percent
+     */
     private void setValue(double value) {
       this.value = value;
     }
 
+    /** {@inheritDoc} */
     @Override
     public double getMeasuredValue(String unit) {
       return value;

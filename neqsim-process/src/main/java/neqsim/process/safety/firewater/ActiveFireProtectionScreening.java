@@ -55,16 +55,27 @@ public class ActiveFireProtectionScreening implements Serializable {
     ORDINARY_COMBUSTIBLE_FIRE
   }
 
+  /** Fire scenario evaluated by this screening. */
   private final FireScenario scenario;
+  /** Incident heat flux at the exposed target, in kW/m2. */
   private double incidentHeatFluxKWPerM2 = 250.0;
+  /** Isolatable process inventory, in kg. */
   private double isolatableInventoryKg = Double.NaN;
+  /** Blowdown time to the target pressure, in seconds. */
   private double blowdownTimeToTargetS = Double.NaN;
+  /** Time for bare steel to reach its critical temperature, in seconds. */
   private double bareSteelTimeToCriticalS = Double.NaN;
+  /** Whether load-bearing structure is exposed to the scenario. */
   private boolean loadBearingStructureExposed = false;
+  /** Whether passive fire protection is present on the target. */
   private boolean passiveFireProtectionPresent = false;
+  /** Whether deluge nozzles can be installed above the equipment. */
   private boolean nozzlesCanBePlacedAboveEquipment = true;
+  /** Whether a liquid pool fire is credible for the scenario. */
   private boolean liquidPoolCredible = false;
+  /** Dedicated object fire-water demand, in L/min. */
   private double dedicatedObjectDemandLpm = Double.NaN;
+  /** General area fire-water demand, in L/min. */
   private double generalAreaDemandLpm = Double.NaN;
 
   /**

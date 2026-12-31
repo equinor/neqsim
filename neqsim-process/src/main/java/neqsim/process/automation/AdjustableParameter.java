@@ -31,13 +31,21 @@ public class AdjustableParameter implements Serializable {
     ADJUSTER
   }
 
+  /** Human-readable parameter name. */
   private final String name;
+  /** Stable dot-notation address used to read or write the parameter. */
   private final String address;
+  /** Unit of measure for the parameter. */
   private final String unit;
+  /** Optional inclusive lower bound. */
   private final Double lowerBound;
+  /** Optional inclusive upper bound. */
   private final Double upperBound;
+  /** Name of the unit operation affected by the parameter, when different from its owner. */
   private final String targetUnitName;
+  /** Property that the parameter drives, when applicable. */
   private final String targetProperty;
+  /** Source from which the adjustable parameter was discovered. */
   private final Source source;
 
   /**

@@ -28,6 +28,7 @@ import neqsim.process.equipment.EquipmentFactory;
  */
 public class CapabilitiesRunner {
 
+  /** JSON serializer for the capabilities manifest. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
   /** Cached capabilities JSON (built once on first access). */

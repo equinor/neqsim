@@ -16,27 +16,48 @@ public class AdiabaticTwoPhasePipe extends Pipeline {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Inlet pressure used by the pipe calculation, in bara. */
   protected double inletPressure = 0;
+  /** Whether the outlet temperature has been specified. */
   volatile boolean setTemperature = false;
 
+  /** Whether a fixed outlet pressure has been specified. */
   boolean setPressureOut = false;
 
+  /** Specified outlet temperature, in kelvin. */
   protected double temperatureOut = 270;
 
+  /** Specified outlet pressure, in bara. */
   protected double pressureOut = 0.0;
 
+  /** Upper outlet-pressure limit, in bara. */
   private double pressureOutLimit = 0.0;
+
+  /** Pipe length, in metres. */
   double length = 100.0;
 
+  /** Maximum permitted flow rate. */
   double flowLimit = 1e20;
 
+  /** Unit used for the maximum flow rate. */
   String maxflowunit = "kg/hr";
+
+  /** Pipe inside diameter, in metres. */
   double insideDiameter = 0.1;
+
+  /** Calculated mixture velocity, in m/s. */
   double velocity = 1.0;
+
+  /** Pipe-wall roughness, in metres. */
   double pipeWallRoughness = 1e-5;
 
+  /** Enthalpy change across the pipe. */
   double dH = 0.0;
+
+  /** Calculated flow-pattern description. */
   String flowPattern = "unknown";
+
+  /** Pipe specification used to derive the pipe geometry. */
   String pipeSpecification = "AP02";
 
   /**
