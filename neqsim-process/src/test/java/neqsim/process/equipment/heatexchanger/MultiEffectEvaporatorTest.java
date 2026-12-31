@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
 import neqsim.process.equipment.stream.Stream;
@@ -77,6 +78,7 @@ class MultiEffectEvaporatorTest {
   }
 
   /** Dissolved nitrogen lowers the bubble point of the vapor below the next effect. The balance must still close. */
+  @Tag("slow")
   @Test
   void gasInTheFeedDoesNotStopTheCalculation() {
     Stream feed = cpaFeed(25.0, new String[] {"water", "MEG", "nitrogen"}, 0.989, 0.01, 0.001);

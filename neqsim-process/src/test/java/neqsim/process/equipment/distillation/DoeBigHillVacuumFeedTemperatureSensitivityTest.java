@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import neqsim.process.equipment.distillation.DoeBigHillVacuumFractionationCase.OperatingInputs;
@@ -18,6 +19,7 @@ public class DoeBigHillVacuumFeedTemperatureSensitivityTest {
   private static final double BALANCE_TOLERANCE = 5.0e-2;
 
   /** Execute the documented three-point temperature screen with every other input held fixed. */
+  @Tag("slow")
   @Test
   @Timeout(value = 300, unit = TimeUnit.SECONDS)
   public void temperatureScreenReturnsQualifiedImmutablePoints() {

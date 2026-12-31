@@ -2,6 +2,7 @@ package neqsim.process.equipment.distillation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.distillation.DistillationColumn.SideDrawPhase;
 import neqsim.process.equipment.stream.Stream;
@@ -52,6 +53,7 @@ class DistillationColumnSideDrawClosureTest {
     return Math.abs(products - FEED_KG_H) / FEED_KG_H;
   }
 
+  @Tag("slow")
   @Test
   void coldCondenserCannotAcceptExcessSideProducts() {
     DistillationColumn column = column(45.0, 8, 5);
@@ -76,6 +78,7 @@ class DistillationColumnSideDrawClosureTest {
     assertTrue(imbalance(column, 9, 6) <= 1.0e-6);
   }
 
+  @Tag("slow")
   @Test
   void explicitMassToleranceRemainsAuthoritative() {
     DistillationColumn column = column(45.0, 8, 5);

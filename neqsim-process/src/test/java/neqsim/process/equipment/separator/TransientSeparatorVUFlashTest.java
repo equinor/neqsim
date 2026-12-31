@@ -16,6 +16,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.controllerdevice.ControllerDeviceBaseClass;
 import neqsim.process.equipment.stream.Stream;
@@ -96,6 +97,7 @@ public class TransientSeparatorVUFlashTest {
     runControlledSeparatorScenario(true);
   }
 
+  @Tag("slow")
   @Test
   @DisplayName("Sub-stepped controlled separator run matches a fine-step reference (GitHub discussion 1574)")
   void substeppedRunMatchesFineStepReference() {

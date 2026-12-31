@@ -17,6 +17,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import org.apache.commons.lang3.SerializationUtils;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.pvtsimulation.util.CompositionalReservoirHistory.Result;
 import neqsim.pvtsimulation.util.CompositionalReservoirHistory.Step;
@@ -156,6 +157,7 @@ class IndependentGasLabTankTest {
     }
     assertTrue(originalError > 1e-5);
     assertArrayEquals(before, SerializationUtils.serialize(model));
+    Files.createDirectories(Paths.get("target"));
     Files.write(Paths.get("target", "independent-gas-lab.json"),
         new Gson().toJson(diagnostics).getBytes(StandardCharsets.UTF_8));
   }
@@ -188,6 +190,7 @@ class IndependentGasLabTankTest {
    *
    * @throws Exception if complete inputs or diagnostics cannot be read/written
    */
+  @Tag("slow")
   @Test
   void matchesIndependentHistoryAndPreservesTrialRestart() throws Exception {
     JsonObject input = reference();
@@ -252,6 +255,7 @@ class IndependentGasLabTankTest {
     report.put("holdoutChiSquare", fit.getHoldoutChiSquare());
     report.put("shiftedHoldoutChiSquare", shifted.getHoldoutChiSquare());
     report.put("rows", diagnostics);
+    Files.createDirectories(Paths.get("target"));
     Files.write(Paths.get("target", "independent-gas-tank.json"),
         new Gson().toJson(report).getBytes(StandardCharsets.UTF_8));
   }
@@ -262,6 +266,7 @@ class IndependentGasLabTankTest {
    *
    * @throws Exception if the independent reference or complete diagnostics cannot be read or written
    */
+  @Tag("slow")
   @Test
   void convergesToContinuousGasBalanceAndPreservesZeroFlowLimits() throws Exception {
     JsonObject input;
@@ -388,6 +393,7 @@ class IndependentGasLabTankTest {
       }
     }
     assertArrayEquals(before, SerializationUtils.serialize(model));
+    Files.createDirectories(Paths.get("target"));
     Files.write(Paths.get("target", "independent-gas-continuous.json"),
         new Gson().toJson(diagnostics).getBytes(StandardCharsets.UTF_8));
   }
@@ -398,6 +404,7 @@ class IndependentGasLabTankTest {
    *
    * @throws Exception if the independent reference or complete diagnostics cannot be read or written
    */
+  @Tag("slow")
   @Test
   void matchesIndependentUnequalSigmaAndBoundedInversion() throws Exception {
     JsonObject input;
@@ -481,6 +488,7 @@ class IndependentGasLabTankTest {
     assertEquals(results.get(0).getInitialVolumeM3(), results.get(3).getInitialVolumeM3(), 0);
     assertEquals(results.get(0).getCalibrationChiSquare(), results.get(3).getCalibrationChiSquare(), 0);
     assertArrayEquals(before, SerializationUtils.serialize(model));
+    Files.createDirectories(Paths.get("target"));
     Files.write(Paths.get("target", "independent-gas-weighted.json"),
         new Gson().toJson(diagnostics).getBytes(StandardCharsets.UTF_8));
   }

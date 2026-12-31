@@ -453,9 +453,9 @@ FluidBoundary (abstract)
 
 | Class | Location | Purpose |
 |-------|----------|---------|
-| `FluidBoundary` | `flownode.fluidboundary.heatmasstransfercalc` | Base class for interphase calculations |
-| `NonEquilibriumFluidBoundary` | `...nonequilibriumfluidboundary` | Non-equilibrium base |
-| `KrishnaStandartFilmModel` | `...filmmodelboundary` | Multicomponent film model |
+| `FluidBoundary` | `flownode.fluidboundary.heatmasstransfer` | Base class for interphase calculations |
+| `NonEquilibriumFluidBoundary` | `...nonequilibriumfluid` | Non-equilibrium base |
+| `KrishnaStandartFilmModel` | `...filmmodel` | Multicomponent film model |
 | `ReactiveKrishnaStandartFilmModel` | `...reactivefilmmodel` | With chemical reactions |
 | `EnhancementFactor` | `...enhancementfactor` | Enhancement factor calculations |
 

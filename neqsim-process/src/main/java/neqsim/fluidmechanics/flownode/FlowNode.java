@@ -13,7 +13,7 @@ import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfercalc.FluidBoundaryInterface;
+import neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfer.FluidBoundaryInterface;
 import neqsim.fluidmechanics.flownode.fluidboundary.interphasetransportcoefficient.InterphaseTransportCoefficientBaseClass;
 import neqsim.fluidmechanics.flownode.fluidboundary.interphasetransportcoefficient.InterphaseTransportCoefficientInterface;
 import neqsim.fluidmechanics.geometrydefinitions.GeometryDefinitionInterface;
@@ -404,15 +404,15 @@ public abstract class FlowNode implements FlowNodeInterface, ThermodynamicConsta
   public void setInterphaseModelType(int i) {
     if (i == 0) {
       // System.out.println("set equilibrium");
-      this.fluidBoundary = new neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfercalc.equilibriumfluidboundary.EquilibriumFluidBoundary(
+      this.fluidBoundary = new neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfer.equilibriumfluid.EquilibriumFluidBoundary(
           this);
     } else {
       // System.out.println("set non equilibrium");
       if (bulkSystem.isChemicalSystem()) {
-        this.fluidBoundary = new neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfercalc.nonequilibriumfluidboundary.filmmodelboundary.reactivefilmmodel.ReactiveKrishnaStandartFilmModel(
+        this.fluidBoundary = new neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfer.nonequilibriumfluid.filmmodel.reactivefilmmodel.ReactiveKrishnaStandartFilmModel(
             this);
       } else {
-        this.fluidBoundary = new neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfercalc.nonequilibriumfluidboundary.filmmodelboundary.KrishnaStandartFilmModel(
+        this.fluidBoundary = new neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfer.nonequilibriumfluid.filmmodel.KrishnaStandartFilmModel(
             this);
       }
     }

@@ -11,6 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import neqsim_dev_setup  # noqa: E402
 
+pytestmark = pytest.mark.ci
+
 
 def test_checkout_selects_jdk21_when_java_home_is_older(monkeypatch):
     import java_locator
@@ -64,7 +66,6 @@ def test_checkout_ignores_packaged_jars_and_prefers_mcp_module_outputs(monkeypat
     monkeypatch.setattr(neqsim_dev_setup, "_ensure_jvm_available", lambda verbose: None)
     monkeypatch.setattr(neqsim_dev_setup, "_ensure_checkout_jdk", lambda: "/jdk21/libjvm")
     # startJVM is stubbed below, so the loaded-source verification cannot query a JVM.
-    monkeypatch.setattr(neqsim_dev_setup, "_attach_source", lambda *args, **kwargs: None)
     monkeypatch.setattr(neqsim_dev_setup.jpype, "isJVMStarted", lambda: False)
     monkeypatch.setattr(neqsim_dev_setup, "_has_compiled_classes", lambda path: True)
     monkeypatch.setattr(neqsim_dev_setup, "_jvm_args", lambda: [])
@@ -78,16 +79,23 @@ def test_checkout_ignores_packaged_jars_and_prefers_mcp_module_outputs(monkeypat
     )
     monkeypatch.delenv("NEQSIM_JVM_AUTOSTART", raising=False)
 
+    attached_sources = []
+    monkeypatch.setattr(
+        neqsim_dev_setup,
+        "_attach_source",
+        lambda _ns, source, **_kwargs: attached_sources.append(source),
+    )
     neqsim_dev_setup.neqsim_init(project_root=tmp_path, verbose=False)
 
     assert captured["args"] == ("/jdk21/libjvm",)
     assert captured["classpath"] == [
         str(tmp_path / "neqsim-mcp-server" / "target" / "classes"),
         str(tmp_path / "neqsim-mcp-server" / "src" / "main" / "resources"),
-        str(tmp_path / "target" / "classes"),
-        str(tmp_path / "src" / "main" / "resources"),
+        str(tmp_path / "neqsim-process" / "target" / "classes"),
+        str(tmp_path / "neqsim-process" / "src" / "main" / "resources"),
         "dependency.jar",
     ]
+    assert attached_sources == [tmp_path / "neqsim-process" / "target" / "classes"]
 
 
 def test_compile_cleans_only_legacy_embedded_mcp_outputs(monkeypatch, tmp_path):
@@ -164,7 +172,7 @@ def test_legacy_embedded_mcp_output_forces_compile_even_when_modules_exist(
 
 def test_transport_only_mcp_output_forces_compile(monkeypatch, tmp_path):
     for name in (
-        "target/classes/neqsim/thermo/System.class",
+        "neqsim-process/target/classes/neqsim/thermo/System.class",
         "neqsim-mcp-server/target/classes/neqsim/mcp/server/Server.class",
     ):
         path = tmp_path / name
@@ -211,7 +219,7 @@ def test_reuses_running_jvm_without_locating_another_jdk(monkeypatch, tmp_path):
     runner.parent.mkdir(parents=True)
     runner.touch()
     (module / "pom.xml").touch()
-    core_classes = tmp_path / "target/classes"
+    core_classes = tmp_path / "neqsim-process/target/classes"
     core_classes.mkdir(parents=True)
     (tmp_path / "pom.xml").touch()
 

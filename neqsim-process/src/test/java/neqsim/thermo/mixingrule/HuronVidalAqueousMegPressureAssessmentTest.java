@@ -13,6 +13,7 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import neqsim.thermo.ThermodynamicModelTest;
@@ -48,6 +49,7 @@ class HuronVidalAqueousMegPressureAssessmentTest extends neqsim.NeqSimTest {
    * @param pr whether to use PR rather than SRK
    * @throws Exception if source reading, calculation, numerical qualification or output fails
    */
+  @Tag("slow")
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
   void assessTotalPressureAndInitializationHistory(boolean pr) throws Exception {

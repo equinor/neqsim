@@ -17,6 +17,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.NeqSimTest;
@@ -24,12 +25,13 @@ import neqsim.NeqSimTest;
 /** Compiles and runs the bow-tie examples as they are published in the guide and in the process safety skill. */
 class BowTieDocumentationTest extends NeqSimTest {
   private static final Pattern JAVA_FENCE = Pattern.compile("(?m)^```java\\r?\\n([\\s\\S]*?)^```[ \\t]*$");
-  private static final Path ROOT = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+  private static final Path ROOT = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
 
   @TempDir
   Path outputDirectory;
 
   @Test
+  @Tag("documentation")
   void guideProgramRunsWithItsOwnAssertions() throws Exception {
     Matcher fences = JAVA_FENCE.matcher(read("docs/risk/bowtie-analysis.md"));
     assertTrue(fences.find(), "The guide must contain a Java program");

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.mixingrule.EosMixingRuleType;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -215,6 +216,7 @@ public class PTPhaseEnvelopeTest {
     assertTrue(bubblePointVolumes.length > 20);
   }
 
+  @Tag("slow")
   @Test
   void testFailingCase3() {
     neqsim.thermo.system.SystemInterface fluid = new neqsim.thermo.system.SystemUMRPRUMCEos(298.0, 50.0);

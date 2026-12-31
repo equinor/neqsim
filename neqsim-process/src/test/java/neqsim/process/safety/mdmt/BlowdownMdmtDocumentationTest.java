@@ -15,6 +15,7 @@ import neqsim.process.safety.depressurization.DepressurizationSimulator.Depressu
 import neqsim.process.safety.mdmt.MDMTCalculator.MaterialCurve;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -95,6 +96,7 @@ class BlowdownMdmtDocumentationTest {
   }
 
   /** The bisection finds an orifice that reaches half pressure just within 15 minutes. */
+  @Tag("slow")
   @Test
   void sizingExampleMeetsTarget() {
     SystemInterface gas = createGas();
@@ -133,6 +135,7 @@ class BlowdownMdmtDocumentationTest {
    * @throws IOException if a file cannot be read
    */
   @Test
+  @Tag("documentation")
   void documentsDoNotUseMissingMethods() throws IOException {
     for (String document : DOCUMENTS) {
       Path path = Paths.get(document);

@@ -15,6 +15,7 @@ import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -35,6 +36,7 @@ class ReferenceCoolingWaterDocumentationTest {
    * @throws Exception if the guide cannot be read, compiled or executed
    */
   @Test
+  @Tag("documentation")
   void literalGuideExampleCompilesAndRuns() throws Exception {
     Path guide = Paths.get("docs", "process", "equipment", "reference_cooling_water.md");
     String markdown = new String(Files.readAllBytes(guide), StandardCharsets.UTF_8);

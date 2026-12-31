@@ -11,6 +11,7 @@ import java.io.ObjectOutputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.UUID;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -120,6 +121,7 @@ class TwoFluidPipeDynamicPhaseEnvelopeRegressionTest {
   }
 
   /** Check that an equilibrium gas split cannot destabilize source-free acoustic transport of oil. */
+  @Tag("slow")
   @Test
   void liquidFullWellPreservesAcousticDensityAcrossEquilibriumFlashRefresh() throws Exception {
     SystemInterface fluid = new SystemPrEos(353.15, 200.0);

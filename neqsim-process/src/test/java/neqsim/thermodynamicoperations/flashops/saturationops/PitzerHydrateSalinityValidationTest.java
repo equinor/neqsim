@@ -155,6 +155,7 @@ public class PitzerHydrateSalinityValidationTest extends neqsim.NeqSimTest {
         }
       }
     }
+    Files.createDirectories(Paths.get("target"));
     Files.write(Paths.get("target", "pitzer-hydrate-reference-assessment.csv"), report, StandardCharsets.UTF_8);
     // Accounting assertions protect against hiding failed comparisons or dropping unsupported reference rows.
     assertEquals(57, report.size() - 1);
@@ -203,6 +204,7 @@ public class PitzerHydrateSalinityValidationTest extends neqsim.NeqSimTest {
         }
       }
     }
+    Files.createDirectories(Paths.get("target"));
     Files.write(Paths.get("target", "pitzer-hydrate-concentration-grid.csv"), report, StandardCharsets.UTF_8);
     assertEquals(80, converged);
     assertEquals(16, unavailable);

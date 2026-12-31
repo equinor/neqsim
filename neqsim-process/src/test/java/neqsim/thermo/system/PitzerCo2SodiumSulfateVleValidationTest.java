@@ -11,6 +11,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
@@ -29,6 +30,7 @@ class PitzerCo2SodiumSulfateVleValidationTest extends neqsim.NeqSimTest {
    *
    * @throws IOException if the reviewed validation fixture cannot be read
    */
+  @Tag("slow")
   @Test
   void heldOutBubblePressuresRejectGasAqueousVleQualification() throws IOException {
     double minimumAbsoluteRelativeResidual = Double.POSITIVE_INFINITY;

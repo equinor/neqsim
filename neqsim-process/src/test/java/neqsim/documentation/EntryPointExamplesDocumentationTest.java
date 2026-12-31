@@ -20,6 +20,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.NeqSimTest;
@@ -44,8 +45,9 @@ public class EntryPointExamplesDocumentationTest extends NeqSimTest {
   Path temporaryDirectory;
 
   @Test
+  @Tag("documentation")
   void primaryEntryPointsUseExplicitUnitsAndTruthfulCorrectionGuidance() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String readme = read(repositoryRoot.resolve(README));
     String pythonGuide = read(repositoryRoot.resolve(PYTHON_GUIDE));
 
@@ -59,12 +61,13 @@ public class EntryPointExamplesDocumentationTest extends NeqSimTest {
     assertFalse(pythonGuide.contains("includes Peneloux correction"));
     assertTrue(pythonGuide.contains("./mvnw -Dtest=EntryPointExamplesDocumentationTest test"));
     assertTrue(pythonGuide.contains(
-        "[`EntryPointExamplesDocumentationTest`](../../src/test/java/neqsim/documentation/EntryPointExamplesDocumentationTest.java)"));
+        "[`EntryPointExamplesDocumentationTest`](../../neqsim-process/src/test/java/neqsim/documentation/EntryPointExamplesDocumentationTest.java)"));
   }
 
   @Test
+  @Tag("documentation")
   void pythonFlashQuickstartApiExecutes() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve(PYTHON_GUIDE));
     String source = markedPythonSource(guide, "<!-- python-quickstart-example: flash -->");
 
@@ -93,8 +96,9 @@ public class EntryPointExamplesDocumentationTest extends NeqSimTest {
   }
 
   @Test
+  @Tag("documentation")
   void pythonProcessQuickstartApiExecutes() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve(PYTHON_GUIDE));
     String source = markedPythonSource(guide, "<!-- python-quickstart-example: process -->");
 
@@ -139,7 +143,7 @@ public class EntryPointExamplesDocumentationTest extends NeqSimTest {
 
   @Test
   void publishedReadmeProgramCompilesAndRunsWithAssertions() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String readme = read(repositoryRoot.resolve(README));
     Matcher fences = README_JAVA.matcher(readme);
 

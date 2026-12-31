@@ -20,6 +20,7 @@ import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
 import neqsim.NeqSimTest;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -42,8 +43,9 @@ class HuronVidalMixingRulesDocumentationTest extends NeqSimTest {
    * @throws Exception if reading, compiling or invoking the program fails
    */
   @Test
+  @Tag("documentation")
   void exactPublishedProgramCompilesAndRuns() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     Path guidePath = repositoryRoot.resolve("docs/thermo/mixing_rules_guide.md");
     String guide = new String(Files.readAllBytes(guidePath), StandardCharsets.UTF_8);
 

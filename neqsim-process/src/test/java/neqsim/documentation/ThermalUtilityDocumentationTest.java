@@ -19,6 +19,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -33,8 +34,9 @@ public class ThermalUtilityDocumentationTest extends neqsim.NeqSimTest {
   Path temporaryDirectory;
 
   @Test
+  @Tag("documentation")
   void guidesMatchCurrentApisAndDocumentationBoundaries() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String hydraulics = read(repositoryRoot.resolve("docs/process/thermal_utility_hydraulics.md"));
     String quality = read(repositoryRoot.resolve("docs/process/thermal_utility_quality.md"));
 
@@ -69,8 +71,9 @@ public class ThermalUtilityDocumentationTest extends neqsim.NeqSimTest {
   }
 
   @Test
+  @Tag("documentation")
   void publishedProgramsCompileAndRunWithAssertions() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     int programCount = 0;
     for (String relativePath : Arrays.asList("docs/process/thermal_utility_hydraulics.md",
         "docs/process/thermal_utility_quality.md")) {

@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.process.equipment.separator.Separator;
@@ -25,6 +26,7 @@ class ProcessLoaderTest {
    * @throws Exception if the fixture cannot be read or written
    */
   @Test
+  @Tag("documentation")
   void publishedYamlMatchesJson(@TempDir Path tempDir) throws Exception {
     String guide = new String(
         Files.readAllBytes(java.nio.file.Paths.get("docs/process/json_process_models_and_systems.md")),
@@ -83,7 +85,7 @@ class ProcessLoaderTest {
     File tempYamlFile = File.createTempFile("testProcess", ".yaml");
     tempYamlFile.deleteOnExit();
     // Load YAML content from the relative path
-    File yamlFile = new File("src/test/java/neqsim/process/processmodel/process.yaml");
+    File yamlFile = new File("neqsim-process/src/test/java/neqsim/process/processmodel/process.yaml");
     String yamlContent = new String(Files.readAllBytes(yamlFile.toPath()), StandardCharsets.UTF_8);
     Files.write(tempYamlFile.toPath(), yamlContent.getBytes(StandardCharsets.UTF_8));
 

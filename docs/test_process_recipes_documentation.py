@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "cookbook" / "process-recipes.md"
 ADJUSTER_SOURCE = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "main"
     / "java"
     / "neqsim"
@@ -19,7 +19,7 @@ ADJUSTER_SOURCE = (
 )
 VALVE_DESIGN_SOURCE = (
     ROOT
-    / "src"
+    / "neqsim-process/src"
     / "main"
     / "java"
     / "neqsim"

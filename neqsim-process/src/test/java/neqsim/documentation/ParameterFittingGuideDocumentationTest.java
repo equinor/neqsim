@@ -22,6 +22,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
@@ -43,6 +44,7 @@ public class ParameterFittingGuideDocumentationTest extends NeqSimTest {
 
   /** Verifies current diagnostic accessors, safeguards, and compatibility guidance. */
   @Test
+  @Tag("documentation")
   void guidePublishesCurrentArrayDiagnosticsProgram() throws Exception {
     String source = readGuide();
     String program = diagnosticsProgram(source);
@@ -64,6 +66,7 @@ public class ParameterFittingGuideDocumentationTest extends NeqSimTest {
 
   /** Compiles the exact diagnostics fence for Java 17 and runs it with assertions enabled. */
   @Test
+  @Tag("documentation")
   @Timeout(value = 180, unit = TimeUnit.SECONDS)
   void exactDiagnosticsProgramCompilesForJava17AndRuns() throws Exception {
     String program = diagnosticsProgram(readGuide());
@@ -107,7 +110,7 @@ public class ParameterFittingGuideDocumentationTest extends NeqSimTest {
    * @throws Exception if the guide cannot be read
    */
   private String readGuide() throws Exception {
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     return new String(Files.readAllBytes(repositoryRoot.resolve(GUIDE)), StandardCharsets.UTF_8);
   }
 

@@ -3,6 +3,7 @@ package neqsim.thermodynamicoperations.flashops;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
@@ -54,6 +55,7 @@ public class TPmultiflashIonicStabilityTrialTest extends neqsim.NeqSimTest {
    * one copy received the ions; the other stayed as a salt-free water phase (fraction 0.0014) with a water fugacity of
    * 0.0379 bara against 0.0338 bara in the brine.
    */
+  @Tag("slow")
   @Test
   @DisplayName("oil and brine without gas: one aqueous phase")
   public void oilAndBrineHaveOneAqueousPhase() {

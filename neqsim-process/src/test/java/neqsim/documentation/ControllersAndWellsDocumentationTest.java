@@ -21,6 +21,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -35,11 +36,13 @@ public class ControllersAndWellsDocumentationTest extends neqsim.NeqSimTest {
   Path temporaryDirectory;
 
   @Test
+  @Tag("documentation")
   void controllerExamplesCompileAndRunWithPhysicalAssertions() throws Exception {
     compileAndRun("docs/process/controllers.md", 8);
   }
 
   @Test
+  @Tag("documentation")
   void wellExamplesCompileAndRunWithPhysicalAssertions() throws Exception {
     compileAndRun("docs/process/equipment/wells.md", 4);
   }
@@ -54,7 +57,7 @@ public class ControllersAndWellsDocumentationTest extends neqsim.NeqSimTest {
   private void compileAndRun(String document, int expectedExamples) throws Exception {
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
     assertNotNull(compiler, "Documentation examples require a JDK compiler");
-    Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path repositoryRoot = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String markdown = new String(Files.readAllBytes(repositoryRoot.resolve(document)), StandardCharsets.UTF_8);
     Matcher fences = JAVA_FENCE.matcher(markdown);
     List<String> classNames = new ArrayList<String>();

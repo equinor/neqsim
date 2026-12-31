@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /** Tests the published implementation evidence for catalogued design standards. */
@@ -134,6 +135,7 @@ class StandardSupportAuditTest {
   }
 
   @Test
+  @Tag("documentation")
   void testPublishedMatrixMatchesGeneratedAudit() throws IOException {
     Path documentation = Paths.get("docs", "process", "mechanical_design_standards.md");
     String contents = new String(Files.readAllBytes(documentation), StandardCharsets.UTF_8);

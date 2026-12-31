@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -48,6 +49,7 @@ class TPHydrateFlashBalanceTest {
       logger.info("Issue 3871: T={} K, hydrate fraction={}, structure={}, residual={}", temperature, fraction,
           flash.getStableHydrateStructure(), flash.getLastResidual());
     }
+    java.nio.file.Files.createDirectories(java.nio.file.Paths.get("target"));
     java.nio.file.Files.write(java.nio.file.Paths.get("target/hydrate-3871-validation.csv"), evidence,
         java.nio.charset.StandardCharsets.UTF_8);
   }
@@ -129,6 +131,7 @@ class TPHydrateFlashBalanceTest {
   }
 
   /** Verify cold CPA guest-limited feeds against the original component and mass inventories. */
+  @Tag("slow")
   @Test
   void coldCpaWaterRichFeedConservesOriginalInventory() {
     for (double temperature : new double[] {258.15, 268.15}) {

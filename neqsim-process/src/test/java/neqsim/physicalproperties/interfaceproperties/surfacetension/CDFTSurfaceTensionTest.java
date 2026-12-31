@@ -1,6 +1,7 @@
 package neqsim.physicalproperties.interfaceproperties.surfacetension;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPrEos;
@@ -103,6 +104,7 @@ public class CDFTSurfaceTensionTest {
     }
   }
 
+  @Tag("slow")
   @Test
   void testCompare_cDFT_vs_FullGT_Methane() {
     SystemInterface system = new SystemPrEos(120.0, 1.0);

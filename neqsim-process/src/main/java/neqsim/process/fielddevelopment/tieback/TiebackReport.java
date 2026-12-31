@@ -310,9 +310,9 @@ public class TiebackReport implements Serializable {
    */
   public String getSummary() {
     StringBuilder sb = new StringBuilder();
-    sb.append(repeatChar('=', 70)).append("\n");
+    sb.append("=".repeat(70)).append("\n");
     sb.append("TIEBACK ANALYSIS REPORT: ").append(discoveryName).append("\n");
-    sb.append(repeatChar('=', 70)).append("\n");
+    sb.append("=".repeat(70)).append("\n");
     sb.append(String.format("Discovery location: %.4f°N, %.4f°E%n", discoveryLatitude, discoveryLongitude));
     sb.append(String.format("Options evaluated: %d%n", options.size()));
     sb.append(String.format("Feasible options: %d%n", getFeasibleOptionCount()));
@@ -320,11 +320,11 @@ public class TiebackReport implements Serializable {
     sb.append("\n");
 
     if (!options.isEmpty()) {
-      sb.append(repeatChar('-', 70)).append("\n");
+      sb.append("-".repeat(70)).append("\n");
       sb.append(String.format("%-20s %8s %10s %10s %8s %10s %10s%n", "Host", "Distance", "CAPEX", "NPV", "IRR",
           "Status", "Hydraulics"));
       sb.append(String.format("%-20s %8s %10s %10s %8s %10s %10s%n", "", "(km)", "(MUSD)", "(MUSD)", "(%)", "", ""));
-      sb.append(repeatChar('-', 70)).append("\n");
+      sb.append("-".repeat(70)).append("\n");
 
       for (TiebackOption opt : options) {
         String status = opt.isFeasible() ? (opt.getNpvMusd() > 0 ? "VIABLE" : "NEGATIVE") : "FAIL";
@@ -333,7 +333,7 @@ public class TiebackReport implements Serializable {
             opt.getHydraulicStatus()));
       }
 
-      sb.append(repeatChar('-', 70)).append("\n");
+      sb.append("-".repeat(70)).append("\n");
       appendOptionBasis(sb);
     }
 
@@ -528,21 +528,6 @@ public class TiebackReport implements Serializable {
       return s;
     }
     return s.substring(0, maxLen - 2) + "..";
-  }
-
-  /**
-   * Repeats a character n times (Java 8 compatible).
-   *
-   * @param c character to repeat
-   * @param n number of times
-   * @return string with character repeated n times
-   */
-  private static String repeatChar(char c, int n) {
-    StringBuilder sb = new StringBuilder(n);
-    for (int i = 0; i < n; i++) {
-      sb.append(c);
-    }
-    return sb.toString();
   }
 
   @Override

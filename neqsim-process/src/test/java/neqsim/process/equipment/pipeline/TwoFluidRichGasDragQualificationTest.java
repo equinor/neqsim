@@ -74,6 +74,7 @@ class TwoFluidRichGasDragQualificationTest {
         + "refill_pressure_peak_to_peak_pa,refill_max_pressure_rate_pa_s,refill_excess_variation_pa,"
         + "refill_ringing_ratio,refill_direction_reversals\n12,0.5,100," + csvValues(coarse) + "\n24,0.5,100,"
         + csvValues(refined) + "\n12,0.25,100," + csvValues(timeRefined) + "\n";
+    java.nio.file.Files.createDirectories(java.nio.file.Paths.get("target"));
     java.nio.file.Files.write(java.nio.file.Paths.get("target/hydrocarbon-pool-cycle-refinement.csv"),
         csv.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     assertTrue(relativePeakOilDifference < 0.1,
@@ -234,6 +235,7 @@ class TwoFluidRichGasDragQualificationTest {
       csv.append(times[sample]).append(',').append(pressures[sample]).append('\n');
     }
     try {
+      java.nio.file.Files.createDirectories(java.nio.file.Paths.get("target"));
       java.nio.file.Files.write(java.nio.file.Paths.get("target/restart-pressure-trace-" + cells + "-" + dt + ".csv"),
           csv.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
     } catch (java.io.IOException exception) {

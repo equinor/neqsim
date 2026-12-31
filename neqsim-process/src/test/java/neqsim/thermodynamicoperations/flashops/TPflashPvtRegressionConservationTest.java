@@ -2,6 +2,7 @@ package neqsim.thermodynamicoperations.flashops;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.pvtsimulation.regression.PVTRegression;
 import neqsim.pvtsimulation.regression.RegressionParameter;
@@ -35,6 +36,7 @@ class TPflashPvtRegressionConservationTest extends neqsim.NeqSimTest {
    * Retains the original bounded calibration path that exposed the nonconservative flash. The historical observations
    * predate the corrected CCE volume convention.
    */
+  @Tag("slow")
   @Test
   void boundedCondensateCalibrationRetainsConservativeEndpoint() {
     RegressionResult result = calibrate(HISTORICAL_RELATIVE_VOLUMES);
@@ -43,6 +45,7 @@ class TPflashPvtRegressionConservationTest extends neqsim.NeqSimTest {
   }
 
   /** Checks fit quality against the frozen CCE reference generated with the current volume convention. */
+  @Tag("slow")
   @Test
   void currentCondensateReferenceRetainsBoundedFit() {
     // CONDENSATE-CCE/relative_volume in devtools/pvt_examples/condensate_reference.json, BIP = 0.025.

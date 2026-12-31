@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.process.equipment.separator.Separator;
@@ -40,6 +41,7 @@ class AdvancedV101SafetyStudyTest {
   }
 
   /** A no-demand process and a BPCS ramp cannot receive first-sample credit for a later unintended trip. */
+  @Tag("slow")
   @Test
   void normalAndControlRampHaveFullWindowNoTripEvidence() throws IOException {
     for (String mode : new String[] {"NORMAL", "CONTROL_RAMP"}) {
@@ -242,6 +244,7 @@ class AdvancedV101SafetyStudyTest {
   }
 
   /** A tiny final alignment step retains its actual native UUID and timestep rather than a rounded wall-time guess. */
+  @Tag("slow")
   @Test
   void refinedControlRampReportsActualFinalPhysicalStepIdentity() throws IOException {
     CaseBundle refined = run("CONTROL_RAMP", 0.05);

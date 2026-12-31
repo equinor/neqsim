@@ -3,6 +3,7 @@ package neqsim.process.equipment.pipeline;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.UUID;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.thermo.system.SystemInterface;
@@ -82,6 +83,7 @@ public class TwoFluidPipeLinePackingTest {
    * at rare isolated conditions inside the two-phase region where the flash misses the gas-oil split.
    * </p>
    */
+  @Tag("slow")
   @Test
   void packingThroughSaturationPressureKeepsCellPressures() {
     SystemInterface fluid = new SystemSrkEos(273.15 + 80.0, 240.0);

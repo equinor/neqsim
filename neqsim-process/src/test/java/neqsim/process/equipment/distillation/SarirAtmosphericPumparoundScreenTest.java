@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import neqsim.process.equipment.distillation.DistillationColumn.ColumnPumparound;
@@ -70,6 +71,7 @@ public class SarirAtmosphericPumparoundScreenTest {
   }
 
   /** Qualify positive liquid traffic, then reject an explicitly invalid zero-flow draw. */
+  @Tag("slow")
   @Test
   @Timeout(value = 240, unit = TimeUnit.SECONDS)
   public void zeroLiquidTrafficMappingFailsClosed() {

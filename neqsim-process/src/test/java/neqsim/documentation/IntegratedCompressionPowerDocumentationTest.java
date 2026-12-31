@@ -17,6 +17,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -36,8 +37,9 @@ class IntegratedCompressionPowerDocumentationTest {
    * @throws Exception if reading, compilation or execution fails
    */
   @Test
+  @Tag("documentation")
   void exactPublishedExampleCompilesAndRuns() throws Exception {
-    Path root = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
+    Path root = Paths.get(System.getProperty("neqsim.repositoryRoot", ".")).toAbsolutePath();
     String guide = new String(
         Files.readAllBytes(root.resolve("docs/process/equipment/integrated_compression_power.md")),
         StandardCharsets.UTF_8);

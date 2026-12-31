@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import neqsim.process.equipment.distillation.DoeBigHillVacuumComponentRecovery.ProductRecovery;
@@ -20,6 +21,7 @@ public class DoeBigHillVacuumScenarioScreenTest {
   private static final double BALANCE_TOLERANCE = 5.0e-2;
 
   /** Execute documented combined scenarios without assuming a response trend. */
+  @Tag("slow")
   @Test
   @Timeout(value = 300, unit = TimeUnit.SECONDS)
   public void combinedScenarioScreenReturnsQualifiedImmutablePoints() {

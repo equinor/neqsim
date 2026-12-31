@@ -7,7 +7,8 @@ import neqsim.fluidmechanics.flowsolver.SpeciesAdvectionScheme;
 import neqsim.fluidmechanics.flowsolver.onephaseflowsolver.onephasepipeflowsolver.OnePhaseFixedStaggeredGrid;
 import neqsim.fluidmechanics.flowsolver.onephaseflowsolver.onephasepipeflowsolver.OnePhaseFlowConvergenceReport;
 import neqsim.fluidmechanics.flowsolver.onephaseflowsolver.onephasepipeflowsolver.OnePhaseSpeciesConservationReport;
-import neqsim.fluidmechanics.util.fluidmechanicsvisualization.flowsystemvisualization.onephaseflowvisualization.pipeflowvisualization.PipeFlowVisualization;
+import neqsim.fluidmechanics.util.visualization.flowsystem.onephaseflow.onephasepipeflow.OnePhasePipeFlowVisualization;
+
 import neqsim.thermo.system.SystemInterface;
 
 /**
@@ -253,7 +254,7 @@ public class PipeFlowSystem extends neqsim.fluidmechanics.flowsystem.onephaseflo
   @Override
   public void solveSteadyState(int type, UUID id) {
     double[] times = {0.0};
-    display = new PipeFlowVisualization(this.getTotalNumberOfNodes(), 1);
+    display = new OnePhasePipeFlowVisualization(this.getTotalNumberOfNodes(), 1);
     getTimeSeries().setTimes(times);
     SystemInterface[] systems = {flowNode[0].getBulkSystem()};
     getTimeSeries().setInletThermoSystems(systems);
@@ -277,7 +278,7 @@ public class PipeFlowSystem extends neqsim.fluidmechanics.flowsystem.onephaseflo
   @Override
   public void solveTransient(int type, UUID id) {
     getTimeSeries().init(this);
-    display = new PipeFlowVisualization(this.getTotalNumberOfNodes(), getTimeSeries().getTime().length);
+    display = new OnePhasePipeFlowVisualization(this.getTotalNumberOfNodes(), getTimeSeries().getTime().length);
     speciesConservationHistory = OnePhaseSpeciesConservationHistory.empty();
     speciesConservationHistoryBuilder = conservativeSpeciesTransportEnabled && storeSpeciesConservationHistory
         ? OnePhaseSpeciesConservationHistory.builder()

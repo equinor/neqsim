@@ -1,8 +1,9 @@
 """Execute every Python fence in the batch, Pareto, flow and reconciliation guides.
 
 Run ``python -m unittest devtools.tests.optimization.test_optimizer_guide_examples -v`` after Java
-compilation and Maven dependency:build-classpath with
-``-Dmdep.outputFile=target/optimization-classpath.txt``. Each page runs sequentially
+compilation and Maven dependency:build-classpath for ``-pl :neqsim-process`` with
+``-Dmdep.outputFile=target/optimization-classpath.txt``, which Maven resolves in
+that module. Each page runs sequentially
 in a fresh process using this interpreter and the compiled repository classes.
 NEQSIM_TEST_CLASSPATH can explicitly override that classpath.
 """
@@ -32,12 +33,14 @@ def source_classpath():
     explicit = os.environ.get("NEQSIM_TEST_CLASSPATH")
     if explicit:
         return explicit.split(os.pathsep)
-    dependency_file = ROOT / "target/optimization-classpath.txt"
-    if not dependency_file.is_file() or not (ROOT / "target/classes").is_dir():
+    build = ROOT / "neqsim-process/target"
+    dependency_file = build / "optimization-classpath.txt"
+    if not dependency_file.is_file() or not (build / "classes").is_dir():
         raise RuntimeError(
-            "Compile Java and generate target/optimization-classpath.txt first"
+            "Compile Java and generate "
+            "neqsim-process/target/optimization-classpath.txt first"
         )
-    return [str(ROOT / "target/classes")] + dependency_file.read_text().strip().split(
+    return [str(build / "classes")] + dependency_file.read_text().strip().split(
         os.pathsep
     )
 
@@ -50,7 +53,7 @@ def require_source_classpath(test_case):
         if os.environ.get("CI"):
             raise
         test_case.skipTest(
-            f"{error}: ./mvnw test dependency:build-classpath "
+            f"{error}: ./mvnw -pl :neqsim-process test dependency:build-classpath "
             "-Dmdep.outputFile=target/optimization-classpath.txt"
         )
 

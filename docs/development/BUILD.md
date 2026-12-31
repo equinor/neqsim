@@ -171,11 +171,27 @@ Save time during development by skipping tests:
 ./mvnw package -DskipTests
 ```
 
-### Include Slow Tests
-By default, tests tagged with `@Tag("slow")` are excluded. To run all tests:
+### Include excluded test groups
+
+The core module excludes `slow`, `benchmark`, and `documentation` tags by default.
+A test that takes longer than 15 seconds is tagged `@Tag("slow")` on the test method,
+measured as the per-test time in the Surefire report of the CI fast-test job (for a
+parameterized test, the total over its invocations). The other tests of the class stay
+in the default suite.
+Tests that read Markdown under `docs/` use the `documentation` tag; mixed-purpose
+classes tag only those methods so their other tests remain in the default suite.
+To run all groups:
 ```bash
 ./mvnw test -DexcludedTestGroups=
 ```
+
+To run only documentation-tagged core tests:
+```bash
+./mvnw -pl :neqsim-process test -Dgroups=documentation -DexcludedTestGroups=
+```
+
+The documentation CI job also runs the audited classes in
+`.github/scripts/documentation-junit-tests.txt`, including untagged example tests.
 
 ### Clean Build
 Remove all generated files and rebuild from scratch:
@@ -226,8 +242,9 @@ a selector that matches no tests in its owning module must fail.
 
 ### Test Output
 - **Console**: Test results printed to terminal
-- **Reports**: `target/surefire-reports/` (HTML and XML)
-- **Coverage**: `target/site/jacoco/` (if jacoco enabled)
+- **Reports**: `neqsim-process/target/surefire-reports/` for core tests and
+  `neqsim-mcp-server/target/surefire-reports/` for MCP server tests (text and XML)
+- **Coverage**: `neqsim-process/target/site/jacoco/` (if jacoco enabled)
 
 ---
 
@@ -406,13 +423,13 @@ Copy-Item target\neqsim-3.5.0-shaded.jar <path-to-python-neqsim> -Force
 ```bash
 ./mvnw javadoc:javadoc
 ```
-Output: `target/site/apidocs/index.html`
+Output: `neqsim-process/target/reports/apidocs/index.html`
 
 ### Generate Test Coverage Report
 ```bash
 ./mvnw clean verify
 ```
-Output: `target/site/jacoco/index.html`
+Output: `neqsim-process/target/site/jacoco/index.html`
 
 ### Run Specific Build Phase
 ```bash

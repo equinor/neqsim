@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
@@ -81,6 +82,7 @@ public class LNGProcessBuilderRefrigerantTest {
   }
 
   /** Verify the original 4/45 bara request against the actual train, including the return after a second run. */
+  @Tag("slow")
   @Test
   void pressureSelectionSurvivesRecycle() {
     LNGProcessModel model = smrAtPressure(4.0);
