@@ -4085,6 +4085,12 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
     lastSolveTimeSeconds = (System.nanoTime() - startTime) / 1.0e9;
     lastUsedFeedFlashFallback = false;
     lastInternalTrafficGuardReached = false;
+    // This simultaneous solve replaced the tray state. Sweep-to-sweep readings from a prior
+    // sequential attempt do not describe the new state. Its MESH and balance gates still apply.
+    lastAppliedTemperatureStepResidual = Double.NaN;
+    lastInternalFlowChange = Double.NaN;
+    lastInternalFlowGrowth = Double.NaN;
+    lastInternalFlowGrowthRatio = Double.NaN;
 
     gasOutStream.setThermoSystem(trays.get(numberOfTrays - 1).getGasOutStream().getThermoSystem());
     gasOutStream.setCalculationIdentifier(id);
