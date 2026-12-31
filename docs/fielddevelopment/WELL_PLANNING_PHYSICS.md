@@ -134,6 +134,28 @@ Salt-in-MEG solubility, regeneration and kinetic inhibitors are not modelled.
 `InjectionWellHydraulics` integrates density along the tubing with NeqSim flashes (water with CPA, gas with SRK or
 GERG), applies a temperature profile, and reports the fracture margin with $\Delta\sigma = \alpha E \Delta T/(1-\nu)$
 (upper bound). `findOperatingPoint(whp)` finds the matrix-injectivity rate and caps it at the fracture pressure.
+
+```java
+SystemInterface co2 = new SystemPrEos(273.15 + 5.0, 60.0);
+co2.addComponent("CO2", 0.98);
+co2.addComponent("nitrogen", 0.02);
+co2.setMixingRule("classic");
+
+InjectionWellHydraulics injector = new InjectionWellHydraulics(co2).setMassFlowRate(30.0)
+    .setTubing(0.1571, 5.0e-5).setStraightWell(2000.0, 0.0, 20).setLinearTemperature(5.0, 23.0);
+InjectionWellHydraulics.Result traverse = injector.calculateFromWellhead(35.0);
+String answer = traverse.isFeasible() ? "Bottom hole: " + traverse.getBottomholePressureBara() + " bara"
+    : traverse.getInfeasibleReason();
+```
+
+**Check `isFeasible()` before you use a pressure**, for example in a lift table (`VFPINJ`). When friction uses up the
+pressure, as in this example, the tubing cannot carry the rate and there is no steady solution. The pressures below
+`getInfeasibleDepthM()` are then NaN. `calculateFromBottomhole` does the same when the pressure cannot lift the column
+to the wellhead. `findOperatingPoint` returns the highest rate that the tubing can carry when the reservoir could take
+more, and `isTubingLimited()` is then true. NeqSim up to 4.0.0-alpha.2 returns 0.5 bara in these cases, without a
+warning. The pressure drop from acceleration is not included, so do not trust a result where the gas velocity comes near
+the speed of sound.
+
 Hydrate and scale compatibility are screened with the existing flow-assurance and `WaterCompatibilityScreener` classes.
 
 ## Nodal analysis
