@@ -15,6 +15,7 @@ BINDINGS = (
 )
 JAVA_ROOTS = (
     "neqsim-process/src/main/java/neqsim/",
+    "neqsim-thermo/src/main/java/neqsim/",
     "neqsim-mcp-server/src/main/java/neqsim/",
 )
 FORCE_FILES = {

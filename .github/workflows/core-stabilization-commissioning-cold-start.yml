@@ -38,13 +38,15 @@ jobs:
           python-version: '3.13'
           enable-cache: true
           cache-dependency-glob: devtools/uv.lock
+      - name: Install thermodynamics module for process tests
+        run: ./mvnw -B -ntp -pl :neqsim-thermo -am install -DskipTests -Djacoco.skip=true -Dmaven.javadoc.skip=true
       - name: Compile the native model and focused condition
         run: |
-          ./mvnw -B -ntp -pl :neqsim-process -Dtest=SeparatorLevelConditionTest,SeparatorConservativeTransientEnergyIntegrationTest test
-          ./mvnw -B -ntp -pl :neqsim-process dependency:build-classpath -Dmdep.outputFile=target/stabilization-classpath.txt
+          ./mvnw -B -ntp -pl :neqsim-process -Dtest=SeparatorLevelConditionTest,SeparatorConservativeTransientEnergyIntegrationTest -Dsurefire.failIfNoSpecifiedTests=true test
+          ./mvnw -B -ntp -pl :neqsim-process dependency:build-classpath -Dmdep.outputFile="$RUNNER_TEMP/stabilization-classpath.txt"
       - name: Execute native V-101 cold-start qualification
         run: |
-          export NEQSIM_CLASSPATH="$PWD/neqsim-process/target/test-classes:$PWD/neqsim-process/target/classes:$(cat neqsim-process/target/stabilization-classpath.txt)"
+          export NEQSIM_CLASSPATH="$PWD/neqsim-process/target/test-classes:$PWD/neqsim-process/target/classes:$PWD/neqsim-thermo/target/test-classes:$PWD/neqsim-thermo/target/classes:$(cat "$RUNNER_TEMP/stabilization-classpath.txt")"
           mkdir -p target/stabilization-commissioning
           uv run --project devtools --locked python examples/stabilization-commissioning/cold_start.py             > target/stabilization-commissioning/cold-start-console.json
       - name: Retain procedure, trace and numerical evidence

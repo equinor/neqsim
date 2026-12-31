@@ -34,7 +34,7 @@ of *no entrainment* or *manually specified* `setEntrainment(...)`.
 
 
 ```python
-# --- NeqSim workspace setup (loads Java classes from target/classes) ---
+# --- NeqSim workspace setup (loads Java classes from the workspace modules) ---
 import os
 import sys
 from pathlib import Path

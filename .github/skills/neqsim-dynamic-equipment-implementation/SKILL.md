@@ -1,7 +1,7 @@
 ---
 name: neqsim-dynamic-equipment-implementation
 description: "Implement and test NeqSim process-equipment runTransient support. USE WHEN: adding dynamic simulation behavior to any ProcessEquipmentInterface class, including inventory volume, pressure/level/temperature state, controller response, and JUnit regression tests for transient timesteps."
-last_verified: "2026-12-19"
+last_verified: "2026-12-30"
 ---
 
 # Dynamic Equipment Implementation
@@ -167,7 +167,7 @@ and do not add stationary-wall friction dissipation as an external energy source
 Independent experimental comparisons must retain source-cell provenance, source-definition
 ambiguities, missing predictions and predeclared tolerances. A prescribed-flow marker experiment
 tests a closure; label an actual time-marching pipe comparison separately. Coordinate source
-freezes across agents before builds because desktop background compilers can modify target/classes.
+freezes across agents before builds because desktop background compilers can modify module class outputs.
 Test initially volume-exact alternating pressure and velocity modes before claiming convective-CFL
 stability of a collocated pressure correction. Include pressure-correction face transfers in
 component/thermal transport after acceptance; global energy conservation alone does not establish

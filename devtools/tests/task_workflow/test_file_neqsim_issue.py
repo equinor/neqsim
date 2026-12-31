@@ -194,7 +194,7 @@ def test_record_issue_url_updates_results_json(tmp_path):
 def test_changed_java_files_filters_to_neqsim_java(monkeypatch):
     porcelain = "\n".join(
         [
-            " M neqsim-process/src/main/java/neqsim/thermo/Foo.java",
+            " M neqsim-thermo/src/main/java/neqsim/thermo/Foo.java",
             "?? neqsim-process/src/test/java/neqsim/thermo/FooTest.java",
             " M README.md",
             " M neqsim-process/src/main/resources/data.csv",
@@ -203,7 +203,7 @@ def test_changed_java_files_filters_to_neqsim_java(monkeypatch):
     monkeypatch.setattr(fni, "run_command", lambda cmd, cwd=None: (0, porcelain, ""))
     files = fni.changed_java_files("/repo")
     assert files == [
-        "neqsim-process/src/main/java/neqsim/thermo/Foo.java",
+        "neqsim-thermo/src/main/java/neqsim/thermo/Foo.java",
         "neqsim-process/src/test/java/neqsim/thermo/FooTest.java",
     ]
 

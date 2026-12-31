@@ -249,7 +249,7 @@ Complete worked examples from real projects:
 
 See also:
 - [Documentation Examples](../docs/examples/) - Documentation-embedded examples
-- [Test Examples](https://github.com/equinor/neqsim/tree/master/src/test/java/neqsim/) - Unit test examples
+- [Test Examples](https://github.com/equinor/neqsim/tree/master/neqsim-process/src/test/java/neqsim/) - Unit test examples
 ```
 
 ---

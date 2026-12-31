@@ -69,7 +69,7 @@ jobs:
       - name: Install optional native bridge
         run: python -m pip install cantera==3.2.0 jpype1
       - name: Compile workspace classes and resolve runtime classpath
-        run: mvn -B -ntp -pl :neqsim-process -DskipTests compile dependency:build-classpath -Dmdep.outputFile=target/combustion-classpath.txt
+        run: ./mvnw -B -ntp -pl :neqsim-process -am -DskipTests compile dependency:build-classpath -Dmdep.outputFile="$RUNNER_TEMP/combustion-classpath.txt"
       - name: Check native seven and five burner projection without relaxing tolerances
         run: |
           python - <<'PY'
@@ -80,9 +80,11 @@ jobs:
           import json
           from multi_burner_fired_heater import build_case, initialize_runtime, run_demonstration
           from cantera_backend import CanteraBackend, DEFAULT_COMPONENT_TO_SPECIES
-          build = Path("neqsim-process/target")
-          classpath = [str((build / "classes").resolve())]
-          classpath.extend((build / "combustion-classpath.txt").read_text().strip().split(os.pathsep))
+          classpath = [
+              str(Path("neqsim-process/target/classes").resolve()),
+              str(Path("neqsim-thermo/target/classes").resolve()),
+          ]
+          classpath.extend(Path(os.environ["RUNNER_TEMP"], "combustion-classpath.txt").read_text().strip().split(os.pathsep))
           java_class = initialize_runtime(".", classpath)
           # Compare the historical mapping using the same compiled Java boundary.
           legacy_mapping = dict(DEFAULT_COMPONENT_TO_SPECIES)

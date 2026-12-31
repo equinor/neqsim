@@ -66,7 +66,7 @@ hooks being installed:
 ```
 
 - Formatter profile: Eclipse `.config/neqsim_formatter.xml` (configured in `pom.xml`),
-  applied to `neqsim-process/src/main/java` and `neqsim-process/src/test/java`.
+  applied to each module's `src/main/java` and `src/test/java`.
 - CI runs `./mvnw spotless:check` and **fails the build on any unformatted file**.
 - NEVER bypass the gate with `git commit --no-verify`.
 - Run `spotless:apply`, then `git add` the reformatted files, then commit.
@@ -311,7 +311,7 @@ Regenerate it whenever documents are added and before finalizing the task.
 
    **Step 2 — Analysis & Evaluation**
    - Create a Jupyter notebook in `step2_analysis/` using NeqSim
-  - Use the devtools setup cell (see below) so workspace Java classes load from `target/classes`
+  - Use the devtools setup cell (see below) so workspace Java classes load from `neqsim-process/target/classes` and `neqsim-thermo/target/classes`
    - Run all cells, validate results against acceptance criteria
    - **MANDATORY: Include detailed results table** with all key outputs and units
    - **MANDATORY: Include at least 2-3 matplotlib figures** (profiles, sensitivities, comparisons) with axis labels, units, titles, legends, and grids
@@ -412,8 +412,9 @@ Regenerate it whenever documents are added and before finalizing the task.
    a NeqSim class / agent / skill should have handled, record the gap and its
    impact. Fix it when appropriate to the task and authorized scope; otherwise
    document the limitation and follow-up. When implementing:
-   - missing calculation -> Java in `neqsim-process/src/main/java/neqsim/` + JUnit test, `mvnw
-     spotless:apply`, then a PR to `equinor/neqsim` when authorized;
+   - missing calculation -> Java in the owning module (`neqsim-thermo/src/main/java/neqsim/`
+     for thermodynamics or `neqsim-process/src/main/java/neqsim/` for process) + JUnit test in that module,
+     `mvnw spotless:apply`, then a PR to `equinor/neqsim` when authorized;
    - wrong or missing API recipe, gotcha, hand-off -> edit the `SKILL.md` /
      `*.agent.md` (community vs enterprise repo as appropriate);
    - a useful new multi-skill or multi-agent pipeline -> record it as a
@@ -478,7 +479,7 @@ Regenerate it whenever documents are added and before finalizing the task.
 #### Devtools notebook cell (use in every task notebook)
 
 Task notebooks and runner workflows must use `neqsim_dev_setup.py` so Java
-classes come from the workspace (`target/classes`) instead of the installed
+classes come from the workspace module outputs instead of the installed
 Python `neqsim` package. This makes new Java classes available without copying
 a packaged JAR into `site-packages/neqsim/lib/`.
 
@@ -1423,8 +1424,10 @@ ImpurityMonitor = ns.JClass("neqsim.process.measurementdevice.ImpurityMonitor")
 
 | Path | Purpose |
 | --- | --- |
-| `neqsim-process/src/main/java/neqsim/` | Main source (thermo, process, pvt, standards) |
-| `neqsim-process/src/test/java/neqsim/` | JUnit 5 tests (mirrors src structure) |
+| `neqsim-thermo/src/main/java/neqsim/` | Thermodynamics, flash operations, physical properties, chemistry, and selected standards |
+| `neqsim-thermo/src/test/java/neqsim/` | Thermodynamics module tests |
+| `neqsim-process/src/main/java/neqsim/` | Process, fluid mechanics, PVT simulations, and remaining core code |
+| `neqsim-process/src/test/java/neqsim/` | Process and cross-module JUnit 5 tests |
 | `neqsim-process/src/main/java/neqsim/process/equipment/` | ProcessEquipmentInterface, MultiPortEquipment, stream introspection |
 | `neqsim-process/src/main/java/neqsim/process/processmodel/` | ProcessSystem, ProcessConnection, ProcessElementInterface, JsonProcessBuilder, SimulationResult |
 | `neqsim-process/src/main/java/neqsim/process/automation/` | ProcessAutomation (string-addressable variable API), AutomationDiagnostics (fuzzy matching, auto-correction, physical validation, learning), SimulationVariable (INPUT/OUTPUT descriptor) |
@@ -1474,7 +1477,7 @@ ImpurityMonitor = ns.JClass("neqsim.process.measurementdevice.ImpurityMonitor")
 | `docs/fielddevelopment/` | Field development documentation |
 | `neqsim-process/src/main/java/neqsim/process/equipment/heatexchanger/heatintegration/` | Pinch analysis (PinchAnalysis, HeatStream) for heat integration |
 | `neqsim-process/src/main/java/neqsim/process/equipment/powergeneration/` | Power generation (GasTurbine, SteamTurbine, HRSG, CombinedCycleSystem) |
-| `neqsim-process/src/main/java/neqsim/util/agentic/` | Agentic infrastructure (TaskResultValidator, SimulationQualityGate, AgentSession). `AgentBenchmarkSuite` declares reference problems and `AgentBenchmarkRunner` executes them against NeqSim; `AgentBenchmarkRunnerTest` is the CI accuracy gate (`agent_benchmark` job in `core-run-build-test-and-javadoc.yml`) and writes `target/agent_benchmark_summary.txt` for the job summary. Reference values are sourced from CoolProp HEOS via `devtools/source_benchmark_references.py` — regenerate them there rather than editing numbers by hand. Only problems whose reference source is **not** prefixed `UNVERIFIED` are asserted on; the two still unverified are underdetermined (no declared flow rate / vessel volume) and stay visible in the summary. |
+| `neqsim-mcp-server/src/main/java/neqsim/util/agentic/` | Agentic infrastructure (TaskResultValidator, SimulationQualityGate, AgentSession). `AgentBenchmarkSuite` declares reference problems and `AgentBenchmarkRunner` executes them against NeqSim; `AgentBenchmarkRunnerTest` is the CI accuracy gate (`agent_benchmark` job in `core-run-build-test-and-javadoc.yml`) and writes `target/agent_benchmark_summary.txt` for the job summary. Reference values are sourced from CoolProp HEOS via `devtools/source_benchmark_references.py` — regenerate them there rather than editing numbers by hand. Only problems whose reference source is **not** prefixed `UNVERIFIED` are asserted on; the two still unverified are underdetermined (no declared flow rate / vessel volume) and stay visible in the summary. |
 | `.github/agents/reaction-engineering.agent.md` | Reaction engineering systems design |
 | `.github/agents/control-system.agent.md` | Control system and instrumentation design |
 | `.github/agents/emissions-environmental.agent.md` | Emissions calculation and environmental compliance |
@@ -1754,7 +1757,7 @@ When writing documentation that includes Java or Python code examples:
 
 ---
 
-- **Mission Focus**: NeqSim is a Java toolkit for thermodynamics and process simulation; changes usually affect physical property models (`neqsim-process/src/main/java/neqsim/thermo`) or process equipment (`neqsim-process/src/main/java/neqsim/process`).
+- **Mission Focus**: NeqSim is a Java toolkit for thermodynamics and process simulation; changes usually affect physical property models (`neqsim-thermo/src/main/java/neqsim/thermo`) or process equipment (`neqsim-process/src/main/java/neqsim/process`).
 - **Calculation routing:** Prefer a suitable curated `mcp_neqsim_*` tool for a single calculation, or consider `runCapability` (`search` → `inspectApi` → invoke). Reproducible Python or Java is also appropriate when it better fits the request, especially when testing checkout behavior against a different MCP version. State the calculation source and version. If NeqSim itself lacks the capability, implement it in Java (+ tests) rather than working around the gap in Python. See `neqsim-api-patterns` skill § "MCP server vs. Python/Java API".
 - **Architecture Overview**: Packages map to the seven base modules in docs/modules.md; keep new code within the existing package boundaries so thermodynamic, property, and process layers stay decoupled.
 - **Property Initialization After Flash (CRITICAL)**: After any flash calculation (`TPflash`, `PHflash`, `PSflash`, etc.), you MUST call `fluid.initProperties()` before reading physical/transport properties. `init(3)` alone does NOT initialize transport properties (viscosity, thermal conductivity). Use `fluid.initProperties()` which calls both `init(2)` + `initPhysicalProperties()`. Without this, `getViscosity()`, `getThermalConductivity()`, and `getDensity()` may return **zero**.
@@ -1786,7 +1789,7 @@ When writing documentation that includes Java or Python code examples:
 - **Capacity / throughput / quality / batch helpers on `ProcessAutomation` (both `ProcessSystem` and `ProcessModel`)**: string-addressable, never-throwing, schema-versioned JSON helpers that close the loop for maximise-production studies. **`enableCapacityConstraints()`** enables capacity constraints on **every** `CapacityConstrainedEquipment` (separators, pumps, valves, pipelines, heaters/coolers, heat exchangers, manifolds) so any type can bind as the bottleneck — it recreates compressor constraints via `reinitializeCapacityConstraints()` (surge/speed stay disabled when chartless, power stays enabled) rather than the blind `enableAllConstraints()`, and adds the separator Souders-Brown gas-load constraint; set each type's design basis first. **`findMaxThroughputJson(feedAddresses, min, max, unit, utilizationLimit)`** enables the constraints then bisects the *total* feed rate (feeds scaled proportionally) until the first unit reaches `utilizationLimit`, leaving the model at the feasible max and returning `{maxRate, feasibleAtMin, bindingUnit, bindingConstraint, bindingUtilizationPercent}`. **`getProductQualityJson(address[, refTempC])`** returns export-oil RVP/TVP (`Standard_ASTM_D6377`) and gas `cricondenbar_bara`/`cricondentherm_K` (`calcPTphaseEnvelope`) on a cloned fluid (never throws; `rvpError`/`envelopeError` on failure) — the spec side of a maximise-throughput-subject-to-RVP/cricondenbar search. **Routing / feed-scale decision variables**: feed `flowRate` is a writable INPUT; splitters expose one bounded `splitFactor_i` (0–1) INPUT per outlet in `getAdjustableParameters()` (read = current fraction; write = branch weight, renormalised to sum 1) so `AgenticProcessOptimizer.useAdjustableParameters()` picks them up automatically. **`evaluateBatchJson(candidates, unit, readbacks, maxParallel)`** scores a list of setpoint maps in one call — for a `ProcessSystem` with `maxParallel>1` each candidate runs on an independent `ProcessSystem.copy()` on its own thread (genuinely parallel, **live model untouched**), for a `ProcessModel` (no `copy()`) or `maxParallel==1` it runs sequentially; each result carries the full `evaluate` payload (incl. `converged`/`iterations`/`maxError`/`failedUnitName`/`failedUnitError`) + `index`, root reports `parallel`/`feasibleCount`/`firstFeasibleIndex`. **Production + emissions**: compose decision space (bounded setpoints + splitter routing + bounded feed scale) + feasibility (`enableCapacityConstraints` + snapshot) + a reward `production − λ·Σ(compressor power)` (compression power = CO2 proxy) via `setObjectiveFunction`, or `ProductionOptimizer.optimizePareto` `[MAX production, MIN Σ power]`.
 - **Self-Healing Automation (PREFERRED for agents)**: Use `getVariableValueSafe()` and `setVariableValueSafe()` instead of direct get/set. These return JSON with the value on success, or diagnostics with suggestions, auto-corrections, and remediation hints on failure. Unit names are only corrected for case and spaces, and a write never uses a guessed name. Access `auto.getDiagnostics()` for name suggestions (`findClosestNames()`), physical bounds validation (`validatePhysicalBounds()`), and operation tracking (`getLearningReport()`). The `AutomationDiagnostics` class learns from past failures - corrections are cached and reused automatically.
 - **Lifecycle State (Save/Restore/Compare)**: Use `ProcessSystemState.fromProcessSystem(process)` and `ProcessModelState.fromProcessModel(plant)` to create portable JSON snapshots. Save with `state.saveToFile("model.json")`, load with `ProcessSystemState.loadFromFile("model.json")`, validate with `state.validate()`. Compare versions with `ProcessModelState.compare(v1, v2)` returning a `ModelDiff` (modified parameters, added/removed equipment). Use `toCompressedBytes()`/`fromCompressedBytes()` for network transfer. All state classes live in `neqsim.process.processmodel.lifecycle`.
-- **Data & Resources**: Component metadata lives under `neqsim-process/src/main/resources`; the MCP component search reads the names from `data/COMP.csv`, so a new row there is found without a second list.
+- **Data & Resources**: Component metadata lives under `neqsim-thermo/src/main/resources`; the MCP component search reads the names from `data/COMP.csv`, so a new row there is found without a second list.
 - **Logging & Diagnostics (MANDATORY)**: log4j2 powers runtime logging, and all Java logging/output must use a logger (`org.apache.logging.log4j.Logger`). **NEVER** introduce `System.out.println` or `System.err.println` in Java code (including tests, examples, and generated snippets). Use parameterized logger calls such as `logger.info("message {}", value)`.
 - **Build & Test Workflow**: Use JDK 21 or newer and `./mvnw install` for a full build (Windows: `mvnw.cmd install`); run the entire suite with `./mvnw test` and checkstyle/spotbugs/pmd with `./mvnw validate checkstyle:check spotbugs:check pmd:check`.
 - **Python Runtime (MANDATORY)**: Use the Python interpreter explicitly selected by the user, the session hook or the parent workflow. If none was selected, use `NEQSIM_PYTHON` when set, otherwise the interpreter that already has `neqsim` and the task toolkit installed (`neqsim doctor` reports it); never hard-code a machine-specific path. In agent command examples, `<python-executable>` means that resolved absolute path. Child processes must reuse the same executable or `sys.executable`. Do not open interpreter selection, invoke bare `python`/`py`/`pip`/`pytest`, create or activate per-agent environments, reinstall or reconfigure the shared environment, or silently fall back to another interpreter. Report an unavailable executable or missing package as a blocker before changing runtimes.

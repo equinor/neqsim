@@ -4,16 +4,63 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** The inventory classifies coverage debt, never interprets untested classes as supported models. */
 class ModelSpecInventoryTest {
+  /**
+   * Prefers the original directory classpath even when a module output directory exists.
+   *
+   * @param projectRoot the temporary project root
+   * @throws IOException if fixture paths cannot be created
+   */
+  @Test
+  void directoryCodeSourceTakesPrecedence(@TempDir Path projectRoot) throws IOException {
+    Path codeSource = Files.createDirectory(projectRoot.resolve("classpath"));
+    Files.createDirectories(projectRoot.resolve("neqsim-thermo").resolve("target").resolve("classes"));
+
+    assertEquals(codeSource, ModelSpecInventory.compiledClasses(codeSource, projectRoot));
+  }
+
+  /**
+   * Uses the reactor output when the thermodynamic API is loaded from its installed dependency.
+   *
+   * @param projectRoot the temporary project root
+   * @throws IOException if fixture paths cannot be created
+   */
+  @Test
+  void jarDependencyUsesThermodynamicsModuleClasses(@TempDir Path projectRoot) throws IOException {
+    Path jar = projectRoot.resolve("neqsim-thermo-3.32.0.jar");
+    Files.createFile(jar);
+    Path moduleClasses = projectRoot.resolve("neqsim-thermo").resolve("target").resolve("classes");
+    Files.createDirectories(moduleClasses);
+
+    assertEquals(moduleClasses, ModelSpecInventory.compiledClasses(jar, projectRoot));
+  }
+
+  /**
+   * Fails closed when neither the dependency source nor the module output is compiled classes.
+   *
+   * @param projectRoot the temporary project root
+   * @throws IOException if the fixture jar cannot be created
+   */
+  @Test
+  void jarDependencyWithoutModuleClassesFails(@TempDir Path projectRoot) throws IOException {
+    Path jar = projectRoot.resolve("neqsim-thermo-3.32.0.jar");
+    Files.createFile(jar);
+
+    assertThrows(IllegalArgumentException.class, () -> ModelSpecInventory.compiledClasses(jar, projectRoot));
+  }
+
   @Test
   void everyConcreteSystemAndPhaseHasAnExplicitClassification() throws Exception {
     List<ModelSpecInventory.Entry> entries = ModelSpecInventory.load();

@@ -87,6 +87,8 @@ def code_identity():
         ROOT / "neqsim-mcp-server/src/main/resources",
         ROOT / "neqsim-process/target/classes",
         ROOT / "neqsim-process/src/main/resources",
+        ROOT / "neqsim-thermo/target/classes",
+        ROOT / "neqsim-thermo/src/main/resources",
     ):
         if directory.exists():
             for path in sorted(directory.rglob("*")):

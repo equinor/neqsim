@@ -44,7 +44,7 @@ Given a research plan and literature review, you:
 | `RachfordRice` | Phase-split beta solver |
 | `Flash` | Base class with shared parameters |
 
-All in: `neqsim-process/src/main/java/neqsim/thermodynamicoperations/flashops/`
+All in: `neqsim-thermo/src/main/java/neqsim/thermodynamicoperations/flashops/`
 
 Use `ThermodynamicOperations.TPflash()` for application calculations. The legacy
 `SysNewtonRhapsonTPflashNew` and current `SysNewtonRhapsonTPflash` use different

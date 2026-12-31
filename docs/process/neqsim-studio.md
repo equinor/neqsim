@@ -33,7 +33,7 @@ The package lives at `devtools/neqsim_studio/`.
 ## Setup
 
 Studio reuses the standard NeqSim dev setup so your **workspace** Java classes
-(from `target/classes`) are loaded — no packaged JAR copy required.
+from the `neqsim-process` and `neqsim-thermo` modules are loaded — no packaged JAR copy required.
 
 ```python
 import sys

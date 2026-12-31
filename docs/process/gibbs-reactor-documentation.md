@@ -574,7 +574,7 @@ The two-stage pathway uses the RT-corrected Jacobian (now always enabled) on bot
 
 ### 5.1 Data Source
 
-The reactor reads species thermodynamic data from `GibbsReactDatabase.csv` in `neqsim-process/src/main/resources/data/`. Each entry provides:
+The reactor reads species thermodynamic data from `GibbsReactDatabase.csv` in `neqsim-thermo/src/main/resources/data/`. Each entry provides:
 
 - Gibbs energy of formation $G_f^{\circ}(T)$ via polynomial coefficients
 - Enthalpy of formation $H_f^{\circ}(T)$ via polynomial coefficients

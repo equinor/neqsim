@@ -39,6 +39,22 @@ class NeqSimVersionTest {
   }
 
   /**
+   * Resolves the version from a standalone thermodynamics JAR.
+   *
+   * @throws IOException if the test JAR cannot be written
+   */
+  @Test
+  void readsThermoMetadata() throws IOException {
+    Path jar = tempDir.resolve("thermo-version.jar");
+    try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar))) {
+      writeVersion(out, "neqsim-thermo", "3.32.0");
+    }
+    try (URLClassLoader loader = new URLClassLoader(new URL[] {jar.toUri().toURL()}, null)) {
+      assertEquals("3.32.0", NeqSimVersion.readMavenVersion(loader));
+    }
+  }
+
+  /**
    * Resolves the version from a thin core JAR.
    *
    * @throws IOException if the test JAR cannot be written

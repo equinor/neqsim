@@ -48,6 +48,31 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         for correlation in set(evidence.REFERENCE_CORRELATIONS_BY_OUTPUT.values()):
             self.write(correlation, "// Frozen primary-source reference correlation.\n")
 
+    def test_source_roots_match_the_thermo_split_layout(self):
+        checkout_root = Path(evidence.__file__).resolve().parents[1]
+        self.assertTrue(
+            (
+                checkout_root
+                / evidence.SOURCE_DIR
+                / "MethaneWaterCpaTemperatureAssessmentTest.java"
+            ).is_file()
+        )
+        self.assertTrue(
+            (
+                checkout_root
+                / evidence.FIXTURE_DIR
+                / "neutral_gas_brine_qualification.md"
+            ).is_file()
+        )
+        self.assertTrue(
+            (
+                checkout_root
+                / evidence.REFERENCE_CORRELATIONS_BY_OUTPUT[
+                    "methane-water-cpa-temperature-calibration.csv"
+                ]
+            ).is_file()
+        )
+
     def write(self, path, text):
         path = self.root / path
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -223,7 +248,10 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
     def test_neutral_gas_outputs_preserve_every_source_and_summary(self):
         producer = evidence.NEUTRAL_GAS_PRODUCER
         expected = {
-            "neutral-gas-h2-elegancy2019.csv": (9, "h2_nacl_solubility_elegancy2019.csv"),
+            "neutral-gas-h2-elegancy2019.csv": (
+                9,
+                "h2_nacl_solubility_elegancy2019.csv",
+            ),
             "neutral-gas-h2-elegancy2019-summary.csv": (
                 1,
                 "h2_nacl_solubility_elegancy2019.csv",
@@ -308,9 +336,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         self.assertTrue(manifest["selected_evidence_complete"])
         self.assertEqual(manifest["qualification"], "not_assessed")
         selected = {
-            item["output"]: item
-            for item in manifest["assessments"]
-            if item["selected"]
+            item["output"]: item for item in manifest["assessments"] if item["selected"]
         }
         self.assertEqual(set(selected), set(expected))
         provenance = evidence.PROVENANCE_BY_PRODUCER[producer]
@@ -361,9 +387,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
                 self.csv(filename=filename, rows=rows)
         correlation = next(iter(evidence.REFERENCE_CORRELATIONS_BY_OUTPUT.values()))
         (self.root / correlation).unlink()
-        selected_producers = {
-            evidence.PACKAGE + producer for producer in producers
-        }
+        selected_producers = {evidence.PACKAGE + producer for producer in producers}
         manifest, errors = self.collect(selected_producers)
         self.assertEqual(len(errors), 4)
         self.assertTrue(all("Not a regular evidence file" in error for error in errors))
@@ -407,7 +431,9 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         )
         self.assertFalse(absent["output_present"])
 
-    def test_methane_water_temperature_outputs_keep_calibration_and_holdout_separate(self):
+    def test_methane_water_temperature_outputs_keep_calibration_and_holdout_separate(
+        self,
+    ):
         producer = evidence.METHANE_WATER_TEMPERATURE_PRODUCER
         expected = {
             "methane-water-cpa-temperature-calibration.csv": (14, None),
@@ -437,9 +463,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertTrue(manifest["selected_evidence_complete"])
         selected = {
-            item["output"]: item
-            for item in manifest["assessments"]
-            if item["selected"]
+            item["output"]: item for item in manifest["assessments"] if item["selected"]
         }
         self.assertEqual(set(selected), set(expected))
         provenance = evidence.PROVENANCE_BY_PRODUCER[producer]
@@ -498,20 +522,22 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         originals = {}
         for filename, (count, _, role) in expected.items():
             if filename.endswith("-summary.csv"):
-                data = "point_count,qualification_status\r\n1,EXPERIMENTAL_CANDIDATE\r\n"
+                data = (
+                    "point_count,qualification_status\r\n1,EXPERIMENTAL_CANDIDATE\r\n"
+                )
             else:
                 source_role = "qualification_reference" if role == "FIT_CONTROL" else ""
                 data = "source_role,candidate_role,qualification_status\r\n"
                 data += f"{source_role},{role},EXPERIMENTAL_CANDIDATE\r\n" * count
-            originals[filename] = self.write("target/" + filename, data).read_bytes()
+            originals[filename] = self.write(
+                "target/" + filename, data
+            ).read_bytes()
         manifest, errors = self.collect({evidence.PACKAGE + producer})
         self.assertEqual(errors, [])
         self.assertTrue(manifest["selected_evidence_complete"])
         self.assertEqual(manifest["qualification"], "not_assessed")
         selected = {
-            item["output"]: item
-            for item in manifest["assessments"]
-            if item["selected"]
+            item["output"]: item for item in manifest["assessments"] if item["selected"]
         }
         self.assertEqual(set(selected), set(expected))
         provenance = evidence.PROVENANCE_BY_PRODUCER[producer]
@@ -1219,10 +1245,53 @@ class EvidenceWorkflowContractTest(unittest.TestCase):
         self.assertCountEqual(
             by_name["Retain slow-test reports"]["with"]["path"].splitlines(),
             [
+                "neqsim-thermo/target/surefire-reports/",
                 "neqsim-process/target/surefire-reports/",
                 "neqsim-mcp-server/target/surefire-reports/",
             ],
         )
+
+    @unittest.skipUnless(shutil.which("bash"), "Bash is required for workflow tests")
+    def test_slow_shards_discover_tests_from_each_module(self):
+        steps = self.workflow["jobs"]["test_java_slow"]["steps"]
+        run = next(
+            step["run"]
+            for step in steps
+            if step.get("name") == "Run slow-test shard without JaCoCo"
+        )
+        discovery = run[: run.index("test_pattern=")].replace(
+            "mapfile -t slow_files < <(",
+            'slow_files=()\nwhile IFS= read -r file; do slow_files+=("$file"); done < <(',
+        )
+        expected = set()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for module in ("neqsim-thermo", "neqsim-process", "neqsim-mcp-server"):
+                name = module.replace("-", "_") + "Test"
+                path = root / module / "src/test/java/neqsim" / (name + ".java")
+                path.parent.mkdir(parents=True)
+                path.write_text('@Tag("slow")\n')
+                expected.add("neqsim." + name)
+
+            selected = []
+            for shard in range(2):
+                subprocess.run(
+                    ["bash", "-c", discovery],
+                    cwd=root,
+                    env=dict(
+                        os.environ,
+                        SHARD_INDEX=str(shard),
+                        SHARD_COUNT="2",
+                        RUNNER_TEMP=tmp,
+                    ),
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+                selected.extend(
+                    (root / "slow-selected-tests.txt").read_text().splitlines()
+                )
+            self.assertCountEqual(selected, expected)
 
     def test_changes_trigger_full_existing_matrix_and_keep_required_gate(self):
         steps = self.workflow["jobs"]["changes"]["steps"]

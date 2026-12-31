@@ -168,7 +168,7 @@ To repeat a case from the repository root on Linux or macOS, compile the driver 
 
 ```sh
 ./mvnw -q -DskipTests compile dependency:build-classpath -Dmdep.outputFile=target/hydrate-classpath
-cp_hydrate="target/classes:$(cat target/hydrate-classpath)"
+cp_hydrate="neqsim-process/target/classes:neqsim-thermo/target/classes:$(cat target/hydrate-classpath)"
 javac -cp "$cp_hydrate" -d target devtools/benchmarks/HydrateOnsetBenchmark.java
 java -Xms256m -Xmx512m -cp "target:$cp_hydrate" HydrateOnsetBenchmark 3 pressure current
 ```

@@ -9,8 +9,8 @@ GUIDE = ROOT / "docs/thermo/reactive_flash.md"
 REFERENCE_INDEX = ROOT / "docs/REFERENCE_MANUAL_INDEX.md"
 ELECTROLYTE_GUIDE = ROOT / "docs/thermo/ElectrolyteCPAModel.md"
 PITZER_GUIDE = ROOT / "docs/thermo/pitzer_parameter_provenance.md"
-SOURCE = ROOT / "neqsim-process/src/main/java/neqsim/thermo/system/ReactiveMegFlash.java"
-ACCEPTANCE_SOURCE = ROOT / "neqsim-process/src/main/java/neqsim/thermo/system/ReactiveFlashAcceptance.java"
+SOURCE = ROOT / "neqsim-thermo/src/main/java/neqsim/thermo/system/ReactiveMegFlash.java"
+ACCEPTANCE_SOURCE = ROOT / "neqsim-thermo/src/main/java/neqsim/thermo/system/ReactiveFlashAcceptance.java"
 REGRESSION = ROOT / "neqsim-process/src/test/java/neqsim/thermo/system/ReactiveMegFlashTest.java"
 
 

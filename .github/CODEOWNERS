@@ -8,9 +8,9 @@
 * @EvenSol
 
 # Thermodynamics and physical properties
-/neqsim-process/src/main/java/neqsim/thermo/ @EvenSol
-/neqsim-process/src/main/java/neqsim/thermodynamicoperations/ @EvenSol
-/neqsim-process/src/main/java/neqsim/physicalproperties/ @EvenSol
+/neqsim-thermo/src/main/java/neqsim/thermo/ @EvenSol
+/neqsim-thermo/src/main/java/neqsim/thermodynamicoperations/ @EvenSol
+/neqsim-thermo/src/main/java/neqsim/physicalproperties/ @EvenSol
 /neqsim-process/src/test/java/neqsim/thermo/ @EvenSol
 /neqsim-process/src/test/java/neqsim/thermodynamicoperations/ @EvenSol
 /neqsim-process/src/test/java/neqsim/physicalproperties/ @EvenSol
@@ -52,5 +52,5 @@
 
 # Java build and shared utilities
 /pom.xml @EvenSol @fannemel
-/neqsim-process/src/main/java/neqsim/util/ @EvenSol @fannemel
+/neqsim-thermo/src/main/java/neqsim/util/ @EvenSol @fannemel
 /neqsim-process/src/test/java/neqsim/util/ @EvenSol @fannemel

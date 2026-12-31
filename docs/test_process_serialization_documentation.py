@@ -17,7 +17,7 @@ PROCESS_SOURCE = (
 )
 XSTREAM_SOURCE = (
     ROOT
-    / "neqsim-process/src"
+    / "neqsim-thermo/src"
     / "main"
     / "java"
     / "neqsim"

@@ -244,14 +244,7 @@ def database_path():
     """
     here = os.path.dirname(os.path.abspath(__file__))
     return os.path.join(
-        here,
-        os.pardir,
-        "neqsim-process",
-        "src",
-        "main",
-        "resources",
-        "data",
-        "COMP.csv",
+        here, os.pardir, "neqsim-thermo", "src", "main", "resources", "data", "COMP.csv"
     )
 
 

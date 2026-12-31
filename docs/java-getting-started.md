@@ -242,13 +242,13 @@ use the wrapper-managed project configuration.
 
 | Path | Purpose |
 | --- | --- |
-| `neqsim-process/src/main/java/neqsim/thermo` | Thermodynamic systems, phases, components, and properties |
-| `neqsim-process/src/main/java/neqsim/thermodynamicoperations` | Flash and saturation operations |
+| `neqsim-thermo/src/main/java/neqsim/thermo` | Thermodynamic systems, phases, components, and properties |
+| `neqsim-thermo/src/main/java/neqsim/thermodynamicoperations` | Flash and saturation operations |
 | `neqsim-process/src/main/java/neqsim/process` | Streams, equipment, flowsheets, controls, and engineering utilities |
 | `neqsim-process/src/main/java/neqsim/pvtsimulation` | PVT laboratory-test simulations |
-| `neqsim-process/src/main/java/neqsim/standards` | Gas and oil quality calculations |
-| `neqsim-process/src/main/java/neqsim/chemicalreactions` | Reaction equilibrium and kinetics |
-| `neqsim-process/src/test/java/neqsim` | JUnit regression and documentation tests |
+| `neqsim-thermo/src/main/java/neqsim/standards` | Gas and oil quality calculations |
+| `neqsim-thermo/src/main/java/neqsim/chemicalreactions` | Reaction equilibrium and kinetics |
+| `neqsim-thermo/src/test/java/neqsim` and `neqsim-process/src/test/java/neqsim` | Thermodynamics and process JUnit regression tests |
 | `docs` | Published guides, contracts, and examples |
 
 ## Next steps

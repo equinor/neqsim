@@ -9,7 +9,8 @@ ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "thermo" / "phase" / "README.md"
 PHASE_INTERFACE = (
     ROOT
-    / "neqsim-process/src"
+    / "neqsim-thermo"
+    / "src"
     / "main"
     / "java"
     / "neqsim"
@@ -18,11 +19,20 @@ PHASE_INTERFACE = (
     / "PhaseInterface.java"
 )
 PHASE_TYPE = (
-    ROOT / "neqsim-process/src" / "main" / "java" / "neqsim" / "thermo" / "phase" / "PhaseType.java"
+    ROOT
+    / "neqsim-thermo"
+    / "src"
+    / "main"
+    / "java"
+    / "neqsim"
+    / "thermo"
+    / "phase"
+    / "PhaseType.java"
 )
 SYSTEM_INTERFACE = (
     ROOT
-    / "neqsim-process/src"
+    / "neqsim-thermo"
+    / "src"
     / "main"
     / "java"
     / "neqsim"
@@ -32,7 +42,8 @@ SYSTEM_INTERFACE = (
 )
 THERMODYNAMIC_OPERATIONS = (
     ROOT
-    / "neqsim-process/src"
+    / "neqsim-thermo"
+    / "src"
     / "main"
     / "java"
     / "neqsim"

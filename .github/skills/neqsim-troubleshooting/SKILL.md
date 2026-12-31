@@ -1,7 +1,7 @@
 ---
 name: neqsim-troubleshooting
 description: "Troubleshoot oil and gas process operating problems and NeqSim simulation failures. Route measured plant disturbances to the root-cause agent. USE WHEN: a simulation fails to converge, produces unexpected results, throws exceptions, or gives zero/NaN values. Covers flash non-convergence, recycle divergence, equipment errors, phase identification issues, and numerical problems."
-last_verified: "2026-12-29"
+last_verified: "2026-12-30"
 ---
 
 # NeqSim Troubleshooting Playbook
@@ -37,7 +37,7 @@ plant symptom, record which independent measurement could test its proposed caus
 | 4 | Add `fluid.init(0); fluid.init(1);` before flash to force re-initialization | Clears stale internal state from prior calculations |
 | 5 | Slightly perturb T or P (1 K or 0.1 bar) and re-flash | Exact phase boundary conditions can trap the solver |
 | 6 | For mixtures with water + hydrocarbons, use CPA: `SystemSrkCPAstatoil` with mixing rule `10` | SRK/PR cannot model hydrogen bonding — water phase behavior is wrong |
-| 7 | Check component names against `neqsim-process/src/main/resources/data/COMP.csv` | Misspelled component names silently fail or load wrong parameters |
+| 7 | Check component names against `neqsim-thermo/src/main/resources/data/COMP.csv` | Misspelled component names silently fail or load wrong parameters |
 
 ### A small update leaves a non-equilibrium two-phase split
 
@@ -583,7 +583,7 @@ classpath".
 **Related symptom — version skew, not a missing class:** `has no attribute 'X'`
 for a class that exists under `neqsim-process/src/main/java/` means the released JAR predates
 `<revision>` in `pom.xml`. Point the run at workspace classes instead:
-`NEQSIM_TEST_CLASSPATH=target/classes` plus dependencies, or use the
+`NEQSIM_TEST_CLASSPATH=neqsim-process/target/classes:neqsim-thermo/target/classes` plus dependencies, or use the
 `devtools/neqsim_dev_setup.py` bootstrap.
 
 `neqsim doctor` reports an old packaged JAR as "NeqSim JAR up to date": it

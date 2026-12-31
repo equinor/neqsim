@@ -262,7 +262,7 @@ separate from the reservoir pressure calibration and held-out pressure.
 
 Run that test with `NEQSIM_TEST_RESERVOIR_JAVA=1` after compiling the selected
 workspace and its Maven dependency classpath. It asserts that the loaded
-history class comes from that workspace's `target/classes`. The Python
+history class comes from that workspace's process-module classes. The Python
 workflow compiles and executes this gate explicitly. Ordinary hermetic
 source-audit tests leave it disabled. Run the opt-in suite in its own Python
 process: its fixture owns the JVM and shuts it down before pytest restores

@@ -69,7 +69,7 @@ nbdist/
 
 # End of https://www.gitignore.io/api/java,maven,netbeans
 /bin/
-neqsim-process/src/main/java/neqsim/util/database/NeqSimDataBase2.java
+neqsim-thermo/src/main/java/neqsim/util/database/NeqSimDataBase2.java
 exportJacoco/
 
 neqsim.iml

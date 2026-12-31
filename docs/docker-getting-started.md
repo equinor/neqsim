@@ -207,7 +207,7 @@ python3 -c "import sys; sys.path.insert(0,'devtools'); \
 
 Inside the container, Python talks to the compiled Java classes through
 [jpype](https://jpype.readthedocs.io/). The `devtools/neqsim_dev_setup.py` helper
-starts the JVM, puts `target/classes` on the classpath, and exposes the NeqSim
+starts the JVM, puts the `neqsim-process` and `neqsim-thermo` module classes on the classpath, and exposes the NeqSim
 classes via a single namespace object (`ns`).
 
 Create a script — for example `flash.py`:
@@ -218,7 +218,7 @@ sys.path.insert(0, "/workspaces/neqsim/devtools")
 
 from neqsim_dev_setup import neqsim_init, neqsim_classes
 
-# Start the JVM and load NeqSim from the freshly built target/classes
+# Start the JVM and load NeqSim from the freshly built module classes
 ns = neqsim_init(project_root="/workspaces/neqsim", recompile=False, verbose=True)
 ns = neqsim_classes(ns)
 
@@ -244,7 +244,7 @@ Run it inside the container:
 python3 flash.py
 ```
 
-> **Why `neqsim_dev_setup`?** It loads NeqSim from the workspace `target/classes`
+> **Why `neqsim_dev_setup`?** It loads NeqSim from the workspace module classes
 > instead of an installed `neqsim` PyPI package, so any Java change you compile is
 > picked up immediately. Use `recompile=True` to have it run `./mvnw compile` for you
 > before starting the JVM.
@@ -318,7 +318,7 @@ finishes you can run Java tests, Python scripts, and notebooks directly in the e
 | Build is very slow the first time | Base image download + Maven cache warm-up | Subsequent builds reuse cached layers |
 | `ModuleNotFoundError: neqsim_dev_setup` | `devtools/` not on `sys.path` | Add `sys.path.insert(0, "/workspaces/neqsim/devtools")` before importing |
 | Transport properties return `0.0` | `initProperties()` not called after flash | Call `fluid.initProperties()` before reading viscosity/conductivity |
-| Python loads a stale NeqSim | Installed PyPI `neqsim` shadowing the build | Use `neqsim_dev_setup` (loads `target/classes`), not `from neqsim import jneqsim` |
+| Python loads a stale NeqSim | Installed PyPI `neqsim` shadowing the build | Use `neqsim_dev_setup` (loads workspace module classes), not `from neqsim import jneqsim` |
 | JVM fails to start in Python | Java change not compiled | Pass `recompile=True` to `neqsim_init(...)` or run `./mvnw compile` first |
 
 ---

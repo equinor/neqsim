@@ -110,10 +110,17 @@ class RoutingTest(unittest.TestCase):
         job = workflow.split("  test_documentation:\n", 1)[1].split(
             "\n  test_javadoc:", 1
         )[0]
-        self.assertLess(
-            job.index("-pl :neqsim-process -am install"),
-            job.index("-pl :neqsim-mcp-server -am test"),
+        install = job.index("-pl :neqsim-process -am install")
+        core = job.index(
+            '-pl :neqsim-process test \\\n            "-Dtest=$core_tests"'
         )
+        mcp = job.index(
+            '-f neqsim-mcp-server/pom.xml test \\\n            "-Dtest=$mcp_tests"'
+        )
+        self.assertLess(install, core)
+        self.assertLess(core, mcp)
+        self.assertIn("-Dsurefire.failIfNoSpecifiedTests=true", job[core:mcp])
+        self.assertIn("-Dsurefire.failIfNoSpecifiedTests=true", job[mcp:])
 
     def test_documentation_only_workflow_runs_on_all_pull_requests_and_pushes(self):
         workflow = DOC_WORKFLOW.read_text(encoding="utf-8")
@@ -126,6 +133,22 @@ class RoutingTest(unittest.TestCase):
 
 class SelectionTest(unittest.TestCase):
     """Fail closed on stale, duplicate or empty inventories."""
+
+    def test_report_verification_uses_the_owning_module_output(self):
+        for module, report_root in (
+            ("core", selection.ROOT / "neqsim-process/target/surefire-reports"),
+            ("mcp", selection.ROOT / "neqsim-mcp-server/target/surefire-reports"),
+        ):
+            with self.subTest(module=module):
+                with (
+                    patch(
+                        "sys.argv",
+                        ["documentation_junit_tests.py", module, "--verify-reports"],
+                    ),
+                    patch.object(selection, "verify_reports") as verify_reports,
+                ):
+                    selection.main()
+                self.assertEqual(verify_reports.call_args.args[1], report_root)
 
     def test_repository_inventory_selects_both_modules(self):
         self.assertIn(

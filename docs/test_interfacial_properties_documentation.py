@@ -8,13 +8,13 @@ ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "physical_properties" / "interfacial_properties.md"
 INTERFACE_PROPERTIES = (
     ROOT
-    / "neqsim-process/src/main/java/neqsim/physicalproperties/interfaceproperties"
+    / "neqsim-thermo/src/main/java/neqsim/physicalproperties/interfaceproperties"
     / "InterfaceProperties.java"
 )
-SYSTEM_THERMO = ROOT / "neqsim-process/src/main/java/neqsim/thermo/system/SystemThermo.java"
+SYSTEM_THERMO = ROOT / "neqsim-thermo/src/main/java/neqsim/thermo/system/SystemThermo.java"
 ISOTHERM_TYPE = (
     ROOT
-    / "neqsim-process/src/main/java/neqsim/physicalproperties/interfaceproperties"
+    / "neqsim-thermo/src/main/java/neqsim/physicalproperties/interfaceproperties"
     / "solidadsorption/IsothermType.java"
 )
 JAVA_REGRESSION = (

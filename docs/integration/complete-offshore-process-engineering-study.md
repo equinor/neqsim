@@ -277,7 +277,7 @@ From a NeqSim checkout, build the workspace classes and execute the notebook wit
 uv run --project devtools --locked devtools/verify_notebooks.py examples/notebooks/complete_offshore_process_engineering_study.ipynb
 ```
 
-The first code cell locates `NEQSIM_PROJECT_ROOT` and loads `target/classes` through
+The first code cell locates `NEQSIM_PROJECT_ROOT` and loads the process and thermodynamics module classes through
 `devtools/neqsim_dev_setup.py`; it does not silently use an older installed JAR. The complete seven-case design loop is
 computationally heavier than the original normal-case notebook and may take several minutes.
 

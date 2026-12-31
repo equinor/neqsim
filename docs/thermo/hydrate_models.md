@@ -212,7 +212,7 @@ shared pair. Omitting `--refit` skips the parameter optimization.
 ```bash
 ./mvnw -q -DskipTests compile dependency:build-classpath -Dmdep.outputFile=target/meg-classpath.txt
 uv run --project devtools --locked --group optimization-docs python devtools/assess_pr_hv_meg_hydrates.py \
-  --classpath "target/classes:$(cat target/meg-classpath.txt)" \
+  --classpath "neqsim-process/target/classes:neqsim-thermo/target/classes:$(cat target/meg-classpath.txt)" \
   --issue-data methane-water-MEG.csv --output target/pr_hv_meg_assessment.csv --refit
 ```
 
@@ -298,7 +298,7 @@ section above and run from the repository root on Linux or macOS:
 ```bash
 ./mvnw -q -DskipTests compile dependency:build-classpath -Dmdep.outputFile=target/meg-classpath.txt
 uv run --project devtools --locked --group optimization-docs python devtools/assess_srk_cpa_meg.py \
-  --classpath "target/classes:$(cat target/meg-classpath.txt)" \
+  --classpath "neqsim-process/target/classes:neqsim-thermo/target/classes:$(cat target/meg-classpath.txt)" \
   --issue-data methane-water-MEG.csv --output target/srk_cpa_meg_assessment.csv --refit
 ```
 

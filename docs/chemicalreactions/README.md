@@ -12,7 +12,7 @@ phase and chemical equilibrium is exposed through the reactive-flash operations.
 | Need | Supported entry point | Evidence |
 |---|---|---|
 | Simultaneous TP phase and chemical equilibrium | `ThermodynamicOperations.reactiveTPflash()` | [Reactive-flash guide](../thermo/reactive_flash) |
-| Direct control of the modified-RAND TP solver | `ReactiveMultiphaseTPflash` | [Reactive-flash tests](https://github.com/equinor/neqsim/tree/master/src/test/java/neqsim/thermodynamicoperations/flashops/reactiveflash) |
+| Direct control of the modified-RAND TP solver | `ReactiveMultiphaseTPflash` | [Reactive-flash tests](https://github.com/equinor/neqsim/tree/master/neqsim-process/src/test/java/neqsim/thermodynamicoperations/flashops/reactiveflash) |
 | Reactive PH or PS equilibrium | `reactivePHflash(...)` or `reactivePSflash(...)` | [Reactive-flash guide](../thermo/reactive_flash#reactive-ph-flash-isenthalpic-and-ps-flash-isentropic) |
 | Inspect the initialized aqueous reaction set and closure diagnostics | `system.getChemicalReactionOperations()` | [Reaction-model audit guide](../thermo/reaction_model_audit) |
 | Screen experimental CO₂ impurity kinetics | Dedicated, evidence-gated reactor and transport classes | [Qualified execution guide](co2_impurity_qualified_execution) |
@@ -82,8 +82,8 @@ Run the complete source from a checkout after compiling NeqSim:
 
 ```bash
 ./mvnw -q -DskipTests package dependency:copy-dependencies
-javac -cp "target/classes:target/dependency/*" docs/examples/ChemicalReactionEquilibriumExample.java
-java -cp "target/classes:target/dependency/*:docs/examples" ChemicalReactionEquilibriumExample
+javac -cp "neqsim-thermo/target/classes:target/dependency/*" docs/examples/ChemicalReactionEquilibriumExample.java
+java -cp "neqsim-thermo/target/classes:target/dependency/*:docs/examples" ChemicalReactionEquilibriumExample
 ```
 
 Classpath syntax differs on Windows. The repository's

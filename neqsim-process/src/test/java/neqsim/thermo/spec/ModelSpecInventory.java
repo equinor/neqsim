@@ -112,14 +112,30 @@ final class ModelSpecInventory {
   }
 
   static Map<String, Kind> discover() throws IOException, URISyntaxException, ClassNotFoundException {
-    Path classes = Paths.get(SystemInterface.class.getProtectionDomain().getCodeSource().getLocation().toURI());
-    ModelSpec.require(Files.isDirectory(classes), "inventory gate requires compiled project classes, not a jar");
+    Path codeSource = Paths.get(SystemInterface.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+    Path classes = compiledClasses(codeSource, Paths.get("").toAbsolutePath());
     Map<String, Kind> result = new TreeMap<String, Kind>();
     discoverPackage(classes, "neqsim/thermo/system", SystemInterface.class, Kind.SYSTEM, result);
     discoverPackage(classes, "neqsim/thermo/phase", PhaseInterface.class, Kind.PHASE, result);
     // Explicit standalone correlation entry point; this is not an inventory of all component APIs.
     result.put(ComponentSrk.class.getName(), Kind.CORRELATION);
     return result;
+  }
+
+  /**
+   * Resolves the compiled classes used to discover concrete thermodynamic types.
+   *
+   * @param codeSource the location from which the thermodynamic contract was loaded
+   * @param projectRoot the NeqSim project root
+   * @return the compiled thermodynamics class directory
+   */
+  static Path compiledClasses(Path codeSource, Path projectRoot) {
+    if (Files.isDirectory(codeSource)) {
+      return codeSource;
+    }
+    Path moduleClasses = projectRoot.resolve("neqsim-thermo").resolve("target").resolve("classes");
+    ModelSpec.require(Files.isDirectory(moduleClasses), "inventory gate requires compiled project classes, not a jar");
+    return moduleClasses;
   }
 
   private static void discoverPackage(Path root, String packagePath, Class<?> contract, Kind kind,

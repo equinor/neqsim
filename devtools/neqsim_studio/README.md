@@ -29,8 +29,8 @@ engineering stays in the trusted core. The Python layer only handles the
 ## Installation / setup
 
 NeqSim Studio lives in `devtools/` and reuses the standard NeqSim dev setup so
-your **workspace** Java classes (from `target/classes`) are loaded — no packaged
-JAR copy required.
+your **workspace** Java classes (from `neqsim-process/target/classes` and
+`neqsim-thermo/target/classes`) are loaded — no packaged JAR copy required.
 
 ```python
 import sys

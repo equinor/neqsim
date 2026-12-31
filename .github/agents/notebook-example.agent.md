@@ -20,7 +20,7 @@ Create well-structured, runnable Jupyter notebooks that demonstrate NeqSim featu
 ## Import Pattern (MANDATORY)
 For notebooks created inside this repository or under the resolved task root, use the
 devtools workspace setup from `neqsim-notebook-patterns`. This loads Java
-classes from `target/classes`, so new Java changes are available without
+classes from the `neqsim-process` and `neqsim-thermo` module outputs, so new Java changes are available without
 copying a packaged JAR into the Python `neqsim` package.
 
 ```python
@@ -105,7 +105,7 @@ with cells in "not executed" state.
    mvnw.cmd compile  # Windows
    ```
    Do not copy a JAR into the Python `neqsim` package for repository notebooks;
-   the setup cell loads `target/classes` through `neqsim_dev_setup.py`.
+   the setup cell loads workspace module classes through `neqsim_dev_setup.py`.
 
 2. **Configure the notebook kernel** using `configure_notebook` (or equivalent tool)
 

@@ -51,7 +51,7 @@ second compressor and aftercooler. Compressor curves are demonstrated separately
 
 ## 2. Setup and Imports
 Run cells in order in a fresh runtime. The setup installs missing dependencies
-with the active Python interpreter. A compiled checkout loads `target/classes`
+with the active Python interpreter. A compiled checkout loads workspace module classes
 through `neqsim_dev_setup`; a standalone Colab notebook uses the published package.
 Restart the kernel after upgrading the package or changing Java classes.
 
@@ -95,7 +95,7 @@ if PROJECT_ROOT is None:
                            "--detach", "FETCH_HEAD"])
     print(f"Fetched NeqSim documentation source: {source_ref}")
 
-if not (PROJECT_ROOT / "target/classes/neqsim/thermo/system/SystemSrkEos.class").is_file():
+if not (PROJECT_ROOT / "neqsim-thermo/target/classes/neqsim/thermo/system/SystemSrkEos.class").is_file():
     # Requires Git and JDK 17+ before the first source build.
     # The Maven wrapper downloads its own Maven distribution and dependencies.
     wrapper = "mvnw.cmd" if os.name == "nt" else "mvnw"
@@ -115,7 +115,7 @@ from neqsim_dev_setup import neqsim_classes, neqsim_init
 
 ns = neqsim_classes(neqsim_init(project_root=PROJECT_ROOT,
                               recompile=False, verbose=False))
-NEQSIM_MODE = "workspace target/classes"
+NEQSIM_MODE = "workspace module classes"
 import matplotlib.pyplot as plt
 import numpy as np
 from neqsim import jneqsim
@@ -136,7 +136,7 @@ print(f"NeqSim source: {NEQSIM_MODE}")
 
 ```
 All NeqSim classes imported OK
-NeqSim source: workspace target/classes
+NeqSim source: workspace module classes
 ```
 
 </details>

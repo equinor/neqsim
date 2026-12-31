@@ -58,7 +58,7 @@ PVT_SEPARATOR_TEST = (
 E300_IMPORT_PAGE = DOCS / "pvtsimulation/eclipse_e300_fluid_import.md"
 E300_READER = (
     DOCS.parent
-    / "neqsim-process/src/main/java/neqsim/thermo/util/readwrite/EclipseFluidReadWrite.java"
+    / "neqsim-thermo/src/main/java/neqsim/thermo/util/readwrite/EclipseFluidReadWrite.java"
 )
 E300_READER_TEST = (
     DOCS.parent / "neqsim-process/src/test/java/neqsim/thermo/util/readwrite/"

@@ -327,5 +327,5 @@ for model equations and parameter APIs.
   phase disappearance.
 
 The methods and model names above are anchored to
-[`InterfaceProperties.java`](../../neqsim-process/src/main/java/neqsim/physicalproperties/interfaceproperties/InterfaceProperties.java)
-and [`SystemThermo.java`](../../neqsim-process/src/main/java/neqsim/thermo/system/SystemThermo.java).
+[`InterfaceProperties.java`](../../neqsim-thermo/src/main/java/neqsim/physicalproperties/interfaceproperties/InterfaceProperties.java)
+and [`SystemThermo.java`](../../neqsim-thermo/src/main/java/neqsim/thermo/system/SystemThermo.java).

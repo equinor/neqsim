@@ -9,7 +9,7 @@ import pytest
 @pytest.fixture
 def source_tree(tmp_path):
     files = {
-        "neqsim-process/src/main/java/neqsim/thermo/Example.java": "package neqsim.thermo; public class Example { public static double calculate(double value) { return value; } }",
+        "neqsim-thermo/src/main/java/neqsim/thermo/Example.java": "package neqsim.thermo; public class Example { public static double calculate(double value) { return value; } }",
         "neqsim-mcp-server/src/main/java/neqsim/mcp/runners/McpImplementationInventory.java": 'bind(implementations, "runFlash", "FlashRunner");',
         ".github/skills/example/SKILL.md": "Example and neqsim.thermo.Example",
         ".github/agents/specialist.agent.md": "---\nrequired_skills:\n- example\n---\n",
@@ -72,7 +72,7 @@ def test_broken_registration_is_rejected(source_tree, field, value):
 
 def test_unregistered_api_is_visible_and_changes_digest(source_tree):
     before = coverage.build(source_tree)
-    path = source_tree / "neqsim-process/src/main/java/neqsim/thermo/NewModel.java"
+    path = source_tree / "neqsim-thermo/src/main/java/neqsim/thermo/NewModel.java"
     path.write_text("package neqsim.thermo; public class NewModel {}")
     after = coverage.build(source_tree)
     assert after["summary"]["reviewRequired"] == 1
@@ -82,7 +82,7 @@ def test_unregistered_api_is_visible_and_changes_digest(source_tree):
 
 def test_edits_inside_existing_type_leave_inventory_unchanged(source_tree):
     before = coverage.build(source_tree)
-    path = source_tree / "neqsim-process/src/main/java/neqsim/thermo/Example.java"
+    path = source_tree / "neqsim-thermo/src/main/java/neqsim/thermo/Example.java"
     path.write_text(
         "package neqsim.thermo; public class Example { public static double "
         "calculate(double value) { return 2 * value; } public double added() {return 1;} }"
@@ -97,7 +97,7 @@ def test_check_detects_stale_inventory_without_rewriting(source_tree, monkeypatc
     original_inventory = inventory.read_bytes()
     assert coverage.main(["--check"]) == 0
 
-    path = source_tree / "neqsim-process/src/main/java/neqsim/thermo/NewModel.java"
+    path = source_tree / "neqsim-thermo/src/main/java/neqsim/thermo/NewModel.java"
     path.write_text("package neqsim.thermo; public class NewModel {}")
     assert coverage.main(["--check"]) == 1
     assert inventory.read_bytes() == original_inventory
@@ -112,8 +112,31 @@ def test_mcp_module_sources_are_inventoried(source_tree):
     )
 
 
+def test_thermo_module_sources_are_inventoried(source_tree):
+    path = source_tree / "neqsim-thermo/src/main/java/neqsim/thermo/ExampleThermo.java"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("package neqsim.thermo; public class ExampleThermo {}")
+    assert coverage.java_types(source_tree)["neqsim.thermo.ExampleThermo"][
+        "source"
+    ] == ("neqsim-thermo/src/main/java/neqsim/thermo/ExampleThermo.java")
+
+
+def test_thermo_module_test_sources_are_accepted(source_tree):
+    path = source_tree / "neqsim-thermo/src/test/java/ExampleThermoTest.java"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("test source")
+    data = json.loads((source_tree / coverage.REGISTRY).read_text())
+    data["capabilities"][0]["testSources"] = [
+        "neqsim-thermo/src/test/java/ExampleThermoTest.java"
+    ]
+    (source_tree / coverage.REGISTRY).write_text(json.dumps(data))
+    assert coverage.build(source_tree)["capabilities"][0]["testSources"] == [
+        "neqsim-thermo/src/test/java/ExampleThermoTest.java"
+    ]
+
+
 def test_comments_literals_and_nested_types_do_not_inflate_inventory(source_tree):
-    path = source_tree / "neqsim-process/src/main/java/neqsim/thermo/Fake.java"
+    path = source_tree / "neqsim-thermo/src/main/java/neqsim/thermo/Fake.java"
     path.write_text(
         "package neqsim.thermo; /* public class Fake {} */ class Holder { "
         'String text="public class Fake {}"; public class Fake {} }'

@@ -56,11 +56,11 @@ Scan these sources systematically:
 |--------|-----------------|
 | `git log --since=6months neqsim-process/src/main/java/neqsim/` | New classes, major refactors, algorithm changes |
 | `docs/development/TASK_LOG.md` | Solved engineering tasks with validated results |
-| `neqsim-process/src/main/java/neqsim/thermo/` | EOS implementations, mixing rules, property models |
+| `neqsim-thermo/src/main/java/neqsim/thermo/` | EOS implementations, mixing rules, property models |
 | `neqsim-process/src/main/java/neqsim/process/equipment/` | Equipment models, solvers, design methods |
 | `neqsim-process/src/main/java/neqsim/pvtsimulation/` | PVT experiments and property calculations |
 | `neqsim-process/src/main/java/neqsim/standards/` | Standards implementations (ISO, API, EN) |
-| `neqsim-process/src/main/java/neqsim/chemicalreactions/` | Gibbs reactors, reaction kinetics |
+| `neqsim-thermo/src/main/java/neqsim/chemicalreactions/` | Gibbs reactors, reaction kinetics |
 | `neqsim-process/src/test/java/neqsim/` | Test coverage (tested = validated = more publishable) |
 
 ### Phase 2: Novelty & Code Improvement Assessment

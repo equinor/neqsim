@@ -192,7 +192,7 @@ or `includeOperatingReport` when component fractions are needed.
 
 ## Output Format
 - **Java**: runnable `main()` method, compatible with the Java 17 core target. Use no APIs newer than the module target.
-- **Python (Jupyter or runner scripts inside this repo)**: use `devtools/neqsim_dev_setup.py`, `neqsim_init(...)`, and `ns.*` / `ns.JClass(...)` so the simulation uses workspace Java classes from `target/classes`.
+- **Python (Jupyter or runner scripts inside this repo)**: use `devtools/neqsim_dev_setup.py`, `neqsim_init(...)`, and `ns.*` / `ns.JClass(...)` so the simulation uses workspace Java classes from `neqsim-process/target/classes` and `neqsim-thermo/target/classes`.
 - **Published external/Colab examples only**: the installed `neqsim` package gateway may be used when the notebook is intentionally demonstrating the released package rather than local workspace changes.
 
 ## Key NeqSim Patterns

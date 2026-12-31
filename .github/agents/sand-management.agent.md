@@ -39,6 +39,6 @@ Loaded skills: neqsim-sand-management, neqsim-flow-assurance, neqsim-choke-valve
 
 - Screening with about a factor 3 accuracy; CFD for complex geometry; no corrosion, droplet or
   cavitation damage included. Do not present results as design approval.
-- Python in a source checkout runs on `target/classes` through `devtools/neqsim_dev_setup.py`.
+- Python in a source checkout runs on the `neqsim-process` and `neqsim-thermo` module classes through `devtools/neqsim_dev_setup.py`.
 - Equinor-specific data (PDM sand rates, STID geometry, TR limits) belongs in the enterprise agents;
   pass their values in as inputs.

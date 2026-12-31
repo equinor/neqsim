@@ -92,12 +92,22 @@ direction between them:
 
 | Module | Directory / POM | Artifact | Depends on | Content |
 |--------|-----------------|----------|------------|---------|
-| Process | `neqsim-process/pom.xml` (sources in `neqsim-process/src/`) | `neqsim-process` | - | Thermodynamics, PVT, fluid mechanics, process equipment and flowsheet solver, `ValidationResult` |
+| Thermodynamics | `neqsim-thermo/pom.xml` | `neqsim-thermo` | - | Thermodynamic systems and operations, physical properties, chemistry, standards, black-oil utilities, statistics, and shared utilities |
+| Process | `neqsim-process/pom.xml` (process sources in `neqsim-process/src/`) | `neqsim-process` | `neqsim-thermo` | PVT, fluid mechanics, process equipment and flowsheet solver, plus the deprecated `CrudeDesalterCalculator` stream adapter |
 | Distribution | `neqsim-distribution/` | `neqsim` | `neqsim-process` | Java 17 main JAR contains process classes without bundled third-party dependencies; a standalone `-shaded.jar` is also built. Neither includes MCP server classes. |
 | MCP server | `neqsim-mcp-server/` (profile `-Pserver`) | `neqsim-mcp-server` | `neqsim-process` | MCP runners, catalogs, validation helpers and Quarkus server; JDK 21 deployment |
 
-Spotless keeps a separate index per artifact in each module's build directory. A
-clean build removes these indexes.
+The former `com.equinor.neqsim:neqsim-core` coordinate is now
+`com.equinor.neqsim:neqsim-process`. Update direct Maven dependencies and
+`-pl :neqsim-core` selectors; there is no compatibility artifact. The
+thermodynamics/process artifact boundary is enforced by the Maven reactor;
+process-only builds that select `neqsim-process` from a root reactor must use
+`-am` so Maven also builds `neqsim-thermo`.
+
+Spotless keeps a separate index per artifact in each build directory. This prevents
+the parent and process module, which share a directory, from invalidating each
+other's formatting cache; the thermodynamics module has its own build directory.
+A clean build removes these indexes.
 
 The release profile is configured in the reactor parents so the parent and library
 artifacts are signed and staged together. Its parent output uses `target-parent/`;
@@ -133,13 +143,14 @@ clients, including clients that read values from response maps. The monitor
 
 ### Layering rules (ArchUnit)
 
-`neqsim-process/src/test/java/neqsim/ArchitectureLayeringTest.java` encodes the dependency direction the
-planned further split of `neqsim-process` relies on (thermo incl. standards -> fluidmechanics ->
+`neqsim-process/src/test/java/neqsim/ArchitectureLayeringTest.java` encodes the remaining dependency direction
+(thermo incl. standards -> fluidmechanics ->
 pvtsimulation -> process equipment and flowsheet -> peripheral process packages such as
 `safety`, `fielddevelopment`, `ml`, `costestimation`, `optimization`). It runs with the normal
 core test suite:
 
 ```bash
+./mvnw -pl :neqsim-thermo -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
 ./mvnw -pl :neqsim-process test -Dtest=ArchitectureLayeringTest -Dsurefire.failIfNoSpecifiedTests=true
 ```
 
@@ -148,6 +159,28 @@ or changing the signature with a documented migration. The published `neqsim.pro
 `StateVectorProvider` remain core process contracts with an exact-type architecture
 exception to preserve their binary names and method descriptors. Only add tracked
 exceptions in the test with a written resolution.
+
+#### Further module split
+
+Thermodynamics-only tests are being moved to `neqsim-thermo`. Tests that still
+depend on process classes, shared test helpers, fixtures, or process-owned
+documentation and evidence workflows remain in `neqsim-process` until their
+dependencies and selectors have been migrated. Test ownership cannot be inferred
+from the Java package name alone.
+
+The prospective extraction order is:
+
+1. Fluid mechanics, then PVT simulation, following the lower-layer dependency
+   direction and resolving the tracked architecture exceptions.
+2. Peripheral capabilities with few inbound dependencies, such as diagnostics,
+   optimization and integration, after verifying their actual dependencies.
+3. More tightly coupled areas such as field development, safety, engineering
+   and diagram export. Mechanical design needs particular attention because
+   process equipment references it directly.
+
+Fluid mechanics remains in `neqsim-process` today. These are candidates, not
+validated independent modules: assess fixtures, runtime dependencies, API
+compatibility and separate-module builds before each extraction.
 
 The black-oil validator now lives in `neqsim.blackoil`; the old PVT utility remains a
 deprecated facade. `BlackOilPVTTable.validateLiveOil()` and
@@ -215,7 +248,12 @@ Build without downloading dependencies (requires previous successful build):
 ```
 
 ### Run Single Test Class
-Select the module that owns the test. The core module has no upstream reactor dependency:
+Select the module that owns the test. The process module depends on thermodynamics; on a clean
+checkout, install that artifact once before running a process-only test:
+```bash
+./mvnw -pl :neqsim-thermo -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
+```
+
 ```bash
 ./mvnw -pl :neqsim-process test -Dtest=SeparatorTest -Dsurefire.failIfNoSpecifiedTests=true
 ```
@@ -227,10 +265,11 @@ Select the module that owns the test. The core module has no upstream reactor de
 
 ### Run Tests by Package
 ```bash
-./mvnw -pl :neqsim-process test -Dtest='neqsim.thermo.**' -Dsurefire.failIfNoSpecifiedTests=true
+./mvnw -pl :neqsim-thermo test -Dtest='neqsim.thermo.**' -Dsurefire.failIfNoSpecifiedTests=true
 ```
 
-For MCP tests, install the core dependency first, then run the focused test from the MCP server POM:
+For MCP tests, install the process and thermodynamics dependencies first, then run the focused test
+from the MCP server POM:
 ```bash
 ./mvnw -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true
 ./mvnw -f neqsim-mcp-server/pom.xml test -Dtest=FlashRunnerTest -Dsurefire.failIfNoSpecifiedTests=true
@@ -242,7 +281,8 @@ a selector that matches no tests in its owning module must fail.
 
 ### Test Output
 - **Console**: Test results printed to terminal
-- **Reports**: `neqsim-process/target/surefire-reports/` for core tests and
+- **Reports**: `neqsim-thermo/target/surefire-reports/` and
+  `neqsim-process/target/surefire-reports/` for core tests and
   `neqsim-mcp-server/target/surefire-reports/` for MCP server tests (text and XML)
 - **Coverage**: `neqsim-process/target/site/jacoco/` (if jacoco enabled)
 

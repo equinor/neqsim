@@ -153,7 +153,7 @@ publishes the coordinated bundle:
 
 ```bash
 mvn -q -DskipTests package
-java -cp target/classes neqsim.process.examples.Comparesimulations2EngineeringDiagramReference \
+java -cp neqsim-process/target/classes:neqsim-thermo/target/classes neqsim.process.examples.Comparesimulations2EngineeringDiagramReference \
   build/comparesimulations2-engineering-diagrams
 ```
 

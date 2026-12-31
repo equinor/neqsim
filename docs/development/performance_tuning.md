@@ -196,7 +196,7 @@ explicit cold-first-flash inside `run()` caps this gain at ~10-20% per call.
 
 
 
-**Recorded benchmark results (heavy 13-component gas with water; [benchmark source](https://github.com/equinor/neqsim/blob/366bdc484995c46c76c48336d3e5556e3f7f9b85/src/test/java/neqsim/process/processmodel/ThermoHotspotBreakdownTest.java)):**
+**Recorded benchmark results (heavy 13-component gas with water; [benchmark source](https://github.com/equinor/neqsim/blob/366bdc484995c46c76c48336d3e5556e3f7f9b85/neqsim-process/src/test/java/neqsim/process/processmodel/ThermoHotspotBreakdownTest.java)):**
 
 | Task | Cold (default) | Warm (`-Dneqsim.warmStartK=true`) | Speedup |
 |------|---------------:|----------------------------------:|--------:|

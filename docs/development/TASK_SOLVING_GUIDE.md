@@ -69,7 +69,7 @@ HTML reports — all in one session.
 4. **When done**, promote reusable outputs and optionally create a PR:
    - Tests → `neqsim-process/src/test/java/neqsim/`
    - Notebooks → `examples/notebooks/`
-   - API extensions → `neqsim-process/src/main/java/neqsim/`
+   - API extensions → the owning module (`neqsim-thermo/src/main/java/neqsim/` for thermodynamics, `neqsim-process/src/main/java/neqsim/` for process)
    - Task log entry → `docs/development/TASK_LOG.md`
    - **Documentation fixes and improvements** → include in the same PR
      (wrong API signatures, missing docs, better examples, new warnings)
@@ -337,7 +337,7 @@ Task notebooks must load NeqSim with `devtools/neqsim_dev_setup.py`, not
 `from neqsim import jneqsim`. The setup cell should find `NEQSIM_PROJECT_ROOT`,
 put `<repo>/devtools` on `sys.path`, call `neqsim_init(project_root=PROJECT_ROOT,
 recompile=False, ...)`, and use classes from `ns.*` or `ns.JClass(...)`. This
-loads workspace Java classes from `target/classes`, so newly edited classes are
+loads workspace Java classes from the `neqsim-process` and `neqsim-thermo` module outputs, so newly edited classes are
 available without copying a packaged JAR into the Python `neqsim` package.
 
 Notebook files should be created with VS Code notebook tools, `nbformat`, or
@@ -480,7 +480,7 @@ AI reads:  CONTEXT.md           → repo map, build commands, constraints
 
 ```
 AI searches:  neqsim-process/src/test/java/neqsim/     → existing tests doing similar things
-              neqsim-process/src/main/java/neqsim/     → actual API methods available
+              neqsim-*/src/main/java/neqsim/           → actual API methods available
               examples/notebooks/        → Python examples
               docs/wiki/                 → explanations of the physics
 ```
@@ -514,9 +514,9 @@ the real Java files.
           ▼
   ┌───────────────────────────────────────────┐
   │ EXTEND THE API:                           │
-  │ 1. Find the right class in neqsim-process/src/main/      │
+  │ 1. Find the right class in src/main/      │
   │ 2. Add the method / model / equipment     │
-  │ 3. Write a test in neqsim-process/src/test/              │
+  │ 3. Write a test in src/test/              │
   │ 4. mvnw compile → mvnw test              │
   │ 5. Return to the original task            │
   └───────────────────────────────────────────┘
@@ -549,7 +549,7 @@ offshore gas platform`, `private task folder (redacted)`, or
 ### 2026-03-01 — Joule-Thomson cooling for rich gas at 200 bar
 **Type:** A (Property)
 **Keywords:** JT, Joule-Thomson, cooling, isenthalpic, rich gas, high pressure
-**Solution:** neqsim-process/src/test/java/neqsim/thermo/JouleThomsonTest.java
+**Solution:** neqsim-thermo/src/test/java/neqsim/thermo/JouleThomsonTest.java
 **Notes:** Used SystemPrEos with PR78 alpha function for better accuracy
 at high pressure. JT coefficient = 0.35 K/bar at 200 bar, 40°C.
 CPA not needed since no water in this case.
@@ -671,7 +671,7 @@ Key patterns:
 
 | Aspect | Detail |
 |--------|--------|
-| Start from | `neqsim-process/src/main/java/neqsim/standards/gasquality/` |
+| Start from | `neqsim-thermo/src/main/java/neqsim/standards/gasquality/` |
 | Verify by | Standard reference values, round-robin test results |
 | AI agent | `@gas-quality` |
 
@@ -1613,7 +1613,7 @@ troubleshooting.
 | Hardcoded exchange rates in formulas | Rate change requires editing every formula | Define `USD_TO_NOK = 10.5` as a variable; reference throughout |
 | Missing loss carry-forward in tax model | Tax paid in loss years, wrong NPV | Track cumulative tax loss per pool; only pay tax when taxable income > 0 |
 | Formula from memory without verification | Incorrect equations compound through calculation | Always verify governing equations against the applicable standard or textbook |
-| Old JAR in Python site-packages | `from neqsim import jneqsim` loads stale class | Use the devtools setup cell and `ns.JClass()` so notebooks load workspace classes from `target/classes` |
+| Old JAR in Python site-packages | `from neqsim import jneqsim` loads stale class | Use the devtools setup cell and `ns.JClass()` so notebooks load workspace module classes |
 | Report generator missing sections | Benchmark/uncertainty/risk data in results.json but absent from report | Add rendering to `build_sections()`, `build_word_report()`, AND `build_html_report()` for each data section |
 | Figure captions only from main notebook | Benchmark/uncertainty figures show generic captions | Add ALL figure filenames to `results.json["figure_captions"]` from every notebook |
 | Stale numbers in report_sections.json | Executive summary/conclusions don't match latest results | Write conclusions in `results.json["conclusions"]`; update `manual_sections` when parameters change |

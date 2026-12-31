@@ -83,6 +83,7 @@ def main():
         return
     classpath = os.pathsep.join(
         [
+            str(ROOT / "neqsim-thermo/target/classes"),
             str(ROOT / "neqsim-process/target/classes"),
             str(ROOT / "neqsim-process/target/test-classes"),
             args.classpath_file.resolve().read_text().strip(),

@@ -9,7 +9,8 @@ ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "thermo" / "mathematical_models.md"
 MIXING_RULE_ENUM = (
     ROOT
-    / "neqsim-process/src"
+    / "neqsim-thermo"
+    / "src"
     / "main"
     / "java"
     / "neqsim"

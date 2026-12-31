@@ -57,7 +57,7 @@ java --add-opens java.base/java.util=ALL-UNNAMED \
   --add-opens java.base/java.lang=ALL-UNNAMED \
   --add-opens java.base/java.io=ALL-UNNAMED \
   --add-opens java.base/java.lang.reflect=ALL-UNNAMED \
-  -cp "target/classes:$(cat target/runtime-classpath.txt)" \
+  -cp "neqsim-process/target/classes:neqsim-thermo/target/classes:$(cat target/runtime-classpath.txt)" \
   neqsim.process.engineering.CompressorAutomationWorkflow - target/compressor-default
 ```
 

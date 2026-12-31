@@ -76,18 +76,18 @@ Follow `docs/development/AGENT_CAPABILITY_DISCOVERY.md`; never infer missing fun
 an absent MCP wrapper, search miss or stale catalog snapshot.
 
 1. **Search the Java source** using `grep_search` and `file_search`:
-   - `neqsim-process/src/main/java/neqsim/thermo/` — EOS, phases, components, mixing rules
+   - `neqsim-thermo/src/main/java/neqsim/thermo/` — EOS, phases, components, mixing rules
    - `neqsim-process/src/main/java/neqsim/process/equipment/` — all process equipment
    - `neqsim-process/src/main/java/neqsim/process/mechanicaldesign/` — mechanical sizing
    - `neqsim-process/src/main/java/neqsim/pvtsimulation/` — PVT experiments, flow assurance
-   - `neqsim-process/src/main/java/neqsim/standards/` — gas quality, oil quality, sales specs
-   - `neqsim-process/src/main/java/neqsim/chemicalreactions/` — reaction equilibrium
-   - `neqsim-process/src/main/java/neqsim/physicalproperties/` — transport properties
+   - `neqsim-thermo/src/main/java/neqsim/standards/` and `neqsim-process/src/main/java/neqsim/standards/` — package-dependent standards
+   - `neqsim-thermo/src/main/java/neqsim/chemicalreactions/` — reaction equilibrium
+   - `neqsim-thermo/src/main/java/neqsim/physicalproperties/` — transport properties
    - `neqsim-process/src/main/java/neqsim/fluidmechanics/` — pipe flow, fluid mechanics
-   - `neqsim-process/src/main/java/neqsim/util/` — utilities, validation, engineering tools
+   - `neqsim-thermo/src/main/java/neqsim/util/` — utilities, validation, engineering tools
 
 2. **Check existing tests** for usage examples:
-   - `neqsim-process/src/test/java/neqsim/` — matching test classes
+   - `neqsim-thermo/src/test/java/neqsim/` and `neqsim-process/src/test/java/neqsim/` — matching test classes
    - `examples/notebooks/` — Jupyter notebook examples
 
 3. **Check the capability map** skill for known coverage:

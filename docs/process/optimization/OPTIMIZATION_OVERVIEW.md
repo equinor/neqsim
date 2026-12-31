@@ -1071,7 +1071,7 @@ living report, and canonical HTML report. Run it after compiling tests and gener
 ```bash
 ./mvnw -B -ntp -DskipTests test-compile dependency:build-classpath \
   -Dmdep.outputFile=target/optimization-classpath.txt
-NEQSIM_TEST_CLASSPATH="target/classes:target/test-classes:$(cat target/optimization-classpath.txt)" \
+NEQSIM_TEST_CLASSPATH="neqsim-process/target/classes:neqsim-process/target/test-classes:neqsim-thermo/target/classes:neqsim-thermo/target/test-classes:$(cat target/optimization-classpath.txt)" \
   python devtools/examples/field_to_facility_living_example.py \
   --output-parent target/field-to-facility-example
 ```

@@ -175,7 +175,7 @@ def main(argv=None):
         os.path.join(
             here,
             os.pardir,
-            "neqsim-process",
+            "neqsim-thermo",
             "src",
             "main",
             "resources",

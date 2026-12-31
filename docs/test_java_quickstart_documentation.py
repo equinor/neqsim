@@ -12,7 +12,7 @@ JAVA_TEST = (
 )
 TWO_PORT = ROOT / "neqsim-process/src/main/java/neqsim/process/equipment/TwoPortInterface.java"
 STREAM = ROOT / "neqsim-process/src/main/java/neqsim/process/equipment/stream/StreamInterface.java"
-SYSTEM = ROOT / "neqsim-process/src/main/java/neqsim/thermo/system/SystemInterface.java"
+SYSTEM = ROOT / "neqsim-thermo/src/main/java/neqsim/thermo/system/SystemInterface.java"
 
 
 def resolve_internal_target(source, destination):

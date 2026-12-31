@@ -9,8 +9,8 @@ import pytest
 
 pytestmark = pytest.mark.ci
 
-JAVA = "neqsim-process/src/main/java/neqsim/thermo/Example.java"
-REGISTERED = "neqsim-process/src/main/java/neqsim/thermo/Registered.java"
+JAVA = "neqsim-thermo/src/main/java/neqsim/thermo/Example.java"
+REGISTERED = "neqsim-thermo/src/main/java/neqsim/thermo/Registered.java"
 SKILL = ".github/skills/example/SKILL.md"
 AGENT = ".github/agents/specialist.agent.md"
 TEST = "neqsim-process/src/test/java/RegisteredTest.java"
@@ -87,7 +87,7 @@ def check(repo, path, content):
         (JAVA, "package neqsim.other; public class Example {}", True),
         (JAVA, None, True),
         (
-            "neqsim-process/src/main/java/neqsim/thermo/New.java",
+            "neqsim-thermo/src/main/java/neqsim/thermo/New.java",
             "package neqsim.thermo; public class New {}",
             True,
         ),

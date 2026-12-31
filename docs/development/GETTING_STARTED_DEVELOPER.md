@@ -61,19 +61,15 @@ cd neqsim
 
 ```
 neqsim/
-├── neqsim-process/src/main/java/neqsim/       # Production code (your changes go here)
-│   ├── thermo/                 # Thermodynamics & EOS
-│   ├── process/                # Process equipment & flowsheets
-│   ├── pvtsimulation/          # PVT lab tests
-│   ├── standards/              # Industry standards (ISO, API)
-│   └── util/                   # Utilities
+├── neqsim-thermo/
+│   ├── src/main/java/neqsim/   # Thermodynamics, flash operations, properties, chemistry
+│   ├── src/test/java/neqsim/   # Thermodynamics module tests
+│   └── src/main/resources/     # Thermodynamic databases and resources
+├── neqsim-process/
+│   ├── src/main/java/neqsim/   # Process, fluid mechanics, PVT and remaining core code
+│   ├── src/test/java/neqsim/   # Process and cross-module tests
+│   └── src/main/resources/     # Process resources and fiscal data
 │
-├── neqsim-process/src/test/java/neqsim/       # Unit tests (mirrors main/)
-│   ├── thermo/
-│   ├── process/
-│   └── ...
-│
-├── neqsim-process/src/main/resources/         # Data files, component databases
 ├── docs/                       # Documentation (markdown)
 ├── examples/                   # Jupyter notebooks, Java examples
 ├── .github/agents/             # Copilot Chat agents
@@ -120,12 +116,12 @@ Choose the contribution type that fits your goal:
    ```
 
 3. **Make changes**:
-   - Edit code in `neqsim-process/src/main/java/neqsim/`
+   - Edit code in `neqsim-process/src/main/java/neqsim/` or the owning thermo module
    - Follow [CODE_PATTERNS.md](CODE_PATTERNS.md) for examples
    - Add JavaDoc (required for all public methods)
 
 4. **Add tests**:
-   - Create/update test in `neqsim-process/src/test/java/neqsim/` (mirror structure)
+   - Create/update tests in the owning module's `src/test/java/` tree
    - Extend `NeqSimTest` base class
    - Use descriptive test method names
 
@@ -193,7 +189,7 @@ Then follow the workflow in `task_solve/<your_task>/README.md`:
 **After completing**:
 - Copy reusable outputs to main repo:
   - Notebooks → `examples/notebooks/`
-  - Tests → `neqsim-process/src/test/java/neqsim/`
+  - Tests → the owning module's `neqsim-process/src/test/java/neqsim/` or `neqsim-thermo/src/test/java/neqsim/`
   - Docs → `docs/`
 - Add entry to `docs/development/TASK_LOG.md`
 - Create PR with promoted files

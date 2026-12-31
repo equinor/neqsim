@@ -35,7 +35,7 @@ import sys
 sys.path.insert(0, "<checkout>/devtools")
 from neqsim_dev_setup import neqsim_init
 
-ns = neqsim_init(project_root="<checkout>")      # JVM on <checkout>/target/classes
+ns = neqsim_init(project_root="<checkout>")      # JVM on process and thermodynamics module classes
 fluid = ns.JClass("neqsim.thermo.system.SystemSrkEos")(298.15, 50.0)
 ```
 

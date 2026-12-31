@@ -8,7 +8,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DOC = ROOT / "docs" / "standards" / "astm_d6377_rvp.md"
 SOURCE = (
     ROOT
-    / "neqsim-process/src"
+    / "neqsim-thermo"
+    / "src"
     / "main"
     / "java"
     / "neqsim"

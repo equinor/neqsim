@@ -5418,7 +5418,7 @@ Modeling Recommendations:
 <tbody>
 <tr>
   <td><strong>File Path</strong></td>
-  <td><code>src/main/resources/data/COMP.csv</code></td>
+  <td><code>neqsim-thermo/src/main/resources/data/COMP.csv</code></td>
 </tr>
 <tr>
   <td><strong>Runtime Path</strong></td>
@@ -14159,7 +14159,7 @@ $</p>
 </code></pre>
 </div>
 
-<p>See <a href="https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/thermodynamicoperations/flashops/RachfordRice.java">RachfordRice.java</a> for implementation details.</p>
+<p>See <a href="https://github.com/equinor/neqsim/blob/master/neqsim-thermo/src/main/java/neqsim/thermodynamicoperations/flashops/RachfordRice.java">RachfordRice.java</a> for implementation details.</p>
 
 <h3 id="13-successive-substitution">1.3 Successive Substitution</h3>
 
@@ -14259,7 +14259,7 @@ $$\sum_i \left| \ln K_i^{(n+1)} - \ln K_i^{(n)} \right| &lt; \epsilon$$</p></li>
 
 <p><strong>NeqSim Implementation:</strong></p>
 
-<p>See <a href="https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/thermodynamicoperations/flashops/SysNewtonRhapsonTPflash.java">SysNewtonRhapsonTPflash.java</a> for the full implementation.</p>
+<p>See <a href="https://github.com/equinor/neqsim/blob/master/neqsim-thermo/src/main/java/neqsim/thermodynamicoperations/flashops/SysNewtonRhapsonTPflash.java">SysNewtonRhapsonTPflash.java</a> for the full implementation.</p>
 
 <hr />
 
@@ -15908,23 +15908,23 @@ $$\frac{\partial^2 Q}{\partial \beta_k \partial \beta_l} = \sum_{i=1}^{N_c} \fra
 </thead>
 <tbody>
 <tr>
-  <td><a href="https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/thermodynamicoperations/flashops/TPflash.java">TPflash.java</a></td>
+  <td><a href="https://github.com/equinor/neqsim/blob/master/neqsim-thermo/src/main/java/neqsim/thermodynamicoperations/flashops/TPflash.java">TPflash.java</a></td>
   <td>Two-phase flash with SSI and Newton</td>
 </tr>
 <tr>
-  <td><a href="https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/thermodynamicoperations/flashops/TPmultiflash.java">TPmultiflash.java</a></td>
+  <td><a href="https://github.com/equinor/neqsim/blob/master/neqsim-thermo/src/main/java/neqsim/thermodynamicoperations/flashops/TPmultiflash.java">TPmultiflash.java</a></td>
   <td>Multi-phase flash with stability analysis</td>
 </tr>
 <tr>
-  <td><a href="https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/thermodynamicoperations/flashops/RachfordRice.java">RachfordRice.java</a></td>
+  <td><a href="https://github.com/equinor/neqsim/blob/master/neqsim-thermo/src/main/java/neqsim/thermodynamicoperations/flashops/RachfordRice.java">RachfordRice.java</a></td>
   <td>Rachford-Rice equation solvers</td>
 </tr>
 <tr>
-  <td><a href="https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/thermodynamicoperations/flashops/SysNewtonRhapsonTPflash.java">SysNewtonRhapsonTPflash.java</a></td>
+  <td><a href="https://github.com/equinor/neqsim/blob/master/neqsim-thermo/src/main/java/neqsim/thermodynamicoperations/flashops/SysNewtonRhapsonTPflash.java">SysNewtonRhapsonTPflash.java</a></td>
   <td>Second-order Newton solver</td>
 </tr>
 <tr>
-  <td><a href="https://github.com/equinor/neqsim/blob/master/neqsim-process/src/main/java/neqsim/chemicalreactions/ChemicalReactionOperations.java">ChemicalReactionOperations.java</a></td>
+  <td><a href="https://github.com/equinor/neqsim/blob/master/neqsim-thermo/src/main/java/neqsim/chemicalreactions/ChemicalReactionOperations.java">ChemicalReactionOperations.java</a></td>
   <td>Chemical equilibrium solver</td>
 </tr>
 </tbody>
@@ -26187,7 +26187,7 @@ $$\sigma_{ow} = \sigma_o + \sigma_w - 2\sqrt{\sigma_o \sigma_w} \phi$$</p>
 <li>Reads salt data from COMPSALT database</li>
 <li>Calculates SR for all applicable salts</li>
 </ul></li>
-<li><p><strong>COMPSALT.csv</strong> (<code>src/main/resources/data/COMPSALT.csv</code>)</p>
+<li><p><strong>COMPSALT.csv</strong> (<code>neqsim-thermo/src/main/resources/data/COMPSALT.csv</code>)</p>
 
 <ul>
 <li>Database of salt properties</li>
@@ -27209,7 +27209,7 @@ $</p>
 <li><strong>Desmukh-Mather</strong> - Amine systems</li>
 </ol>
 
-<p><strong>Location:</strong> <code>src/main/resources/data/INTER.csv</code></p>
+<p><strong>Location:</strong> <code>neqsim-thermo/src/main/resources/data/INTER.csv</code></p>
 
 <p><strong>Database table name:</strong> <code>INTER</code> (or <code>INTERTEMP</code> for temporary tables)</p>
 
@@ -50650,7 +50650,7 @@ $$N_{guess} = N_{ref} \times \sqrt{\frac{H_{target}}{H_{ref}}}$$</p></li>
 
 <span class="c1"># Set single-point surge and stone wall</span>
 <span class="n">compressor</span><span class="o">.</span><span class="n">getCompressorChart</span><span class="p">()</span><span class="o">.</span><span class="n">getSurgeCurve</span><span class="p">()</span><span class="o">.</span><span class="n">setCurve</span><span class="p">(</span>
-    <span class="n">chartConditions</span><span class="p">,</span> 
+    <span class="n">chartConditions</span><span class="p">,</span>
     <span class="p">[</span><span class="mf">5607.45</span><span class="p">],</span>   <span class="c1"># Single surge flow point</span>
     <span class="p">[</span><span class="mf">150.0</span><span class="p">]</span>      <span class="c1"># Single surge head point</span>
 <span class="p">)</span>
@@ -56063,7 +56063,7 @@ description: Documentation for heat transfer equipment in NeqSim process simulat
 
 <blockquote>
   <p><strong>📖 Additional Heat Exchanger Documentation:</strong></p>
-  
+
   <ul>
   <li><a href="multistream_heat_exchanger">Multi-Stream Heat Exchanger</a> - Comprehensive MSHE guide with composite curves, pinch analysis</li>
   <li><a href="water_cooler_reboiler">Water Cooler and Reboiler</a> - WaterCooler and ReBoiler documentation</li>
@@ -57563,7 +57563,7 @@ description: Documentation for valve equipment in NeqSim process simulation.</p>
 
 <blockquote>
   <p><strong>📖 Additional Valve Documentation:</strong></p>
-  
+
   <ul>
   <li><a href="control_valves">Control Valves Guide</a> - CheckValve, LevelControlValve, PressureControlValve, ESD/PSD valves</li>
   <li><a href="../../safety/hipps_implementation">HIPPS Implementation</a> - High Integrity Pressure Protection</li>
@@ -62722,7 +62722,7 @@ calibration remain outside this screening layer.</p>
 
 <h2 id="gibbs-database">Gibbs Database</h2>
 
-<p>The reactor uses thermodynamic data from CSV files in <code>src/main/resources/data/GibbsReactDatabase/</code>:</p>
+<p>The reactor uses thermodynamic data from CSV files in <code>neqsim-thermo/src/main/resources/data/GibbsReactDatabase/</code>:</p>
 
 <ul>
 <li><code>GibbsReactDatabase.csv</code> - Component properties (elements, heat capacity, formation enthalpies)</li>
@@ -86245,7 +86245,7 @@ standard_code,category,parameter
 NORSOK-P002,sizing,liquid_retention
 
 # Avoid
-standard_code,category,parameter  
+standard_code,category,parameter
 NORSOK P-002,sizing,liquid_retention
 Norsok-P002,sizing,liquid_retention
 </code></pre>
@@ -120014,7 +120014,7 @@ neqsim.process.equipment.flare/
                    │ If operator fails ↓
 ┌─────────────────────────────────────────────────┐
 │  3. HIPPS (High Integrity Pressure Protection)  │  ← First SIS layer
-│     • Activation: 90-95% MAOP                   │  
+│     • Activation: 90-95% MAOP                   │
 │     • SIL: 2 or 3                               │
 │     • Response: &lt;2 seconds                      │
 │     • Action: Close isolation valve             │
@@ -124882,7 +124882,7 @@ Maintenance:
 <h3 id="scenario-1-normal-hipps-trip">Scenario 1: Normal HIPPS Trip</h3>
 
 <pre><code>Pressure: 50 bara → 96 bara (exceeds 95 bara setpoint)
-Result: 
+Result:
   - 3/3 sensors trip
   - 2oo3 voting satisfied
   - Isolation valve closes in &lt;2 seconds
@@ -151306,14 +151306,14 @@ separation,separator,installedGasCapacity,wells::feed.flowRate,15000,16500,kg/hr
 
 <blockquote>
   <p><strong>⚠️ Important</strong>: Most equipment constraints are <strong>disabled by default</strong> for backward compatibility. The optimizer automatically falls back to traditional capacity methods (<code>getCapacityMax()</code>/<code>getCapacityDuty()</code>) when no enabled constraints exist. To use multi-constraint capacity analysis, you must explicitly enable constraints:</p>
-  
+
   <div class="codehilite">
 <pre><span></span><code><span class="n">separator</span><span class="p">.</span><span class="na">useEquinorConstraints</span><span class="p">();</span><span class="w">  </span><span class="c1">// Enable Equinor TR3500 constraints</span>
 <span class="c1">// OR</span>
 <span class="n">separator</span><span class="p">.</span><span class="na">enableConstraints</span><span class="p">();</span><span class="w">       </span><span class="c1">// Enable all constraints</span>
 </code></pre>
   </div>
-  
+
   <p>See <a href="../CAPACITY_CONSTRAINT_FRAMEWORK.md#important-constraints-disabled-by-default">Capacity Constraint Framework - Constraints Disabled by Default</a> for details.</p>
 </blockquote>
 
@@ -157550,11 +157550,11 @@ A does NOT dominate C because:
 
 <pre><code>        Power (kW)
            ▲
-       500 │                    
+       500 │
        400 │          ★ C      (Not on front - dominated by B)
        300 │    ● A ──● B      (Pareto front)
-       200 │  ●─────────●      
-       100 │●                  
+       200 │  ●─────────●
+       100 │●
            └─────────────────► Throughput (kg/hr)
              5k   10k   15k   20k
 
@@ -157568,10 +157568,10 @@ A does NOT dominate C because:
 
 <pre><code>        Power (kW)
            ▲
-       400 │         
+       400 │
        300 │    ●────●        Utopia line
        200 │  ●──★───●        ★ = Knee point (maximum distance)
-       100 │●────────●        
+       100 │●────────●
            └─────────────────► Throughput (kg/hr)
 </code></pre>
 
@@ -158672,7 +158672,7 @@ Knee Point (Best Trade-off):
 
 <span class="c1"># Connect points to show front</span>
 <span class="n">sorted_idx</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">argsort</span><span class="p">(</span><span class="n">throughputs</span><span class="p">)</span>
-<span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">throughputs</span><span class="p">)[</span><span class="n">sorted_idx</span><span class="p">],</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">powers</span><span class="p">)[</span><span class="n">sorted_idx</span><span class="p">],</span> 
+<span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">throughputs</span><span class="p">)[</span><span class="n">sorted_idx</span><span class="p">],</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">powers</span><span class="p">)[</span><span class="n">sorted_idx</span><span class="p">],</span>
         <span class="s1">&#39;b--&#39;</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span> <span class="n">zorder</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
 
 <span class="c1"># Highlight knee point</span>
@@ -158686,11 +158686,11 @@ Knee Point (Best Trade-off):
 <span class="n">ax</span><span class="o">.</span><span class="n">grid</span><span class="p">(</span><span class="kc">True</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.3</span><span class="p">)</span>
 
 <span class="c1"># Add annotations</span>
-<span class="n">ax</span><span class="o">.</span><span class="n">annotate</span><span class="p">(</span><span class="s1">&#39;High throughput,</span><span class="se">\n</span><span class="s1">high power&#39;</span><span class="p">,</span> 
+<span class="n">ax</span><span class="o">.</span><span class="n">annotate</span><span class="p">(</span><span class="s1">&#39;High throughput,</span><span class="se">\n</span><span class="s1">high power&#39;</span><span class="p">,</span>
             <span class="n">xy</span><span class="o">=</span><span class="p">(</span><span class="nb">max</span><span class="p">(</span><span class="n">throughputs</span><span class="p">),</span> <span class="nb">max</span><span class="p">(</span><span class="n">powers</span><span class="p">)),</span>
             <span class="n">xytext</span><span class="o">=</span><span class="p">(</span><span class="nb">max</span><span class="p">(</span><span class="n">throughputs</span><span class="p">)</span><span class="o">*</span><span class="mf">0.9</span><span class="p">,</span> <span class="nb">max</span><span class="p">(</span><span class="n">powers</span><span class="p">)</span><span class="o">*</span><span class="mf">1.1</span><span class="p">),</span>
             <span class="n">fontsize</span><span class="o">=</span><span class="mi">9</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.7</span><span class="p">)</span>
-<span class="n">ax</span><span class="o">.</span><span class="n">annotate</span><span class="p">(</span><span class="s1">&#39;Low throughput,</span><span class="se">\n</span><span class="s1">low power&#39;</span><span class="p">,</span> 
+<span class="n">ax</span><span class="o">.</span><span class="n">annotate</span><span class="p">(</span><span class="s1">&#39;Low throughput,</span><span class="se">\n</span><span class="s1">low power&#39;</span><span class="p">,</span>
             <span class="n">xy</span><span class="o">=</span><span class="p">(</span><span class="nb">min</span><span class="p">(</span><span class="n">throughputs</span><span class="p">),</span> <span class="nb">min</span><span class="p">(</span><span class="n">powers</span><span class="p">)),</span>
             <span class="n">xytext</span><span class="o">=</span><span class="p">(</span><span class="nb">min</span><span class="p">(</span><span class="n">throughputs</span><span class="p">)</span><span class="o">*</span><span class="mf">0.8</span><span class="p">,</span> <span class="nb">min</span><span class="p">(</span><span class="n">powers</span><span class="p">)</span><span class="o">*</span><span class="mf">0.7</span><span class="p">),</span>
             <span class="n">fontsize</span><span class="o">=</span><span class="mi">9</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.7</span><span class="p">)</span>
@@ -158735,7 +158735,7 @@ Knee Point (Best Trade-off):
 <span class="n">pareto_scipy</span> <span class="o">=</span> <span class="p">[]</span>
 <span class="k">for</span> <span class="n">w</span> <span class="ow">in</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mf">0.1</span><span class="p">,</span> <span class="mf">0.9</span><span class="p">,</span> <span class="mi">9</span><span class="p">):</span>
     <span class="n">result</span> <span class="o">=</span> <span class="n">differential_evolution</span><span class="p">(</span>
-        <span class="n">weighted_objective</span><span class="p">,</span> 
+        <span class="n">weighted_objective</span><span class="p">,</span>
         <span class="n">bounds</span><span class="o">=</span><span class="p">[(</span><span class="mi">1000</span><span class="p">,</span> <span class="mi">20000</span><span class="p">)],</span>
         <span class="n">args</span><span class="o">=</span><span class="p">(</span><span class="n">w</span><span class="p">,</span> <span class="mi">1</span><span class="o">-</span><span class="n">w</span><span class="p">),</span>
         <span class="n">seed</span><span class="o">=</span><span class="mi">42</span>
@@ -159510,8 +159510,8 @@ Knee Point (Best Trade-off):
     <span class="o">.</span><span class="n">searchMode</span><span class="p">(</span><span class="n">SearchMode</span><span class="o">.</span><span class="n">BINARY_FEASIBILITY</span><span class="p">)</span>
 
 <span class="n">result</span> <span class="o">=</span> <span class="n">Helper</span><span class="o">.</span><span class="n">optimizeTwoStage</span><span class="p">(</span>
-    <span class="n">process</span><span class="p">,</span> <span class="n">feed</span><span class="p">,</span> 
-    <span class="p">[</span><span class="n">comp1</span><span class="p">,</span> <span class="n">comp2</span><span class="p">,</span> <span class="n">comp3</span><span class="p">],</span> 
+    <span class="n">process</span><span class="p">,</span> <span class="n">feed</span><span class="p">,</span>
+    <span class="p">[</span><span class="n">comp1</span><span class="p">,</span> <span class="n">comp2</span><span class="p">,</span> <span class="n">comp3</span><span class="p">],</span>
     <span class="p">[</span><span class="n">Train1Setter</span><span class="p">(),</span> <span class="n">Train2Setter</span><span class="p">(),</span> <span class="n">Train3Setter</span><span class="p">()],</span>
     <span class="mf">50000.0</span><span class="p">,</span> <span class="mf">150000.0</span><span class="p">,</span> <span class="n">config</span>
 <span class="p">)</span>

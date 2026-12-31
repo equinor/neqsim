@@ -230,7 +230,7 @@ and frozen tolerances make the numerical benchmark reproducible.
 Run the oracle's `test_*.py` modules with unittest discovery. Compile the workspace
 and dependency classpath, then run `devtools/tests/reservoir/test_binary_reservoir_java.py` through
 pytest in its own process with `NEQSIM_TEST_RESERVOIR_JAVA=1`. The test owns its JVM
-and validates that history classes come from workspace `target/classes`. CI performs
+and validates that history classes come from the workspace process-module classes. CI performs
 both commands explicitly and retains numerical diagnostics in its log.
 
 This strengthens **independent synthetic numerical qualification** of the existing

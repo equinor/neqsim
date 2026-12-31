@@ -40,7 +40,7 @@ public class JavaFromColabGuideDocumentationTest extends neqsim.NeqSimTest {
     String processSystem = read(
         repositoryRoot.resolve("neqsim-process/src/main/java/neqsim/process/processmodel/ProcessSystem.java"));
     String systemInterface = read(
-        repositoryRoot.resolve("neqsim-process/src/main/java/neqsim/thermo/system/SystemInterface.java"));
+        repositoryRoot.resolve("neqsim-thermo/src/main/java/neqsim/thermo/system/SystemInterface.java"));
 
     assertTrue(guide.contains("com.equinor.neqsim:neqsim:3.20.0"));
     assertTrue(guide.contains("GettingStartedWIthNeqSim.ipynb"));

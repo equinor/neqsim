@@ -5,8 +5,10 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 import pytest
+
 import prepare_code_health_input as preparation
 
 pytestmark = pytest.mark.ci
@@ -79,10 +81,27 @@ class AnalysisInputTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Duplicate class"):
             preparation.prepare(core, output, [mcp])
 
-    def test_defaults_to_process_and_mcp_module_outputs(self):
+    def test_default_input_includes_thermo_and_agentic_classes(self):
+        with mock.patch.object(preparation, "ROOT", self.root):
+            with mock.patch.object(preparation, "prepare") as prepare:
+                prepare.return_value = {"classes": 3}
+                self.assertEqual(0, preparation.main([]))
+
+        prepare.assert_called_once_with(
+            self.root / "neqsim-process/target/classes",
+            self.root / "target/code-health-input",
+            [
+                self.root / "neqsim-thermo/target/classes",
+                self.root / "neqsim-mcp-server/target/classes",
+            ],
+        )
+
+    def test_defaults_to_process_thermo_and_mcp_module_outputs(self):
         core = self.root / "neqsim-process/target/classes"
+        thermo = self.root / "neqsim-thermo/target/classes"
         mcp = self.root / "neqsim-mcp-server/target/classes"
         self.write_classes(core, ["neqsim/Core.class"])
+        self.write_classes(thermo, ["neqsim/thermo/Model.class"])
         self.write_classes(mcp, ["neqsim/mcp/Runner.class"])
         output = self.root / "analysis"
         previous_root = preparation.ROOT
@@ -93,7 +112,12 @@ class AnalysisInputTests(unittest.TestCase):
             preparation.ROOT = previous_root
         with zipfile.ZipFile(output / preparation.ARCHIVE) as archive:
             self.assertEqual(
-                ["neqsim/Core.class", "neqsim/mcp/Runner.class"], archive.namelist()
+                [
+                    "neqsim/Core.class",
+                    "neqsim/mcp/Runner.class",
+                    "neqsim/thermo/Model.class",
+                ],
+                archive.namelist(),
             )
 
     def test_empty_input_and_output_within_classes_fail(self):

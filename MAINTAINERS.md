@@ -12,7 +12,7 @@ Unassigned backup roles remain open.
 | Area | Paths | Primary | Backup | Status |
 |---|---|---|---|---|
 | Repository and releases | `.github/`, release and governance files | `@EvenSol` | Unassigned | Backup required |
-| Java build and shared utilities | `pom.xml`, `neqsim-process/src/main/java/neqsim/util/`, `neqsim-process/src/test/java/neqsim/util/` | `@EvenSol` | `@fannemel` | Backup assigned |
+| Java build and shared utilities | `pom.xml`, `neqsim-thermo/src/main/java/neqsim/util/`, `neqsim-process/src/test/java/neqsim/util/` | `@EvenSol` | `@fannemel` | Backup assigned |
 | Thermodynamics and physical properties | `thermo`, `thermodynamicoperations`, `physicalproperties` | `@EvenSol` | Unassigned | Backup required |
 | Process simulation | `process` excluding the separately owned areas below | `@EvenSol` | Unassigned | Backup required |
 | Engineering workflows | `process/engineering` and engineering schemas | `@EvenSol` | Unassigned | Backup required |

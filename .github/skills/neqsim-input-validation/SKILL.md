@@ -43,7 +43,7 @@ Each rule includes the check, the error it prevents, and the corrective action.
 
 ### Component Names
 
-Valid component names must match entries in `neqsim-process/src/main/resources/data/COMP.csv`.
+Valid component names must match entries in `neqsim-thermo/src/main/resources/data/COMP.csv`.
 Common correct names:
 
 | Correct Name | Common Mistakes |

@@ -46,8 +46,12 @@ jobs:
               - '!docs/**'
             other_test_inputs:
               - '**/pom*.xml'
+              - 'src/main/resources/**'
+              - 'src/test/resources/**'
               - 'neqsim-process/src/main/resources/**'
               - 'neqsim-process/src/test/resources/**'
+              - 'neqsim-thermo/src/main/resources/**'
+              - 'neqsim-thermo/src/test/resources/**'
               - 'neqsim-mcp-server/src/main/resources/**'
               - 'neqsim-mcp-server/src/test/resources/**'
               - '.github/workflows/core-run-build-test-and-javadoc.yml'
@@ -117,8 +121,11 @@ jobs:
           # Quarkus resolves the process artifact from the local Maven repository.
           ./mvnw -B -ntp -pl :neqsim-process -am install \
             -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
-          ./mvnw -B -ntp -Pserver -pl :neqsim-mcp-server -am test \
-            "-Dtest=$core_tests,$mcp_tests" \
+          ./mvnw -B -ntp -pl :neqsim-process test \
+            "-Dtest=$core_tests" \
+            "-DexcludedTestGroups=" -Djacoco.skip=true -Dsurefire.failIfNoSpecifiedTests=true
+          ./mvnw -B -ntp -f neqsim-mcp-server/pom.xml test \
+            "-Dtest=$mcp_tests" \
             "-DexcludedTestGroups=" -Djacoco.skip=true -Dsurefire.failIfNoSpecifiedTests=true
           python3 .github/scripts/documentation_junit_tests.py core --verify-reports
           python3 .github/scripts/documentation_junit_tests.py mcp --verify-reports
@@ -128,6 +135,7 @@ jobs:
         with:
           name: documentation-junit-reports
           path: |
+            neqsim-thermo/target/surefire-reports/
             neqsim-process/target/surefire-reports/
             neqsim-mcp-server/target/surefire-reports/
           if-no-files-found: warn
@@ -235,6 +243,7 @@ jobs:
         with:
           name: fast-test-reports-${{ matrix.platform }}
           path: |
+            neqsim-thermo/target/surefire-reports/
             neqsim-process/target/surefire-reports/
             neqsim-mcp-server/target/surefire-reports/
           if-no-files-found: warn
@@ -250,7 +259,7 @@ jobs:
       - name: Verify JaCoCo report exists
         if: matrix.verify_jacoco && github.event_name == 'push' && github.ref == 'refs/heads/master'
         run: |
-          for report in neqsim-process/target/site/jacoco/jacoco.xml neqsim-mcp-server/target/site/jacoco/jacoco.xml; do
+          for report in neqsim-process/target/site/jacoco-aggregate/jacoco.xml neqsim-mcp-server/target/site/jacoco/jacoco.xml; do
             if [ ! -s "$report" ]; then
               echo "ERROR: JaCoCo report not found or empty: $report"
               exit 1
@@ -261,7 +270,7 @@ jobs:
         if: matrix.verify_jacoco && github.event_name == 'push' && github.ref == 'refs/heads/master'
         uses: codecov/codecov-action@v7
         with:
-          files: neqsim-process/target/site/jacoco/jacoco.xml,neqsim-mcp-server/target/site/jacoco/jacoco.xml
+          files: neqsim-process/target/site/jacoco-aggregate/jacoco.xml,neqsim-mcp-server/target/site/jacoco/jacoco.xml
           name: codecov
           use_oidc: true
           fail_ci_if_error: true
@@ -330,6 +339,8 @@ jobs:
           java-version: ${{ matrix.java }}
           cache: 'maven'
           cache-read-only: true
+      - name: Install thermodynamics module for process tests
+        run: mvn -B -ntp -pl :neqsim-thermo -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
       - name: Run numerical and absence contracts
         shell: bash
         run: |
@@ -364,6 +375,7 @@ jobs:
           name: model-spec-java-${{ matrix.java }}
           path: |
             target/model-spec/
+            neqsim-thermo/target/surefire-reports/
             neqsim-process/target/surefire-reports/
           if-no-files-found: error
 
@@ -469,12 +481,13 @@ jobs:
           SHARD_COUNT: ${{ strategy.job-total }}
         run: |
           mapfile -t slow_files < <(
-            grep -rl --include='*.java' '@Tag("slow")' neqsim-process/src/test/java neqsim-mcp-server/src/test/java | sort
+            grep -rl --include='*.java' '@Tag("slow")' neqsim-thermo/src/test/java neqsim-process/src/test/java neqsim-mcp-server/src/test/java | sort
           )
           selected=()
           for index in "${!slow_files[@]}"; do
             if ((index % SHARD_COUNT == SHARD_INDEX)); then
-              class_name="${slow_files[$index]#neqsim-process/src/test/java/}"
+              class_name="${slow_files[$index]#neqsim-thermo/src/test/java/}"
+              class_name="${class_name#neqsim-process/src/test/java/}"
               class_name="${class_name#neqsim-mcp-server/src/test/java/}"
               class_name="${class_name%.java}"
               selected+=("${class_name//\//.}")
@@ -517,6 +530,7 @@ jobs:
         with:
           name: slow-test-reports-${{ matrix.shard }}
           path: |
+            neqsim-thermo/target/surefire-reports/
             neqsim-process/target/surefire-reports/
             neqsim-mcp-server/target/surefire-reports/
           if-no-files-found: warn

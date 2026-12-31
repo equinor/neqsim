@@ -155,7 +155,8 @@ class ReleaseVersionGateTest(unittest.TestCase):
             "jobs"
         ]
         step = next(
-            step for step in central_jobs["publish"]["steps"]
+            step
+            for step in central_jobs["publish"]["steps"]
             if step.get("id") == "release_version"
         )
         scripts = self.repo / ".github/scripts"
@@ -202,11 +203,16 @@ class ReleaseVersionGateTest(unittest.TestCase):
 
         steps = central_jobs["publish"]["steps"]
         names = [item.get("name") for item in steps]
-        self.assertLess(names.index("Rehearse signed reactor bundle without uploading"),
-                        names.index("Verify signed reactor bundle"))
-        self.assertLess(names.index("Verify signed reactor bundle"),
-                        names.index("Publish package"))
-        rehearsal = steps[names.index("Rehearse signed reactor bundle without uploading")]
+        self.assertLess(
+            names.index("Rehearse signed reactor bundle without uploading"),
+            names.index("Verify signed reactor bundle"),
+        )
+        self.assertLess(
+            names.index("Verify signed reactor bundle"), names.index("Publish package")
+        )
+        rehearsal = steps[
+            names.index("Rehearse signed reactor bundle without uploading")
+        ]
         self.assertIn("-DskipUpload=true", rehearsal["run"])
         self.assertIn("-DcentralBaseUrl=http://127.0.0.1:9", rehearsal["run"])
 
@@ -217,7 +223,8 @@ class ReleaseVersionGateTest(unittest.TestCase):
             )
         )
         step = next(
-            item for item in workflow["jobs"]["build_docker"]["steps"]
+            item
+            for item in workflow["jobs"]["build_docker"]["steps"]
             if item.get("name") == "Push qualified image"
         )
         self.assertEqual(
@@ -239,9 +246,14 @@ class ReleaseVersionGateTest(unittest.TestCase):
             subprocess.run(
                 ["bash", "-e", "-c", step["run"]],
                 cwd=self.repo,
-                env=dict(os.environ, PATH=f"{fake_bin}:{os.environ['PATH']}",
-                         DOCKER_LOG=str(log), IMAGE="example/image", VERSION=version,
-                         PROMOTE_LATEST=stable_release),
+                env=dict(
+                    os.environ,
+                    PATH=f"{fake_bin}:{os.environ['PATH']}",
+                    DOCKER_LOG=str(log),
+                    IMAGE="example/image",
+                    VERSION=version,
+                    PROMOTE_LATEST=stable_release,
+                ),
                 check=True,
             )
             self.assertIn(f"push example/image:{version}", log.read_text())
@@ -256,7 +268,9 @@ class ReleaseVersionGateTest(unittest.TestCase):
         jobs = workflow["jobs"]
         build = jobs["build_and_push"]
         self.assertEqual(build["needs"], "check_core_release")
-        self.assertEqual(build["if"], "needs.check_core_release.outputs.publish == 'true'")
+        self.assertEqual(
+            build["if"], "needs.check_core_release.outputs.publish == 'true'"
+        )
         metadata = next(step for step in build["steps"] if step.get("id") == "meta")
         self.assertEqual(metadata["with"]["flavor"], "latest=false")
         self.assertIn(
@@ -267,7 +281,8 @@ class ReleaseVersionGateTest(unittest.TestCase):
         )
 
         gate = next(
-            step for step in jobs["check_core_release"]["steps"]
+            step
+            for step in jobs["check_core_release"]["steps"]
             if step.get("id") == "version"
         )
         for revision, tag, expected in (
@@ -334,7 +349,8 @@ class ReleaseVersionGateTest(unittest.TestCase):
             )
         )
         step = next(
-            item for item in workflow["jobs"]["build_mcp_server"]["steps"]
+            item
+            for item in workflow["jobs"]["build_mcp_server"]["steps"]
             if item.get("id") == "mcp_version"
         )
         scripts = self.repo / ".github/scripts"
@@ -387,9 +403,11 @@ class ReleaseVersionGateTest(unittest.TestCase):
                 self.assertEqual(result.returncode == 0, expected, result.stderr)
                 self.assertEqual(
                     output.read_text(encoding="utf-8"),
-                    f"core_version={core_version}\nneqsim_version={server_version}\n"
-                    if expected
-                    else "",
+                    (
+                        f"core_version={core_version}\nneqsim_version={server_version}\n"
+                        if expected
+                        else ""
+                    ),
                 )
 
     def test_mcp_qualification_precedes_publication(self):
@@ -398,7 +416,9 @@ class ReleaseVersionGateTest(unittest.TestCase):
         # PyYAML YAML 1.1 parses the unquoted GitHub Actions key on as True.
         paths = workflow[True]["push"]["paths"]
         self.assertIn("neqsim-mcp-server/**", paths)
+        self.assertIn("neqsim-thermo/pom*.xml", paths)
         self.assertIn("neqsim-distribution/pom*.xml", paths)
+        self.assertIn("neqsim-thermo/pom*.xml", workflow[True]["pull_request"]["paths"])
         steps = workflow["jobs"]["build_docker"]["steps"]
         names = [step.get("name") for step in steps]
         self.assertIn("pull_request", workflow[True])
@@ -407,14 +427,18 @@ class ReleaseVersionGateTest(unittest.TestCase):
         commands = "\n".join(step.get("run", "") for step in build["steps"])
         self.assertIn("-Pserver clean package", commands)
         self.assertNotIn(" -pl ", commands)
+        self.assertIn("neqsim-thermo/target/neqsim-thermo-$VERSION.jar", commands)
+        self.assertIn("cmp thermo.class standalone-thermo.class", commands)
         verify = names.index("Verify downloaded runner")
         qualify = names.index("Qualify container")
+        guard = names.index("Reject unqualified modular release")
         login = names.index("Log in to GitHub Container Registry")
         push = names.index("Push qualified image")
         self.assertLess(verify, qualify)
-        self.assertLess(qualify, login)
+        self.assertLess(qualify, guard)
+        self.assertLess(guard, login)
         self.assertLess(login, push)
-        for index in (login, push):
+        for index in (guard, login, push):
             self.assertEqual(
                 steps[index]["if"],
                 "github.event_name == 'release' || github.event_name == 'workflow_dispatch'",
@@ -435,7 +459,9 @@ class ReleaseVersionGateTest(unittest.TestCase):
         def check(expected):
             result = subprocess.run(
                 ["bash", "-e", "-c", steps[verify]["run"]],
-                cwd=self.repo, env=env, capture_output=True,
+                cwd=self.repo,
+                env=env,
+                capture_output=True,
             )
             self.assertEqual(result.returncode == 0, expected, result.stderr)
 
@@ -446,7 +472,9 @@ class ReleaseVersionGateTest(unittest.TestCase):
         extra.unlink()
         jar.write_bytes(b"substituted runner")
         check(False)
-        sidecar.write_bytes(subprocess.check_output(["sha256sum", jar.name], cwd=self.repo))
+        sidecar.write_bytes(
+            subprocess.check_output(["sha256sum", jar.name], cwd=self.repo)
+        )
         check(False)
 
     def test_release_builds_skip_unused_coverage_and_use_matching_jdks(self):
@@ -460,7 +488,9 @@ class ReleaseVersionGateTest(unittest.TestCase):
             if step.get("uses", "").startswith("actions/setup-java@")
         ]
         modern_build = next(
-            index for index, step in enumerate(steps) if step.get("name") == "Publish package"
+            index
+            for index, step in enumerate(steps)
+            if step.get("name") == "Publish package"
         )
         self.assertEqual([version for _, version in java_setups], ["21"])
         self.assertLess(java_setups[0][0], modern_build)

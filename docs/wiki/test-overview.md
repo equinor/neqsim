@@ -1,11 +1,11 @@
 ---
 title: "JUnit Test Overview"
-description: "The NeqSim project contains an extensive JUnit 5 test suite. The tests are grouped by feature area under `neqsim-process/src/test/java/neqsim`. The main groups are summarised below."
+description: "The NeqSim project contains an extensive JUnit 5 test suite grouped by feature area across the thermo and process Maven modules."
 ---
 
 # JUnit Test Overview
 
-The NeqSim project contains an extensive JUnit 5 test suite. The tests are grouped by feature area under `neqsim-process/src/test/java/neqsim`. The main groups are summarised below.
+The NeqSim project contains an extensive JUnit 5 test suite grouped by feature area across the thermo and process Maven modules. The main groups are summarised below.
 
 ## Thermodynamic operations
 
@@ -62,7 +62,7 @@ Focus on methods for viscosity, density and other property models together with 
 
 Directories:
 - `neqsim-process/src/test/java/neqsim/chemicalreactions`
-- `neqsim-process/src/test/java/neqsim/thermo`
+- `neqsim-thermo/src/test/java/neqsim/thermo`
 
 Verify reaction models and the underlying thermodynamic phase implementations.
 
