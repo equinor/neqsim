@@ -1967,8 +1967,8 @@ def test_capabilities():
     guides = evidence.get("guides", {})
     limitations = evidence.get("knownLimitations", {})
     check(
-        "evidence inventory freezes 110 Java test classes",
-        tests.get("javaTestClassCount") == 110,
+        "evidence inventory freezes 111 Java test classes",
+        tests.get("javaTestClassCount") == 111,
         str(tests),
     )
     check(

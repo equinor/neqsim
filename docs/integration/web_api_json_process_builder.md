@@ -89,11 +89,22 @@ A JSON process definition has three top-level sections:
 | `mixingRule` | string | `"classic"` | Mixing rule name |
 | `multiPhaseCheck` | boolean | `true` for a fluid with water and ethane, a heavier hydrocarbon, CO2 or H2S, and for any fluid with water when the flowsheet has a three-phase separator; else `false` | Look for a third phase, such as water next to gas and oil |
 | `solidPhaseCheck` | string | — | Name of one component that may freeze as a pure solid: `"CO2"` for dry ice, `"water"` for ice |
+| `forceSinglePhase` | string | — | Hold the fluid as one phase: `"gas"`, `"liquid"`, `"oil"` or `"aqueous"` |
 | `components` | object | — | Map of component name to mole fraction |
 
 Without the check a flash stops at two phases. A fluid with gas, oil and water then gets one liquid with the water dissolved in the oil, and the gas from a separator holds several times too much water. The builder therefore switches the check on for such fluids.
 
 A three-phase separator always looks for an aqueous phase. With `multiPhaseCheck` off, the streams that feed it can report the same fluid as two phases, and enthalpy does not close over the separator. An explicit `false` is kept, and the result then carries a warning. A fluid passed in from Java or an API is never changed, so call `setMultiPhaseCheck(true)` on it first.
+
+Set `forceSinglePhase` to `"aqueous"` for an amine solvent in a model without the amine reactions. The CO2 is chemically bound in the real solvent, but such a model flashes it out of the hot lean amine as free gas. The solvent then stays liquid through pumps, coolers, valves, splitters and the simple amine absorber and regenerator. Do not use it where gas really leaves the solvent, for example in a flash drum, because the drum then gives no gas.
+
+These units flash freely again:
+
+- a mixer (also the one inside a separator) where not every inlet with flow is held in the same phase,
+- a distillation column tray,
+- the acid gas outlet of `SimpleAmineRegenerator`.
+
+In Java, call `fluid.setForceSinglePhase("AQUEOUS")` after the mixing rule is set, and `fluid.setForcePhaseTypes(false)` to let the fluid split again. The choice stays through `init(0)`, clones and flashes. It can not be combined with `solidPhaseCheck`.
 
 ### Multiple Named Fluids
 

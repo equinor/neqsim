@@ -716,6 +716,9 @@ public class JsonProcessExporter {
     if (fluid.doSolidPhaseCheck()) {
       exportSelectedSolid(fluid, fluidJson);
     }
+    if (fluid.getForcedSinglePhaseType() != null) {
+      fluidJson.addProperty("forceSinglePhase", fluid.getForcedSinglePhaseType().getDesc());
+    }
 
     if (fluid.getPhase(0) != null) {
       fluidJson.addProperty("useVolumeCorrection", fluid.getPhase(0).useVolumeCorrection());

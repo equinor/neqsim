@@ -258,12 +258,38 @@ The getter methods do not accept unit strings; both values are returned in metre
 
 The suction pressure is that of the inlet stream. `setSuctionLiquidHeight(height)` adds the height of the liquid level
 above the pump in metres, and `setSuctionLinePressureDrop(drop)` subtracts the loss in the suction line in bar. Both are
-zero when they are not given, and neither changes the pump power.
+zero by default. Avoid counting elevation or losses twice when modelling a suction pipe. These inputs can affect power when the optional cavitation curve is active.
 
 `getSuctionMarginMessage()` describes a margin that is negative or unknown, also when `setCheckNPSH` is off, and returns
 `null` when the suction head is sufficient. `ProcessValidator` uses it for all pumps with liquid at the inlet, and
 `runProcess` shows it in `warnings` and in the quality gate. The numbers are also in
 `operatingReport.equipment.<pump>.suctionCheck` when `includeOperatingReport` is `true`.
+
+## Cavitation effects on delivered head and efficiency
+
+By default the NPSH check only reports risk. To model degradation, supply an NPSH3 curve
+on the pump chart and relative performance data on the pump. Each row gives NPSHa/NPSH3,
+the fraction of unaffected head and the fraction of unaffected efficiency at the same duty.
+The numbers below are illustrative. Replace them with measured values for your pump.
+
+```java
+pump.setCavitationCurve(new double[][] {
+    {0.4, 0.50, 0.60}, {0.8, 0.85, 0.90}, {1.0, 0.97, 0.98}, {1.2, 1.0, 1.0}
+});
+pump.run();
+```
+
+The example gives 3% head loss at NPSH3. The efficiency loss is a separate input.
+The model interpolates linearly between rows and holds the endpoint values outside the table.
+Below the measured range this cannot predict loss of prime. Use strictly increasing ratios,
+positive nondecreasing factors and a final pair of unit factors. Pass `null` to disable.
+
+For positive chart head, the correction scales pressure rise and changes shaft power by
+the head factor divided by the efficiency factor. Missing NPSH3 or unavailable suction head
+raises an error. The alarm margin has no effect on the correction. In a transient run the
+pump evaluates the curve at the current shaft speed and suction conditions each step.
+This assumes instantaneous recovery and does not resolve vapour dynamics or pipe inertia.
+See `PumpCavitationTest` for steady delivery against backpressure and a flow-controlled drawdown.
 
 ## API 610 mechanical-design screening
 
