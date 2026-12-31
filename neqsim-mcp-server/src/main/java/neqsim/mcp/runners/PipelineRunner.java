@@ -52,34 +52,54 @@ public class PipelineRunner {
   /** Time for the search of the largest flow in a line that can not deliver the given flow. */
   private static final long LARGEST_FLOW_SEARCH_MS = 15000L;
 
+  /** JSON serializer configured for readable output and special floating-point values. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
+  /** Offset used to convert Celsius temperatures to Kelvin. */
   private static final double KELVIN_OFFSET = 273.15;
 
   // Accepted names of each pipe setting, in priority order. The readers and the check for ignored settings share these
   // arrays, so a name cannot be read without also being known to the check.
+  /** Accepted input names for pipe length in metres. */
   private static final String[] LENGTH = {"length_m", "length"};
+  /** Accepted input names for section lengths in metres. */
   private static final String[] SECTION_LENGTHS = {"sectionLengths_m", "lengthProfile_m", "sectionLengths"};
+  /** Accepted input names for pipe diameter. */
   private static final String[] DIAMETER = {"diameter_m", "diameter"};
+  /** Accepted input names for pipe-wall roughness in metres. */
   private static final String[] ROUGHNESS = {"pipeWallRoughness_m", "roughness_m", "roughness"};
+  /** Accepted input names for the number of pipe sections. */
   private static final String[] SECTIONS = {"numberOfSections", "numberOfSegments", "numberOfIncrements",
       "numberOfNodes"};
+  /** Accepted input names for the number of pipe increments. */
   private static final String[] INCREMENTS = {"numberOfSegments", "numberOfIncrements", "numberOfNodes"};
+  /** Accepted input names for a pipe elevation change. */
   private static final String[] ELEVATION_CHANGE = {"elevation_m", "elevationChange_m"};
+  /** Accepted input names for the inlet elevation in metres. */
   private static final String[] INLET_ELEVATION = {"inletElevation_m"};
+  /** Accepted input names for the outlet elevation in metres. */
   private static final String[] OUTLET_ELEVATION = {"outletElevation_m"};
+  /** Accepted input names for a pipe elevation profile in metres. */
   private static final String[] ELEVATION_PROFILE = {"elevationProfile_m", "heightProfile_m", "elevationProfile"};
+  /** Accepted input names for pipe inclination in degrees. */
   private static final String[] ANGLE = {"angle_degrees", "angle_deg"};
+  /** Accepted input names for the heat-transfer coefficient in watts per square metre kelvin. */
   private static final String[] HEAT_TRANSFER_COEFFICIENT = {"heatTransferCoefficient_W_m2K", "uValue_W_m2K",
       "heatTransferCoefficient", "U_value"};
+  /** Accepted input names for a heat-transfer coefficient profile. */
   private static final String[] HEAT_TRANSFER_PROFILE = {"heatTransferProfile_W_m2K", "uValueProfile_W_m2K",
       "heatTransferProfile"};
+  /** Accepted input names for the surface temperature in degrees Celsius. */
   private static final String[] SURFACE_TEMPERATURE_C = {"surfaceTemperature_C", "ambientTemperature_C"};
+  /** Accepted input names for the surface temperature in kelvin. */
   private static final String[] SURFACE_TEMPERATURE_K = {"surfaceTemperature_K", "ambientTemperature_K"};
+  /** Accepted input names for a surface-temperature profile in degrees Celsius. */
   private static final String[] SURFACE_TEMPERATURE_PROFILE_C = {"surfaceTemperatureProfile_C",
       "ambientTemperatureProfile_C"};
+  /** Accepted input names for a surface-temperature profile in kelvin. */
   private static final String[] SURFACE_TEMPERATURE_PROFILE_K = {"surfaceTemperatureProfile_K",
       "ambientTemperatureProfile_K"};
+  /** Accepted input names for the steady-state wall-clock limit in seconds. */
   private static final String[] WALL_CLOCK_LIMIT = {"steadyStateMaxWallClockTime_s"};
 
   /** Pipe settings that the Beggs and Brill route uses. */
@@ -1227,13 +1247,21 @@ public class PipelineRunner {
    * </p>
    */
   private static final class BeggsAndBrillProfile {
+    /** Positions along the pipe in metres. */
     private final double[] positionM;
+    /** Elevations along the pipe in metres. */
     private final double[] elevationM;
+    /** Pressures along the pipe in bara. */
     private final double[] pressureBara;
+    /** Temperatures along the pipe in degrees Celsius. */
     private final double[] temperatureC;
+    /** Liquid holdup at each profile position. */
     private final double[] liquidHoldup;
+    /** Gas velocities along the pipe in metres per second. */
     private final double[] gasVelocityMS;
+    /** Liquid velocities along the pipe in metres per second. */
     private final double[] liquidVelocityMS;
+    /** Flow-regime names at each profile position. */
     private final String[] flowRegime;
 
     /**

@@ -29,6 +29,12 @@ import org.eclipse.microprofile.jwt.JsonWebToken;
 @ApplicationScoped
 public class McpIdentityResolver {
 
+  /**
+   * Creates an identity resolver.
+   */
+  public McpIdentityResolver() {
+  }
+
   /** Environment variable carrying a service credential for the stdio transport. */
   static final String API_KEY_ENV = "NEQSIM_MCP_API_KEY";
 

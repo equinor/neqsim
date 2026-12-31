@@ -45,15 +45,24 @@ import neqsim.thermo.system.SystemInterface;
  * </p>
  */
 public final class AnchoredIsothermalDensityModel implements PhaseDensityModel, Cloneable {
+  /** Serialization version identifier. */
   private static final long serialVersionUID = 1L;
+  /** Number of supported thermodynamic phases. */
   private static final int PHASE_COUNT = 3;
+  /** Number of state variables in the local closure. */
   private static final int STATE_SIZE = 7;
+  /** Conversion factor from bar to pascals. */
   private static final double PASCALS_PER_BAR = 1.0e5;
 
+  /** Cloned thermodynamic phase templates for each local phase. */
   private final PhaseInterface[][] templates;
+  /** Accepted local phase densities, indexed by state and phase. */
   private final double[][] acceptedDensities;
+  /** Specific-volume offsets used by the pressure closure. */
   private final double[][] specificVolumeOffsets;
+  /** Reference compressibilities for the accepted phase states. */
   private final double[][] referenceCompressibilities;
+  /** Accepted reference pressures for each local state. */
   private final double[] acceptedPressures;
 
   /**

@@ -60,10 +60,12 @@ import neqsim.process.processmodel.SimulationResult;
  * of each output that was read.
  * </p>
  *
- * @author Even Solbraa @version 1.0
+ * @author Even Solbraa
+ * @version 1.0
  */
 public class ParametricStudyRunner {
 
+  /** Gson serializer used for parametric-study responses. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /** Maximum total cases to prevent resource exhaustion. */
@@ -75,6 +77,9 @@ public class ParametricStudyRunner {
   /** Number of similar addresses that are named for an output that cannot be read. */
   private static final int MAX_CLOSEST_ADDRESSES = 5;
 
+  /**
+   * Prevents construction of this utility class.
+   */
   private ParametricStudyRunner() {
   }
 
@@ -850,6 +855,14 @@ public class ParametricStudyRunner {
     return cases;
   }
 
+  /**
+   * Recursively builds full-factorial cases from the sweep definitions.
+   *
+   * @param sweeps sweep definitions
+   * @param depth index of the next sweep to expand
+   * @param current values selected for the current partial case
+   * @param cases output list receiving completed cases
+   */
   private static void generateFactorialRecursive(List<SweepDef> sweeps, int depth, Map<String, Double> current,
       List<Map<String, Double>> cases) {
     if (depth == sweeps.size()) {
@@ -947,20 +960,52 @@ public class ParametricStudyRunner {
 
   // --- Helper classes ---
 
+  /**
+   * Definition of one input-variable sweep.
+   *
+   * @author NeqSim Team
+   * @version 1.0
+   */
   private static class SweepDef {
+    /** Automation address of the variable being swept. */
     String address;
+
+    /** Unit used for the sweep values. */
     String unit;
+
+    /** Candidate values for this sweep. */
     List<Double> values = new ArrayList<>();
+
+    /**
+     * Creates an empty sweep definition.
+     */
+    private SweepDef() {
+    }
   }
 
+  /**
+   * Definition of one requested output variable and its readback state.
+   *
+   * @author NeqSim Team
+   * @version 1.0
+   */
   private static class OutputDef {
+    /** Automation address of the output variable. */
     final String address;
+
+    /** Requested unit for the output variable. */
     final String unit;
     /** Unit of the recorded values, null until a value has been read. */
     String unitUsed;
     /** Addresses to use instead, null until the output could not be read. */
     AddressHelp help;
 
+    /**
+     * Creates an output definition.
+     *
+     * @param address automation address of the output variable
+     * @param unit requested output unit
+     */
     OutputDef(String address, String unit) {
       this.address = address;
       this.unit = unit;
@@ -975,6 +1020,12 @@ public class ParametricStudyRunner {
     final JsonArray ofUnit = new JsonArray();
 
     /**
+     * Creates an empty address-help result.
+     */
+    private AddressHelp() {
+    }
+
+    /**
      * Names the similar addresses.
      *
      * @return sentence that starts with a space, or an empty text when no address is similar
@@ -986,6 +1037,14 @@ public class ParametricStudyRunner {
     }
   }
 
+  /**
+   * Builds a JSON error response for an invalid parametric-study request.
+   *
+   * @param code error code
+   * @param message explanation of the error
+   * @param remediation suggested corrective action
+   * @return serialized JSON error response
+   */
   private static String errorJson(String code, String message, String remediation) {
     JsonObject obj = new JsonObject();
     obj.addProperty("status", "error");

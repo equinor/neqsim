@@ -11,11 +11,17 @@ import com.google.gson.JsonParser;
 /**
  * Builds the Phase 0 MCP test, guide, limitation, merged-foundation, acceptance, and campaign-matrix evidence
  * inventory.
+ *
+ * @author NeqSim Team
+ * @version 1.0
  */
 public final class McpEvidenceInventory {
 
+  /** Number of Java test classes recorded in the inventory. */
   private static final int JAVA_TEST_CLASS_COUNT = 108;
+  /** Number of protocol scenarios recorded in the inventory. */
   private static final int PROTOCOL_SCENARIO_COUNT = 103;
+  /** Number of focused API protocol scenarios recorded in the inventory. */
   private static final int FOCUSED_API_PROTOCOL_SCENARIO_COUNT = 3;
 
   /** Private constructor for utility class. */
@@ -45,7 +51,11 @@ public final class McpEvidenceInventory {
     return inventory;
   }
 
-  /** Builds source-level test evidence. */
+  /**
+   * Builds source-level test evidence.
+   *
+   * @return source-level test evidence
+   */
   private static JsonObject buildTests() {
     JsonObject tests = new JsonObject();
     tests.addProperty("javaTestClassCount", JAVA_TEST_CLASS_COUNT);
@@ -61,7 +71,11 @@ public final class McpEvidenceInventory {
     return tests;
   }
 
-  /** Builds the exact MCP guide inventory. */
+  /**
+   * Builds the exact MCP guide inventory.
+   *
+   * @return MCP guide inventory
+   */
   private static JsonObject buildGuides() {
     JsonObject guides = new JsonObject();
     JsonArray entries = new JsonArray();
@@ -86,7 +100,11 @@ public final class McpEvidenceInventory {
     return guides;
   }
 
-  /** Builds a criterion-level reconciliation of the three merged MCP campaign foundations. */
+  /**
+   * Builds a criterion-level reconciliation of the three merged MCP campaign foundations.
+   *
+   * @return merged-foundation evidence
+   */
   private static JsonObject buildMergedFoundations() {
     JsonObject foundations = new JsonObject();
     foundations.addProperty("complete", true);
@@ -128,7 +146,17 @@ public final class McpEvidenceInventory {
     return foundations;
   }
 
-  /** Builds one merged-foundation descriptor. */
+  /**
+   * Builds one merged-foundation descriptor.
+   *
+   * @param pullRequest merged pull-request number
+   * @param mergeCommit merge commit hash
+   * @param capability capability supported by the foundation
+   * @param sourcePaths source paths supporting the capability
+   * @param testPaths test paths supporting the capability
+   * @param boundary limitation or ownership boundary
+   * @return merged-foundation descriptor
+   */
   private static JsonObject foundation(int pullRequest, String mergeCommit, String capability, String[] sourcePaths,
       String[] testPaths, String boundary) {
     JsonObject entry = new JsonObject();
@@ -142,7 +170,11 @@ public final class McpEvidenceInventory {
     return entry;
   }
 
-  /** Builds limitation, maturity, and explicit per-tool trust coverage from BenchmarkTrust. */
+  /**
+   * Builds limitation, maturity, and explicit per-tool trust coverage from BenchmarkTrust.
+   *
+   * @return limitation, maturity, and trust evidence
+   */
   private static JsonObject buildKnownLimitations() {
     JsonObject trustReport = JsonParser.parseString(BenchmarkTrust.getTrustReport()).getAsJsonObject();
     JsonObject explicitTools = trustReport.getAsJsonObject("tools");
@@ -250,7 +282,11 @@ public final class McpEvidenceInventory {
     return limitations;
   }
 
-  /** Returns evidence-qualified candidates for future atomic contract-status promotion. */
+  /**
+   * Returns evidence-qualified candidates for future atomic contract-status promotion.
+   *
+   * @return empty candidate inventory until a qualifying promotion is available
+   */
   private static JsonObject buildContractPromotionCandidates() {
     return new JsonObject();
   }
@@ -816,7 +852,12 @@ public final class McpEvidenceInventory {
     return true;
   }
 
-  /** Counts validation cases that identify a concrete verification source. */
+  /**
+   * Counts validation cases that identify a concrete verification source.
+   *
+   * @param trust tool trust record to inspect
+   * @return number of validation cases with a verification source
+   */
   private static int verifiedValidationCaseCount(JsonObject trust) {
     if (!trust.has("validationCases")) {
       return 0;
@@ -830,7 +871,14 @@ public final class McpEvidenceInventory {
     return count;
   }
 
-  /** Builds one guide descriptor. */
+  /**
+   * Builds one guide descriptor.
+   *
+   * @param id stable guide identifier
+   * @param path repository-relative guide path
+   * @param scope summary of the guide contents
+   * @return guide descriptor
+   */
   private static JsonObject guide(String id, String path, String scope) {
     JsonObject guide = new JsonObject();
     guide.addProperty("id", id);
@@ -839,12 +887,23 @@ public final class McpEvidenceInventory {
     return guide;
   }
 
-  /** Returns an array size or zero when the member is absent. */
+  /**
+   * Returns an array size or zero when the member is absent.
+   *
+   * @param object JSON object to inspect
+   * @param member array member name
+   * @return array size, or zero when the member is absent
+   */
   private static int arraySize(JsonObject object, String member) {
     return object.has(member) ? object.getAsJsonArray(member).size() : 0;
   }
 
-  /** Converts ordered values to JSON. */
+  /**
+   * Converts ordered values to JSON.
+   *
+   * @param values ordered values
+   * @return JSON array containing the values
+   */
   private static JsonArray toJsonArray(Iterable<String> values) {
     JsonArray array = new JsonArray();
     for (String value : values) {

@@ -111,19 +111,33 @@ public class AmineSystem implements java.io.Serializable {
     AMINE_SPECIES = Collections.unmodifiableMap(map);
   }
 
+  /** Electrolyte thermodynamic system for the amine solution. */
   private SystemInterface system;
+  /** Selected amine type. */
   private AmineType amineType;
+  /** Solution temperature in kelvin. */
   private double temperature; // Kelvin
+  /** System pressure in bara. */
   private double pressure; // bara
+  /** Amine mole fraction in the liquid mixture. */
   private double amineMolFraction;
+  /** Carbon-dioxide mole fraction in the liquid mixture. */
   private double co2MolFraction;
+  /** Hydrogen-sulfide mole fraction in the liquid mixture. */
   private double h2sMolFraction;
+  /** Water mole fraction in the liquid mixture. */
   private double waterMolFraction;
+  /** Piperazine mole fraction in the liquid mixture. */
   private double piperazineMolFraction;
+  /** Amine mass fraction in the aqueous solution. */
   private double amineMassFraction;
+  /** Carbon-dioxide loading in moles of CO2 per mole of amine. */
   private double co2Loading;
+  /** Whether hydrogen sulfide is included in the solution. */
   private boolean hasH2S = false;
+  /** Whether the thermodynamic system has been initialized. */
   private boolean initialized = false;
+  /** Heat-of-absorption correlation for this amine system. */
   private AmineHeatOfAbsorption heatCalc;
 
   /**

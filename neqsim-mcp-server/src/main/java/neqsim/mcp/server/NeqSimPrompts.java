@@ -13,9 +13,18 @@ import jakarta.enterprise.context.ApplicationScoped;
  * Each prompt returns a structured instruction that guides the LLM through a multi-step engineering workflow using the
  * available NeqSim MCP tools.
  * </p>
+ *
+ * @author NeqSim Team
+ * @version 1.0
  */
 @ApplicationScoped
 public class NeqSimPrompts {
+
+  /**
+   * Creates the MCP prompt collection.
+   */
+  public NeqSimPrompts() {
+  }
 
   /**
    * Guide for designing a gas processing facility.
