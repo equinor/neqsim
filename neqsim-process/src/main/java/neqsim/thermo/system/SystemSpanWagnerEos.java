@@ -65,14 +65,17 @@ public class SystemSpanWagnerEos extends SystemEos {
    * Use the same vapor-pressure ancillary as the CO2 phase selector (Span and Wagner, 1996, doi:10.1063/1.555991). The
    * ancillary is an independent fit to the coexistence curve.
    *
-   * @param fixedTemperature true to calculate pressure at the specified temperature
-   * @return true for a pressure calculation, false to delegate temperature calculations
+   * At fixed pressure invert the same monotonic ancillary, so the returned temperature and pressure select the same two
+   * density roots. The independent ancillary is not a separate equal-fugacity solver.
+   *
+   * @param fixedTemperature true to calculate pressure at specified temperature, false to calculate temperature
+   * @return true when the direct saturation relation was used
    * @throws IsNaNException outside the vapor-liquid range or if the two density roots are unresolved
    */
   @Override
   public boolean tryDirectBubblePoint(boolean fixedTemperature) throws IsNaNException {
     if (!fixedTemperature) {
-      return false;
+      setTemperature(saturationTemperature(getPressure()));
     }
     double temperature = getTemperature();
     // The ancillary clamps out-of-range input to its end points. A clamped value is not a bubble pressure.
@@ -91,6 +94,43 @@ public class SystemSpanWagnerEos extends SystemEos {
       throw new IsNaNException(this, "tryDirectBubblePoint", "Could not resolve two Span-Wagner saturation roots");
     }
     return true;
+  }
+
+  /**
+   * Invert the existing Span-Wagner vapor-pressure ancillary. Both ends are model limits; no saturation state is
+   * returned outside the liquid-vapor range.
+   *
+   * @param pressureBara requested absolute pressure in bar
+   * @return saturated temperature in K
+   * @throws IsNaNException for pressure outside the saturation range
+   */
+  private double saturationTemperature(double pressureBara) throws IsNaNException {
+    double low = 216.592;
+    double high = 304.1282;
+    double minPressure = NeqSimSpanWagner.getSaturationPressure(low) / 1.0e5;
+    double maxPressure = NeqSimSpanWagner.getSaturationPressure(high) / 1.0e5;
+    if (!(pressureBara >= minPressure && pressureBara < maxPressure)) {
+      throw new IsNaNException(this, "saturationTemperature", "Pressure is outside the CO2 vapor-liquid range");
+    }
+    for (int iteration = 0; iteration < 64; iteration++) {
+      double middle = 0.5 * (low + high);
+      if (middle == low || middle == high) {
+        break;
+      }
+      double pressure = NeqSimSpanWagner.getSaturationPressure(middle) / 1.0e5;
+      if (pressure == pressureBara) {
+        return middle;
+      }
+      if (pressure < pressureBara) {
+        low = middle;
+      } else {
+        high = middle;
+      }
+    }
+    // Both roots are selected at the ancillary pressure of the returned temperature.
+    double lowError = Math.abs(NeqSimSpanWagner.getSaturationPressure(low) / 1.0e5 - pressureBara);
+    double highError = Math.abs(NeqSimSpanWagner.getSaturationPressure(high) / 1.0e5 - pressureBara);
+    return lowError <= highError ? low : high;
   }
 
   /**

@@ -36,6 +36,9 @@ volume from a reported density use `TVflashCorrectedVolume`; for liquids the pre
 differs by up to 100 bar or more. MCP `runFlash` `TV` uses the corrected volume.
 NeqSim 3.32.0 can return a TV state with a wrong volume for boiling pure fluids, LPG
 and LNG: compare `getVolume("m3")` with the target. Later versions throw instead.
+For pure CO2 tanks using Span–Wagner, source versions containing the direct-saturation TV/VU
+fix use the vapor-pressure ancillary to retain both roots and solve phase fraction. Verify volume
+and internal energy after each step; do not infer this support in an older released runtime.
 
 **Default policy: prefer MCP** for a bounded calculation when its capabilities
 and version fit the request. Reproducible Python or Java is also appropriate

@@ -2,17 +2,116 @@ package neqsim.thermo.util.spanwagner;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemEOSCGEos;
+import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSpanWagnerEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.util.exception.IsNaNException;
 
 /** Tests for Span-Wagner CO2 model. */
 public class SpanWagnerTest {
+  /**
+   * Reproduce Colab #1097 using the Span-Wagner and GERG-2008 models, including successive heating steps.
+   *
+   * @param spanWagner whether to use the Span-Wagner model rather than the GERG-2008 control
+   */
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  public void twoPhaseTankRetainsVolumeAndEnergyUnderHeating(boolean spanWagner) {
+    SystemInterface fluid = spanWagner ? new SystemSpanWagnerEos(245.15, 15.5) : new SystemGERG2008Eos(245.15, 15.5);
+    fluid.addComponent("CO2", 1.0);
+    fluid.setMixingRule("classic");
+    fluid.setTotalFlowRate(1013650.0, "kg/sec");
+    ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
+    double targetVolume = 1000.0;
+    operations.TVflash(targetVolume, "m3");
+    fluid.init(3);
+    assertEquals(2, fluid.getNumberOfPhases());
+    assertEquals(targetVolume, fluid.getVolume("m3"), targetVolume * 1.0e-8);
+    assertEquals(15.26, fluid.getPressure(), 0.01);
+    double gasVolume = fluid.getPhase(0).getVolume() / fluid.getVolume();
+    assertEquals(0.05, gasVolume, 0.005);
+    double initialEnergy = fluid.getInternalEnergy("J");
+    double previousPressure = fluid.getPressure();
+    for (int step = 1; step <= 3; step++) {
+      double targetEnergy = initialEnergy + step * 1000.0 * 5.0 * 86400.0;
+      operations.VUflash(targetVolume, targetEnergy, "m3", "J");
+      fluid.init(3);
+      assertEquals(2, fluid.getNumberOfPhases());
+      assertEquals(targetVolume, fluid.getVolume("m3"), targetVolume * 1.0e-8);
+      assertEquals(targetEnergy, fluid.getInternalEnergy("J"), Math.abs(targetEnergy) * 1.0e-8);
+      assertTrue(fluid.getPressure() > previousPressure);
+      assertEquals(15.26 + 0.107 * step, fluid.getPressure(), 0.015);
+      previousPressure = fluid.getPressure();
+    }
+  }
+
+  /**
+   * Recover the same distinct saturation roots at fixed pressure and fixed temperature, then solve a specified quality.
+   *
+   * @param temperature the subcritical temperature in K
+   * @throws Exception if a saturation flash fails
+   */
+  @ParameterizedTest
+  @ValueSource(doubles = {245.15, 260.0, 290.0})
+  public void directSaturationAndVolumeRoundTrip(double temperature) throws Exception {
+    SystemInterface fluid = new SystemSpanWagnerEos(temperature, 15.5);
+    fluid.setMixingRule("classic");
+    ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
+    operations.bubblePointPressureFlash();
+    double pressure = fluid.getPressure();
+    double vaporVolume = fluid.getPhase(0).getMolarVolume();
+    double liquidVolume = fluid.getPhase(1).getMolarVolume();
+    assertTrue(vaporVolume > liquidVolume);
+    fluid.setTemperature(300.0);
+    operations.bubblePointTemperatureFlash();
+    assertEquals(temperature, fluid.getTemperature(), 1.0e-8);
+    assertEquals(pressure, fluid.getPressure(), pressure * 1.0e-10);
+    assertEquals(vaporVolume, fluid.getPhase(0).getMolarVolume(), vaporVolume * 1.0e-8);
+    assertEquals(liquidVolume, fluid.getPhase(1).getMolarVolume(), liquidVolume * 1.0e-8);
+    assertTrue(fluid.getPhase(0).getdPdVTn() < 0.0);
+    assertTrue(fluid.getPhase(1).getdPdVTn() < 0.0);
+    double targetVolume = (0.02 * vaporVolume + 0.98 * liquidVolume) * fluid.getTotalNumberOfMoles() / 1.0e5;
+    fluid.setPressure(15.5);
+    operations.TVflash(targetVolume, "m3");
+    assertEquals(pressure, fluid.getPressure(), 1.0e-8);
+    assertEquals(2, fluid.getNumberOfPhases());
+    assertEquals(0.02, fluid.getBeta(0), 1.0e-8);
+    assertEquals(targetVolume, fluid.getVolume("m3"), targetVolume * 1.0e-8);
+  }
+
+  /** A direct saturation solution is not defined outside the liquid-vapor pressure range. */
+  @Test
+  public void rejectsPressureOutsideSaturationRange() {
+    SystemInterface fluid = new SystemSpanWagnerEos(250.0, 1.0);
+    assertThrows(IsNaNException.class, () -> fluid.tryDirectBubblePoint(false));
+    fluid.setPressure(100.0);
+    assertThrows(IsNaNException.class, () -> fluid.tryDirectBubblePoint(false));
+  }
+
+  /** Single-phase TV round-trip must not invent a second phase at the saturation pressure. */
+  @Test
+  public void singlePhaseVolumeRoundTrip() {
+    SystemInterface fluid = new SystemSpanWagnerEos(290.0, 20.0);
+    fluid.setMixingRule("classic");
+    ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
+    operations.TPflash();
+    double volume = fluid.getVolume("m3");
+    fluid.setPressure(10.0);
+    operations.TVflash(volume, "m3");
+    assertEquals(1, fluid.getNumberOfPhases());
+    assertEquals(20.0, fluid.getPressure(), 1.0e-6);
+    assertEquals(volume, fluid.getVolume("m3"), volume * 1.0e-8);
+  }
+
   private void init(SystemInterface sys) {
     sys.init(0);
     sys.init(1);
