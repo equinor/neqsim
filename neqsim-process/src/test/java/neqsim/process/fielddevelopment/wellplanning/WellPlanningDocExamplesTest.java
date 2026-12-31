@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermo.system.SystemSrkEos;
 
@@ -109,7 +110,26 @@ public class WellPlanningDocExamplesTest {
   }
 
   /**
-   * Nodal analysis with a linear inflow and a tabulated outflow (documentation snippet 5).
+   * CO2 injection with a check that the tubing can carry the rate (documentation snippet 5).
+   */
+  @Test
+  public void injectionWellExample() {
+    SystemInterface co2 = new SystemPrEos(273.15 + 5.0, 60.0);
+    co2.addComponent("CO2", 0.98);
+    co2.addComponent("nitrogen", 0.02);
+    co2.setMixingRule("classic");
+
+    InjectionWellHydraulics injector = new InjectionWellHydraulics(co2).setMassFlowRate(30.0).setTubing(0.1571, 5.0e-5)
+        .setStraightWell(2000.0, 0.0, 20).setLinearTemperature(5.0, 23.0);
+    InjectionWellHydraulics.Result traverse = injector.calculateFromWellhead(35.0);
+    String answer = traverse.isFeasible() ? "Bottom hole: " + traverse.getBottomholePressureBara() + " bara"
+        : traverse.getInfeasibleReason();
+    assertTrue(answer.contains("cannot carry this rate"), answer);
+    assertTrue(injector.calculateFromWellhead(60.0).isFeasible());
+  }
+
+  /**
+   * Nodal analysis with a linear inflow and a tabulated outflow (documentation snippet 6).
    */
   @Test
   public void nodalExample() {
