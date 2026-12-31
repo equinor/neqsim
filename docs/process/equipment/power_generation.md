@@ -145,11 +145,23 @@ System.out.println("Ideal air/fuel ratio: " + turbine.calcIdealAirFuelRatio());
 
 ### Exhaust inventory and heat rate
 
-Use both inlets for the balance. The default `combustion air` recipe includes CO₂
-and water. Its relative molar amounts are 0.78084 N₂, 0.20946 O₂, 0.033 CO₂
-and 0.1 H₂O before normalization. This mixture is enriched in CO₂ and water.
-It is unsuitable as a dry ambient air assumption. Read the actual inlet from
-`turbine.airStream` or supply the intended air composition before running.
+Use both inlets for the balance. The default `combustion air` recipe is outdoor
+air with 0.04 mol% CO₂ and 1.0 mol% H₂O, which is about 60 % relative humidity
+at 15 °C. Its relative molar amounts are 0.78084 N₂, 0.20946 O₂, 0.0004 CO₂ and
+0.01 H₂O before normalization. Argon is left out. Read the actual inlet from
+`turbine.airStream`. NeqSim 3.32.0 and older have 2.9 mol% CO₂ and 8.9 mol% H₂O
+in this recipe, which gives far too much CO₂ in the exhaust.
+
+Set another air temperature and humidity before the run:
+
+```java
+turbine.setAmbientAir(30.0, "C", 0.80);   // temperature, unit, relative humidity 0 to 1
+turbine.run();
+```
+
+The temperature must be from -60 to 60 °C. Below 0 °C the humidity is relative to
+ice. The air pressure stays 1 atm. For another air composition, make a stream with
+that air and assign it to `turbine.airStream` before running.
 
 For complete methane combustion, subtract the air inlet CO₂ rate from the
 exhaust CO₂ rate to obtain the CO₂ formed from methane. Likewise the net water

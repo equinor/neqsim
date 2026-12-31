@@ -105,7 +105,8 @@ public class Fluid {
       createFluid(compNames, flowrate, "mole/sec");
     } else if (fluidType.equals("combustion air")) {
       compNames = new String[] {"nitrogen", "oxygen", "CO2", "water"};
-      flowrate = new double[] {0.78084, 0.20946, 0.033, 0.1};
+      // Dry air with 0.04 mol% CO2, and 1 mol% water, which is about 60 % relative humidity at 15 C and 1 atm.
+      flowrate = new double[] {0.78084, 0.20946, 0.0004, 0.01};
       createFluid(compNames, flowrate, "mole/sec");
     } else if (fluidType.equals("gas condensate")) {
       compNames = new String[] {"nitrogen", "CO2", "methane", "ethane", "propane", "i-butane", "n-butane", "i-pentane",
