@@ -384,6 +384,14 @@ Above the bubble pressure the vapor disappears. The SRK and Peng-Robinson models
 even if the gas and liquid trials reach the same volume. The stability tolerance
 sets the resolution of phase appearance. There is no universal vapor mass cutoff.
 
+For an already balanced dry SRK or Peng–Robinson split with an expanded liquid,
+the final refinement can try one Newton step on the component amounts.
+This uses the existing residual line search and is limited to ten components
+to bound the size of the dense Jacobian. Larger mixtures keep the phase-fraction
+iteration. Both routes use the same density ordering, component balance,
+log-fugacity tolerance, phase identity and Gibbs energy checks. A rejected
+Newton step restores the previous split before the phase-fraction iteration.
+
 Wilson stability trials reject failed EOS initializations and nonfinite log-fugacity coefficients instead of interpreting skipped updates as convergence. Rejected trials leave the current phase set intact so the remaining stability trials can still test phase appearance.
 
 ```java
