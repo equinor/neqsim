@@ -1,13 +1,12 @@
 package neqsim.standards.gasquality;
 
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 import neqsim.mathlib.linearalgebra.LinearAlgebraOperations;
 import neqsim.mathlib.linearalgebra.OjAlgoLinearAlgebra;
 import neqsim.thermo.system.SystemInterface;
 
 /**
- * UKspecifications_ICF_SI class.
+ * UK gas interchangeability indices using the existing nitrogen-equivalent calculation. The API returns the propane
+ * number as a mole fraction. The ICF equation uses its percentage value.
  *
  * @author ESOL
  * @version $Id: $Id
@@ -15,11 +14,8 @@ import neqsim.thermo.system.SystemInterface;
 public class UKspecifications_ICF_SI extends neqsim.standards.Standard {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
-  /** Logger object for class. */
-  static Logger logger = LogManager.getLogger(UKspecifications_ICF_SI.class);
   private static final LinearAlgebraOperations ALGEBRA = new OjAlgoLinearAlgebra();
 
-  String componentName = "";
   String unit = "-";
   Standard_ISO6976 iso6976 = null;
   double propaneNumber = 0.0;
@@ -41,27 +37,38 @@ public class UKspecifications_ICF_SI extends neqsim.standards.Standard {
     propaneNumber = calcPropaneNumber();
   }
 
-  /** {@inheritDoc} */
+  /**
+   * Returns one of the three dimensionless UK gas-quality results.
+   *
+   * @param returnParameter PropaneNumber (mol/mol), IncompleteCombustionFactor, or SootIndex
+   * @param returnUnit ignored because these results are dimensionless
+   * @return the requested value
+   * @throws IllegalArgumentException if the result name is unsupported
+   */
   @Override
   public double getValue(String returnParameter, String returnUnit) {
-    if (returnParameter.equals("PropaneNumber")) {
+    if ("PropaneNumber".equals(returnParameter)) {
       return propaneNumber;
     }
-    if (returnParameter.equals("IncompleteCombustionFactor")) {
-      return (iso6976.getValue("SuperiorWobbeIndex") / 1000.0 - 50.73 + 0.03 * propaneNumber) / 1.56;
+    if ("IncompleteCombustionFactor".equals(returnParameter)) {
+      // HSE L80, Schedule 3 Part III: WN in MJ/m3 and PN in percentage points.
+      // https://books.hse.gov.uk/gempdf/L80.pdf#page=51
+      double wobbeIndex = iso6976.getValue("SuperiorWobbeIndex") / 1000.0;
+      double propaneNumberPercent = 100.0 * propaneNumber;
+      return (wobbeIndex - 50.73 + 0.03 * propaneNumberPercent) / 1.56;
     }
-    if (returnParameter.equals("SootIndex")) {
+    if ("SootIndex".equals(returnParameter)) {
       return 0.896 * Math.atan(0.0255 * thermoSystem.getPhase(0).getComponent("propane").getz()
           - 0.0233 * thermoSystem.getPhase(0).getComponent("nitrogen").getz() + 0.617);
-    } else {
-      return thermoSystem.getPhase(0).getComponent(componentName).getz();
     }
+    throw new IllegalArgumentException("Unknown UK gas-quality result: " + returnParameter
+        + ". Expected PropaneNumber, IncompleteCombustionFactor or SootIndex.");
   }
 
   /** {@inheritDoc} */
   @Override
   public double getValue(String returnParameter) {
-    return thermoSystem.getPhase(0).getComponent(componentName).getz();
+    return getValue(returnParameter, unit);
   }
 
   /** {@inheritDoc} */
@@ -77,39 +84,29 @@ public class UKspecifications_ICF_SI extends neqsim.standards.Standard {
   }
 
   /**
-   * calcPropaneNumber.
+   * Calculates the propane plus nitrogen mole fraction on the equivalent mixture basis.
    *
-   * @return a double
+   * @return the dimensionless propane number in mol/mol
+   * @throws IllegalStateException if the fluid has no hydrocarbon amount for the equivalence calculation
    */
   public double calcPropaneNumber() {
-    double avgCarbon = iso6976.getAverageCarbonNumber();
-
-    double[][] Amatrix = {{1.0, 1.0}, {1.0, 3.0}};
-    // {thermoSystem.getNumberOfMoles(), //
-    // thermoSystem.getNumberOfMoles()*iso6976.getAverageCarbonNumber()}};
-    double[] bmatrix = {(thermoSystem.getTotalNumberOfMoles() - iso6976.getTotalMolesOfInerts()),
-        avgCarbon * (thermoSystem.getTotalNumberOfMoles() - iso6976.getTotalMolesOfInerts())};
-
-    double[] ans2 = ALGEBRA.solve(Amatrix, bmatrix);
-
-    double nitrogenCalc = calcWithNitrogenAsInert();
-    System.out.println("nitrogen content pn " + nitrogenCalc);
-    System.out.println("methane content pn " + ans2[0]);
-
-    System.out.println("propane content pn " + ans2[1]);
-    try {
-      System.out.println("propane number " + (nitrogenCalc + ans2[1]) / thermoSystem.getTotalNumberOfMoles() * 100.0);
-      return nitrogenCalc + ans2[1];
-    } catch (Exception ex) {
-      logger.error(ex.getMessage(), ex);
+    double hydrocarbonMoles = thermoSystem.getTotalNumberOfMoles() - iso6976.getTotalMolesOfInerts();
+    if (!Double.isFinite(hydrocarbonMoles) || hydrocarbonMoles <= 0.0) {
+      throw new IllegalStateException("Propane number requires a positive hydrocarbon amount.");
     }
-    return 1.0;
+
+    // Conserve total hydrocarbon moles and carbon when replacing them with methane and propane.
+    double[][] carbonBalance = {{1.0, 1.0}, {1.0, 3.0}};
+    double[] equivalentHydrocarbons = ALGEBRA.solve(carbonBalance,
+        new double[] {hydrocarbonMoles, iso6976.getAverageCarbonNumber() * hydrocarbonMoles});
+    double equivalentNitrogenMoles = calcWithNitrogenAsInert();
+    return (equivalentHydrocarbons[1] + equivalentNitrogenMoles) / (hydrocarbonMoles + equivalentNitrogenMoles);
   }
 
   /**
-   * calcWithNitrogenAsInert.
+   * Estimates the nitrogen amount that preserves the input gas Wobbe index.
    *
-   * @return a double
+   * @return the equivalent nitrogen amount in moles
    */
   public double calcWithNitrogenAsInert() {
     SystemInterface tempThermo = thermoSystem.clone();
@@ -126,16 +123,14 @@ public class UKspecifications_ICF_SI extends neqsim.standards.Standard {
 
     double newWI = targetWI / 1.01;
     double oldWI = 0.0;
-    double dn2 = 0.1;
-    // double dWIdN2;
+    double initialNitrogenStep = 0.1 * thermoSystem.getTotalNumberOfMoles();
+    double dn2 = initialNitrogenStep;
     int iter = 0;
     do {
       iter++;
       double olddn2 = dn2;
       if (iter > 1) {
         dn2 = -(newWI - targetWI) / ((newWI - oldWI) / olddn2);
-      } else {
-        dn2 = 0.1;
       }
       oldWI = newWI;
 
@@ -143,11 +138,7 @@ public class UKspecifications_ICF_SI extends neqsim.standards.Standard {
       localIso6976.getThermoSystem().init_x_y();
       localIso6976.calculate();
       newWI = localIso6976.getValue("SuperiorWobbeIndex");
-      // dWIdN2 = newWI - oldWI / (1.0);
-      System.out.println("WI " + newWI);
-      System.out.println("error " + Math.abs(targetWI - newWI));
     } while (Math.abs(targetWI - newWI) > 1e-6 && iter < 100);
-    // tempThermo.display();
     return tempThermo.getPhase(0).getComponent("nitrogen").getNumberOfmoles();
   }
 }

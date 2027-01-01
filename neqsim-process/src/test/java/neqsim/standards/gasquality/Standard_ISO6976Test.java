@@ -68,7 +68,9 @@ class Standard_ISO6976Test extends neqsim.NeqSimTest {
     double propaneMoles = hydrocarbonMoles * (reference.getAverageCarbonNumber() - 1.0) / 2.0;
     UKspecifications_ICF_SI uk = new UKspecifications_ICF_SI(fluid);
     uk.calculate();
-    assertEquals(uk.calcWithNitrogenAsInert() + propaneMoles, uk.getValue("PropaneNumber", "-"), 1.0e-10);
+    double nitrogenMoles = uk.calcWithNitrogenAsInert();
+    double equivalentMoles = hydrocarbonMoles + nitrogenMoles;
+    assertEquals((nitrogenMoles + propaneMoles) / equivalentMoles, uk.getValue("PropaneNumber", "-"), 1.0e-10);
   }
 
   /**

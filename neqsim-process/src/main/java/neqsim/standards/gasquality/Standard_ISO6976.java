@@ -765,7 +765,6 @@ public class Standard_ISO6976 extends neqsim.standards.Standard
       averageCarbonNumber += carbonNumber[j] * thermoSystem.getPhase(0).getComponent(j).getNumberOfmoles()
           / (thermoSystem.getTotalNumberOfMoles() - inerts);
     }
-    System.out.println("average carbon number " + averageCarbonNumber);
     return averageCarbonNumber;
   }
 
