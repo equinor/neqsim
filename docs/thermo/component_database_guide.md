@@ -426,8 +426,8 @@ of water are read as zero, together with their alpha function parameters.
 | `LIQVISCMODEL` | Liquid viscosity model type | - | Model selection (1-4) |
 | `LIQVISC1-4` | Liquid viscosity parameters | - | Model 2 uses $A+B/T$ and model 3 uses $A+B/T+CT+DT^2$ for the natural log of viscosity in mPa·s, with $T$ in kelvin |
 | `LIQUIDCONDUCTIVITY1-3` | Liquid thermal conductivity | - | $k = A + BT + CT^2$ |
-| `PARACHOR` | Parachor | - | Surface tension: $\sigma^{1/4} = P[\rho_L - \rho_V]$ |
-| `PARACHOR_CPA` | Parachor for CPA model | - | CPA surface tension |
+| `PARACHOR` | Parachor. Zero means not known | (mN/m)^(1/4)·cm³/mol | Surface tension: $\sigma^{1/4} = P[\rho_L - \rho_V]$ |
+| `PARACHOR_CPA` | Parachor for CPA model | same | CPA surface tension |
 | `criticalViscosity` | Critical viscosity | Pa·s | Transport correlations |
 
 The conventional `PARACHOR` unit used by the Macleod–Sugden implementation is
@@ -453,8 +453,32 @@ The regression checks the SRK result at a separate point, `T = 0.75 Tc`.
 
 These are single-temperature pure-fluid estimates. The density model affects
 predicted surface tension, especially near the critical point. Mixture
-accuracy, other component rows, and the separate CPA column require their
-own qualification.
+accuracy requires its own qualification.
+
+**All neutral components, both columns.** Up to 3.32.0, about 130 more rows held a placeholder in
+`PARACHOR`, `PARACHOR_CPA` or both: 207.0, 77.3 (methane), 80.1 (H2S) or 0. The two columns now hold the
+same value, except for water, methanol, MEG and TEG, which have separate fitted values. The sources are,
+in this order:
+
+1. The reference equation and surface tension correlation of the fluid in CoolProp 8.2.0 at `T = 0.70 Tc`, as above:
+   for example acetone 162.4, ethanol 126.7, neon 25.0, SO2 102.0, COS 108.0, ammonia 60.8, R134a 146.7.
+2. Measured surface tension and liquid density at 25 °C (30 °C for MDEA). The surface tensions are from the
+   compilation of Jasper (1972) or the VDI Heat Atlas, as tabulated in the Python package `chemicals` 1.5.2;
+   for DEG from MEGlobal, and for MDEA from Muhammad et al. (2008),
+   [doi:10.1021/je800282a](https://trc.nist.gov/ThermoML/10.1021/je800282a.html). For example
+   methylcyclohexane 281.7, 2,2,4-trimethylpentane 342.4, 1-propanol 165.1, DEG 246.8, MEA 159.1, MDEA 287.4.
+3. The group contributions below, for the other hydrocarbons and for DEA, propylene glycol, piperazine and nitric acid.
+
+**Zero means "not known".** Mercury, sulfuric acid, hydrazine, hydrogen peroxide and some nitrogen and
+sulfur compounds have zero. In the extended database, rows with the parachor of water are read as zero.
+Such a component adds nothing to the surface tension, so the result is too low. NeqSim writes a warning once
+per component name when its mole fraction is above 0.001. Set a value with `setParachorParameter` in all phases.
+
+The parachor is only as good as the density. SRK gives too high surface tension for the normal alkanes from nC25 to
+nC39 as pure liquids at 25 °C (44 to 122 mN/m, where about 28 is right), because the acentric factor makes
+their volume shift too large. SRK is 47 to 73 % high for ethanol and the propanols; SRK-CPA is within 4 % for these three.
+Ions still hold placeholders in both columns, so do not use the calculated surface tension of brines or loaded amines
+without a check.
 
 **Branched, cyclic and unsaturated hydrocarbons.** Up to 3.32.0, 130 of them, from
 1-pentene to biphenyl, had the parachor of water (52.9), and their surface tension was 80 to
@@ -470,6 +494,8 @@ of Quayle, as tabulated by Poling, Prausnitz and O'Connell, *The Properties of G
 | Double bond in position 3 or higher | 16.3 |
 | Triple bond | 40.6 |
 | Ring with five / six carbon atoms | 3.0 / 0.8 |
+| OH / NH2 / NO3 group | 29.8 / 42.5 / 93.0 |
+| Nitrogen in a chain or ring, without its hydrogen | 17.5 |
 
 Example: 1,2,4-trimethylbenzene, C9H12, with three double bonds and one ring of six gives
 81 + 186 + 57.3 + 0.8 = 325.1. Branching is not corrected for. For 19 of the 130 with measured
