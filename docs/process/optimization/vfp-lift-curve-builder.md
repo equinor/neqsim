@@ -39,6 +39,11 @@ has a 17 bara inlet solution. A 4 bara target is below every feasible outlet and
 It is not thread safe; use one provider per concurrent calculation. Implement `VlpProvider` for a
 custom injection model instead of subclassing this implementation.
 
+Pair `InjectionVlpProvider` with `VfpTableBuilder.injector(...)` and
+`TubingVlpProvider` with a production builder. The builder rejects the opposite
+pairings before evaluating any table coordinate. Custom callables can still
+implement `VlpProvider` and must supply pressures using the intended direction.
+
 For injection, the pressure march follows the fluid downward: bottom-hole pressure equals
 wellhead pressure plus hydrostatic head **minus** friction loss. A horizontal interval therefore
 delivers less pressure than its wellhead, and increasing the injection rate reduces bottom-hole

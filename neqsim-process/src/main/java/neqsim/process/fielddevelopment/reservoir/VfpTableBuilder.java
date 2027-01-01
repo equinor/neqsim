@@ -22,7 +22,7 @@ import neqsim.process.util.optimizer.EclipseVFPExporter;
  * </p>
  *
  * <p>
- * Typical gas-well use:
+ * Typical gas production-well use:
  * </p>
  *
  * <pre>{@code
@@ -185,7 +185,8 @@ public class VfpTableBuilder {
   }
 
   /**
-   * Creates a builder for a VFPINJ table.
+   * Creates a builder for a VFPINJ table. Use {@link InjectionVlpProvider} or a custom provider that computes
+   * bottom-hole pressure for injection.
    *
    * @param tableNumber VFP table number (positive)
    * @param phase injected phase: GAS, WAT or OIL
@@ -563,14 +564,24 @@ public class VfpTableBuilder {
   }
 
   /**
-   * Builds the table.
+   * Builds the table. The built-in production and injection providers must match the table direction. For custom
+   * providers, including lambdas, the caller is responsible for using the appropriate pressure model.
    *
    * @param provider lift model
    * @return result with table, diagnostics and deck text
-   * @throws IllegalArgumentException if the axes are missing or not strictly increasing
+   * @throws IllegalArgumentException if the axes are missing or not strictly increasing, or a built-in provider has the
+   * wrong flow direction for the table
    * @throws IllegalStateException if a coordinate is infeasible and cannot be repaired by the failure policy
    */
   public Result build(VlpProvider provider) {
+    if (injection && provider instanceof TubingVlpProvider) {
+      throw new IllegalArgumentException("VFPINJ requires an injection model. TubingVlpProvider models production. "
+          + "Use InjectionVlpProvider or a custom injection provider.");
+    }
+    if (!injection && provider instanceof InjectionVlpProvider) {
+      throw new IllegalArgumentException("VFPPROD requires a production model. InjectionVlpProvider models injection. "
+          + "Use TubingVlpProvider or a custom production provider.");
+    }
     checkAxis("rate", rates, false);
     checkAxis("outlet pressure", outletPressures, true);
     double[] water = injection ? new double[] {0.0} : waterRatios;
