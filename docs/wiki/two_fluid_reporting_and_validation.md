@@ -119,6 +119,7 @@ After `pipe.run()`, the following methods provide one value per pipe section:
 | `getOilHoldupProfile()` | fraction | Oil holdup |
 | `getWaterHoldupProfile()` | fraction | Water holdup |
 | `getGasVelocityProfile()` | m/s | Gas velocity |
+| `getGasDensityProfile()` | kg/m3 | In-situ gas density |
 | `getLiquidVelocityProfile()` | m/s | Liquid velocity |
 | `getOilVelocityProfile()` | m/s | Oil velocity when oil-water slip is active |
 | `getWaterVelocityProfile()` | m/s | Water velocity when oil-water slip is active |

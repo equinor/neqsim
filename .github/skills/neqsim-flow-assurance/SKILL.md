@@ -1096,6 +1096,14 @@ for (double qgMSm3d : gasRates) {
 > Measured 2026-12-31 on Tengesdal Test 3 (24 cells, 600 s): calls of 600, 10, 1 and 0.25 s all gave 13
 > cycles, with periods from 42.56 to 42.67 s. This does not qualify field-scale predictions.
 >
+> **Loads of a slugging riser for a structural model.** Do not rebuild them from sampled profiles. After
+> `configureSevereSlugging(...)`, `run()` and `setFlowLoadHistoryEnabled(true)`, run the transient and read
+> `getFlowLoadHistory().resultantForces(101325.0)`: force in N by time step, cell and axis, with pressure, fluid weight,
+> friction, inertia and bend forces. Steel weight, buoyancy and pipe motion belong to the structural model.
+> `SlugImpactForce` is only a hand calculation for one slug in one bend. Discard the start of the run and repeat with
+> shorter cells at bends. NeqSim 4.0.0-alpha.2 and older do not have it, and MCP `runPipeline` does not return it. See
+> `docs/process/TWOFLUIDPIPE_MODEL.md#resolved-severe-slugging-with-twofluidpipe`.
+>
 > **Screening a gas-oil-water riser.** `evaluateSevereSluggingSystem(riserBase)` returns
 > `NOT_VALIDATED_THREE_PHASE` when a section holds both oil and water. Call
 > `evaluateSevereSluggingSystem(riserBase, 0.89, 0.0, true)` to evaluate the Taitel condition with the

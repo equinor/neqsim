@@ -1627,6 +1627,53 @@ after such a change. On Test 3 below with 24 cells, calls of 10, 1 and 0.25 s ga
 cycles and 13 blowouts as one call of 600 s, with a period of 42.56 to 42.67 s against 42.61 s
 (checked 2026-12-31).
 
+**Loads for a structural model.** After a transient call, `getFlowInducedLoads()` gives the loads of the
+fluid on the pipe, and `setFlowLoadHistoryEnabled(true)` stores them at every accepted time step:
+
+```java
+pipe.setFlowLoadHistoryEnabled(true);
+pipe.runTransient(300.0, java.util.UUID.randomUUID());
+
+TwoFluidPipeLoadHistory history = pipe.getFlowLoadHistory();
+double[] seconds = history.getTimeSeconds();
+double[][][] newton = history.resultantForces(101325.0); // [time][cell][x, y, z]
+
+TwoFluidPipeLoads endState = pipe.getFlowInducedLoads();
+double[] kgPerMetre = endState.getFluidMassPerLength();
+double[] facePressurePa = endState.getFacePressure();
+```
+
+The force on a cell of length $L$ and area $A$ is what the momentum balance of the fluid leaves for the pipe:
+
+$$
+\mathbf{F} = [J_1 + (p_1-p_{ext})A]\,\mathbf{t}_1 - [J_2 + (p_2-p_{ext})A]\,\mathbf{t}_2
+- \frac{dM}{dt}L\,\mathbf{t} - m g L\,\mathbf{e}_z
+$$
+
+Here $J$ is the momentum flux of gas and liquid through a face, $M$ the momentum per length, $m$ the fluid mass
+per length and $\mathbf{t}$ a unit tangent. Friction, fluid weight and bend forces are included. The sum over
+all cells fulfils the momentum balance of the whole pipe.
+
+- **Axes:** x is horizontal towards the outlet and z is upwards, with the inclinations of the hydraulic model. For a
+  route that also bends in the horizontal plane, pass the position of each cell face:
+  `resultantForces(facePositions, 101325.0)`. Positions that do not fit the cell lengths and rises are refused.
+- **External pressure:** one absolute pressure for the whole pipe. The pressure part follows the internal bore. With
+  water outside, give the head of the water and the buoyancy to the structural model.
+- **Not included:** steel weight, added mass and the effect of pipe motion on the flow.
+- **Time axis:** simulation time since `run()`, with uneven steps. The stored calls are the same as for the cycle
+  statistics, and `clearSevereSluggingHistory()` clears both. Discard the start, where the flow leaves the steady
+  solution.
+- **Size:** 56 bytes for each cell and time step. `setFlowLoadHistoryInterval(seconds)` stores fewer steps, but a
+  force peak between two samples is then lost. Storage stops at 400 MB with a warning, and `isComplete()` is false.
+- **Mesh:** local forces follow the angle between the cells, so repeat with shorter cells at bends.
+
+These loads exist only for the staggered step. `SlugImpactForce.bendForce` is the hand calculation for one slug in
+one bend, without pressure, weight and inertia. In the synthetic lazy-S riser of
+[Riser shape and S-risers](equipment/pipelines.md#riser-shape-and-s-risers), with 0.3 m/s liquid and 0.5 m/s standard
+gas, the largest momentum part over 2 m at the arch was 62 N with 0.25 m cells. `bendForce` with the values of the
+cell at the crest gave up to 80 N. The whole force there, with pressure and weight, varied between 104 and 533 N
+(checked 2027-01-01). None of this has been compared with measured loads.
+
 **Reading results.** For changing boundaries, use successive `runTransient` calls.
 The analysis resamples first-cell pressure from accepted steps for the existing cycle analysis.
 Small residual oscillations can cross the mean. Check pressure swing together with
