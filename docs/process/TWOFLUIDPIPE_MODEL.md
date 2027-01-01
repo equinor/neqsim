@@ -1853,6 +1853,65 @@ Limits:
   only used by the next steady `run()`.
 - The limits of the connection without a choke, above, also apply here.
 
+#### Riser with an inlet choke
+
+A dynamic `ThrottlingValve` before a severe-slugging pipe calculates its flow from the pressure of its outlet stream. The
+pipe takes that flow as given and does not change that pressure. The feed then stays constant while the pressure in the
+pipe goes up and down, and the pressure after the choke can differ much from the pressure in the pipe. Connect the
+choke to let the feed follow the pipe pressure:
+
+```java
+choke.setCalculateSteadyState(false);
+pipe.connectInletChoke(choke);
+for (int step = 0; step < 200; step++) {
+  if (step == 100) {
+    choke.setPercentValveOpening(35.0);
+  }
+  java.util.UUID id = java.util.UUID.randomUUID();
+  choke.runTransient(0.5, id);
+  pipe.runTransient(0.5, id);
+}
+double feedRate = choke.getInletStream().getFlowRate("kg/sec");
+double pressureAfterChokeBara = choke.getOutletStream().getPressure("bara");
+```
+
+The outlet stream of `choke` is the inlet stream of `pipe`, and `configureSevereSlugging(...)` and `run()` come first.
+In a `ProcessSystem`, use the order source, choke, pipe. `connectReceivingSeparator(...)` can be used at the same time,
+with or without a topside choke. In each step:
+
+1. The choke moves its actuator. The pipe reads the opening and the pressure, temperature and phases before the choke.
+2. Each internal step of the pipe (here about 0.05 s) solves the flow through the choke together with the cell pressures.
+   With the gas and liquid volumes $v$ of one kilogram of fluid before the choke, the flow is
+   $m = \sqrt{K\,\Delta p / (v_{gas}/Y^2 + v_{liquid})}$, where $K$ and $Y$ are those of the topside choke above, and
+   $\Delta p$ is the pressure before the choke minus the pressure of the first cell. An upstream gas space has the same
+   pressure as that cell.
+3. The streams before and after the choke get the average flow of the step. The outlet stream of the choke gets the
+   pressure of the first cell at the end of the step (`getInletPressure()`) and the enthalpy before the choke.
+
+Results for the invented S-riser of `TwoFluidPipeInletChokeTest` (43 cells, source at 3.5 bara, Kv 9.81, 0.5 s steps,
+300 s, opening 50 %, 35 % from 100 s, 50 % from 200 s):
+
+| Coupling | Feed at 50 %, kg/s | Feed at 35 %, kg/s | Largest pressure difference choke to pipe, bar | Largest mass error, kg |
+|---|---:|---:|---:|---:|
+| Streams only | 1.174 | 0.822 | 0.54 | below 1e-11 |
+| `connectInletChoke(choke)` | 1.06 to 1.21 | 0.72 to 0.85 | 0 | below 1e-11 |
+
+With 0.25 s steps the feed over 300 s is 304.3 kg, against 304.5 kg with 0.5 s. The average feed at a fixed 50 % opening
+is 1.13 kg/s with cells of 1, 0.5 and 0.25 m. Nothing has been compared with a measurement.
+
+Limits:
+
+- For a mixture, the connected choke also counts the expansion of the gas. The valve alone uses the mixture density
+  before the valve. The same Kv can therefore give less flow after the connection. The flow is proportional to the Kv.
+- The choke does not pass flow back. The feed is zero while the pipe has the higher pressure.
+- The pipe keeps the phases of the feed it was initialized with, and the flow enters with those phase fractions. The
+  component balance is then exact, but a step stops with an error when the composition before the choke changes. Call
+  `run()` again in that case. The pipe has no energy balance, so the temperature change over the choke does not reach it.
+- Only `ThrottlingValve` and `ControlValve` with the default sizing method are accepted.
+- The pressure before the choke is read once per step. Repeat with half the step.
+- `analyzeSevereSlugging` needs one feed rate. It stops with an error when the feed has changed, which is normal here.
+- The transactional step of `ProcessSystem` does not include `TwoFluidPipe`.
+
 #### Staggered-step benchmark and limits
 
 `TwoFluidPipeSevereSluggingTest` uses the 19.81 m flowline and 14.94 m riser with

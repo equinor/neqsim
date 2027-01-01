@@ -65,8 +65,21 @@ record OutletChoke(double downstreamPressure, double conductance, double critica
   double imbalance(double upstreamPressure, double massRate, double gasVolumeRate, double liquidVolumeRate) {
     double drop = upstreamPressure - downstreamPressure;
     double ratio = Math.abs(drop) / Math.max(upstreamPressure, downstreamPressure);
+    double gasFactor = gasVolumeFactor(ratio, criticalRatio, limited);
+    return conductance * drop - massRate * (gasVolumeRate * gasFactor + liquidVolumeRate);
+  }
+
+  /**
+   * Calculates how much more pressure drop gas needs than a liquid with the same volume rate, because it expands.
+   *
+   * @param ratio pressure drop over the pressure before the choke
+   * @param criticalRatio pressure drop over inlet pressure where gas flow becomes critical
+   * @param limited true to stop the increase of gas flow above the critical ratio
+   * @return 1 / Y^2, and larger above the critical ratio when the flow is limited
+   */
+  static double gasVolumeFactor(double ratio, double criticalRatio, boolean limited) {
     double expansion = Math.max(MINIMUM_EXPANSION_FACTOR, 1.0 - ratio / (3.0 * criticalRatio));
     double usedDrop = limited && ratio > criticalRatio ? criticalRatio / ratio : 1.0;
-    return conductance * drop - massRate * (gasVolumeRate / (expansion * expansion * usedDrop) + liquidVolumeRate);
+    return 1.0 / (expansion * expansion * usedDrop);
   }
 }

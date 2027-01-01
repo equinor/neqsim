@@ -66,6 +66,10 @@ final class StaggeredPipeStep implements Serializable {
   private static final double CHOKE_PRESSURE_TOLERANCE = 1.0e-10;
   /** Largest number of iterations for the pressure before a choke. */
   private static final int CHOKE_ITERATIONS = 200;
+  /** Accepted change of the pressure drop over the inlet choke between two iterations, over its inlet pressure. */
+  private static final double INLET_CHOKE_TOLERANCE = 1.0e-9;
+  /** Most iterations for the inlet choke. Newton steps need two or three, and bisection needs about 30. */
+  private static final int INLET_CHOKE_ITERATIONS = 60;
   /** Largest growth of the time step from one step to the next. */
   private static final double STEP_GROWTH = 1.2;
   /** Reference speed that sets the default largest time step from the shortest cell, in m/s. */
@@ -127,6 +131,14 @@ final class StaggeredPipeStep implements Serializable {
   private double outletPressureDuration;
   /** Coefficient of the outlet face pressure in the volume balance of the last cell in 1/Pa. */
   private double outletCoefficient;
+  /** Choke at the inlet in this step, or null when the feed rate is given. */
+  private InletChoke inletChoke;
+  /** Pressure drop over the inlet choke in the last solution in Pa, where the next search starts. */
+  private double inletChokeDrop = Double.NaN;
+  /** Decrease of the feed rate with the pressure of the first cell in kg/s per Pa, zero for a given feed rate. */
+  private double feedResponse;
+  /** Feed mass of the accepted steps in the present interval in kg. */
+  private double intervalFeedMass;
   private final double maximumTimeStep;
   private final int n;
   private final double diameter;
@@ -225,6 +237,7 @@ final class StaggeredPipeStep implements Serializable {
   void beginInterval(boolean accumulate, double[] feed, double separatorPressure, double chokeConductance) {
     outletPressureIntegral = 0.0;
     outletPressureDuration = 0.0;
+    intervalFeedMass = 0.0;
     if (!accumulate) {
       clearHistory();
     }
@@ -684,10 +697,20 @@ final class StaggeredPipeStep implements Serializable {
   }
 
   /**
+   * Get the time average of the feed rate over the accepted steps of the present interval.
+   *
+   * @return total rate in kg/s
+   */
+  double meanFeedRate() {
+    return intervalFeedMass / outletPressureDuration;
+  }
+
+  /**
    * Attempt one substep. Trial values are committed together only after all cells pass.
    *
    * @param cells accepted finite volumes
-   * @param feed gas, oil and water rates in kg/s
+   * @param feed gas, oil and water rates in kg/s, not used with an inlet choke
+   * @param feedChoke choke at the inlet that decides the feed rate, or null for none
    * @param separatorPressure outlet face pressure in Pa, not used with a choke
    * @param choke choke at the outlet, or null for none
    * @param maximumPressure adaptive cell pressure ceiling in Pa
@@ -696,11 +719,18 @@ final class StaggeredPipeStep implements Serializable {
    * @param outlet integrated outlet masses in kg
    * @return true on acceptance, false to retry at a shorter duration
    */
-  boolean advance(TwoFluidSection[] cells, double[] feed, double separatorPressure, OutletChoke choke,
-      double maximumPressure, double dt, double[] inlet, double[] outlet) {
-    inletGasRate = feed[0];
-    inletOilRate = feed[1];
-    inletWaterRate = feed[2];
+  boolean advance(TwoFluidSection[] cells, double[] feed, InletChoke feedChoke, double separatorPressure,
+      OutletChoke choke, double maximumPressure, double dt, double[] inlet, double[] outlet) {
+    inletChoke = feedChoke;
+    feedResponse = 0.0;
+    if (feedChoke == null) {
+      inletGasRate = feed[0];
+      inletOilRate = feed[1];
+      inletWaterRate = feed[2];
+    } else {
+      // First estimate. The solution for the pressures replaces it.
+      setChokedFeedRate(feedChoke.massRate(feedChoke.upstreamPressure() - cells[0].getPressure()));
+    }
     outletChoke = choke;
     if (choke == null) {
       outletPressure = separatorPressure;
@@ -750,7 +780,7 @@ final class StaggeredPipeStep implements Serializable {
     double previousBound = nextStep;
     nextStep = dt * 0.5;
     for (int iteration = 0; iteration < MAXIMUM_DONOR_ITERATIONS; iteration++) {
-      if (!solvePressureChange(dt)) {
+      if (!(inletChoke == null ? solvePressureChange(dt) : solveWithInletChoke(dt))) {
         return false;
       }
       boolean reversed = updateVelocitiesAndDetectReversal();
@@ -789,6 +819,10 @@ final class StaggeredPipeStep implements Serializable {
     }
     outletPressureIntegral += outletPressure * dt;
     outletPressureDuration += dt;
+    intervalFeedMass += (inletGasRate + inletOilRate + inletWaterRate) * dt;
+    if (inletChoke != null) {
+      noteFeedRateChange();
+    }
     // The pipe ledger ends at its physical inlet. Deduct the change in gas-space mass only once.
     double inletGas = dt * inletGasRate
         - extraVolume * area * dx[0] * gasSlopeDensity[0] * (newPressure[0] - pressure[0]);
@@ -1204,7 +1238,9 @@ final class StaggeredPipeStep implements Serializable {
       double rightCoefficient = factor * (gasVolume * gasSlope[face] + liquidVolume * liquidSlope[face]);
       double rightFlow = factor * (gasVolume * (gasOffset[face] - gasSlope[face] * difference)
           + liquidVolume * (liquidOffset[face] - liquidSlope[face] * difference));
-      diagonal[i] = storage + leftCoefficient + rightCoefficient;
+      // A higher pressure in the first cell lowers the flow through an inlet choke.
+      double feedCoefficient = i == 0 ? feedResponse * feedVolumePerMass() * dt / (area * dx[0]) : 0.0;
+      diagonal[i] = storage + leftCoefficient + rightCoefficient + feedCoefficient;
       lower[i] = -leftCoefficient;
       upper[i] = i < n - 1 ? -rightCoefficient : 0.0;
       rightHandSide[i] = source - rightFlow + leftFlow;
@@ -1223,6 +1259,104 @@ final class StaggeredPipeStep implements Serializable {
       pressureChange[i] = (rightHandSide[i] - upper[i] * pressureChange[i + 1]) / diagonal[i];
     }
     return true;
+  }
+
+  /**
+   * Solve the pressures of all cells together with the flow through the inlet choke.
+   *
+   * <p>
+   * The choke gives a flow that falls when the pressure of the first cell rises, and more flow raises that pressure.
+   * There is therefore one pressure drop where both agree. Each iteration replaces the curve of the choke by its
+   * tangent at the trial drop. The tangent is linear in the pressure of the first cell, so it fits in the same
+   * tridiagonal system (Newton's method). The pressure drop that comes out is the next trial. The position of the new
+   * drop also tells on which side of the trial the solution lies, and this closes an interval. A trial outside the
+   * interval is replaced by its midpoint, so the search cannot run away where the curve is steep, near zero drop.
+   * </p>
+   *
+   * <p>
+   * When the tangent gives no forward drop, the step is first solved without feed. If the first cell then still has a
+   * higher pressure than the fluid before the choke, no flow is the solution, because the choke does not pass flow
+   * back.
+   * </p>
+   *
+   * @param dt time step in s
+   * @return false when no solution is found, so that the step is tried again with a shorter duration
+   */
+  private boolean solveWithInletChoke(double dt) {
+    double upstream = inletChoke.upstreamPressure();
+    double low = 0.0;
+    double high = upstream;
+    boolean flowIsPossible = false;
+    double drop = Double.isNaN(inletChokeDrop) ? upstream - pressure[0] : inletChokeDrop;
+    for (int iteration = 0; iteration < INLET_CHOKE_ITERATIONS; iteration++) {
+      if (!flowIsPossible && (inletChoke.isClosed() || !(drop > 0.0))) {
+        feedResponse = 0.0;
+        setChokedFeedRate(0.0);
+        if (!solvePressureChange(dt)) {
+          return false;
+        }
+        double available = upstream - pressure[0] - pressureChange[0];
+        if (inletChoke.isClosed() || !(available > 0.0)) {
+          inletChokeDrop = 0.0;
+          return true;
+        }
+        // Any feed raises the pressure of the first cell, so the drop without feed is the largest possible.
+        flowIsPossible = true;
+        high = Math.min(high, available);
+        drop = 0.5 * (low + high);
+      }
+      double rate = inletChoke.massRate(drop);
+      feedResponse = inletChoke.massRateSlope(drop);
+      // Tangent of the choke curve, written as a constant minus the response times the pressure change of the cell.
+      setChokedFeedRate(rate + feedResponse * (upstream - pressure[0] - drop));
+      if (!solvePressureChange(dt)) {
+        return false;
+      }
+      double newDrop = upstream - pressure[0] - pressureChange[0];
+      if (!Double.isFinite(newDrop)) {
+        return false;
+      }
+      if (Math.abs(newDrop - drop) <= INLET_CHOKE_TOLERANCE * upstream) {
+        setChokedFeedRate(Math.max(0.0, rate + feedResponse * (newDrop - drop)));
+        inletChokeDrop = newDrop;
+        return true;
+      }
+      if (newDrop < drop) {
+        high = Math.min(high, drop);
+      } else {
+        low = Math.max(low, drop);
+      }
+      boolean testNoFlow = !flowIsPossible && newDrop <= 0.0;
+      drop = testNoFlow || newDrop > low && newDrop < high ? newDrop : 0.5 * (low + high);
+    }
+    return false;
+  }
+
+  /**
+   * Distribute the flow through the inlet choke over the frozen phases of the feed.
+   *
+   * @param rate total rate in kg/s
+   */
+  private void setChokedFeedRate(double rate) {
+    inletGasRate = rate * inletChoke.gasFraction();
+    inletOilRate = rate * inletChoke.oilFraction();
+    inletWaterRate = rate * inletChoke.waterFraction();
+  }
+
+  /** @return volume of one kilogram of choked feed at the densities of the first cell in m3/kg, zero without a choke */
+  private double feedVolumePerMass() {
+    return inletChoke == null ? 0.0
+        : inletChoke.gasFraction() / gasDensity[0] + inletChoke.oilFraction() / oilDensity[0]
+            + inletChoke.waterFraction() / waterDensity[0];
+  }
+
+  /** Mark the history when the choked feed rate leaves its first value, since cycle statistics need one feed rate. */
+  private void noteFeedRateChange() {
+    double first = historyBoundaries[0] + historyBoundaries[1] + historyBoundaries[2];
+    double rate = inletGasRate + inletOilRate + inletWaterRate;
+    if (Double.isNaN(boundaryChangeTime) && Math.abs(rate - first) > BOUNDARY_CHANGE_TOLERANCE * first) {
+      boundaryChangeTime = samples == 0 ? 0.0 : times[samples - 1];
+    }
   }
 
   /**

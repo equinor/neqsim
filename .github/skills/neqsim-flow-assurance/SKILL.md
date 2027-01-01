@@ -1235,6 +1235,11 @@ for (double qgMSm3d : gasRates) {
 > not feel the opening. Use the default valve sizing method and set the Kv. Check with at least two meshes before you say
 > that an opening stops the slugging: one S-riser was steady at 50 % with 0.5 m cells and still cycled with 0.25 m cells.
 >
+> **Choke before the riser or flowline.** Call `pipe.connectInletChoke(choke)`. Without it the feed stays constant while
+> the pipe pressure cycles, and the pressure after the choke is not that of the pipe (0.5 bar apart in one case). Set the
+> Kv and check the flow: for a mixture the connected choke also counts gas expansion and can pass less than the valve alone.
+> Call `pipe.run()` again after a change of the feed composition.
+>
 > **Two severe-slugging screens exist; pick by question.**
 > `pipe.evaluateSevereSluggingSystem(riserBaseSection)` is the quasi-steady Taitel
 > criterion on a solved `TwoFluidPipe` profile (stable/unstable, pressure margin in
