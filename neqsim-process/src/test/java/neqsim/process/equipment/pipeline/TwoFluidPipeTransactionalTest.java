@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.pipeline.twophasepipe.TwoFluidSection;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 
@@ -114,6 +115,7 @@ class TwoFluidPipeTransactionalTest {
     pipe.validateTransientCandidate(candidate);
     pipe.acceptTransientCandidate(candidate);
     assertEquals(1.0e-4, pipe.getSimulationTime(), 0.0);
+    assertSame(pipe.getLastMassBalanceReport(), pipe.getProcessStepMassBalanceReport());
     assertThrows(IllegalStateException.class, () -> pipe.acceptTransientCandidate(candidate));
 
     pipe.rollbackTransientCandidate(candidate);
@@ -124,6 +126,7 @@ class TwoFluidPipeTransactionalTest {
     }
     assertSame(outlet, pipe.getOutletStream());
     assertEquals(null, pipe.getLastMassBalanceReport());
+    assertEquals(null, pipe.getProcessStepMassBalanceReport());
     assertThrows(IllegalStateException.class, () -> pipe.rollbackTransientCandidate(candidate));
 
     TwoFluidPipe foreign = createPipe(true);
@@ -165,6 +168,27 @@ class TwoFluidPipeTransactionalTest {
     }
     assertEquals(sequential.getSimulationTime(), pipe.getSimulationTime(), 0.0);
     assertThrows(IllegalArgumentException.class, () -> pipe.prepareTransientCandidate(1.0e-4, id, 0));
+  }
+
+  /** The transactional route gives the same outer balance from four process sub-steps as the legacy route. */
+  @Test
+  void processStepReportSumsTransactionalSubsteps() {
+    for (boolean transactional : new boolean[] {false, true}) {
+      TwoFluidPipe pipe = createPipe(true);
+      pipe.setTransactionalTransientEnabled(transactional);
+      ProcessSystem process = new ProcessSystem();
+      process.add(pipe);
+      process.setMaxTransientSubstep(1.0e-4);
+      double before = pipe.getTotalMassInventory();
+      process.runTransient(4.0e-4, UUID.randomUUID());
+      assertEquals(4, process.getLastTransientSubstepCount());
+      assertEquals(1.0e-4, pipe.getLastMassBalanceReport().getElapsedTimeSeconds(), 1.0e-15);
+      TwoFluidMassBalanceReport report = pipe.getProcessStepMassBalanceReport();
+      assertEquals(4.0e-4, report.getElapsedTimeSeconds(), 1.0e-15);
+      assertEquals(before, report.getInitialMassKg(TwoFluidMassBalanceReport.Phase.TOTAL), 1.0e-9);
+      assertEquals(0.0, report.getResidualKg(TwoFluidMassBalanceReport.Phase.TOTAL), 1.0e-9);
+      assertEquals(process.getTime(), pipe.getTime(), 1.0e-15);
+    }
   }
 
   @Test

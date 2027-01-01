@@ -2352,6 +2352,10 @@ double totalRelativeResidual = balance.getRelativeResidual(TwoFluidMassBalanceRe
 boolean closes = balance.isWithinTolerance(TwoFluidMassBalanceReport.Phase.TOTAL, 1.0e-7, 1.0e-10);
 ```
 
+A `ProcessSystem` can divide its timestep and call the pipe once for each sub-step. `getLastMassBalanceReport()` then
+covers only the last sub-step. `getProcessStepMassBalanceReport()` has the same quantities summed over the whole process
+step, see [Equipment clocks and balances over a divided step](processmodel/process_system.md#equipment-clocks-and-balances-over-a-divided-step).
+
 After `runTransient(...)`, `getOutletStream()` publishes the accepted
 interval-average total outlet mass flux:
 

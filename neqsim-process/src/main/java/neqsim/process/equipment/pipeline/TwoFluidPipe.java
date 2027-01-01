@@ -12,6 +12,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.apache.commons.lang3.SerializationUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.process.dynamics.ProcessStepListener;
 import neqsim.process.equipment.pipeline.twophasepipe.ConservativeEnergyTransport;
 import neqsim.process.equipment.pipeline.twophasepipe.ConservativeThermodynamicRecovery;
 import neqsim.process.equipment.pipeline.twophasepipe.FlowRegimeDetector;
@@ -134,7 +135,7 @@ import neqsim.util.unit.PressureUnit;
  * @see neqsim.process.equipment.pipeline.twophasepipe.TransientPipe
  * @see TwoFluidConservationEquations
  */
-public class TwoFluidPipe extends Pipeline implements ReturnGasSource {
+public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessStepListener {
 
   private static final long serialVersionUID = 1001;
   private static final Logger logger = LogManager.getLogger(TwoFluidPipe.class);
@@ -1142,6 +1143,12 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource {
 
   /** Discrete mass balance from the most recent transient call. */
   private TwoFluidMassBalanceReport lastMassBalanceReport = null;
+
+  /** True between the start and the end of an outer process step. A copy or stored state is outside any step. */
+  private transient boolean processStepOpen = false;
+
+  /** Mass balance over all accepted sub-steps of the most recent outer process step. */
+  private TwoFluidMassBalanceReport processStepMassBalanceReport = null;
 
   /** Discrete sensible/latent thermal balance from the most recent thermal transient call. */
   private TwoFluidThermalEnergyBalanceReport lastThermalEnergyBalanceReport = null;
@@ -5687,6 +5694,7 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource {
     unsplitReferenceSections = null;
     lastConservativeEnergyReport = null;
     lastMassBalanceReport = null;
+    processStepMassBalanceReport = null;
     lastThermalEnergyBalanceReport = null;
     lastComponentConservationReport = null;
     lastHydrocarbonPoolTransferResult = null;
@@ -6080,9 +6088,47 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource {
     }
     if (transactionalTransientEnabled || useConservativeEnergyRecovery || unsplitTransientSolver != null) {
       runTransactionalTransient(dt, id);
-    } else {
-      runTransientCandidate(dt, id, 0.0);
+      return;
     }
+    TwoFluidMassBalanceReport previousReport = lastMassBalanceReport;
+    try {
+      runTransientCandidate(dt, id, 0.0);
+    } finally {
+      // This route keeps the sub-steps it accepted before a failure, so they belong to the balance too.
+      if (lastMassBalanceReport != null && lastMassBalanceReport != previousReport) {
+        addToProcessStepBalance(lastMassBalanceReport);
+      }
+    }
+  }
+
+  /**
+   * Adds one transient call to the balance of the outer process step.
+   *
+   * <p>
+   * The calls of one outer step follow each other, so the sum has the initial inventory of the first call, the final
+   * inventory of the last call, and the added boundary and source masses of all calls. A call outside a process step is
+   * an outer step of its own.
+   * </p>
+   *
+   * @param report mass balance of the call
+   */
+  private void addToProcessStepBalance(TwoFluidMassBalanceReport report) {
+    boolean firstCall = !processStepOpen || processStepMassBalanceReport == null;
+    processStepMassBalanceReport = firstCall ? report
+        : aggregateMassReports(Arrays.asList(processStepMassBalanceReport, report));
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public synchronized void processStepStarted() {
+    processStepOpen = true;
+    processStepMassBalanceReport = null;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public synchronized void processStepEnded() {
+    processStepOpen = false;
   }
 
   /**
@@ -7054,6 +7100,7 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource {
       candidate.thermalCalculator = thermalCalculator;
     }
     installTransientCandidate(candidate);
+    addToProcessStepBalance(lastMassBalanceReport);
     token.state = TransientCandidate.State.ACCEPTED;
     token.acceptedState = SerializationUtils.serialize(this);
   }
@@ -7107,6 +7154,7 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource {
       base.thermalCalculator = thermalCalculator;
     }
     installTransientCandidate(base);
+    processStepMassBalanceReport = base.processStepMassBalanceReport;
     token.state = TransientCandidate.State.ROLLED_BACK;
   }
 
@@ -10507,10 +10555,31 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource {
    * {@link #run(UUID)} clears the previous report.
    * </p>
    *
+   * <p>
+   * A {@code ProcessSystem} can divide its timestep into sub-steps and call the pipe once for each. This report then
+   * covers only the last sub-step. Use {@link #getProcessStepMassBalanceReport()} for the whole process step.
+   * </p>
+   *
    * @return last transient mass-balance report, or {@code null} before a transient call
    */
   public TwoFluidMassBalanceReport getLastMassBalanceReport() {
     return lastMassBalanceReport;
+  }
+
+  /**
+   * Get the discrete mass balance over the most recent {@code ProcessSystem.runTransient(dt, id)} call, summed over all
+   * its sub-steps.
+   *
+   * <p>
+   * Without sub-steps, or when the pipe is run directly, this is the same as {@link #getLastMassBalanceReport()}. If a
+   * process step fails, the report covers what the pipe accepted before the failure, so compare
+   * {@link TwoFluidMassBalanceReport#getElapsedTimeSeconds()} with the requested step.
+   * </p>
+   *
+   * @return mass balance of the last process step, or {@code null} when the pipe did not advance in it
+   */
+  public TwoFluidMassBalanceReport getProcessStepMassBalanceReport() {
+    return processStepMassBalanceReport;
   }
 
   /**

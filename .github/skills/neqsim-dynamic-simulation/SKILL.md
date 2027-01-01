@@ -1280,7 +1280,9 @@ trains or experimental/field validation.
 2. **Timestep size**: `ProcessSystem.runTransient` sub-steps automatically below the smallest unit
    `getMaxStableTransientTimeStep()` (dynamic separators: 0.1 x gas mass / max boundary mass flow), so a
    long control-interval step such as 100 s is safe; the clock advances by the requested step and one
-   history row is kept per call. Check `getLastTransientSubstepCount()` for cost. Turning it off with
+   history row is kept per call. Every `unit.getTime()` follows the process clock. A pipe report from
+   `getLastMassBalanceReport()` covers only the last sub-step; use `pipe.getProcessStepMassBalanceReport()` for the
+   whole call. Check `getLastTransientSubstepCount()` for cost. Turning it off with
    `setAutomaticTransientSubstepping(false)` restores one explicit step per call: then keep `dt` below the
    separator's stable step yourself (measured on the discussion-1574 separator, 2026-11-14: 100 s steps
    overshot to 25-28 bara from a 9 bara feed and failed; 10 s oscillated; sub-stepped 100 s matched a 1 s

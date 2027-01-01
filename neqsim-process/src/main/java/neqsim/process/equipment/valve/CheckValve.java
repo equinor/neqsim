@@ -152,9 +152,7 @@ public class CheckValve extends ThrottlingValve {
     }
     if (!preparePassiveState()) {
       publishClosedState(id, !getCalculateSteadyState());
-      if (getCalculateSteadyState()) {
-        increaseTime(dt);
-      }
+      increaseTime(dt);
       return;
     }
     super.runTransient(dt, id);

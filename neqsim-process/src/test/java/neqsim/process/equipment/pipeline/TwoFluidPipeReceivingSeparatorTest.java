@@ -325,6 +325,67 @@ class TwoFluidPipeReceivingSeparatorTest {
     }
   }
 
+  /**
+   * One process step is divided into many sub-steps, and the balance must cover all of them
+   * (EvenSol/NeqSim-Colab#1119).
+   */
+  @Test
+  void processStepReportCoversAllSubsteps() {
+    Rig rig = new Rig(true, false);
+    var process = new ProcessSystem();
+    process.add(rig.feed);
+    process.add(rig.pipe);
+    process.add(rig.separator);
+    process.add(rig.gasValve);
+    process.add(rig.liquidValve);
+    double outletKg = 0.0;
+    double startKg = rig.pipe.getTotalMassInventory();
+    double inletKg = 0.0;
+    for (int step = 0; step < 40; step++) {
+      double before = rig.pipe.getTotalMassInventory();
+      process.runTransient(0.5, UUID.randomUUID());
+      var report = rig.pipe.getProcessStepMassBalanceReport();
+      assertTrue(process.getLastTransientSubstepCount() > 1, "the case must have sub-steps");
+      assertEquals(0.5 * (step + 1), rig.pipe.getTime(), 1.0e-9);
+      assertEquals(rig.pipe.getSimulationTime(), rig.pipe.getTime(), 1.0e-9);
+      assertTrue(rig.pipe.getLastMassBalanceReport().getElapsedTimeSeconds() < 0.3);
+      assertEquals(0.5, report.getElapsedTimeSeconds(), 1.0e-9);
+      assertEquals(before, report.getInitialMassKg(Phase.TOTAL), 1.0e-9);
+      assertEquals(rig.pipe.getTotalMassInventory(), report.getFinalMassKg(Phase.TOTAL), 1.0e-9);
+      assertEquals(0.0, report.getResidualKg(Phase.TOTAL), 1.0e-9);
+      inletKg += report.getInletMassKg(Phase.TOTAL);
+      outletKg += report.getOutletMassKg(Phase.TOTAL);
+    }
+    assertEquals(rig.pipe.getTotalMassInventory() - startKg, inletKg - outletKg, 1.0e-8);
+
+    // A call outside a process is a step of its own, also for a stored copy.
+    var copy = (TwoFluidPipe) SerializationUtils.clone(process).getUnit("S-riser");
+    for (TwoFluidPipe pipe : new TwoFluidPipe[] {rig.pipe, copy}) {
+      pipe.connectReceivingSeparator(null);
+      pipe.runTransient(0.1, UUID.randomUUID());
+      pipe.runTransient(0.1, UUID.randomUUID());
+      assertEquals(pipe.getLastMassBalanceReport(), pipe.getProcessStepMassBalanceReport());
+    }
+    rig.pipe.run();
+    assertNull(rig.pipe.getProcessStepMassBalanceReport());
+  }
+
+  /** A locked pipe does not advance, so the process step has no balance to report. */
+  @Test
+  void lockedPipeHasNoProcessStepReport() {
+    Rig rig = new Rig(false, false);
+    var process = new ProcessSystem();
+    process.add(rig.feed);
+    process.add(rig.pipe);
+    process.runTransient(0.5, UUID.randomUUID());
+    assertNotNull(rig.pipe.getProcessStepMassBalanceReport());
+    rig.pipe.setLockedInactive(true);
+    process.runTransient(0.5, UUID.randomUUID());
+    assertNull(rig.pipe.getProcessStepMassBalanceReport());
+    assertEquals(0.5, rig.pipe.getSimulationTime(), 1.0e-9);
+    assertEquals(1.0, rig.pipe.getTime(), 1.0e-9);
+  }
+
   /** The example in TWOFLUIDPIPE_MODEL.md, with a separator that has no outlet valves. */
   @Test
   void documentedExampleRuns() {
