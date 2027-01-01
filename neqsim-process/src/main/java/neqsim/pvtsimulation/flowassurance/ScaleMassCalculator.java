@@ -16,9 +16,10 @@ import com.google.gson.GsonBuilder;
  * </p>
  *
  * <p>
- * The calculation is performed by systematically removing equimolar amounts of the cation and anion until the
- * saturation index reaches zero (equilibrium). The mass of removed ions corresponds to the mass of precipitated
- * mineral.
+ * The single-mineral screening calculation removes equimolar amounts of the cation and anion with fixed activity
+ * coefficients, solving the remaining ion product at saturation. It does not recalculate speciation or activity
+ * coefficients as precipitation proceeds and does not account for competition between minerals. For shared-ion brines,
+ * use {@link MultiMineralScaleEquilibrium}.
  * </p>
  *
  * @author ESOL
@@ -78,20 +79,7 @@ public class ScaleMassCalculator implements Serializable {
    * @return mass of CaCO3 precipitated in mg per litre
    */
   public double calcCaCO3Mass(double cCaMolL, double cCO3MolL, double si) {
-    if (si <= 0) {
-      return 0.0;
-    }
-    // Excess ion product ratio = 10^SI
-    // Amount precipitated = min(Ca, CO3) * (1 - 10^(-SI))
-    // This is an approximation; exact calculation requires iterative equilibrium
-    double molarMass = 100.09; // g/mol CaCO3
-    double limitingConc = Math.min(cCaMolL, cCO3MolL);
-    double fractionExcess = 1.0 - Math.pow(10.0, -si);
-    if (fractionExcess > 0.99) {
-      fractionExcess = 0.99;
-    }
-    double precipMolL = limitingConc * fractionExcess;
-    return precipMolL * molarMass * 1000.0; // mg/L
+    return precipitatedMolL(cCaMolL, cCO3MolL, si) * 100.09 * 1000.0;
   }
 
   /**
@@ -107,17 +95,7 @@ public class ScaleMassCalculator implements Serializable {
    * @return mass of BaSO4 precipitated in mg per litre
    */
   public double calcBaSO4Mass(double cBaMolL, double cSO4MolL, double si) {
-    if (si <= 0) {
-      return 0.0;
-    }
-    double molarMass = 233.39;
-    double limitingConc = Math.min(cBaMolL, cSO4MolL);
-    double fractionExcess = 1.0 - Math.pow(10.0, -si);
-    if (fractionExcess > 0.99) {
-      fractionExcess = 0.99;
-    }
-    double precipMolL = limitingConc * fractionExcess;
-    return precipMolL * molarMass * 1000.0;
+    return precipitatedMolL(cBaMolL, cSO4MolL, si) * 233.39 * 1000.0;
   }
 
   /**
@@ -133,17 +111,7 @@ public class ScaleMassCalculator implements Serializable {
    * @return mass of SrSO4 precipitated in mg per litre
    */
   public double calcSrSO4Mass(double cSrMolL, double cSO4MolL, double si) {
-    if (si <= 0) {
-      return 0.0;
-    }
-    double molarMass = 183.68;
-    double limitingConc = Math.min(cSrMolL, cSO4MolL);
-    double fractionExcess = 1.0 - Math.pow(10.0, -si);
-    if (fractionExcess > 0.99) {
-      fractionExcess = 0.99;
-    }
-    double precipMolL = limitingConc * fractionExcess;
-    return precipMolL * molarMass * 1000.0;
+    return precipitatedMolL(cSrMolL, cSO4MolL, si) * 183.68 * 1000.0;
   }
 
   /**
@@ -159,17 +127,7 @@ public class ScaleMassCalculator implements Serializable {
    * @return mass of CaSO4 precipitated in mg per litre
    */
   public double calcCaSO4Mass(double cCaMolL, double cSO4MolL, double si) {
-    if (si <= 0) {
-      return 0.0;
-    }
-    double molarMass = 136.14;
-    double limitingConc = Math.min(cCaMolL, cSO4MolL);
-    double fractionExcess = 1.0 - Math.pow(10.0, -si);
-    if (fractionExcess > 0.99) {
-      fractionExcess = 0.99;
-    }
-    double precipMolL = limitingConc * fractionExcess;
-    return precipMolL * molarMass * 1000.0;
+    return precipitatedMolL(cCaMolL, cSO4MolL, si) * 136.14 * 1000.0;
   }
 
   /**
@@ -185,17 +143,35 @@ public class ScaleMassCalculator implements Serializable {
    * @return mass of FeCO3 precipitated in mg per litre
    */
   public double calcFeCO3Mass(double cFeMolL, double cCO3MolL, double si) {
-    if (si <= 0) {
+    return precipitatedMolL(cFeMolL, cCO3MolL, si) * 115.85 * 1000.0;
+  }
+
+  /**
+   * Solves (a-x)(b-x) = ab * 10^(-SI) for the smaller root, with finite nonnegative initial pools.
+   *
+   * <p>
+   * Rationalizing the smaller root and scaling by the larger pool avoids subtracting nearly equal concentrations,
+   * overflow from squaring concentrations, and cancellation when SI is close to zero. The result approaches the
+   * limiting pool at large SI without an arbitrary depletion cap.
+   * </p>
+   *
+   * @param a initial cation concentration in mol/L
+   * @param b initial anion concentration in mol/L
+   * @param si initial saturation index
+   * @return amount precipitated in mol/L, under the fixed-activity-coefficient screening assumption
+   */
+  private static double precipitatedMolL(double a, double b, double si) {
+    if (si <= 0.0 || a == 0.0 || b == 0.0) {
       return 0.0;
     }
-    double molarMass = 115.85;
-    double limitingConc = Math.min(cFeMolL, cCO3MolL);
-    double fractionExcess = 1.0 - Math.pow(10.0, -si);
-    if (fractionExcess > 0.99) {
-      fractionExcess = 0.99;
-    }
-    double precipMolL = limitingConc * fractionExcess;
-    return precipMolL * molarMass * 1000.0;
+    double limiting = Math.min(a, b);
+    double ratio = limiting / Math.max(a, b);
+    double logProductRatio = -si * Math.log(10.0);
+    double productRatio = Math.exp(logProductRatio);
+    double driving = -Math.expm1(logProductRatio);
+    double difference = 1.0 - ratio;
+    double denominator = 1.0 + ratio + Math.sqrt(difference * difference + 4.0 * ratio * productRatio);
+    return limiting * (2.0 * driving / denominator);
   }
 
   /**

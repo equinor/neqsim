@@ -766,6 +766,15 @@ String json = profile.toJson();
 **Package:** `neqsim.pvtsimulation.flowassurance`
 
 Estimates the mass of scale precipitated per litre of produced water when SI > 0.
+For each independent 1:1 mineral, the calculation solves
+$(a-x)(b-x)=ab\,10^{-SI}$ for the smaller nonnegative root, where $a$ and $b$
+are initial ion concentrations and $x$ is the precipitated concentration (mol/L).
+Both ion pools are depleted; for equal 1 mmol/L Ba and sulphate at SI = 1,
+the result is 159.59 mg/L, not the 210.05 mg/L large-excess approximation.
+This is a fixed-activity-coefficient **screening** estimate, not a coupled
+speciation or solid-phase flash. Use `MultiMineralScaleEquilibrium` when
+minerals compete for shared ions. At large SI the amount approaches the limiting
+ion concentration without an arbitrary depletion cap.
 
 ### Usage
 
