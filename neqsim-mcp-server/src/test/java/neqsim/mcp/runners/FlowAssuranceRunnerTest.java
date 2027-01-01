@@ -410,7 +410,8 @@ class FlowAssuranceRunnerTest {
         "waterKgPerHour", "maxKgPerKgWater"})
       assertTrue(required.contains(new com.google.gson.JsonPrimitive(field)));
     assertEquals(2, dose.getAsJsonObject("properties").getAsJsonObject("maxKgPerKgWater").get("maximum").getAsInt());
-    assertEquals(2, schema.getAsJsonArray("required").size());
+    // The fluid is required by condition, because analyses such as emulsionViscosity do without it.
+    assertEquals("[\"analysis\"]", schema.getAsJsonArray("required").toString());
   }
 
   private static JsonObject hydrateDoseReportInput() {

@@ -410,18 +410,21 @@ required specs (enthalpy for PH, etc.), composition sum, equipment types, duplic
 
 This works for `runFlash`, `getPropertyTable`, `getPhaseEnvelope`, `runPipeline`, `runRelief`,
 `designUtilities`, `runFieldEconomics`, `runBioprocess`, `runSIL`, `runLOPA`, `runFlareNetwork`,
-`runWaterHammer` and `runChemistry`. A water-hammer request through `runPipeline` is checked against the
+`runWaterHammer`, `runChemistry` and `runFlowAssurance`. A water-hammer request through `runPipeline` is checked against the
 `runWaterHammer` schema. For uncovered requests, the `SCHEMA_OK` message states that field names outside the schema were not
 checked; if the schema itself fails, `FIELD_CHECK_SKIPPED` makes the same limitation explicit.
 An unknown-field warning alone does not make `valid` false, but an actual schema violation, including a field
 forbidden by `additionalProperties: false`, is an error. Ambiguous field hints are omitted, especially for units
 such as absolute versus gauge pressure.
 `runPipeline`, `runRelief`, `designUtilities`, `runFieldEconomics`, `runBioprocess`, `runSIL`,
-`runLOPA`, `runFlareNetwork`, `runWaterHammer` and `runChemistry` also give the warning in the result and lower a
+`runLOPA`, `runFlareNetwork`, `runWaterHammer`, `runChemistry` and `runFlowAssurance` also give the warning in the result and lower a
 passed quality gate to `warning`. `runProcess`, `runDynamic`, `compareProcesses` and `manageSession` do the same for
 the fields directly inside `fluid`; a session repeats it in every later reply with results. The gate of
 `compareProcesses` is the worst gate of its cases. For `runChemistry` the check does not tell that a known field
-belongs to another `analysis`; the schema descriptions name the analyses that read each field. `MISSING_CONDITION` tells when a flash uses a default temperature or pressure, and
+belongs to another `analysis`; the schema descriptions name the analyses that read each field. `runFlowAssurance` does
+tell it: `wallThickness_m` in an erosion analysis gives "is not used by run_flow_assurance in the analysis erosion. Did you
+mean 'wallThickness_mm'?". `model`, `mixingRule`, `components`, `temperature_C` and `pressure_bara` are accepted for every
+flow assurance analysis, also where they have no effect. An unknown model or an unknown unit there is an error. `MISSING_CONDITION` tells when a flash uses a default temperature or pressure, and
 `UNKNOWN_TOOL` is an error for a tool name that does not exist.
 
 **Response format:**
