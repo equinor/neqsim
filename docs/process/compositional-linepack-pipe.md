@@ -165,9 +165,26 @@ double[] balanceErrors = pipe.getBalanceErrors(); // {mass, worst component, ene
 | `getNumberOfTwoPhaseSections()`, `isOutletSectionTwoPhase()` | phase state |
 | `getSectionComposition(i)`, `getOutletC3PlusMolePercent()` | mole fractions; C3+ of the stream leaving the outlet |
 | `getSectionUpperDewPointPressure(i, T, pMax)`, `getDownstreamDewPointPressure(k, pMax)` | local dew-point pressures, bara |
+| `getBalanceSnapshot()` | Simulation time (s), stored fluid and integrated inlet/outlet masses (kg) for the mixture and each named component, stored energy, integrated inlet/outlet energies and heat (J) |
 | `getBalanceErrors()` | relative mass, worst-component and energy closure |
 | `getThermodynamicClosureResidual()` | volume residual of a fresh flash at the reported state |
 | `getCumulativeInletMass()`, `getCumulativeOutletMass()`, `getCumulativeOutletLiquidMass()` | kg |
+
+### Balances over a reporting interval
+
+Read `getBalanceSnapshot()` at each end of an interval after initialisation. Each snapshot is immutable.
+The pipe stores no snapshot history and reading one performs no flash. Subtract the earlier cumulative
+values from the later ones. An explicit steady run or uniform initialisation starts new totals.
+Reinitialise after changing the number of sections before requesting another snapshot.
+
+For each component, the change in stored mass equals the integrated inlet mass less the integrated outlet
+mass when no clipping occurs. Compare the change in stored energy with the inlet energy less outlet energy
+plus heat into the pipe. Stored energy includes fluid internal energy, gravitational potential and optional
+wall storage. The face integrals include transported enthalpy and gravitational potential. This model
+omits kinetic energy. Using the final stream rate multiplied by the reporting interval can miss changes
+within internal substeps. The outlet stream is flashed at the final delivery rate. At shut-in the stream
+keeps a numerical floor of 1e-10 kg/s for property calculations while the integrated withdrawal is zero. The [multi-train regression](processmodel/README.md#checking-transient-balances-across-process-areas)
+checks interval and accumulated balances during a delivery interruption.
 
 ## Dew-point-guarded delivery
 

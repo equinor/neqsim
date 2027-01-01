@@ -471,8 +471,9 @@ in this order:
 
 **Zero means "not known".** Mercury, sulfuric acid, hydrazine, hydrogen peroxide and some nitrogen and
 sulfur compounds have zero. In the extended database, rows with the parachor of water are read as zero.
-Such a component adds nothing to the surface tension, so the result is too low. NeqSim writes a warning once
-per component name when its mole fraction is above 0.001. Set a value with `setParachorParameter` in all phases.
+The component's signed contribution is omitted from the sum before taking the fourth power. The
+result can be too high or too low. NeqSim writes a warning once per component name when its mole
+fraction in either phase is at least 0.001. Set a value with `setParachorParameter` in all phases.
 
 The parachor is only as good as the density. SRK gives too high surface tension for the normal alkanes from nC25 to
 nC39 as pure liquids at 25 °C (44 to 122 mN/m, where about 28 is right), because the acentric factor makes

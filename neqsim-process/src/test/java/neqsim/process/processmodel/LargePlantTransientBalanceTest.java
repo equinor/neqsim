@@ -11,6 +11,9 @@ import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.heatexchanger.Cooler;
 import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.pipeline.AdiabaticPipe;
+import neqsim.process.equipment.pipeline.CompositionalLinePackPipe;
+import neqsim.process.equipment.pipeline.CompositionalLinePackPipe.BalanceSnapshot;
+import neqsim.process.equipment.pipeline.CompositionalLinePackPipe.ComponentBalance;
 import neqsim.process.equipment.pump.Pump;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.splitter.Splitter;
@@ -93,6 +96,170 @@ class LargePlantTransientBalanceTest extends neqsim.NeqSimTest {
       }
     }
     return pressure;
+  }
+
+  /** Exercise pressurisation and restart downstream of the existing algebraic export line. */
+  @Test
+  @Tag("benchmark")
+  void eightTrainsWithLinePack() {
+    verifyLinePack(8, 1.0, 40);
+  }
+
+  /** Keep a shorter case available for focused checks of both transitions. */
+  @Test
+  @Tag("slow")
+  void singleTrainWithLinePack() {
+    verifyLinePack(1, 1.0, 18);
+  }
+
+  /**
+   * Withdraw at the initial delivery rate except during the four-second export shut-in. Each line is supplied by its
+   * train without pressure feedback to the cooler or compressor.
+   *
+   * @param count number of independent trains
+   * @param dt interval in seconds dividing all event times
+   * @param seconds simulated duration in seconds
+   */
+  private void verifyLinePack(int count, double dt, int seconds) {
+    ProcessSystem area = new ProcessSystem();
+    area.setAutomaticInitialStateSnapshotEnabled(false);
+    Train[] trains = new Train[count];
+    for (int i = 0; i < count; i++) {
+      trains[i] = new Train(area, "train" + i + "-");
+    }
+    area.run();
+    assertTrue(area.solved());
+    ExportAudit[] exports = new ExportAudit[count];
+    for (int i = 0; i < count; i++) {
+      trains[i].vessel.setCalculateSteadyState(false);
+      exports[i] = new ExportAudit(trains[i], area, "delivery" + i);
+    }
+    for (int step = 0; step < seconds / dt; step++) {
+      double start = step * dt;
+      boolean closed = start >= 8.0 && start < 12.0;
+      for (ExportAudit export : exports) {
+        Train train = export.train;
+        train.feed.setFlowRate(start >= 5.0 && start < 15.0 ? 10.5 : 10.0, "kg/sec");
+        train.compressor.setOutletPressure(70.0 + 0.1 * (train.controller.getResponse() - 30.0));
+        export.line.setOutletMassFlowRate(closed ? 0.0 : export.demand);
+      }
+      area.runTransient(dt, UUID.randomUUID());
+      assertEquals(start + dt, area.getTime(), 1.0e-10);
+      for (ExportAudit export : exports) {
+        export.check(start, dt, closed);
+      }
+    }
+  }
+
+  /** External balance over the vessel and the finite-volume delivery line together. */
+  private static final class ExportAudit {
+    private final Train train;
+    private final CompositionalLinePackPipe line;
+    private final double demand;
+    private BalanceSnapshot previous;
+    private double massResidual;
+    private double energyResidual;
+    private double feedMass;
+    private double shaftWork;
+    private final double[] componentResidual = new double[4];
+    private final double[] componentFeed = new double[4];
+
+    /**
+     * Adds a horizontal line with wall storage and heat loss to a converged train.
+     *
+     * @param train upstream train
+     * @param area containing process
+     * @param name delivery line tag
+     */
+    ExportAudit(Train train, ProcessSystem area, String name) {
+      this.train = train;
+      line = new CompositionalLinePackPipe(name, train.pipe.getOutletStream());
+      line.setLength(10000.0);
+      line.setDiameter(0.3);
+      line.setNumberOfSections(4);
+      line.setHeatTransferCoefficient(2.0);
+      line.setConstantSurfaceTemperature(288.15);
+      line.setMaxTimeStep(0.5);
+      line.run();
+      area.add(line);
+      demand = line.getOutletMassFlowRate();
+      previous = line.getBalanceSnapshot();
+    }
+
+    /**
+     * Compare external transfers against changes in both inventories. The intermediate gas stream cancels.
+     *
+     * @param start start of the interval in seconds
+     * @param dt interval duration in seconds
+     * @param closed whether delivery was shut in
+     */
+    void check(double start, double dt, boolean closed) {
+      BalanceSnapshot now = line.getBalanceSnapshot();
+      assertEquals(start + dt, now.timeSeconds(), 1.0e-9);
+      double delivered = now.outletMassKg() - previous.outletMassKg();
+      assertEquals(closed ? 0.0 : demand * dt, delivered, 1.0e-8);
+      assertTrue(now.heatJ() < previous.heatJ());
+      if (closed) {
+        assertTrue(now.storedMassKg() > previous.storedMassKg());
+      }
+      if (start >= 1.0) {
+        checkExternalBalance(now, dt);
+      }
+      // Keep the original separator-only assertions and advance their common inventory reference exactly once.
+      train.audit(dt, start >= 1.0);
+      previous = now;
+    }
+
+    /**
+     * Apply #6765 interval and cumulative tolerances relative to feed and shaft input. The additional line accounts for
+     * internal and wall energy. Only the upstream algebraic pipe has a kinetic correction.
+     *
+     * @param now end-of-step inventory and integrated transfers
+     * @param dt interval duration in seconds
+     */
+    private void checkExternalBalance(BalanceSnapshot now, double dt) {
+      StreamInterface oil = train.split.getSplitStream(0);
+      double supplied = dt * train.feed.getFlowRate("kg/sec");
+      double massChange = train.vessel.getThermoSystem().getMass("kg") - train.previousMass
+          + (now.storedMassKg() - previous.storedMassKg());
+      double massError = supplied - dt * oil.getFlowRate("kg/sec") - (now.outletMassKg() - previous.outletMassKg())
+          - massChange;
+      massResidual += massError;
+      feedMass += supplied;
+      assertEquals(0.0, massError, 1.0e-5 * supplied);
+      assertEquals(0.0, massResidual, 1.0e-5 * feedMass);
+
+      double work = dt * (train.compressor.getPower() + train.pump.getPower());
+      double kinetic = train.kineticPower(train.cooler.getOutletStream())
+          - train.kineticPower(train.pipe.getOutletStream());
+      double net = work
+          + dt * (train.feed.getThermoSystem().getEnthalpy() + train.cooler.getDuty() + kinetic
+              - oil.getThermoSystem().getEnthalpy())
+          + (now.heatJ() - previous.heatJ()) - (now.outletEnergyJ() - previous.outletEnergyJ());
+      double energyError = net - (train.vessel.getThermoSystem().getInternalEnergy() - train.previousEnergy)
+          - (now.storedEnergyJ() - previous.storedEnergyJ());
+      energyResidual += energyError;
+      shaftWork += work;
+      assertEquals(0.0, energyError, 1.0e-4 * work);
+      assertEquals(0.0, energyResidual, 1.0e-4 * shaftWork);
+
+      for (int k = 0; k < train.previousMoles.length; k++) {
+        String name = train.feed.getThermoSystem().getComponent(k).getName();
+        double molarMass = train.feed.getThermoSystem().getComponent(k).getMolarMass();
+        double incoming = dt * molarMass * train.feed.getThermoSystem().getComponent(k).getNumberOfmoles();
+        double liquid = dt * molarMass * oil.getThermoSystem().getComponent(name).getNumberOfmoles();
+        double vesselChange = molarMass
+            * (train.vessel.getThermoSystem().getComponent(name).getNumberOfmoles() - train.previousMoles[k]);
+        ComponentBalance end = now.components().get(name);
+        ComponentBalance begin = previous.components().get(name);
+        double error = incoming - liquid - (end.outletKg() - begin.outletKg()) - vesselChange
+            - (end.storedKg() - begin.storedKg());
+        componentResidual[k] += error;
+        componentFeed[k] += incoming;
+        assertEquals(0.0, error, 1.0e-5 * incoming, name);
+        assertEquals(0.0, componentResidual[k], 1.0e-5 * componentFeed[k], name);
+      }
+    }
   }
 
   /** One train with the separator as its only storage element. */

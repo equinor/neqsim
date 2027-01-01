@@ -1,6 +1,8 @@
 package neqsim.process.equipment.pipeline;
 
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -1332,10 +1334,12 @@ public class CompositionalLinePackPipe extends Pipeline {
     s.setMolarComposition(massToMole(transportedMassFraction[last]));
     s.setTemperature(temperature[last]);
     s.setPressure(pressure[last]);
+    // Changing the rate resets phase amounts. Flash on the delivery basis so downstream equipment sees
+    // the correct phase split and enthalpy. The stream floor never enters the conservative face flux.
+    s.setTotalFlowRate(Math.max(outletMassFlowRate, 1e-10), "kg/sec");
     new ThermodynamicOperations(s).TPflash();
     s.initProperties();
     outStream.setThermoSystem(s);
-    outStream.setFlowRate(Math.max(outletMassFlowRate, 1e-10), "kg/sec");
   }
 
   // ================================================================== results
@@ -1639,6 +1643,64 @@ public class CompositionalLinePackPipe extends Pipeline {
    */
   public synchronized long getFlashCount() {
     return flashCount;
+  }
+
+  /**
+   * Component inventory and integrated face fluxes on the pipe's mass basis.
+   *
+   * @param storedKg mass currently in all sections, kg
+   * @param inletKg cumulative mass entering the first section, kg
+   * @param outletKg cumulative mass leaving the last section, kg
+   * @author NeqSim development team
+   * @version 1.0
+   */
+  public record ComponentBalance(double storedKg, double inletKg, double outletKg) {
+  }
+
+  /**
+   * Immutable balance at one simulation time. Flux integrals start at line initialisation. Energy follows the
+   * finite-volume update in this class and excludes kinetic energy.
+   *
+   * @param timeSeconds simulation time since initialisation, s
+   * @param storedMassKg total fluid inventory, kg
+   * @param inletMassKg cumulative mass entering the pipe, kg
+   * @param outletMassKg cumulative mass leaving the pipe, kg
+   * @param storedEnergyJ fluid internal and gravitational energy plus enabled wall storage, J
+   * @param inletEnergyJ cumulative inlet enthalpy and gravitational energy, J
+   * @param outletEnergyJ cumulative outlet enthalpy and gravitational energy, J
+   * @param heatJ cumulative heat transferred into the pipe, J
+   * @param components individual balances keyed by thermodynamic component name
+   * @author NeqSim development team
+   * @version 1.0
+   */
+  public record BalanceSnapshot(double timeSeconds, double storedMassKg, double inletMassKg, double outletMassKg,
+      double storedEnergyJ, double inletEnergyJ, double outletEnergyJ, double heatJ,
+      Map<String, ComponentBalance> components) {
+    /** Retains a detached component table even when constructed from a mutable map. */
+    public BalanceSnapshot {
+      components = Map.copyOf(components);
+    }
+  }
+
+  /**
+   * Reads inventory and cumulative transfers atomically without flashing or retaining a history. Subtract two snapshots
+   * from the same initialisation to audit an interval. Each face integral uses the actual internal substeps, so an
+   * endpoint outlet stream is not needed to reconstruct a changing delivery rate.
+   *
+   * @return balance for the current line state
+   * @throws IllegalStateException if the line requires initialisation
+   */
+  public synchronized BalanceSnapshot getBalanceSnapshot() {
+    if (!initialized) {
+      throw new IllegalStateException("Initialise the line before reading its balance");
+    }
+    Map<String, ComponentBalance> components = new LinkedHashMap<>();
+    for (int k = 0; k < nc; k++) {
+      String name = work.getComponent(k).getComponentName();
+      components.put(name, new ComponentBalance(componentMass(k), cumulativeComponentIn[k], cumulativeComponentOut[k]));
+    }
+    return new BalanceSnapshot(time, totalMass(), cumulativeIn, cumulativeOut, totalEnergy(), cumulativeEnergyIn,
+        cumulativeEnergyOut, cumulativeHeat, components);
   }
 
   /**

@@ -1096,6 +1096,14 @@ for (double qgMSm3d : gasRates) {
 > Measured 2026-12-31 on Tengesdal Test 3 (24 cells, 600 s): calls of 600, 10, 1 and 0.25 s all gave 13
 > cycles, with periods from 42.56 to 42.67 s. This does not qualify field-scale predictions.
 >
+> **Loads of a slugging riser for a structural model.** Do not rebuild them from sampled profiles. After
+> `configureSevereSlugging(...)`, `run()` and `setFlowLoadHistoryEnabled(true)`, run the transient and read
+> `getFlowLoadHistory().resultantForces(101325.0)`: force in N by time step, cell and axis, with pressure, fluid weight,
+> friction, inertia and bend forces. Steel weight, buoyancy and pipe motion belong to the structural model.
+> `SlugImpactForce` is only a hand calculation for one slug in one bend. Discard the start of the run and repeat with
+> shorter cells at bends. NeqSim 4.0.0-alpha.2 and older do not have it, and MCP `runPipeline` does not return it. See
+> `docs/process/TWOFLUIDPIPE_MODEL.md#resolved-severe-slugging-with-twofluidpipe`.
+>
 > **Peak liquid rate from a severe-slugging run.** Do not size from `maximumLiquidRateKgPerS()` or
 > `maximumOutletLiquid_kg_h`: this rate of one solver step grows with a finer mesh. Use
 > `getSevereSluggingPeakLiquidRate(warmUp, window)`, or `cycles.peakOutletLiquidAverages` in `runPipeline`, with a
@@ -1203,6 +1211,12 @@ for (double qgMSm3d : gasRates) {
 > `getLastBoundaryPhaseMomentumFluxes()` and
 > `getLastBoundaryPhasePressureForces()`. Those arrays qualify the external
 > boundary contract only, not a complete momentum residual or physical restart.
+>
+> **Riser that feeds a dynamic separator.** Gas can flow back into the riser, and a stream cannot carry it.
+> Call `pipe.connectReceivingSeparator(separator)` after `configureSevereSlugging(...)`, or the plant gains that
+> mass. It also passes the separator pressure to the pipe. Run the pipe first, then the separator, with the same
+> step. Component amounts differ by `separator.getReturnGasLedger().getCompositionDifferenceKg()`, and the pipe
+> has no energy balance. See `docs/process/TWOFLUIDPIPE_MODEL.md`, "Riser with a receiving separator".
 >
 > **Two severe-slugging screens exist; pick by question.**
 > `pipe.evaluateSevereSluggingSystem(riserBaseSection)` is the quasi-steady Taitel

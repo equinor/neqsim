@@ -772,6 +772,7 @@ public class ThreePhaseSeparator extends Separator {
   @Override
   public void initializeTransientCalculation() {
     requireNoTransientAqueousTracers();
+    clearReturnGasLedger();
     TransientState initializationCheckpoint = initialOilVolumeM3 == null ? null : captureTransientStepState();
     try {
       SystemInterface phaseBasis = thermoSystem2;
@@ -1166,6 +1167,7 @@ public class ThreePhaseSeparator extends Separator {
           initializeTransientCalculation();
         }
         inletStreamMixer.run(id);
+        double returnGasRate = requestedReturnGasRate();
 
         if (thermoSystem.getTotalNumberOfMoles() < 1e-10) {
           increaseTime(dt);
@@ -1203,6 +1205,9 @@ public class ThreePhaseSeparator extends Separator {
 
         double deltaEnergy = inletStreamMixer.getOutletStream().getThermoSystem().getEnthalpy()
             - gasOutStream.getThermoSystem().getEnthalpy() * gasOutletFlowFraction + deOil + deAqueous;
+        // Gas that went back through the inlet leaves with the composition and enthalpy of the vessel gas.
+        double[] returnMolarRates = returnGasMolarRates(returnGasRate);
+        deltaEnergy -= returnGasEnthalpyRate(java.util.Arrays.stream(returnMolarRates).sum());
 
         // Add external heat input (e.g., from flare radiation)
         if (isSetHeatInput() && getHeatInput() != 0.0) {
@@ -1210,6 +1215,7 @@ public class ThreePhaseSeparator extends Separator {
         }
 
         double newEnergy = thermoSystem.getInternalEnergy() + dt * deltaEnergy;
+        recordReturnGas(returnGasRate * dt);
         thermoSystem.init(0);
 
         for (int i = 0; i < thermoSystem.getPhase(0).getNumberOfComponents(); i++) {
@@ -1224,14 +1230,15 @@ public class ThreePhaseSeparator extends Separator {
             dniAqueous = -waterOutStream.getThermoSystem().getComponent(i).getNumberOfmoles() * waterOutletFlowFraction;
           }
           dncomp += -gasOutStream.getThermoSystem().getComponent(i).getNumberOfmoles() * gasOutletFlowFraction + dniOil
-              + dniAqueous;
+              + dniAqueous - returnMolarRates[i];
 
           thermoSystem.addComponent(i, limitedMolesChange(i, dncomp * dt));
         }
         updateTransientMassLedger((inletStreamMixer.getOutletStream().getFlowRate("kg/sec")
             - gasOutStream.getFlowRate("kg/sec") * gasOutletFlowFraction
             - (hasOil ? liquidOutStream.getFlowRate("kg/sec") * oilOutletFlowFraction : 0.0)
-            - (hasAqueous ? waterOutStream.getFlowRate("kg/sec") * waterOutletFlowFraction : 0.0)) * dt);
+            - (hasAqueous ? waterOutStream.getFlowRate("kg/sec") * waterOutletFlowFraction : 0.0) - returnGasRate)
+            * dt);
 
         if (thermoSystem.getTotalNumberOfMoles() < 1e-10) {
           increaseTime(dt);

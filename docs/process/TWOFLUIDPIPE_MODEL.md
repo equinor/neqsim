@@ -1628,6 +1628,53 @@ after such a change. On Test 3 below with 24 cells, calls of 10, 1 and 0.25 s ga
 cycles and 13 blowouts as one call of 600 s, with a period of 42.56 to 42.67 s against 42.61 s
 (checked 2026-12-31).
 
+**Loads for a structural model.** After a transient call, `getFlowInducedLoads()` gives the loads of the
+fluid on the pipe, and `setFlowLoadHistoryEnabled(true)` stores them at every accepted time step:
+
+```java
+pipe.setFlowLoadHistoryEnabled(true);
+pipe.runTransient(300.0, java.util.UUID.randomUUID());
+
+TwoFluidPipeLoadHistory history = pipe.getFlowLoadHistory();
+double[] seconds = history.getTimeSeconds();
+double[][][] newton = history.resultantForces(101325.0); // [time][cell][x, y, z]
+
+TwoFluidPipeLoads endState = pipe.getFlowInducedLoads();
+double[] kgPerMetre = endState.getFluidMassPerLength();
+double[] facePressurePa = endState.getFacePressure();
+```
+
+The force on a cell of length $L$ and area $A$ is what the momentum balance of the fluid leaves for the pipe:
+
+$$
+\mathbf{F} = [J_1 + (p_1-p_{ext})A]\,\mathbf{t}_1 - [J_2 + (p_2-p_{ext})A]\,\mathbf{t}_2
+- \frac{dM}{dt}L\,\mathbf{t} - m g L\,\mathbf{e}_z
+$$
+
+Here $J$ is the momentum flux of gas and liquid through a face, $M$ the momentum per length, $m$ the fluid mass
+per length and $\mathbf{t}$ a unit tangent. Friction, fluid weight and bend forces are included. The sum over
+all cells fulfils the momentum balance of the whole pipe.
+
+- **Axes:** x is horizontal towards the outlet and z is upwards, with the inclinations of the hydraulic model. For a
+  route that also bends in the horizontal plane, pass the position of each cell face:
+  `resultantForces(facePositions, 101325.0)`. Positions that do not fit the cell lengths and rises are refused.
+- **External pressure:** one absolute pressure for the whole pipe. The pressure part follows the internal bore. With
+  water outside, give the head of the water and the buoyancy to the structural model.
+- **Not included:** steel weight, added mass and the effect of pipe motion on the flow.
+- **Time axis:** simulation time since `run()`, with uneven steps. The stored calls are the same as for the cycle
+  statistics, and `clearSevereSluggingHistory()` clears both. Discard the start, where the flow leaves the steady
+  solution.
+- **Size:** 56 bytes for each cell and time step. `setFlowLoadHistoryInterval(seconds)` stores fewer steps, but a
+  force peak between two samples is then lost. Storage stops at 400 MB with a warning, and `isComplete()` is false.
+- **Mesh:** local forces follow the angle between the cells, so repeat with shorter cells at bends.
+
+These loads exist only for the staggered step. `SlugImpactForce.bendForce` is the hand calculation for one slug in
+one bend, without pressure, weight and inertia. In the synthetic lazy-S riser of
+[Riser shape and S-risers](equipment/pipelines.md#riser-shape-and-s-risers), with 0.3 m/s liquid and 0.5 m/s standard
+gas, the largest momentum part over 2 m at the arch was 62 N with 0.25 m cells. `bendForce` with the values of the
+cell at the crest gave up to 80 N. The whole force there, with pressure and weight, varied between 104 and 533 N
+(checked 2027-01-01). None of this has been compared with measured loads.
+
 **Reading results.** For changing boundaries, use successive `runTransient` calls.
 The analysis resamples first-cell pressure from accepted steps for the existing cycle analysis.
 Small residual oscillations can cross the mean. Check pressure swing together with
@@ -1667,6 +1714,56 @@ feed-to-outlet balance, add the change in external gas mass to the pipe inventor
 The outlet stream represents the net interval rate, with composition from forward phase
 transfers and a flash at outlet pressure. Use the report for signed phase amounts when
 gas returns from the pressure boundary.
+
+#### Riser with a receiving separator
+
+In a severe-slugging cycle, gas can flow from the separator back into the riser while liquid
+builds up. A process stream has no negative flow. Without a connection, that gas enters the riser
+but never leaves the separator, so the plant gains mass. `connectReceivingSeparator` closes the
+balance:
+
+```java
+Separator separator = new Separator("receiver", pipe.getOutletStream());
+separator.run();
+separator.setCalculateSteadyState(false);
+pipe.connectReceivingSeparator(separator);
+for (int step = 0; step < 200; step++) {
+  java.util.UUID id = java.util.UUID.randomUUID();
+  pipe.runTransient(0.5, id);
+  separator.runTransient(0.5, id);
+}
+double returnedGasKg = separator.getReturnGasLedger().getMassKg();
+```
+
+Call `configureSevereSlugging` and `run()` on the pipe first, and use the pipe outlet stream directly as
+a separator inlet. The units can also be in a `ProcessSystem`, with the pipe before the separator.
+In each step:
+
+1. The pipe uses the pressure that the separator had at the start of the step.
+2. The outlet stream has the phases that flowed out. Gas that came back is not subtracted from it.
+3. The separator takes `pipe.getReturnGasRate()` from its gas phase, with the composition and
+   enthalpy of that gas. `Separator` and `ThreePhaseSeparator` both support this.
+
+The invented S-riser of `TwoFluidPipeReceivingSeparatorTest` has a 0.5 m x 3 m separator with pressure and
+level control. Mass error is the mass in both units plus the export, minus the start mass and the feed
+(352 kg in 300 s):
+
+| Coupling | Step, s | Gas returned, kg | Mass error, kg |
+|---|---:|---:|---:|
+| Outlet stream only | 0.5 | 0.0835 | 0.0834 |
+| `connectReceivingSeparator` | 0.5 | 0.0827 | below 1e-12 |
+| `connectReceivingSeparator` | 0.25 | 0.0773 | below 1e-12 |
+
+Limits:
+
+- The pipe keeps the gas composition of its feed. The total mass is exact, but a component balance over both
+  units is wrong by `getReturnGasLedger().getCompositionDifferenceKg()`, here 1.2e-6 kg of nitrogen in
+  300 s. The difference grows when the separator has another feed with a different gas.
+- The pipe is isothermal and has no energy balance. Only the separator side of the returned enthalpy is counted.
+- The pressure is exchanged once per step. Repeat with half the step to check the result.
+- `analyzeSevereSlugging` covers only the last call here. An accumulated history is refused, because the separator
+  pressure changes. Store the pressure and flow of each step instead.
+- The transactional step of `ProcessSystem` does not include `TwoFluidPipe`.
 
 #### Staggered-step benchmark and limits
 

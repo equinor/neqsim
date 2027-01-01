@@ -30,8 +30,14 @@ import neqsim.util.annotation.AIExposable;
  * multiphase-flow-analysis guidance (slug characterisation and GVF).
  * </p>
  *
+ * <p>
+ * For the loads of a calculated transient, with pressure, weight and inertia, use
+ * {@link TwoFluidPipe#getFlowInducedLoads()}.
+ * </p>
+ *
  * @author NeqSim
  * @version 1.0
+ * @see TwoFluidPipeLoads
  */
 public final class SlugImpactForce {
   /**

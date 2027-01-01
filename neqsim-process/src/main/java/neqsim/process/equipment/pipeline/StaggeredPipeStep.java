@@ -1,7 +1,11 @@
 package neqsim.process.equipment.pipeline;
 
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import neqsim.process.equipment.pipeline.twophasepipe.PipeSection.FlowRegime;
 import neqsim.process.equipment.pipeline.twophasepipe.TwoFluidSection;
 import neqsim.process.equipment.pipeline.twophasepipe.closure.GeometryCalculator;
@@ -32,7 +36,14 @@ import neqsim.process.equipment.pipeline.twophasepipe.closure.WallFriction;
  */
 final class StaggeredPipeStep implements Serializable {
   private static final long serialVersionUID = 1L;
+  private static final Logger logger = LogManager.getLogger(StaggeredPipeStep.class);
   private static final double G = 9.80665;
+  /** Largest number of values in the load history, which is 400 MB. */
+  private static final long MAXIMUM_LOAD_VALUES = 50_000_000L;
+  /** Values stored for each cell and time step in the load history: four of the cell and three of a face. */
+  private static final int LOAD_VALUES_PER_CELL = 7;
+  /** Keeps a sample that misses the requested interval by a rounding error. */
+  private static final double LOAD_INTERVAL_TOLERANCE = 1.0e-9;
   /** Volume fraction below which a phase is treated as absent from a cell. */
   private static final double ABSENT_FRACTION = 1.0e-6;
   /** Volume fraction floor that keeps the momentum equation of a vanishing phase regular. */
@@ -171,6 +182,15 @@ final class StaggeredPipeStep implements Serializable {
   private double[] inletPressures = new double[32];
   private double[] liquidRates = new double[32];
 
+  // Momentum of gas and liquid per pipe length in kg/s, and its rate of change in N/m, at the last accepted step.
+  private final double[] cellMomentum;
+  private final double[] momentumRate;
+  private final TwoFluidPipeLoads.Geometry loadGeometry;
+  private double lastStep;
+  /** Stored loads. Like the samples above, they cover the last interval or all intervals since the history started. */
+  private final List<TwoFluidPipeLoads> loadHistory = new ArrayList<>();
+  private boolean loadHistoryComplete = true;
+
   /**
    * Start the history of a new external interval, or continue the existing history.
    *
@@ -209,6 +229,133 @@ final class StaggeredPipeStep implements Serializable {
     samples = 0;
     historyOffset = 0.0;
     boundaryChangeTime = Double.NaN;
+    clearLoadHistory();
+  }
+
+  /** Discard the stored loads only. */
+  void clearLoadHistory() {
+    loadHistory.clear();
+    loadHistoryComplete = true;
+  }
+
+  /**
+   * Collect the loads on the pipe at the last accepted step. Call this before the next attempt, which overwrites the
+   * face values.
+   *
+   * @param time simulation time at the end of the step in s
+   * @return loads of all cells and faces
+   */
+  TwoFluidPipeLoads loads(double time) {
+    double[] mass = new double[n];
+    double[] gasMomentum = new double[n];
+    double[] liquidMomentum = new double[n];
+    for (int i = 0; i < n; i++) {
+      mass[i] = (newGasMass[i] + newOilMass[i] + newWaterMass[i]) * area;
+      gasMomentum[i] = gasCellMomentum(newGasMass[i], i);
+      liquidMomentum[i] = liquidCellMomentum(newOilMass[i] + newWaterMass[i], i);
+    }
+    double[] gasThrust = new double[n + 1];
+    double[] liquidThrust = new double[n + 1];
+    // The gas rate at the pipe inlet differs from the feed while the connected gas space fills or empties.
+    gasThrust[0] = lastInletGasRate * gasVelocity[0];
+    liquidThrust[0] = (inletOilRate + inletWaterRate) * liquidVelocity[0];
+    for (int j = 1; j <= n; j++) {
+      gasThrust[j] = gasFlux[j] * area * gasVelocity[j];
+      liquidThrust[j] = (oilFlux[j] + waterFlux[j]) * area * liquidVelocity[j];
+    }
+    return new TwoFluidPipeLoads(loadGeometry, time, lastStep,
+        new double[][] {mass, gasMomentum, liquidMomentum, momentumRate.clone()},
+        new double[][] {gasThrust, liquidThrust, facePressures()});
+  }
+
+  /**
+   * Calculate the pressure at the faces from the cell pressures of the last accepted step.
+   *
+   * <p>
+   * The hydrostatic head from the cell centre to the face is added with the density and slope of each cell. What then
+   * remains between the two sides is friction and acceleration, and is divided by distance. A plain interpolation would
+   * give a wrong pressure at a bend, where the head changes on one side only. The inlet value continues the gradient of
+   * the first cell, and the outlet value is the boundary condition.
+   * </p>
+   *
+   * @return absolute pressure at each face in Pa
+   */
+  private double[] facePressures() {
+    double[] result = new double[n + 1];
+    for (int j = 1; j < n; j++) {
+      int left = j - 1;
+      double fromLeft = newPressure[left] - halfCellHead(left);
+      double fromRight = newPressure[j] + halfCellHead(j);
+      result[j] = (fromLeft * dx[j] + fromRight * dx[left]) / (dx[left] + dx[j]);
+    }
+    result[n] = outletPressure;
+    result[0] = 2.0 * newPressure[0] - result[1];
+    return result;
+  }
+
+  /**
+   * Calculate the hydrostatic head over half of a cell.
+   *
+   * @param i cell index
+   * @return pressure difference in Pa, positive when the cell rises towards the outlet
+   */
+  private double halfCellHead(int i) {
+    return 0.5 * dx[i] * sine[i] * G * (newGasMass[i] + newOilMass[i] + newWaterMass[i]);
+  }
+
+  /**
+   * Calculate the gas momentum of a cell with the mean velocity of its faces.
+   *
+   * @param mass gas mass per pipe volume in kg/m3
+   * @param i cell index
+   * @return momentum per pipe length in kg/s
+   */
+  private double gasCellMomentum(double mass, int i) {
+    return mass * area * 0.5 * (gasVelocity[i] + gasVelocity[i + 1]);
+  }
+
+  /**
+   * Calculate the liquid momentum of a cell with the mean velocity of its faces.
+   *
+   * @param mass oil and water mass per pipe volume in kg/m3
+   * @param i cell index
+   * @return momentum per pipe length in kg/s
+   */
+  private double liquidCellMomentum(double mass, int i) {
+    return mass * area * 0.5 * (liquidVelocity[i] + liquidVelocity[i + 1]);
+  }
+
+  /**
+   * Store the loads of the last accepted step, unless the previous sample is too recent or the history is full.
+   *
+   * @param time simulation time at the end of the step in s
+   * @param minimumInterval shortest time between two samples in s, zero for all steps
+   */
+  void storeLoads(double time, double minimumInterval) {
+    if (!loadHistoryComplete) {
+      return;
+    }
+    int stored = loadHistory.size();
+    if (stored > 0
+        && time - loadHistory.get(stored - 1).getTimeSeconds() < minimumInterval * (1.0 - LOAD_INTERVAL_TOLERANCE)) {
+      return;
+    }
+    if ((stored + 1L) * LOAD_VALUES_PER_CELL * n > MAXIMUM_LOAD_VALUES) {
+      loadHistoryComplete = false;
+      logger.warn("The flow load history is full after {} samples and stops at {} s. Use a longer sampling interval or "
+          + "shorter calls.", stored, loadHistory.get(stored - 1).getTimeSeconds());
+      return;
+    }
+    loadHistory.add(loads(time));
+  }
+
+  /**
+   * Get the stored loads.
+   *
+   * @return copy of the history
+   */
+  TwoFluidPipeLoadHistory getLoadHistory() {
+    return new TwoFluidPipeLoadHistory(loadHistory, loadHistoryComplete);
   }
 
   /**
@@ -432,6 +579,9 @@ final class StaggeredPipeStep implements Serializable {
       stepLimit = Math.min(stepLimit, dx[i] / DEFAULT_STEP_REFERENCE_SPEED);
     }
     maximumTimeStep = stepLimit;
+    loadGeometry = new TwoFluidPipeLoads.Geometry(area, dx, sine, cosine);
+    cellMomentum = new double[n];
+    momentumRate = new double[n];
     extraVolume = gasVolume / (area * dx[0]);
     gasMass = new double[n];
     oilMass = new double[n];
@@ -548,6 +698,11 @@ final class StaggeredPipeStep implements Serializable {
       }
     }
     setInletFaceVelocities(initialized && extraVolume > 0.0 ? lastInletGasRate : inletGasRate);
+    if (!initialized) {
+      for (int i = 0; i < n; i++) {
+        cellMomentum[i] = gasCellMomentum(gasMass[i], i) + liquidCellMomentum(oilMass[i] + waterMass[i], i);
+      }
+    }
     updateRegimeWeights(dt);
     assembleFaceCoefficients(dt);
     predictVelocities();
@@ -597,6 +752,12 @@ final class StaggeredPipeStep implements Serializable {
     System.arraycopy(newGasVelocity, 1, gasVelocity, 1, n);
     System.arraycopy(newLiquidVelocity, 1, liquidVelocity, 1, n);
     System.arraycopy(nextWeight, 0, stratifiedWeight, 0, n);
+    for (int i = 0; i < n; i++) {
+      double momentum = gasCellMomentum(newGasMass[i], i) + liquidCellMomentum(newOilMass[i] + newWaterMass[i], i);
+      momentumRate[i] = (momentum - cellMomentum[i]) / dt;
+      cellMomentum[i] = momentum;
+    }
+    lastStep = dt;
     for (int i = 0; i < n; i++) {
       TwoFluidSection cell = cells[i];
       double ratio = (liquidModulus[i] + newPressure[i]) / (liquidModulus[i] + pressure[i]);
