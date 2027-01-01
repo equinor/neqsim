@@ -11,8 +11,9 @@ import neqsim.thermo.system.SystemInterface;
  * Surface tension from the parachors of the components (Macleod and Sugden, Weinaug and Katz for mixtures).
  *
  * <p>
- * A parachor of zero in the component database means that the value is not known. Such a component adds nothing to the
- * surface tension, so the result is too low. This is logged once for each component name.
+ * A parachor of zero in the component database means that the value is not known. Its signed contribution is omitted
+ * before raising the sum to the fourth power, so the result can be too high or too low. A warning is logged once per
+ * component name when the mole fraction meets the warning threshold in either phase.
  * </p>
  *
  * @author esol
@@ -23,8 +24,8 @@ public class ParachorSurfaceTension extends SurfaceTension {
   private static final long serialVersionUID = 1000;
   /** Logger object for class. */
   private static final Logger logger = LogManager.getLogger(ParachorSurfaceTension.class);
-  /** Mole fraction below which a component without a parachor hardly changes the surface tension. */
-  private static final double NEGLIGIBLE_MOLE_FRACTION = 1.0e-3;
+  /** Minimum phase mole fraction for reporting a missing parachor. */
+  private static final double MISSING_PARACHOR_WARNING_MOLE_FRACTION = 1.0e-3;
   /** Components whose missing parachor has been logged, to write one warning and not one per calculation. */
   private static final Set<String> REPORTED_MISSING_PARACHORS = ConcurrentHashMap.newKeySet();
 
@@ -99,11 +100,11 @@ public class ParachorSurfaceTension extends SurfaceTension {
    */
   private static void warnIfParachorIsMissing(ComponentInterface component, double otherMoleFraction) {
     if (component.getParachorParameter() > 0.0
-        || Math.max(component.getx(), otherMoleFraction) < NEGLIGIBLE_MOLE_FRACTION) {
+        || Math.max(component.getx(), otherMoleFraction) < MISSING_PARACHOR_WARNING_MOLE_FRACTION) {
       return;
     }
     if (REPORTED_MISSING_PARACHORS.add(component.getComponentName())) {
-      logger.warn("No parachor is known for {}. It adds nothing to the surface tension, which is then too low. "
+      logger.warn("No parachor is known for {}. Its contribution is omitted and the surface tension is incomplete. "
           + "Set a value with setParachorParameter in all phases.", component.getComponentName());
     }
   }

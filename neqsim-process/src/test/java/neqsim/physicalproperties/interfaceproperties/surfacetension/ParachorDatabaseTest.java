@@ -188,6 +188,29 @@ class ParachorDatabaseTest {
     }
     assertEquals(1, messages.size());
     assertTrue(messages.get(0).contains("n-nonane"), messages.get(0));
+    assertTrue(messages.get(0).contains("surface tension is incomplete"), messages.get(0));
+  }
+
+  /** Omitting a signed contribution can increase the fourth power even at the same equilibrium state. */
+  @Test
+  void missingHydrogenParachorCanIncreaseTension() {
+    SystemInterface fluid = new SystemSrkEos(323.15, 150.0);
+    fluid.addComponent("hydrogen", 0.7);
+    fluid.addComponent("nC10", 0.3);
+    fluid.setMixingRule(2);
+    new ThermodynamicOperations(fluid).TPflash();
+    assertEquals(2, fluid.getNumberOfPhases());
+    fluid.initProperties();
+
+    ParachorSurfaceTension model = new ParachorSurfaceTension(fluid);
+    double complete = model.calcSurfaceTension(0, 1);
+    assertTrue(complete > 0.0);
+    for (int phase = 0; phase < fluid.getNumberOfPhases(); phase++) {
+      fluid.getPhase(phase).getComponent("hydrogen").setParachorParameter(0.0);
+    }
+
+    double incomplete = model.calcSurfaceTension(0, 1);
+    assertTrue(incomplete > complete, "Omitting hydrogen at fixed equilibrium can increase surface tension");
   }
 
   /**
