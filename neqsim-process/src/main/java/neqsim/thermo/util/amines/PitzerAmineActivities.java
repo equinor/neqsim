@@ -14,7 +14,7 @@ import neqsim.thermo.util.amines.AmineSystem.AmineType;
  * @author NeqSim contributors
  * @version 1.0
  */
-final class PitzerAmineActivities {
+final class PitzerAmineActivities implements AmineActivities {
   // Put the four carbon-free species first so unloaded solvent can be solved without trace carbon.
   static final int HYDROGEN = 0;
   static final int HYDROXIDE = 1;
@@ -55,7 +55,8 @@ final class PitzerAmineActivities {
    * @param logMolality natural logs of active molalities, referenced to 1 mol/kg of free water
    * @return natural log of water activity
    */
-  double evaluate(double[] logMolality) {
+  @Override
+  public double evaluate(double[] logMolality) {
     Arrays.fill(logGamma, 0.0);
     ionicStrength = 0.0;
     for (int i = 0; i < logMolality.length; i++) {
@@ -154,7 +155,8 @@ final class PitzerAmineActivities {
    * @param species index
    * @return mol/kg of free water
    */
-  double molality(int species) {
+  @Override
+  public double molality(int species) {
     return molality[species];
   }
 
@@ -164,7 +166,8 @@ final class PitzerAmineActivities {
    * @param species index
    * @return natural log of the molal activity coefficient
    */
-  double logGamma(int species) {
+  @Override
+  public double logGamma(int species) {
     return logGamma[species];
   }
 
@@ -173,7 +176,8 @@ final class PitzerAmineActivities {
    *
    * @return ionic strength in mol/kg of free water
    */
-  double ionicStrength() {
+  @Override
+  public double ionicStrength() {
     return ionicStrength;
   }
 }

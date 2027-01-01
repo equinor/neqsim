@@ -275,6 +275,108 @@ report 0.886 mol/mol at 323.15 K and 70.30 bara in methane, with CO2 fugacity ne
 loading it predicts 8.70 bar, over twice the reported fugacity. Use measured equilibrium
 data for the intended solvent and gas before sizing a contactor or regenerator.
 
+## Experimental electrolyte CPA-MM comparison
+
+Use this calculation only to diagnose liquid-model errors at a specified loading.
+It does not change the reaction table, ordinary TP flash or absorber defaults.
+
+```java
+import neqsim.thermo.util.amines.AmineSystem.AmineType;
+import neqsim.thermo.util.amines.ElectrolyteCPAMMAmineEquilibrium;
+
+var check = ElectrolyteCPAMMAmineEquilibrium.diagnose(AmineType.MDEA, 323.15, 70.30, 0.50, 0.886);
+double fugacityBar = check.liquid().co2FugacityBar();
+boolean needsReview = check.waterActivityAboveUnity() || check.fugacityAbovePressure();
+```
+
+The comparison holds the preceding molal reaction constants and Henry reference fixed.
+It includes water dissociation, both carbonate equilibria, MEA or MDEA protonation,
+and carbamate formation for MEA. The solvent basis uses H+ and free water.
+For each solute, the molal activity coefficient is the CPA-MM fugacity coefficient
+divided by its dilute aqueous value and multiplied by the water mole fraction.
+The reference calculation uses 1e-14 mol of each active solute per mole of water
+at the same temperature and pressure. Water uses the pure liquid limit.
+MEACOO- has four sites with scheme zero in COMP. The private calculation assumes
+no association for that ion. This assumption and the amine ion parameters need
+independent qualification.
+
+The table compares liquid fugacity with low-pressure CO2 partial pressure in kPa
+using the Wagner and Ermatchkov points cited above. Exact feed amounts are in
+`ElectrolyteCPAMMAmineEquilibriumTest`. The Pitzer model used these studies for fitting.
+
+| Solvent | T (K) | Measured | Pitzer | CPA-MM |
+|---|---:|---:|---:|---:|
+| MEA | 313.21 | 9.02 | 9.505 | 15.691 |
+| MEA | 313.21 | 29.2 | 31.559 | 64.949 |
+| MEA | 352.83 | 11.8 | 12.102 | 12.884 |
+| MEA | 352.83 | 55.2 | 61.972 | 73.292 |
+| MEA | 392.0 | 12.2 | 12.116 | 10.781 |
+| MEA | 392.0 | 41.6 | 44.429 | 40.430 |
+| MDEA | 313.15 | 3.17 | 3.340 | 7.249 |
+| MDEA | 313.15 | 5.68 | 5.562 | 19.097 |
+| MDEA | 313.15 | 12.0 | 11.549 | 58.906 |
+| MDEA | 313.15 | 19.0 | 19.297 | 185.414 |
+| MDEA | 353.15 | 25.9 | 25.278 | 23.623 |
+| MDEA | 353.15 | 19.5 | 19.933 | 21.782 |
+| MDEA | 393.15 | 35.6 | 34.617 | 16.854 |
+| MDEA | 393.15 | 21.5 | 21.670 | 15.545 |
+
+Mean absolute relative deviation is 42.13% for MEA and 216.56% for MDEA with
+CPA-MM versus 5.96% and 2.62% with Pitzer. All six MEA calculations with CPA-MM
+give water activity above one. At the independent Dicko point above the imposed
+liquid gives 121.70 bar with CPA-MM versus 8.70 bar with Pitzer and 4.09 bar measured.
+Convergence therefore does not qualify these parameters for process design.
+On the five independent Arshad MEA points above, evaluating pressure at measured
+loading instead of inverting for loading gives 20.52% mean absolute relative deviation
+for Pitzer and 13.00% for CPA-MM. The latter still predicts water activity of
+1.031 to 1.048. The two diagnostic flags are screening checks and cannot establish phase stability.
+
+### Experimental fitted CPA-MM interactions
+
+Call `ElectrolyteCPAMMAmineEquilibrium.diagnoseFitted` with the same arguments as
+`diagnose` to reproduce the trial. The two calculations share the reaction
+constants, Henry reference, molecular parameters and nonassociating carbamate assumption.
+The fitted model changes only the following dimensionless symmetric offsets to
+the database binary interactions on a private liquid before evaluating either reference
+or mixture fugacity. Temperature T is in kelvin.
+
+| Pair | Offset |
+|---|---:|
+| Water / MEA | −0.125 |
+| Water / MEA+ | −0.129 |
+| Water / MEACOO− | −0.204 |
+| Water / MDEA+ | −0.033 − 0.001325 (T − 353.15) |
+| MDEA+ / HCO3− | −0.403 |
+
+The neutral MEA offset was screened against the water-rich points at 374.09 and
+362.81 K in [Cai et al. (1996), Tables 2 and 3](https://doi.org/10.1021/je960118o).
+Approximating water activity by vapour mole fraction times total pressure divided
+by pure water saturation pressure gives 0.9638 and 0.9604. The fitted values are
+0.9617 and 0.9606. These are unloaded solutions. No measurements of water
+activity in loaded solvent were fitted.
+
+For each amine, the other offsets were estimated by finite-difference
+least-squares updates of log(predicted fugacity / measured partial pressure)
+with equal point weights on the six Wagner or eight Ermatchkov observations
+above, then rounded. Only MDEA uses a linear temperature term. The offsets are
+empirical and can compensate for errors in the pure-component and ionic data.
+They are specific to this CPA-MM parameter set and the molal reference.
+
+| Pressure comparison | Original CPA-MM | Fitted CPA-MM | Pitzer |
+|---|---:|---:|---:|
+| Wagner MEA, six calibration points | 42.13% | 3.55% | 5.96% |
+| Ermatchkov MDEA, eight calibration points | 216.56% | 4.63% | 2.62% |
+| Arshad MEA, five independent hot points | 13.00% | 16.07% | 20.52% |
+| Dicko MDEA, four independent points near 13 bara | 680.64% | 38.80% | 7.85% |
+
+Entries are mean absolute relative deviations at measured loading. The fitted
+model gives water activity below unity for all eleven loaded MEA cases but
+worsens hot MEA pressure predictions on average. At the separate 70.30 bara
+Dicko state, fitted fugacity is 2.38 bar versus 4.09 bar measured. Neither
+the low-pressure fit nor the water activity checks establish accuracy for
+speciation, energy balances or absorber design. No general flash or process
+unit selects these offsets.
+
 ## Kent-Eisenberg validation status
 
 The model is adequate for solvent screening and loading/circulation estimates,
