@@ -1,12 +1,14 @@
 """Screen staged ordinary-PR/HV glycol-water fits; never updates INTER.csv.
 
-Only Chouireb2018 is calibration. Mostafazadeh2009 and Aniya2015 remain
-reserved source families. Native-current-head and primary-image admission
-remain pending. This independent model is not a new NeqSim formulation.
+Only Chouireb2018 is calibration. The partition-diagnostic mode replays the
+retained Mostafazadeh2009 transcription without fitting or admitting it as an
+accuracy benchmark. Aniya2015 remains reserved. Independent physical admission
+remains pending. This model is not a new NeqSim formulation.
 """
 
 import argparse
 import csv
+import hashlib
 import itertools
 import json
 import math
@@ -16,14 +18,20 @@ import numpy as np
 from scipy.optimize import brentq, least_squares
 
 ROOT = Path(__file__).resolve().parents[1]
-FIXTURE = ROOT / "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/pr-hv-water-fit"
+FIXTURE = (
+    ROOT / "neqsim-process/src/test/resources/neqsim/thermo/mixingrule/pr-hv-water-fit"
+)
 PURE = {
     r["NAME"]: (float(r["TC"]) + 273.15, float(r["PC"]), float(r["ACSFACT"]))
-    for r in csv.DictReader((ROOT / "neqsim-process/src/main/resources/data/COMP.csv").open())
+    for r in csv.DictReader(
+        (ROOT / "neqsim-process/src/main/resources/data/COMP.csv").open()
+    )
 }
 PAIRS = {
     r["COMP1"]: r
-    for r in csv.DictReader((ROOT / "neqsim-process/src/main/resources/data/INTER.csv").open())
+    for r in csv.DictReader(
+        (ROOT / "neqsim-process/src/main/resources/data/INTER.csv").open()
+    )
     if r["COMP2"] == "water" and r["COMP1"] in ("TEG", "DEG")
 }
 LITERAL = json.loads((FIXTURE / "calibration.json").read_text())["tables"]
@@ -260,13 +268,150 @@ def main():
     """Write only to an explicit output directory outside the source fixture."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--partition-diagnostic",
+        action="store_true",
+        help="Replay retained TEG phase compositions without fitting; not data admission",
+    )
     args = parser.parse_args()
     destination = args.output.resolve()
     if destination == FIXTURE or FIXTURE in destination.parents:
         parser.error("Output must be outside the read-only fixture")
     destination.mkdir(parents=True, exist_ok=True)
+    if args.partition_diagnostic:
+        partition_diagnostic(destination)
+        return
     for name in ["TEG", "DEG"]:
         run(name, destination)
+
+
+def partition_observations(path):
+    """Read retained 85 kPa phase compositions with explicit basis checks.
+
+    These are the existing Mostafazadeh2009 ThermoML transcription, not newly
+    admitted primary measurements. Never infer a confidence level or pressure
+    uncertainty from the printed digits. Preserve both phase compositions.
+    """
+    with path.open() as source:
+        reader = csv.DictReader(source)
+        if reader.fieldnames != ["P_kPa", "x_water", "T_K", "y_water"]:
+            raise ValueError("Unexpected retained partition measurement basis")
+        rows = [{key: float(value) for key, value in row.items()} for row in reader]
+    if len(rows) != 18:
+        raise ValueError("Expected all 18 retained binary observations")
+    for row in rows:
+        if not all(math.isfinite(value) for value in row.values()):
+            raise ValueError("Partition coordinates must be finite")
+        if row["P_kPa"] != 85.0 or row["T_K"] <= 0:
+            raise ValueError(
+                "Expected positive temperature and 85 kPa absolute pressure"
+            )
+        if not all(0 < row[key] < 1 for key in ("x_water", "y_water")):
+            raise ValueError("Both water mole fractions must be strictly inside (0,1)")
+    return rows
+
+
+def partition_diagnostic(output):
+    """Compare chemical potentials at retained measured states without refitting.
+
+    The signed residual is ln(x_i phi_i^L / (y_i phi_i^V)); pressure cancels
+    because the reported phases share T and absolute P. A nonzero residual is
+    a model/data discrepancy, not a numerical flash residual: no equilibrium
+    solver has moved the reported compositions or temperature. Pure profiles
+    and ordinary PR alpha are identical to the calibration screen.
+    """
+    source = FIXTURE.parent / "cpa-meg-water/mostafazadeh-2009-teg-water-85kPa.csv"
+    observations = partition_observations(source)
+    pure = [PURE["TEG"], PURE["water"]]
+    alpha, baseline = baseline_pair(PAIRS["TEG"])
+    staged = json.loads((FIXTURE / "TEG-screen.json").read_text())
+    if not np.array_equal(pure, staged["pure"]) or alpha != staged["alpha_fixed"]:
+        raise ValueError("Pure inputs or fixed alpha changed: explicitly rebaseline")
+    if staged["DT_fixed"] != [0, 0]:
+        raise ValueError("This diagnostic only supports the retained zero-DT candidate")
+    records = []
+    native = []
+    for candidate, params in [(False, baseline), (True, staged["fit_D_K"])]:
+        if not all(math.isfinite(value) for value in params) or len(params) != 2:
+            raise ValueError("Expected two finite directed D coefficients")
+        for index, row in enumerate(observations, start=1):
+            temperature, pressure = row["T_K"], row["P_kPa"] / 100.0
+            x = np.array([1 - row["x_water"], row["x_water"]])
+            y = np.array([1 - row["y_water"], row["y_water"]])
+            liquid, zl = phi(x, temperature, pressure, pure, params, alpha, False)
+            vapor, zv = phi(y, temperature, pressure, pure, params, alpha, True)
+            residuals = np.log(x / y) + liquid - vapor
+            if not np.all(np.isfinite(residuals)) or zv - zl <= 1e-4:
+                raise ValueError(
+                    "Expected finite chemical potentials on distinct roots"
+                )
+            record = dict(
+                source_row=index,
+                model="staged_two_D" if candidate else "shipped",
+                **row,
+                pressure_bara=pressure,
+                liquid_logphi=liquid.tolist(),
+                vapor_logphi=vapor.tolist(),
+                signed_log_fugacity_ratio=residuals.tolist(),
+                liquid_Z=float(zl),
+                vapor_Z=float(zv),
+            )
+            records.append(record)
+            native.append(
+                [
+                    index,
+                    str(candidate).lower(),
+                    temperature,
+                    pressure,
+                    row["x_water"],
+                    row["y_water"],
+                    *params,
+                    alpha,
+                    *liquid.tolist(),
+                    *vapor.tolist(),
+                    *residuals.tolist(),
+                ]
+            )
+    report = {
+        "qualification": "REPRODUCTION ONLY; primary images and uncertainties pending",
+        "reference": "Mostafazadeh et al.2009, DOI10.1021/je800675u, retained binary table",
+        "source_path": source.relative_to(ROOT).as_posix(),
+        "source_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+        "component_order": ["TEG", "water"],
+        "residual_definition": "ln(x_i*phi_i_liquid/(y_i*phi_i_vapor))",
+        "uncertainty": None,
+        "pure": pure,
+        "alpha_fixed": alpha,
+        "DT_fixed": [0, 0],
+        "parameter_units": "D in K; tau_ij=D_ij/T",
+        "parameters": {"shipped": baseline.tolist(), "staged_two_D": staged["fit_D_K"]},
+        "pointwise": records,
+    }
+    (output / "teg-partition-diagnostic.json").write_text(
+        json.dumps(report, indent=2, allow_nan=False) + "\n"
+    )
+    with (output / "teg-partition-native.csv").open("w", newline="") as target:
+        writer = csv.writer(target, lineterminator="\n")
+        writer.writerow(
+            [
+                "source_row",
+                "candidate",
+                "T_K",
+                "P_bara",
+                "x_water",
+                "y_water",
+                "D_teg_water_K",
+                "D_water_teg_K",
+                "alpha",
+                "lnphi_L_teg",
+                "lnphi_L_water",
+                "lnphi_V_teg",
+                "lnphi_V_water",
+                "logf_teg",
+                "logf_water",
+            ]
+        )
+        writer.writerows(native)
 
 
 if __name__ == "__main__":

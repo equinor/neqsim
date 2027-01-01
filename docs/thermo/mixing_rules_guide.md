@@ -1530,3 +1530,19 @@ metastability disposition, rather than being certified as physical equilibrium.
 The HV states recover the bubble endpoints after detached native precision
 refinement. The first cold discovery must already satisfy the equilibrium and
 balance gates; refinement cannot conceal a missing phase.
+
+
+### Retained TEG partition diagnostic
+
+The [staged water-pair protocol](../../neqsim-process/src/test/resources/neqsim/thermo/mixingrule/pr-hv-water-fit/README.md#retained-measured-coordinate-partition-diagnostic)
+now includes a no-fit diagnostic for the retained 85 kPa water/TEG phase-composition
+transcription. It reports signed liquid/vapor component fugacity differences at
+the reported T/P/x/y, separately from solved-flash numerical residuals. Both shipped
+and local staged tuples use ordinary PR and the same pure-component inputs.
+
+The staged TEG partition discrepancy remains nonzero even where boiling-temperature
+calibration improved. Native six-check consistency and component-order/history
+agreement qualify the equation replay, not experimental accuracy. Primary-image
+and uncertainty admission, pure vapor pressure, independent activity/partition,
+hydrate validation and matched classical/HV performance still gate a general
+water–TEG table entry. No interaction or default change is made by this diagnostic.

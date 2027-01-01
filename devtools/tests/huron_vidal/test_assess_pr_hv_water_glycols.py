@@ -1,10 +1,15 @@
 """Independent arithmetic and source-basis controls for staged water-pair fitting."""
 
+import csv
 import importlib.util
 import json
 import math
+import sys
 import unittest
 from decimal import Decimal
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import assess_pr_hv_water_glycols as screen
 
@@ -89,6 +94,98 @@ class WaterPairScreenTest(unittest.TestCase):
                     max(abs(actual[i] - expected[i]) for i in range(2)), 1e-8
                 )
                 self.assertAlmostEqual(z, reference_z, places=10)
+
+    def test_partition_diagnostic_preserves_both_reported_phases(self):
+        """Expose the failed observable without fitting or replacing measured coordinates."""
+        with TemporaryDirectory() as directory:
+            output = Path(directory)
+            with (
+                patch.object(
+                    screen,
+                    "least_squares",
+                    side_effect=AssertionError("No fit allowed"),
+                ),
+                patch.object(
+                    sys,
+                    "argv",
+                    ["screen", "--partition-diagnostic", "--output", str(output)],
+                ),
+            ):
+                screen.main()
+            report = json.loads((output / "teg-partition-diagnostic.json").read_text())
+            self.assertEqual(report["component_order"], ["TEG", "water"])
+            self.assertIsNone(report["uncertainty"])
+            self.assertIn("REPRODUCTION ONLY", report["qualification"])
+            self.assertEqual(len(report["pointwise"]), 36)
+            for point in report["pointwise"]:
+                self.assertEqual(point["P_kPa"], 85)
+                self.assertEqual(point["pressure_bara"], 0.85)
+                expected = [
+                    math.log(x / y) + liquid - vapor
+                    for x, y, liquid, vapor in zip(
+                        [1 - point["x_water"], point["x_water"]],
+                        [1 - point["y_water"], point["y_water"]],
+                        point["liquid_logphi"],
+                        point["vapor_logphi"],
+                    )
+                ]
+                for actual, value in zip(point["signed_log_fugacity_ratio"], expected):
+                    self.assertAlmostEqual(actual, value, places=12)
+            candidate = [p for p in report["pointwise"] if p["model"] == "staged_two_D"]
+            self.assertEqual(len(candidate), 18)
+            # The retained staged model misses the reported glycol partition.
+            # This assertion freezes a model discrepancy, not an accuracy pass.
+            self.assertTrue(
+                all(p["signed_log_fugacity_ratio"][0] < -2 for p in candidate)
+            )
+
+    def test_partition_native_reference_replays(self):
+        """Keep the native frozen inputs aligned with the independent diagnostic."""
+        with TemporaryDirectory() as directory:
+            screen.partition_diagnostic(Path(directory))
+            with (Path(directory) / "teg-partition-native.csv").open() as source:
+                actual = list(csv.reader(source))
+            with (screen.FIXTURE / "teg-partition-native.csv").open() as source:
+                expected = list(csv.reader(source))
+            self.assertEqual(actual[0], expected[0])
+            self.assertEqual(len(actual), 37)
+            self.assertEqual(len(expected), len(actual))
+            for actual_row, expected_row in zip(actual[1:], expected[1:]):
+                self.assertEqual(actual_row[:2], expected_row[:2])
+                for actual_value, expected_value in zip(
+                    actual_row[2:], expected_row[2:]
+                ):
+                    self.assertAlmostEqual(
+                        float(actual_value), float(expected_value), delta=1e-10
+                    )
+
+    def test_partition_basis_rejects_corrupt_coordinates(self):
+        """Do not silently normalize malformed or differently based measurements."""
+        source = (
+            screen.FIXTURE.parent
+            / "cpa-meg-water/mostafazadeh-2009-teg-water-85kPa.csv"
+        ).read_text()
+        for replacement in [
+            "85,NaN,421.25,0.9829",
+            "85,0,421.25,0.9829",
+            "850,0.117,421.25,0.9829",
+        ]:
+            with TemporaryDirectory() as directory:
+                path = Path(directory) / "bad.csv"
+                path.write_text(source.replace("85,0.117,421.25,0.9829", replacement))
+                with self.assertRaises(ValueError):
+                    screen.partition_observations(path)
+
+    def test_partition_diagnostic_requires_explicit_pure_rebaseline(self):
+        """A new pure profile cannot silently reuse a frozen staged tuple."""
+        changed = dict(screen.PURE)
+        changed["TEG"] = (800.0, 40.0, 0.6)
+        with (
+            TemporaryDirectory() as directory,
+            patch.object(screen, "PURE", changed),
+            self.assertRaisesRegex(ValueError, "Pure inputs"),
+        ):
+            screen.partition_diagnostic(Path(directory))
 
 
 if __name__ == "__main__":
