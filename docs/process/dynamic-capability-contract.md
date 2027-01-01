@@ -212,6 +212,15 @@ family by family with inventory, controller, conservation, timestep, and replay 
 becomes available for those flowsheets. An open transaction is an in-memory trial and is deliberately not serialized as
 a restart checkpoint.
 
+A standalone `Mixer` or `StaticMixer` with concrete local streams can participate in a rejected step.
+The checkpoint keeps the same inlet and outlet objects and restores fluid state, clock, calculation ID, live outlet
+specifications and pressure diagnostics. Inlet state matters because the mixer may initialize feeds or propagate
+temperature and pressure changes to them. Reuse of a cached flash is invalidated on rollback. Unsupported subclasses,
+delegating streams, attached controllers and capacity constraints block standalone coverage. Keep the process graph
+and mechanical design fixed during trials. A separator's internal mixer continues to checkpoint only its own state,
+leaving upstream feeds to their owners. The two-area regression in `MixerTransientTransactionTest` checks this
+algebraic mixing boundary. It does not qualify rollback for a complete compressor or pump train.
+
 Concrete `Separator` and `ThreePhaseSeparator` instances are covered participants. Before a dynamic inventory update,
 they checkpoint the vessel inventory, phase and level state, outlet streams, and their owned inlet mixer without
 replacing any process-graph object. A returned VU state is accepted only when pressure, temperature, volume, and energy

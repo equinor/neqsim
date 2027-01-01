@@ -18,6 +18,7 @@ import javax.swing.JTable;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.google.gson.GsonBuilder;
+import neqsim.process.dynamics.TransientStateParticipant;
 import neqsim.process.equipment.ProcessEquipmentBaseClass;
 import neqsim.process.equipment.capacity.CapacityConstrainedEquipment;
 import neqsim.process.equipment.stream.Stream;
@@ -42,7 +43,8 @@ import neqsim.util.ExcludeFromJacocoGeneratedReport;
  * @author Even Solbraa
  * @version $Id: $Id
  */
-public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, CapacityConstrainedEquipment {
+public class Mixer extends ProcessEquipmentBaseClass
+    implements MixerInterface, CapacityConstrainedEquipment, TransientStateParticipant<Mixer.TransientState> {
 
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
@@ -619,6 +621,44 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
     return Collections.emptyList();
   }
 
+  /** {@inheritDoc} */
+  @Override
+  public String getTransientStateCoverageIssue() {
+    if (getClass() != Mixer.class && getClass() != StaticMixer.class) {
+      return "mixer subclass must extend the snapshot for subclass-owned mutable state";
+    }
+    String issue = getBaseTransientStateCoverageIssue();
+    if (issue != null) {
+      return issue;
+    }
+    if (mixerCapacityAnalysisEnabled || !mixerCapacityConstraints.isEmpty()) {
+      return "mixer capacity constraints are outside the transient snapshot";
+    }
+    if (streams.isEmpty() || numberOfInputStreams != streams.size()) {
+      return "mixer requires a consistent, nonempty inlet list";
+    }
+    for (StreamInterface inlet : streams) {
+      if (inlet == null || inlet.getClass() != Stream.class || inlet == mixedStream) {
+        return "mixer requires concrete local inlets distinct from its outlet";
+      }
+      issue = ((Stream) inlet).getTransientStateCoverageIssue();
+      if (issue != null) {
+        return "mixer inlet: " + issue;
+      }
+    }
+    return getInternalMixerCoverageIssue();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public TransientState captureTransientState() {
+    String issue = getTransientStateCoverageIssue();
+    if (issue != null) {
+      throw new IllegalStateException("Cannot capture mixer '" + getName() + "': " + issue);
+    }
+    return new TransientState(this, true);
+  }
+
   /**
    * Captures the mutable state changed by {@link #run(UUID)} for an owning equipment transaction.
    *
@@ -629,20 +669,21 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
    *
    * @return immutable mixer checkpoint
    */
-  public TransientState captureTransientState() {
-    String coverageIssue = getTransientStateCoverageIssue();
+  public TransientState captureInternalMixerState() {
+    String coverageIssue = getInternalMixerCoverageIssue();
     if (coverageIssue != null) {
       throw new IllegalStateException("Cannot capture mixer '" + getName() + "': " + coverageIssue);
     }
-    return new TransientState(this);
+    return new TransientState(this, false);
   }
 
   /**
-   * Reports whether this mixer's mutable run state can be restored in place.
+   * Checks only the state owned by a vessel's internal mixer. The vessel does not own the upstream feeds. Use
+   * {@link #getTransientStateCoverageIssue()} for an independently registered mixer.
    *
    * @return null when coverage is complete, otherwise a deterministic blocker
    */
-  public String getTransientStateCoverageIssue() {
+  public String getInternalMixerCoverageIssue() {
     if (!(mixedStream instanceof Stream) || mixedStream.getClass() != Stream.class) {
       return "mixer outlet must be a concrete local Stream";
     }
@@ -654,10 +695,22 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
    *
    * @param snapshot checkpoint returned by {@link #captureTransientState()}
    */
+  @Override
   public void restoreTransientState(TransientState snapshot) {
     Objects.requireNonNull(snapshot, "mixer transient snapshot cannot be null");
     if (!getTransientStateIdentity().equals(snapshot.stateIdentity)) {
       throw new IllegalArgumentException("Transient snapshot belongs to another mixer");
+    }
+    if (snapshot.inletStates != null) {
+      // A standalone mixer can initialize unregistered feeds and its pressure/temperature setters write through to
+      // them.
+      streams.clear();
+      streams.addAll(snapshot.inlets);
+      numberOfInputStreams = streams.size();
+      for (int i = 0; i < streams.size(); i++) {
+        ((Stream) streams.get(i)).restoreTransientState(snapshot.inletStates.get(i));
+      }
+      mixedStream = snapshot.outlet;
     }
     if (!(mixedStream instanceof Stream) || mixedStream.getClass() != Stream.class) {
       throw new IllegalStateException("Mixer outlet topology changed during a rejected transient step");
@@ -665,6 +718,19 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
 
     restoreBaseTransientState(snapshot.baseState);
     ((Stream) mixedStream).restoreTransientState(snapshot.mixedStreamState);
+    isSetOutTemperature = snapshot.isSetOutTemperature;
+    outTemperature = snapshot.outTemperature;
+    specifiedOutletPressure = snapshot.specifiedOutletPressure;
+    doMultiPhaseCheck = snapshot.doMultiPhaseCheck;
+    pressureMismatchToleranceBar = snapshot.pressureMismatchToleranceBar;
+    reuseAdiabaticResult = snapshot.reuseAdiabaticResult;
+    designPressureDrop = snapshot.designPressureDrop;
+    maxDesignVelocity = snapshot.maxDesignVelocity;
+    if (snapshot.inletStates != null) {
+      // Standalone capture rejects installed constraints, so any here were added during the trial.
+      mixerCapacityAnalysisEnabled = false;
+      mixerCapacityConstraints.clear();
+    }
     templateStreamIndex = snapshot.templateStreamIndex;
     lowestPressure = snapshot.lowestPressure;
     highestInletPressure = snapshot.highestInletPressure;
@@ -689,7 +755,8 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
    *
    * @return mixer checkpoint identity
    */
-  private String getTransientStateIdentity() {
+  @Override
+  public String getTransientStateIdentity() {
     if (transientStateIdentity == null || transientStateIdentity.trim().isEmpty()) {
       transientStateIdentity = UUID.randomUUID().toString();
     }
@@ -737,6 +804,19 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
     private final ProcessEquipmentTransientState baseState;
     /** Captured mixed outlet stream state. */
     private final Stream.TransientState mixedStreamState;
+    /** Original connections and independent fluid snapshots for a standalone mixer only. */
+    private final ArrayList<StreamInterface> inlets;
+    private final ArrayList<Stream.TransientState> inletStates;
+    private final StreamInterface outlet;
+    /** Live specifications may differ from the comparison values cached by the previous run. */
+    private final boolean isSetOutTemperature;
+    private final double outTemperature;
+    private final double specifiedOutletPressure;
+    private final boolean doMultiPhaseCheck;
+    private final double pressureMismatchToleranceBar;
+    private final boolean reuseAdiabaticResult;
+    private final double designPressureDrop;
+    private final double maxDesignVelocity;
     /** Captured thermodynamic template inlet index. */
     private final int templateStreamIndex;
     /** Captured selected mix pressure in bara. */
@@ -771,8 +851,29 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
      * Creates a mixer checkpoint.
      *
      * @param source mixer to capture
+     * @param includeInlets capture feeds for a standalone participant, omit them for a vessel's internal mixer
      */
-    private TransientState(Mixer source) {
+    private TransientState(Mixer source, boolean includeInlets) {
+      if (includeInlets) {
+        inlets = new ArrayList<StreamInterface>(source.streams);
+        inletStates = new ArrayList<Stream.TransientState>(inlets.size());
+        for (StreamInterface inlet : inlets) {
+          inletStates.add(((Stream) inlet).captureTransientState());
+        }
+        outlet = source.mixedStream;
+      } else {
+        inlets = null;
+        inletStates = null;
+        outlet = null;
+      }
+      isSetOutTemperature = source.isSetOutTemperature;
+      outTemperature = source.outTemperature;
+      specifiedOutletPressure = source.specifiedOutletPressure;
+      doMultiPhaseCheck = source.doMultiPhaseCheck;
+      pressureMismatchToleranceBar = source.pressureMismatchToleranceBar;
+      reuseAdiabaticResult = source.reuseAdiabaticResult;
+      designPressureDrop = source.designPressureDrop;
+      maxDesignVelocity = source.maxDesignVelocity;
       stateIdentity = source.getTransientStateIdentity();
       baseState = source.captureBaseTransientState();
       mixedStreamState = ((Stream) source.mixedStream).captureTransientState();
