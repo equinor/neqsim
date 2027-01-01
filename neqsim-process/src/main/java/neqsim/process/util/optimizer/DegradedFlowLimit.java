@@ -9,12 +9,29 @@ import neqsim.process.equipment.splitter.Splitter;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.processmodel.ProcessSystem;
 
-/** Inlet mass-rate constraint relative to the measured normal operating point. */
+/**
+ * Inlet mass-rate constraint relative to the measured normal operating point.
+ *
+ * @author NeqSim
+ * @version 1.0
+ */
 final class DegradedFlowLimit implements FeedRateLimit {
+  /** Inlet stream whose trial flow is limited. */
   private final StreamInterface inlet;
+
+  /** Maximum permitted inlet mass flow in kilograms per hour. */
   private final double maximumKgPerHour;
+
+  /** Fraction of the baseline inlet capacity retained by the failure mode. */
   private final double fraction;
 
+  /**
+   * Creates a degraded-flow limit for an inlet stream.
+   *
+   * @param inlet inlet stream to constrain
+   * @param maximumKgPerHour maximum permitted flow in kilograms per hour
+   * @param fraction retained fraction of baseline capacity
+   */
   private DegradedFlowLimit(StreamInterface inlet, double maximumKgPerHour, double fraction) {
     this.inlet = inlet;
     this.maximumKgPerHour = maximumKgPerHour;

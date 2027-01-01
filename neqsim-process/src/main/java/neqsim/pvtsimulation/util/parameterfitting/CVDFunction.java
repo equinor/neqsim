@@ -10,9 +10,16 @@ import neqsim.thermo.system.SystemInterface;
  * @version $Id: $Id
  */
 public class CVDFunction extends LevenbergMarquardtFunction {
+  /** Molar mass used to interpret the CVD fluid response. */
   double molarMass = 0.0;
+
+  /** Fluid volume at saturation conditions. */
   double saturationVolume = 0;
+
+  /** Pressure at saturation conditions. */
   double saturationPressure = 0;
+
+  /** Compressibility factor at saturation conditions. */
   double Zsaturation = 0;
 
   /**

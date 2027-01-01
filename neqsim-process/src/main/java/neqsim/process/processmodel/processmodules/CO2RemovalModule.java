@@ -29,8 +29,16 @@ public class CO2RemovalModule extends ProcessModuleBaseClass {
   /** Share of the CO2 and MEG in the separator gas that is removed, in percent. */
   private static final double REMOVAL_PERCENT = 99.0;
 
-  protected StreamInterface streamToAbsorber = null, streamFromAbsorber = null, gasFromCO2Stripper = null;
+  /** Feed stream routed to the absorber section. */
+  protected StreamInterface streamToAbsorber = null;
 
+  /** Treated gas stream from the absorber section. */
+  protected StreamInterface streamFromAbsorber = null;
+
+  /** Gas stream from the CO2 stripper section. */
+  protected StreamInterface gasFromCO2Stripper = null;
+
+  /** Separator used to remove liquid from the module feed. */
   protected Separator inletSeparator = null;
 
   /** True only when the outlet stream holds the result of the latest calculation. */

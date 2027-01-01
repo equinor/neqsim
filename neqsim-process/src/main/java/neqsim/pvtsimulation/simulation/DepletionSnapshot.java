@@ -20,10 +20,19 @@ import neqsim.thermo.system.SystemInterface;
  * @version 1.0
  */
 public final class DepletionSnapshot implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1L;
+
+  /** Serialized equilibrium state used to interpret the pressure step. */
   private final byte[] equilibrium;
+
+  /** Serialized retained fluid state after the pressure step. */
   private final byte[] retained;
+
+  /** Component names defining the inventory-array order. */
   private final String[] components;
+
+  /** Component amounts produced during the pressure step. */
   private final double[] produced;
 
   /**

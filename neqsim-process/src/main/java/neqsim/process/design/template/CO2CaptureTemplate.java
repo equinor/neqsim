@@ -112,6 +112,9 @@ public class CO2CaptureTemplate implements ProcessTemplate {
 
   /**
    * Amine type enumeration.
+   *
+   * @author NeqSim
+   * @version 1.0
    */
   public enum AmineType {
     /** Monoethanolamine. */
@@ -123,11 +126,26 @@ public class CO2CaptureTemplate implements ProcessTemplate {
     /** Activated MDEA with piperazine. */
     MDEA_PZ("MDEA+PZ", 0.40, 118.0, 0.60);
 
+    /** Display name of the amine system. */
     private final String name;
+
+    /** Typical amine concentration as a fraction. */
     private final double typicalConcentration;
+
+    /** Typical reboiler operating temperature in degrees Celsius. */
     private final double reboilerTemp;
+
+    /** Maximum rich loading used by the template. */
     private final double maxRichLoading;
 
+    /**
+     * Creates an amine type with its typical screening properties.
+     *
+     * @param name display name
+     * @param typicalConcentration typical amine concentration as a fraction
+     * @param reboilerTemp typical reboiler temperature in degrees Celsius
+     * @param maxRichLoading maximum rich loading
+     */
     AmineType(String name, double typicalConcentration, double reboilerTemp, double maxRichLoading) {
       this.name = name;
       this.typicalConcentration = typicalConcentration;

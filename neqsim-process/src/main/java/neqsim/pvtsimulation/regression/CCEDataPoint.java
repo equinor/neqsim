@@ -7,10 +7,19 @@ package neqsim.pvtsimulation.regression;
  * @version 1.0
  */
 public class CCEDataPoint {
+  /** Pressure measured for the expansion point, in bar. */
   private double pressure;
+
+  /** Relative volume measured for the expansion point. */
   private double relativeVolume;
+
+  /** Temperature of the expansion point, in kelvin. */
   private double temperature;
+
+  /** Y-factor associated with the point, or NaN when not supplied. */
   private double yFactor = Double.NaN;
+
+  /** Compressibility associated with the point, or NaN when not supplied. */
   private double compressibility = Double.NaN;
 
   /**

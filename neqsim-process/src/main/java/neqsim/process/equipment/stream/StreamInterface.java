@@ -94,7 +94,11 @@ public interface StreamInterface extends ProcessEquipmentInterface {
     setFluid(copy);
   }
 
-  /** @return immutable concentrations on explicitly named carrier mass bases, without assumed PTB conditions */
+  /**
+   * Returns concentrations on explicitly named carrier mass bases without assumed PTB conditions.
+   *
+   * @return immutable aqueous tracer report
+   */
   default AqueousTracerReport getAqueousTracerReport() {
     return AqueousTracerReport.capture(this);
   }

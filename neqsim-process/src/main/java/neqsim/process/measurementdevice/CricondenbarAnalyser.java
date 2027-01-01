@@ -145,13 +145,32 @@ public class CricondenbarAnalyser extends StreamMeasurementDeviceBaseClass
     restoreMeasurementDeviceTransientState(snapshot.measurementState);
   }
 
-  /** Immutable cricondenbar-analyser rollback point. */
+  /**
+   * Immutable cricondenbar-analyser rollback point.
+   *
+   * @author NeqSim
+   * @version 1.0
+   */
   public static final class CricondenbarAnalyserState implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
+
+    /** Identity of the analyser whose state was captured. */
     private final String stateIdentity;
+
+    /** Stream associated with the analyser at capture time. */
     private final StreamInterface stream;
+
+    /** Captured measurement-device transient state. */
     private final MeasurementDeviceTransientState measurementState;
 
+    /**
+     * Creates a snapshot of the analyser state.
+     *
+     * @param stateIdentity identity of the analyser
+     * @param stream associated stream
+     * @param measurementState captured transient measurement state
+     */
     private CricondenbarAnalyserState(String stateIdentity, StreamInterface stream,
         MeasurementDeviceTransientState measurementState) {
       this.stateIdentity = stateIdentity;

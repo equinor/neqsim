@@ -54,9 +54,16 @@ public class CriticalFlowOrifice implements Serializable {
   private double dischargeCoefficient = 0.85;
 
   // ====================== Results ======================
+  /** Critical downstream-to-upstream pressure ratio. */
   private double criticalPressureRatio = 0.0;
+
+  /** Expansion factor at the critical pressure ratio. */
   private double criticalExpansionFactor = 0.0;
+
+  /** Calculated choked mass flow in kilograms per second. */
   private double criticalMassFlow = 0.0;
+
+  /** Whether the current downstream pressure produces choked flow. */
   private boolean choked = false;
 
   /**
