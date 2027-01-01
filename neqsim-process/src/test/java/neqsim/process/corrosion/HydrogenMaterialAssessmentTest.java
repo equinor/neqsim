@@ -580,6 +580,23 @@ public class HydrogenMaterialAssessmentTest {
     assertTrue(noHydrogen.isHTHAAcceptable());
   }
 
+  /** At 100 bar hydrogen the carbon steel limit is 188°C, so 195°C is rejected although it is below 200°C. */
+  @Test
+  void testHTHABelow200CFollowsTheCurve() {
+    HydrogenMaterialAssessment rejected = assessHotHydrogen("SA-516-70", 195.0, 100.0);
+    assertFalse(rejected.isHTHAAcceptable());
+    assertEquals("Very High", rejected.getHTHARisk());
+    assertTrue(rejected.toJson().contains("ABOVE API 941 Nelson curve"));
+    assertTrue(rejected.toJson().contains("Consider Cr-Mo steel"));
+
+    assertEquals("High", assessHotHydrogen("SA-516-70", 180.0, 100.0).getHTHARisk());
+    for (String steel : new String[] {"SA-516-70", "2.25Cr-1Mo", "Inconel 625"}) {
+      HydrogenMaterialAssessment cool = assessHotHydrogen(steel, 120.0, 100.0);
+      assertEquals("Not applicable (T < 200°C)", cool.getHTHARisk(), steel);
+      assertTrue(cool.isHTHAAcceptable(), steel);
+    }
+  }
+
   /**
    * Evaluates a steel in hot hydrogen.
    *

@@ -147,9 +147,67 @@ public class NelsonCurveAssessmentTest {
     nelson.setMaterialType("carbon_steel");
     nelson.evaluate();
 
-    // Below 200°C → Low risk (HTHA not applicable)
+    // The limit at 100 bar is 188°C, so 150°C is allowed, but not far enough from the curve for a low risk
     assertTrue(nelson.isBelowNelsonCurve());
-    assertEquals("Low", nelson.getRiskLevel(), "Below 200°C should always be Low risk");
+    assertEquals("Medium", nelson.getRiskLevel());
+    nelson.setTemperatureC(130.0);
+    nelson.evaluate();
+    assertEquals("Low", nelson.getRiskLevel());
+  }
+
+  /** At high hydrogen pressure the carbon steel limit is below 200°C (NeqSim-Colab issue 1127). */
+  @Test
+  void testCarbonSteelAboveItsLimitBelow200C() {
+    double[][] states = {{100.0, 188.24}, {200.0, 177.13}, {345.0, 171.11}, {690.0, 165.56}};
+    for (double[] state : states) {
+      NelsonCurveAssessment nelson = assess("carbon_steel", 199.0, state[0]);
+      assertEquals(state[1], nelson.getMaxAllowableTemperatureC(), 0.01);
+      assertFalse(nelson.isBelowNelsonCurve(), state[0] + " bar");
+      assertEquals("Very High", nelson.getRiskLevel(), state[0] + " bar");
+      assertEquals("1Cr-0.5Mo", nelson.getRecommendedUpgrade(), state[0] + " bar");
+      assertTrue(nelson.isAttackRelevant(), state[0] + " bar");
+    }
+  }
+
+  /** The flag, the margin, the risk, the advice and the allowable pressure must tell the same for every state. */
+  @Test
+  void testResultsNeverContradictEachOther() {
+    for (String type : NelsonCurveAssessment.getSupportedMaterialTypes()) {
+      for (double temperatureC = 20.0; temperatureC <= 700.0; temperatureC += 7.0) {
+        for (double hydrogenBar : new double[] {0.0, 0.5, 2.0, 10.0, 48.0, 51.0, 100.0, 345.0, 689.0}) {
+          NelsonCurveAssessment nelson = assess(type, temperatureC, hydrogenBar);
+          String state = type + " " + temperatureC + " °C " + hydrogenBar + " bar";
+          double margin = nelson.getTemperatureMarginC();
+          assertEquals(margin <= 0.0, nelson.isBelowNelsonCurve(), state);
+          assertEquals(margin > 0.0, "Very High".equals(nelson.getRiskLevel()), state);
+          assertEquals(margin < -50.0, "Low".equals(nelson.getRiskLevel()), state);
+          assertEquals(nelson.isBelowNelsonCurve(), nelson.getRecommendedUpgrade().isEmpty(), state);
+          if (hydrogenBar > 0.0) {
+            assertEquals(nelson.isBelowNelsonCurve(), hydrogenBar <= nelson.getMaxAllowableH2PressureBar(), state);
+          }
+        }
+      }
+    }
+  }
+
+  /** A point exactly on the curve is the limit, so it is allowed with a high risk. */
+  @Test
+  void testPointOnTheCurve() {
+    NelsonCurveAssessment nelson = assess("carbon_steel", 260.0, 0.0);
+    assertEquals(0.0, nelson.getTemperatureMarginC(), 0.0);
+    assertTrue(nelson.isBelowNelsonCurve());
+    assertEquals("High", nelson.getRiskLevel());
+  }
+
+  /** Below 200°C a steel is only left out of the check when it is far below its curve or has no curve. */
+  @Test
+  void testAttackRelevance() {
+    assertTrue(assess("carbon_steel", 200.0, 0.2).isAttackRelevant());
+    assertTrue(assess("Inconel 625", 200.0, 100.0).isAttackRelevant());
+    assertFalse(assess("Inconel 625", 199.0, 100.0).isAttackRelevant());
+    assertFalse(assess("carbon_steel", 60.0, 690.0).isAttackRelevant());
+    assertFalse(assess("2.25Cr-1Mo", 199.0, 690.0).isAttackRelevant());
+    assertTrue(assess("carbon_steel", 150.0, 100.0).isAttackRelevant());
   }
 
   @Test
