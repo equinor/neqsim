@@ -28,8 +28,10 @@ DWG-15 Quantities and interface overview, drawing register                    Re
 
 import json
 import os
+from functools import partial
 
 import fa_draw
+import surf_draw as D
 import surf_sheets_a as A
 import surf_sheets_b as B
 from psr_diagrams import kit as K
@@ -99,6 +101,17 @@ def sheet_plan(ds):
         ("DWG-13", "Design-result sheet", B.results_sheet),
         ("DWG-14", "Concept comparison", B.comparison_sheet),
         ("DWG-15", "Quantities, interfaces and drawing register", B.quantities_sheet),
+    ]
+    # Keep DWG-08 and all later base codes unchanged. A pair of plans
+    # occupies the existing full-size panels on each continuation sheet.
+    at = next(i for i, entry in enumerate(plan) if entry[0] == "DWG-08") + 1
+    plan[at:at] = [
+        (
+            D.arrangement_code(start),
+            "Template arrangement (continued %d)" % (start // 2 + 1),
+            partial(B.arrangement_sheet, start=start),
+        )
+        for start in range(2, len(ds["structures"]), 2)
     ]
     # Preserve document numbers for cross-references when a service is absent.
     register = ds["registers"][ds["reference_concept"]]

@@ -279,20 +279,20 @@ def _port(ds, eid, end):
     return ds["ports"][eid][end] if "ports" in ds and eid in ds["ports"] else "-"
 
 
-def arrangement_sheet(sh, ds, rs, ctx):
+def arrangement_sheet(sh, ds, rs, ctx, *, start=0):
     """DWG-08: template, manifold, PLEM and PLET arrangement (plan, elevation and isometric); schematic envelopes, not vendor general arrangements."""
     ref = ds["reference_concept"]
     sts = ds["structures"]
-    for i, st in enumerate(sts[:2]):
+    panels = sts[start : start + 2]
+    scales = []
+    for i, st in enumerate(panels):
         x0 = 20.0 + i * 198.0
         sh.text(x0, 31.0, "%s: plan" % st["id"], 3.0, bold=True)
         pm, hubs = _arrangement(sh, ds, ref, st, x0, 40.0, 180.0, 96.0, 500)
-        if i == 0:
-            sh.scale_text = (
-                "plan panels 1:%d (equal x and y); elevation and isometric NOT TO SCALE"
-                % int(round(pm.scale_denominator, -1))
-            )
-            sh.tb["scale"] = sh.scale_text
+        scales.append(int(round(pm.scale_denominator, -1)))
+        sh.items.append(
+            {"type": "asset", "id": st["id"], "kind": "template", "view": "plan"}
+        )
         sh.text(
             x0,
             140.0,
@@ -301,9 +301,23 @@ def arrangement_sheet(sh, ds, rs, ctx):
             2.4,
             fill=GREY,
         )
-        sh.text(x0, 144.6, "Hub connections: " + "; ".join(hubs), 2.3, fill=GREY)
-    # elevation + isometric of the first template
-    st = sts[0]
+        sh.text(x0, 144.6, "Hub connections: " + ("; ".join(hubs) or "none specified"), 2.3, fill=GREY)
+    sh.scale_text = (
+        "plan panels 1:%d (equal x and y)" % scales[0]
+        if len(set(scales)) == 1
+        else "plan scales as noted per panel"
+    )
+    if not start:
+        sh.scale_text += "; other views NOT TO SCALE"
+    sh.tb["scale"] = sh.scale_text
+    if start:
+        sh.text(
+            20.0, 159.0, "Representative isometric and PLEM / PLET connection schematic: see DWG-08", 3.0, bold=True
+        )
+        _arrangement_notes(sh)
+        return
+    # Preserve the representative isometric and interface views on DWG-08.
+    st = panels[0]
     nodes = [
         n for n in D.concept_nodes(ds, ref).values() if n.get("structure") == st["id"]
     ]
@@ -350,7 +364,6 @@ def arrangement_sheet(sh, ds, rs, ctx):
     sh.text(
         212.0, 152.0, "PLEM / PLET connection schematic (NOT TO SCALE)", 3.0, bold=True
     )
-    ds["results"][ref]
     py = 176.0
     ends = [n for n in D.concept_nodes(ds, ref).values() if n["kind"] in ("plem", "plet")]
     # Up to two end structures keep the original 100 mm spacing; more share the panel width (212 to 400 mm).
@@ -389,6 +402,12 @@ def arrangement_sheet(sh, ds, rs, ctx):
         sh.items.append(
             {"type": "asset", "id": n["id"], "kind": n["kind"], "tag": n["tag"]}
         )
+    if len(sts) > 2:
+        sh.notes.append("Further detailed structure plans follow on the continuation sheets listed in the drawing register.")
+    _arrangement_notes(sh)
+
+
+def _arrangement_notes(sh):
     sh.legend += [
         (
             "marker",
@@ -400,11 +419,6 @@ def arrangement_sheet(sh, ds, rs, ctx):
         ("line", D.COLORS["injection"], "dash", "injection jumper"),
         ("line", GREY, "dash", "indicative ROV envelope"),
     ]
-    if len(sts) > 2:
-        sh.notes.append(
-            "Plan panels show the first two structures (%s); %s are not drawn here and are listed in the equipment register."
-            % (", ".join(st["id"] for st in sts[:2]), ", ".join(st["id"] for st in sts[2:]))
-        )
     sh.notes += [
         "Positions and jumper lengths are specification values; footprints and envelopes are schematic and distinct from vendor general arrangements and fabrication drawings.",
         "Hub orientation, slot geometry, maintenance and ROV envelopes are not defined; they remain vendor and installation inputs.",
