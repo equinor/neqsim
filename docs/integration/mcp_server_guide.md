@@ -424,7 +424,12 @@ the fields directly inside `fluid`; a session repeats it in every later reply wi
 belongs to another `analysis`; the schema descriptions name the analyses that read each field. `runFlowAssurance` does
 tell it: `wallThickness_m` in an erosion analysis gives "is not used by run_flow_assurance in the analysis erosion. Did you
 mean 'wallThickness_mm'?". `model`, `mixingRule`, `components`, `temperature_C` and `pressure_bara` are accepted for every
-flow assurance analysis, also where they have no effect. An unknown model or an unknown unit there is an error. `MISSING_CONDITION` tells when a flash uses a default temperature or pressure, and
+flow assurance analysis, also where they have no effect. An unknown model or an unknown unit there is an error.
+For `asphalteneStability`, `CO2Corrosion`, `erosion` and `pipelineCooldown`, the alternative
+`temperature` and `pressure` values accept K, C, F, R and bara, barg, Pa, kPa, MPa, psi, psia, atm.
+Both psi and psia denote absolute pressure; bare values default to K and bara.
+Unsupported units and nonfinite alternative condition values return an analysis error.
+`MISSING_CONDITION` tells when a flash uses a default temperature or pressure, and
 `UNKNOWN_TOOL` is an error for a tool name that does not exist.
 
 **Response format:**

@@ -1352,9 +1352,10 @@ public final class SchemaCatalog {
     properties.put("pressure_bara", numberProp("Pressure in bara"));
     String otherState = " for asphalteneStability, CO2Corrosion, erosion and pipelineCooldown. Prefer ";
     properties.put("temperature", valueWithUnitSchema("Temperature" + otherState + "temperature_C", "Temperature unit",
-        Arrays.asList("K", "C", "F"), "K"));
-    properties.put("pressure", valueWithUnitSchema("Pressure" + otherState + "pressure_bara", "Pressure unit",
-        Arrays.asList("bara", "barg", "Pa", "kPa", "MPa", "psi", "atm"), "bara"));
+        Arrays.asList("K", "C", "F", "R"), "K"));
+    properties.put("pressure",
+        valueWithUnitSchema("Pressure" + otherState + "pressure_bara", "Pressure unit (psi and psia are absolute)",
+            Arrays.asList("bara", "barg", "Pa", "kPa", "MPa", "psi", "psia", "atm"), "bara"));
     putFlowAssuranceFields(properties);
 
     Map<String, Object> oilFraction = new LinkedHashMap<String, Object>();

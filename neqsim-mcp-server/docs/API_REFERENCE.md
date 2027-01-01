@@ -825,6 +825,17 @@ independence or common cause, standards applicability or conformance, safe
 operating limits, plant or control authority, certification, or accountable
 engineering/process-safety approval.
 
+## `runFlowAssurance` — Condition units
+
+For `asphalteneStability`, `CO2Corrosion`, `erosion` and `pipelineCooldown`,
+prefer the explicit `temperature_C` and `pressure_bara` fields. Alternatively,
+the `temperature` and `pressure` value objects use the same unit convention as
+`runFlash`: K, C, F and R; bara, barg, Pa, kPa, MPa, psi, psia and atm.
+Both psi and psia are absolute pressure. Bare values or missing object units
+default to K and bara. Unsupported explicit units and nonfinite values in
+these alternative condition fields return an analysis error. Other analyses
+retain their own condition-field contracts.
+
 ## `runPipeline` — Pipeline heat transfer, profiles and warnings
 
 For the inlet condition objects, both solvers use the same conversions as

@@ -1658,22 +1658,13 @@ public class FlowAssuranceRunner {
    * @return temperature in Kelvin
    */
   private static double parseTemperature(JsonElement element) {
-    if (element.isJsonPrimitive()) {
-      return element.getAsDouble();
+    // Use the same condition conversions as runFlash and runPipeline.
+    double temperatureK = FlashRunner.parseTemperature(element);
+    if (!Double.isFinite(temperatureK)) {
+      throw new IllegalArgumentException(
+          "Invalid temperature value or unit in " + element + ". Use a finite value in K, C, F or R");
     }
-    JsonObject obj = element.getAsJsonObject();
-    double value = obj.get("value").getAsDouble();
-    String unit = obj.has("unit") ? obj.get("unit").getAsString() : "K";
-    switch (unit) {
-    case "C":
-      return value + 273.15;
-    case "F":
-      return (value - 32.0) * 5.0 / 9.0 + 273.15;
-    case "K":
-      return value;
-    default:
-      throw new IllegalArgumentException("Unknown temperature unit '" + unit + "'. Use K, C or F");
-    }
+    return temperatureK;
   }
 
   /**
@@ -1683,31 +1674,13 @@ public class FlowAssuranceRunner {
    * @return pressure in bara
    */
   private static double parsePressure(JsonElement element) {
-    if (element.isJsonPrimitive()) {
-      return element.getAsDouble();
+    // psi and psia both denote absolute pressure, converted to bara by the shared parser.
+    double pressureBara = FlashRunner.parsePressure(element);
+    if (!Double.isFinite(pressureBara)) {
+      throw new IllegalArgumentException("Invalid pressure value or unit in " + element
+          + ". Use a finite value in bara, barg, Pa, kPa, MPa, psi, psia or atm");
     }
-    JsonObject obj = element.getAsJsonObject();
-    double value = obj.get("value").getAsDouble();
-    String unit = obj.has("unit") ? obj.get("unit").getAsString() : "bara";
-    switch (unit) {
-    case "barg":
-      return value + 1.01325;
-    case "Pa":
-      return value / 100000.0;
-    case "kPa":
-      return value / 100.0;
-    case "MPa":
-      return value * 10.0;
-    case "psi":
-      return value / 14.696;
-    case "atm":
-      return value * 1.01325;
-    case "bara":
-      return value;
-    default:
-      throw new IllegalArgumentException(
-          "Unknown pressure unit '" + unit + "'. Use bara, barg, Pa, kPa, MPa, psi or atm");
-    }
+    return pressureBara;
   }
 
   /**

@@ -212,6 +212,11 @@ pipe2.setAngle(0.0);          // inclination angle
 pipe2.setDiameter(0.508);
 ```
 
+For `runFlowAssurance` asphalteneStability, CO2Corrosion, erosion and pipelineCooldown,
+prefer `temperature_C` and `pressure_bara`; current source also supports alternative
+condition objects with the same unit convention as `runPipeline` below. Other analyses
+retain their own field contracts.
+
 For MCP execution, use explicit inlet `temperature_C` and `pressure_bara`, especially on older
 runtimes. The current source accepts condition objects with K, C, F or R and bara, barg, Pa,
 kPa, MPa, psi, psia or atm (psi and psia are absolute); unknown units are errors.
