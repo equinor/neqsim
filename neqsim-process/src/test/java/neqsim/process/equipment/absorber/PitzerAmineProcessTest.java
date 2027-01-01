@@ -251,7 +251,7 @@ class PitzerAmineProcessTest {
     double single = absorber.getCO2RemovalEfficiency();
     double previous = single;
     assertThrows(IllegalArgumentException.class, () -> absorber.setPitzerEquilibriumStages(0));
-    for (int stages : new int[] {1, 2, 4, 4}) {
+    for (int stages : new int[] {1, 2, 4}) {
       absorber.setPitzerEquilibriumStages(stages);
       absorber.run();
       double removal = absorber.getCO2RemovalEfficiency();
@@ -261,6 +261,8 @@ class PitzerAmineProcessTest {
         assertTrue(removal > single);
         assertTrue(removal >= previous - 1.0e-10);
       }
+      absorber.run();
+      assertEquals(removal, absorber.getCO2RemovalEfficiency(), 1.0e-10);
       previous = removal;
       assertEquals(7.8, moles(absorber.getSweetGasOutStream(), "CO2") + moles(absorber.getRichAmineOutStream(), "CO2"),
           1.0e-9);
