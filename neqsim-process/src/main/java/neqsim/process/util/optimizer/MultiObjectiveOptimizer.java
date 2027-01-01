@@ -66,6 +66,9 @@ public class MultiObjectiveOptimizer implements Serializable {
   /** Maximum number of objectives supported efficiently. */
   private static final int MAX_OBJECTIVES_EFFICIENT = 5;
 
+  /** Number of equally spaced calibration solves for weighted-sum scaling. */
+  private static final int WEIGHTED_SCALE_SAMPLES = 5;
+
   /** Inner single-objective optimizer. */
   private final transient ProductionOptimizer singleObjectiveOptimizer;
 
@@ -143,6 +146,12 @@ public class MultiObjectiveOptimizer implements Serializable {
    * Find Pareto front using weighted-sum scalarization with additional constraints.
    *
    * <p>
+   * For multiple objectives, weights combine dimensionless values scaled by the finite ranges observed at five evenly
+   * spaced feed rates. An objective with zero sampled span contributes zero to the score. Returned Pareto values remain
+   * in their original units. Use a score-based search mode to sweep the weight combinations.
+   * </p>
+   *
+   * <p>
    * <strong>Limitation:</strong> Weighted-sum scalarization can only discover Pareto-optimal solutions that lie on the
    * <em>convex</em> hull of the true Pareto front. Non-convex regions of the front will be missed because no weight
    * vector maps to those solutions. For problems where the Pareto front may be non-convex, prefer
@@ -194,6 +203,13 @@ public class MultiObjectiveOptimizer implements Serializable {
     }
 
     ParetoFront front = new ParetoFront(!includeInfeasible);
+    double[][] ranges = sampleWeightedObjectiveRanges(process, feedStream, objectives, baseConfig);
+    for (int i = 0; i < objectives.size(); i++) {
+      if (!Double.isFinite(ranges[i][0])) {
+        logger.warn("No finite calibration values for weighted objective {}", objectives.get(i).getName());
+        return front;
+      }
+    }
 
     // Generate weight combinations
     List<double[]> weights = generateWeights(objectives.size(), numWeightCombinations);
@@ -204,24 +220,12 @@ public class MultiObjectiveOptimizer implements Serializable {
 
       try {
         ProcessSystem processCopy = process.copy();
-        StreamInterface feedCopy = (StreamInterface) processCopy.getUnit(feedStream.getName());
-
-        if (feedCopy == null) {
-          // Fallback: try to get the first stream
-          for (ProcessEquipmentInterface unit : processCopy.getUnitOperations()) {
-            if (unit instanceof StreamInterface) {
-              feedCopy = (StreamInterface) unit;
-              break;
-            }
-          }
-        }
-
+        StreamInterface feedCopy = findWeightedFeedStream(processCopy, feedStream.getName());
         if (feedCopy == null) {
           continue; // Can't find feed stream
         }
 
-        // Create weighted objective
-        ProductionOptimizer.OptimizationObjective weightedObjective = createWeightedObjective(objectives, w);
+        ProductionOptimizer.OptimizationObjective weightedObjective = createWeightedObjective(objectives, w, ranges);
 
         // Run single-objective optimization
         OptimizationResult result = singleObjectiveOptimizer.optimize(processCopy, feedCopy, baseConfig,
@@ -233,6 +237,12 @@ public class MultiObjectiveOptimizer implements Serializable {
 
         // Evaluate all objectives at this solution
         double[] rawValues = evaluateObjectives(processCopy, objectives);
+        if (!Arrays.stream(rawValues).allMatch(Double::isFinite) || !Double.isFinite(result.getScore())) {
+          if (progressCallback != null) {
+            progressCallback.onProgress(iteration, weights.size(), null);
+          }
+          continue;
+        }
 
         // Create Pareto solution
         Map<String, Double> decisionVars = new HashMap<>();
@@ -243,6 +253,8 @@ public class MultiObjectiveOptimizer implements Serializable {
 
         solution.addMetadata("weights", w);
         solution.addMetadata("weightedScore", result.getScore());
+        solution.addMetadata("objectiveScalingRanges",
+            Arrays.stream(ranges).map(double[]::clone).toArray(double[][]::new));
 
         front.add(solution);
 
@@ -619,27 +631,109 @@ public class MultiObjectiveOptimizer implements Serializable {
   }
 
   /**
+   * Estimate raw objective ranges from solved, evenly spaced feed-rate probes. These are scale estimates, not
+   * feasibility bounds. The weighted search applies the supplied constraints independently.
+   *
+   * @param process original process template
+   * @param feedStream stream whose feed rate varies
+   * @param objectives objectives in scoring order
+   * @param config search bounds and flow unit
+   * @return an array of [minimum, maximum] sample pairs, one per objective
+   */
+  private double[][] sampleWeightedObjectiveRanges(ProcessSystem process, StreamInterface feedStream,
+      List<ObjectiveFunction> objectives, OptimizationConfig config) {
+    double[][] ranges = new double[objectives.size()][2];
+    for (double[] range : ranges) {
+      range[0] = Double.POSITIVE_INFINITY;
+      range[1] = Double.NEGATIVE_INFINITY;
+    }
+    for (int sample = 0; sample < WEIGHTED_SCALE_SAMPLES; sample++) {
+      double fraction = (double) sample / (WEIGHTED_SCALE_SAMPLES - 1);
+      double rate = (1.0 - fraction) * config.getLowerBound() + fraction * config.getUpperBound();
+      try {
+        ProcessSystem copy = process.copy();
+        StreamInterface feedCopy = findWeightedFeedStream(copy, feedStream.getName());
+        if (feedCopy == null) {
+          break;
+        }
+        feedCopy.setFlowRate(rate, config.getRateUnit());
+        copy.run();
+        if (!copy.solved()) {
+          continue;
+        }
+        for (int i = 0; i < objectives.size(); i++) {
+          double value = objectives.get(i).evaluate(copy);
+          if (Double.isFinite(value)) {
+            ranges[i][0] = Math.min(ranges[i][0], value);
+            ranges[i][1] = Math.max(ranges[i][1], value);
+          }
+        }
+      } catch (RuntimeException ex) {
+        logger.debug("Weighted objective calibration failed at feed rate {}", rate, ex);
+      }
+    }
+    return ranges;
+  }
+
+  /**
+   * Look up the requested feed on a copy, retaining the weighted search fallback to the first stream.
+   *
+   * @param process copied process
+   * @param feedName name of the requested feed
+   * @return the stream, or null when the process has no streams
+   */
+  private StreamInterface findWeightedFeedStream(ProcessSystem process, String feedName) {
+    if (process.getUnit(feedName) instanceof StreamInterface feed) {
+      return feed;
+    }
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (unit instanceof StreamInterface feed) {
+        return feed;
+      }
+    }
+    return null;
+  }
+
+  /**
    * Creates a single weighted objective that combines multiple objectives with the given weights.
    *
    * @param objectives the list of objective functions
    * @param weights array of weights (same length as objectives), should sum to 1.0
+   * @param ranges sampled raw minima and maxima in objective order
    * @return a ProductionOptimizer objective representing the weighted sum
    */
   private ProductionOptimizer.OptimizationObjective createWeightedObjective(List<ObjectiveFunction> objectives,
-      double[] weights) {
+      double[] weights, double[][] ranges) {
     return new ProductionOptimizer.OptimizationObjective("WeightedSum", process -> {
       double score = 0.0;
       for (int i = 0; i < objectives.size(); i++) {
-        ObjectiveFunction obj = objectives.get(i);
-        double value = obj.evaluate(process);
-        // Normalize direction: always maximize the weighted sum
-        if (obj.getDirection() == ObjectiveFunction.Direction.MINIMIZE) {
-          value = -value;
+        double min = ranges[i][0];
+        double max = ranges[i][1];
+        if (weights[i] == 0.0 || min == max) {
+          continue;
         }
-        score += weights[i] * value;
+        ObjectiveFunction obj = objectives.get(i);
+        double value = normalizeWeightedObjective(obj.evaluate(process), min, max);
+        score += weights[i] * (obj.getDirection() == ObjectiveFunction.Direction.MINIMIZE ? 1.0 - value : value);
       }
       return score;
     }, 1.0, ProductionOptimizer.ObjectiveType.MAXIMIZE);
+  }
+
+  /**
+   * Scale to the sampled range without clipping candidates outside that range.
+   *
+   * @param value raw objective value
+   * @param min sampled minimum
+   * @param max sampled maximum
+   * @return dimensionless objective value
+   */
+  private double normalizeWeightedObjective(double value, double min, double max) {
+    double span = max - min;
+    if (!Double.isFinite(span) || !Double.isFinite(value - min)) {
+      return (0.5 * value - 0.5 * min) / (0.5 * max - 0.5 * min);
+    }
+    return (value - min) / span;
   }
 
   /**

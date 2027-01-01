@@ -162,6 +162,67 @@ public class MultiObjectiveOptimizerTest {
     logger.info("\nJSON Export:\n" + front.toJson());
   }
 
+  /**
+   * The same convex throughput-power trade-off produces the same designs in kW and MW.
+   */
+  @Test
+  public void weightedSumIsInvariantToPowerUnit() {
+    ProcessSystem process = new ProcessSystem();
+    SystemSrkEos gas = new SystemSrkEos(298.15, 30.0);
+    gas.addComponent("methane", 1.0);
+    gas.setMixingRule("classic");
+    Stream feed = new Stream("Feed", gas);
+    feed.setFlowRate(95000.0, "kg/hr");
+    process.add(feed);
+    process.run();
+
+    OptimizationConfig config = new OptimizationConfig(90000.0, 108000.0).rateUnit("kg/hr").tolerance(1.0)
+        .maxIterations(40).searchMode(SearchMode.GOLDEN_SECTION_SCORE);
+    ObjectiveFunction constant = ObjectiveFunction.create("Constant", p -> 4.0, ObjectiveFunction.Direction.MAXIMIZE,
+        "-");
+    ObjectiveFunction powerKw = ObjectiveFunction.create("Power", MultiObjectiveOptimizerTest::testCurvePower,
+        ObjectiveFunction.Direction.MINIMIZE, "kW");
+    ObjectiveFunction powerMw = ObjectiveFunction.create("Power", p -> testCurvePower(p) / 1000.0,
+        ObjectiveFunction.Direction.MINIMIZE, "MW");
+    MultiObjectiveOptimizer optimizer = new MultiObjectiveOptimizer();
+    ParetoFront kw = optimizer.optimizeWeightedSum(process, feed,
+        Arrays.asList(StandardObjective.MAXIMIZE_THROUGHPUT, powerKw, constant), config, 6);
+    ParetoFront mw = optimizer.optimizeWeightedSum(process, feed,
+        Arrays.asList(StandardObjective.MAXIMIZE_THROUGHPUT, powerMw, constant), config, 6);
+
+    List<ParetoSolution> kwSolutions = kw.getSolutionsSortedBy(0, true);
+    List<ParetoSolution> mwSolutions = mw.getSolutionsSortedBy(0, true);
+    Assertions.assertTrue(kwSolutions.size() > 2, "Expected interior trade-offs and both extremes");
+    Assertions.assertEquals(kwSolutions.size(), mwSolutions.size());
+    for (int i = 0; i < kwSolutions.size(); i++) {
+      ParetoSolution first = kwSolutions.get(i);
+      ParetoSolution second = mwSolutions.get(i);
+      Assertions.assertEquals(first.getRawValue(0), second.getRawValue(0), 1.0);
+      Assertions.assertEquals(first.getRawValue(1), 1000.0 * second.getRawValue(1), 0.5);
+    }
+    double[][] rangesKw = (double[][]) kwSolutions.get(0).getMetadata("objectiveScalingRanges");
+    double[][] rangesMw = (double[][]) mwSolutions.get(0).getMetadata("objectiveScalingRanges");
+    Assertions.assertNotNull(rangesKw);
+    Assertions.assertNotNull(rangesMw);
+    Assertions.assertArrayEquals(new double[] {90000.0, 108000.0}, rangesKw[0], 1e-9);
+    Assertions.assertArrayEquals(new double[] {1000.0, 4420.0}, rangesKw[1], 1e-9);
+    Assertions.assertArrayEquals(new double[] {1.0, 4.42}, rangesMw[1], 1e-9);
+    Assertions.assertArrayEquals(new double[] {4.0, 4.0}, rangesKw[2], 1e-9);
+    Assertions.assertEquals(95000.0, feed.getFlowRate("kg/hr"), 1e-9);
+  }
+
+  /**
+   * Analytic power cost with an increasing marginal cost over the feed interval.
+   *
+   * @param process process whose feed rate defines the test objective
+   * @return model power in kW
+   */
+  private static double testCurvePower(ProcessSystem process) {
+    Stream feed = (Stream) process.getUnit("Feed");
+    double load = (feed.getFlowRate("kg/hr") - 90000.0) / 10000.0;
+    return 1000.0 + 100.0 * load + 1000.0 * load * load;
+  }
+
   @Test
   public void testEpsilonConstraintOptimization() {
     ProcessSystem process = createTestProcess();

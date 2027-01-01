@@ -238,9 +238,19 @@ Combines multiple objectives into a single weighted sum and solves using the und
 
 **Mathematical Formulation:**
 
-$$\min_{\vec{x}} \sum_{i=1}^{k} w_i \cdot f_i(\vec{x})$$
+$$\max_{\vec{x}} \sum_{i=1}^{k} w_i \cdot s_i(\vec{x})$$
 
-where $\sum w_i = 1$ and $w_i \geq 0$
+where $\sum w_i = 1$ and $w_i \geq 0$. For maximization goals, $s_i=(f_i-\min_i)/(\max_i-\min_i)$.
+For minimization goals, use one minus this value. The minimum and maximum are estimates from five
+equally spaced, solved feed-rate probes over the configured search interval. They provide a scale
+and may differ from the feasible extrema. Candidates outside the sampled range retain their
+computed scores. A goal with zero sampled span contributes zero. If a goal has no finite
+calibration value, the weighted method returns an empty front and logs the affected goal.
+
+The front keeps raw values in the original units. Each weighted solution stores the calibration
+pairs in objective order as `objectiveScalingRanges`, alongside `weights` and `weightedScore`.
+Use a score-based mode such as `GOLDEN_SECTION_SCORE` to search different trade-offs. Tune any
+soft-constraint penalty weights relative to the dimensionless objective score.
 
 **Characteristics:**
 - ✅ Simple and fast
