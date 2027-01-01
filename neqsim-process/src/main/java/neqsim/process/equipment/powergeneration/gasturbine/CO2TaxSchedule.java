@@ -30,6 +30,7 @@ public final class CO2TaxSchedule implements Serializable {
   /** Logger object for class. */
   private static final Logger logger = LogManager.getLogger(CO2TaxSchedule.class);
 
+  /** Total CO2 cost by year in NOK per tonne. */
   private final java.util.NavigableMap<Integer, Double> totalNOKPerTonne;
 
   /**
@@ -146,6 +147,13 @@ public final class CO2TaxSchedule implements Serializable {
     return totalNOKPerTonne;
   }
 
+  /**
+   * Finds a header by case-insensitive name.
+   *
+   * @param headers header names to search
+   * @param name requested header name
+   * @return index of the matching header, or -1 when it is absent
+   */
   private static int indexOf(String[] headers, String name) {
     for (int i = 0; i < headers.length; i++) {
       if (headers[i].trim().equalsIgnoreCase(name)) {

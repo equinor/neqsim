@@ -20,6 +20,7 @@ import neqsim.thermo.phase.PhaseType;
  */
 public class ControlValveSizing_IEC_60534_full extends ControlValveSizing_IEC_60534 {
 
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1L;
   // === Additional IEC 60534 Constants from 'fluids' library ===
   /** Constant related to valve geometry for Reynolds number calculation. Units: mm. */
@@ -38,6 +39,7 @@ public class ControlValveSizing_IEC_60534_full extends ControlValveSizing_IEC_60
   private static final double CONVERGENCE_TOLERANCE = 1e-3;
 
   // Additional valve parameter for laminar flow calculations
+  /** Whether the valve uses a full-trim characteristic. */
   private boolean isFullTrim = true;
 
   /**

@@ -31,7 +31,9 @@ import org.apache.logging.log4j.Logger;
  */
 public class CompressorMechanicalLosses implements Serializable {
 
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1001L;
+  /** Logger for this class. */
   private static final Logger logger = LogManager.getLogger(CompressorMechanicalLosses.class);
 
   /** Part of the shaft circumference that is covered by the pads of a tilting pad bearing (5 pads of 54 degrees). */

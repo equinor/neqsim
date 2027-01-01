@@ -15,7 +15,14 @@ import neqsim.process.mechanicaldesign.pipeline.AsmePipelineDesignInput;
  */
 abstract class AsmePipelineDesignKernel
     implements EquipmentDesignKernel<AsmePipelineDesignInput, AsmePipelineAssessment> {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+
+  /**
+   * Creates a pipeline design kernel with default configuration.
+   */
+  AsmePipelineDesignKernel() {
+  }
 
   /** {@inheritDoc} */
   @Override

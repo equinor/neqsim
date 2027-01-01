@@ -9,7 +9,9 @@ import java.util.Arrays;
  * @version $Id: $Id
  */
 public class CalculationResult {
+  /** Calculated fluid properties for the requested calculation. */
   public Double[][] fluidProperties;
+  /** Error messages produced by the calculation, if any. */
   public String[] calculationError;
 
   /**

@@ -62,7 +62,9 @@ public enum CompressorState {
    */
   STANDBY("Standby", "Compressor is on standby, ready for quick start");
 
+  /** Human-readable name of this compressor state. */
   private final String displayName;
+  /** Description of the operating meaning of this state. */
   private final String description;
 
   /**

@@ -95,7 +95,9 @@ public enum DepositMechanism {
   /** Unspecified or mixed deposit. */
   GENERIC(2000.0, "Unspecified / mixed deposit");
 
+  /** Representative solid deposit density in kg/m3. */
   private final double density;
+  /** Human-readable description of the deposit source. */
   private final String description;
 
   /**

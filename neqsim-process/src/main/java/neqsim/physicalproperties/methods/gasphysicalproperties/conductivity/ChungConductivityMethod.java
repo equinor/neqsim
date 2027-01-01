@@ -28,7 +28,9 @@ import neqsim.physicalproperties.system.PhysicalProperties;
 public class ChungConductivityMethod extends Conductivity {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
+  /** Calculated thermal conductivity of the gas mixture. */
   double conductivity = 0;
+  /** Pure-component gas conductivities used in the mixture calculation. */
   public double[] pureComponentConductivity;
 
   /**
