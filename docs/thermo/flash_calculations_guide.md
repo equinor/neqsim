@@ -1251,7 +1251,8 @@ not depend on the start temperature:
   dew point at the same pressure. It is not returned.
 - The bubble point is the cold end of the same region.
 - When the point does not exist, for example above the cricondenbar, the call throws
-  `IsNaNException` and the fluid keeps its start temperature.
+  `IsNaNException` and the fluid keeps its start temperature. See
+  [When there is no dew point](#when-there-is-no-dew-point).
 - Very close to the critical pressure the region can be narrower than the search step of 3 % in
   temperature. The call can then throw although a point exists. It never returns an unchecked one.
 
@@ -1374,6 +1375,40 @@ void dewPointTemperatureFlash(boolean derivatives)
 ```java
 void dewPointPressureFlash()
 ```
+
+#### When there is no dew point
+
+A mixture has a dew point pressure only up to the cricondentherm, and a dew point temperature only up
+to the cricondenbar. Above that limit the calls throw `NoDewPointException`. Another start value or
+tolerance does not help. The exception extends `IsNaNException` and gives the limit:
+
+<!-- flash-guide-no-dew-java:start -->
+```java
+SystemInterface gas = new SystemSrkEos(255.0, 10.0);
+gas.addComponent("methane", 0.90);
+gas.addComponent("ethane", 0.06);
+gas.addComponent("propane", 0.04);
+gas.setMixingRule("classic");
+double cricondentherm = Double.NaN;
+try {
+  new ThermodynamicOperations(gas).dewPointPressureFlash();
+} catch (NoDewPointException noDewPoint) {
+  cricondentherm = noDewPoint.getLimitTemperature(); // 235.69 K
+}
+```
+<!-- flash-guide-no-dew-java:end -->
+
+All other failures are a plain `IsNaNException`, and the message says what is known:
+
+| Message contains | Meaning |
+|---|---|
+| "is below the cricondentherm" or "is below the cricondenbar" | Two phases exist. The solver failed, or the region ends in bubble points |
+| "a TP flash at ... did not give one phase" | The condition is above the calculated limit, but more than one phase was found |
+| "Either the solver did not converge, or the fluid has no dew point" | The limit is not known |
+
+The limit is not searched with water, methanol, ethanol, glycols, ions or reactions in the fluid,
+because liquid can then form outside the hydrocarbon envelope. It is not searched above 40 components
+either. `calcEnvelopeExtrema()` gives both limits before a series of dew point calculations.
 
 #### Selecting the upper dew pressure of a dry gas condensate
 
@@ -1591,6 +1626,9 @@ dew-pressure estimate. The dispatcher raises an exception if it cannot establish
 ```java
 void dewPointPressureFlashHC()
 ```
+
+Above the cricondentherm it throws `NoDewPointException`, as described in
+[When there is no dew point](#when-there-is-no-dew-point).
 
 ---
 

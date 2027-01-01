@@ -27,6 +27,46 @@ public record EnvelopeExtrema(double cricondenbar, double temperatureAtCriconden
   static EnvelopeExtrema calculate(SystemInterface fluid) {
     SystemInterface work = fluid.clone();
     work.init(0);
+    EnvelopeExtrema direct = searchDirectly(work);
+    if (direct != null) {
+      return direct;
+    }
+    ThermodynamicOperations ops = new ThermodynamicOperations(work);
+    ThermodynamicOperations trace = new ThermodynamicOperations(fluid.clone());
+    trace.calcPTphaseEnvelope();
+    double[] bar = trace.get("cricondenbar").clone();
+    double[] therm = trace.get("cricondentherm").clone();
+    // An envelope without water, methanol or glycol has no equilibrium with the whole feed to refine against. The trace
+    // has already converged its extrema.
+    if (!((PTPhaseEnvelopeMichelsen) trace.getOperation()).isAqueousDewLineSeparated()) {
+      ops.calcCricoP(bar, trace.get("cricondenbarX"), trace.get("cricondenbarY"));
+      ops.calcCricoT(therm, trace.get("cricondenthermX"), trace.get("cricondenthermY"));
+    }
+    if (!ordered(bar, therm)) {
+      throw new IllegalStateException("Inconsistent phase-envelope maxima");
+    }
+    return new EnvelopeExtrema(bar[1], bar[0], therm[0], therm[1], true);
+  }
+
+  /**
+   * Solve on a detached fluid without the envelope trace, which can take seconds for a fluid with many components.
+   *
+   * @param fluid original mixture
+   * @return stationary points with consistent ordering, or null when the direct search fails
+   */
+  static EnvelopeExtrema calculateWithoutTrace(SystemInterface fluid) {
+    SystemInterface work = fluid.clone();
+    work.init(0);
+    return searchDirectly(work);
+  }
+
+  /**
+   * Search for both maxima from estimates based on the weighted critical point.
+   *
+   * @param work detached, initialized mixture
+   * @return stationary points with consistent ordering, or null when no estimate leads to a consistent pair
+   */
+  private static EnvelopeExtrema searchDirectly(SystemInterface work) {
     double tc = 0.0;
     double pc = 0.0;
     double maxZ = 0.0;
@@ -55,20 +95,7 @@ public record EnvelopeExtrema(double cricondenbar, double temperatureAtCriconden
         return new EnvelopeExtrema(bar[1], bar[0], therm[0], therm[1], false);
       }
     }
-    ThermodynamicOperations trace = new ThermodynamicOperations(fluid.clone());
-    trace.calcPTphaseEnvelope();
-    bar = trace.get("cricondenbar").clone();
-    double[] therm = trace.get("cricondentherm").clone();
-    // An envelope without water, methanol or glycol has no equilibrium with the whole feed to refine against. The trace
-    // has already converged its extrema.
-    if (!((PTPhaseEnvelopeMichelsen) trace.getOperation()).isAqueousDewLineSeparated()) {
-      ops.calcCricoP(bar, trace.get("cricondenbarX"), trace.get("cricondenbarY"));
-      ops.calcCricoT(therm, trace.get("cricondenthermX"), trace.get("cricondenthermY"));
-    }
-    if (!ordered(bar, therm)) {
-      throw new IllegalStateException("Inconsistent phase-envelope maxima");
-    }
-    return new EnvelopeExtrema(bar[1], bar[0], therm[0], therm[1], true);
+    return null;
   }
 
   /**

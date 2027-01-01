@@ -2655,25 +2655,34 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * dewPointTemperatureFlash.
+   * Find the dew point temperature at the pressure of the fluid.
    *
-   * @throws neqsim.util.exception.IsNaNException if any.
+   * <p>
+   * A dew point temperature exists only up to the cricondenbar, which {@link #calcEnvelopeExtrema()} gives.
+   * </p>
+   *
+   * @throws neqsim.util.exception.NoDewPointException if the pressure is above the cricondenbar
+   * @throws neqsim.util.exception.IsNaNException if no dew point is found for another or an unknown reason
    */
   public void dewPointTemperatureFlash() throws IsNaNException {
     ConstantDutyFlashInterface operation = new neqsim.thermodynamicoperations.flashops.saturationops.DewPointTemperatureFlash(
         system);
     operation.run();
     if (!Double.isFinite(system.getTemperature()) || system.getTemperature() <= 0.0 || operation.isSuperCritical()) {
-      throw new neqsim.util.exception.IsNaNException(this, "dewPointTemperatureFlash",
-          "Could not find solution - possible no dew point exists");
+      throw DewPointFailure.forTemperature(system, "dewPointTemperatureFlash");
     }
   }
 
   /**
-   * dewPointTemperatureFlash.
+   * Find the dew point temperature at the pressure of the fluid.
    *
-   * @param derivatives a boolean
-   * @throws neqsim.util.exception.IsNaNException if any.
+   * <p>
+   * A dew point temperature exists only up to the cricondenbar, which {@link #calcEnvelopeExtrema()} gives.
+   * </p>
+   *
+   * @param derivatives true to iterate with temperature derivatives, without a check of the answer
+   * @throws neqsim.util.exception.NoDewPointException if the pressure is above the cricondenbar
+   * @throws neqsim.util.exception.IsNaNException if no dew point is found for another or an unknown reason
    */
   public void dewPointTemperatureFlash(boolean derivatives) throws IsNaNException {
     ConstantDutyFlashInterface operation = new neqsim.thermodynamicoperations.flashops.saturationops.DewPointTemperatureFlash(
@@ -2681,10 +2690,21 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     if (derivatives) {
       operation = new DewPointTemperatureFlashDer(system);
     }
-    operation.run();
+    try {
+      operation.run();
+    } catch (RuntimeException numericalFailure) {
+      // The derivative iteration can step to a temperature where the equation of state has no volume. A pure fluid at
+      // or
+      // above its critical pressure is refused before the iteration, with its own message.
+      if (!derivatives || system.getNumberOfComponents() == 1) {
+        throw numericalFailure;
+      }
+      IsNaNException failure = DewPointFailure.forTemperature(system, "dewPointTemperatureFlash");
+      failure.initCause(numericalFailure);
+      throw failure;
+    }
     if (!Double.isFinite(system.getTemperature()) || system.getTemperature() <= 0.0 || operation.isSuperCritical()) {
-      throw new neqsim.util.exception.IsNaNException(this, "dewPointTemperatureFlash",
-          "Could not find solution - possible no dew point exists");
+      throw DewPointFailure.forTemperature(system, "dewPointTemperatureFlash");
     }
   }
 
@@ -2725,9 +2745,15 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * dewPointPressureFlashHC.
+   * Find the dew point pressure at the temperature of the fluid, with a second start value when the first one fails.
    *
-   * @throws neqsim.util.exception.IsNaNException if any.
+   * <p>
+   * A dew point pressure exists only up to the cricondentherm, which {@link #calcEnvelopeExtrema()} gives. The pressure
+   * of the fluid is the start value. It is restored when the call fails.
+   * </p>
+   *
+   * @throws neqsim.util.exception.NoDewPointException if the temperature is above the cricondentherm
+   * @throws neqsim.util.exception.IsNaNException if no dew point is found for another or an unknown reason
    */
   public void dewPointPressureFlashHC() throws IsNaNException {
     // try{
@@ -2735,16 +2761,21 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     ConstantDutyFlashInterface operation = new HCdewPointPressureFlash(system);
     operation.run();
     if (!Double.isFinite(system.getPressure()) || system.getPressure() <= 0.0 || operation.isSuperCritical()) {
-      throw new neqsim.util.exception.IsNaNException(this, "dewPointPressureFlashHC",
-          "Could not find solution - possible no dew point exists");
+      throw DewPointFailure.forPressure(system, "dewPointPressureFlashHC");
     }
     // }
   }
 
   /**
-   * dewPointPressureFlash.
+   * Find the dew point pressure at the temperature of the fluid.
    *
-   * @throws neqsim.util.exception.IsNaNException if any.
+   * <p>
+   * A dew point pressure exists only up to the cricondentherm, which {@link #calcEnvelopeExtrema()} gives. The pressure
+   * of the fluid is the start value. It is not a result when the call fails.
+   * </p>
+   *
+   * @throws neqsim.util.exception.NoDewPointException if the temperature is above the cricondentherm
+   * @throws neqsim.util.exception.IsNaNException if no dew point is found for another or an unknown reason
    */
   public void dewPointPressureFlash() throws IsNaNException {
     // try{
@@ -2752,8 +2783,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     ConstantDutyFlashInterface operation = new DewPointPressureFlash(system);
     operation.run();
     if (!Double.isFinite(system.getPressure()) || system.getPressure() <= 0.0 || operation.isSuperCritical()) {
-      throw new neqsim.util.exception.IsNaNException(this, "dewPointPressureFlash",
-          "Could not find solution - possible no dew point exists");
+      throw DewPointFailure.forPressure(system, "dewPointPressureFlash");
     }
     // }
   }

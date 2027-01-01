@@ -401,6 +401,17 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   }
 
   /**
+   * Checks if a component can form a liquid of its own outside the hydrocarbon envelope, as water, alcohols and glycols
+   * can.
+   *
+   * @param componentName name of the component
+   * @return true if the component is left out of the hydrocarbon envelope
+   */
+  public static boolean isAqueousComponent(String componentName) {
+    return AQUEOUS_COMPONENTS.contains(componentName);
+  }
+
+  /**
    * Finds the components that can be left out to trace the hydrocarbon envelope.
    *
    * @return names of the aqueous components, or an empty list when there are none, when the fluid has ions, or when
@@ -417,7 +428,7 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
       if (system.getComponent(i).getNumberOfmoles() < ZERO_FRACTION_THRESHOLD * system.getTotalNumberOfMoles()) {
         continue;
       }
-      if (AQUEOUS_COMPONENTS.contains(system.getComponent(i).getComponentName())) {
+      if (isAqueousComponent(system.getComponent(i).getComponentName())) {
         aqueous.add(system.getComponent(i).getComponentName());
       } else {
         others++;

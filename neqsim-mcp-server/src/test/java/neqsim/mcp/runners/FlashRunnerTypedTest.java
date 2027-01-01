@@ -126,6 +126,19 @@ class FlashRunnerTypedTest {
     assertEquals("dewPointT", result.getData().getFlashType());
   }
 
+  /** The typed call gives the advice of the missing dew point and keeps the general advice for other failures. */
+  @Test
+  void testRunTyped_dewPointAboveCricondenbar() {
+    FlashRequest request = new FlashRequest().setFlashType("dewPointT").setPressure(new ValueWithUnit(150.0, "bara"))
+        .addComponent("methane", 0.90).addComponent("ethane", 0.06).addComponent("propane", 0.04);
+
+    ApiEnvelope<FlashResult> result = FlashRunner.runTyped(request);
+
+    assertFalse(result.isSuccess());
+    assertTrue(result.getErrors().get(0).getMessage().contains("above the cricondenbar of 70.40 bara"));
+    assertTrue(result.getErrors().get(0).getRemediation().startsWith("Do not retry"));
+  }
+
   @Test
   void testRunTyped_unknownFlashType() {
     FlashRequest request = new FlashRequest().setFlashType("INVALID").addComponent("methane", 1.0);

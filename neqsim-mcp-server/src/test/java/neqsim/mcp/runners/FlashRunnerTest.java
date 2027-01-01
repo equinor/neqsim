@@ -297,6 +297,22 @@ class FlashRunnerTest {
     assertEquals("dewPointT", root.getAsJsonObject("flash").get("flashType").getAsString());
   }
 
+  /** A missing dew point is reported with its limit, and not as an input to check or a solver to tune. */
+  @Test
+  void testDewPointPressureAboveCricondenthermGivesTheReason() {
+    String json = "{\"flashType\": \"dewPointP\", \"temperature\": {\"value\": -17.46, \"unit\": \"C\"},"
+        + "\"pressure\": {\"value\": 10.0, \"unit\": \"bara\"},"
+        + "\"components\": {\"methane\": 0.90, \"ethane\": 0.06, \"propane\": 0.04}}";
+
+    JsonObject root = JsonParser.parseString(FlashRunner.run(json)).getAsJsonObject();
+
+    assertEquals("error", root.get("status").getAsString());
+    JsonObject error = root.getAsJsonArray("errors").get(0).getAsJsonObject();
+    assertEquals("FLASH_ERROR", error.get("code").getAsString());
+    assertTrue(error.get("message").getAsString().contains("above the cricondentherm of 235.69 K (-37.46 C)"));
+    assertTrue(error.get("remediation").getAsString().startsWith("Do not retry"));
+  }
+
   @Test
   void testBubblePointPressure() {
     String json = "{" + "\"flashType\": \"bubblePointP\"," + "\"temperature\": {\"value\": -50.0, \"unit\": \"C\"},"

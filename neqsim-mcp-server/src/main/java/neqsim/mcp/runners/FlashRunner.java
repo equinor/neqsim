@@ -41,6 +41,7 @@ import neqsim.thermo.util.IdealGasHeatCapacityCheck;
 import neqsim.thermo.util.SolidFormationCheck;
 import neqsim.thermo.util.gerg.ReferenceFluidMapping;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.util.exception.NoDewPointException;
 
 /**
  * Stateless flash calculation runner for MCP integration.
@@ -378,8 +379,8 @@ public class FlashRunner {
       }
     } catch (Exception e) {
       return errorJson("FLASH_ERROR", "Flash calculation failed (" + flashType + "): " + e.getMessage(),
-          "Check that inputs are physically reasonable. "
-              + "For PH/PS flashes, ensure spec values are reachable for this fluid.");
+          flashRemediation(e, "Check that inputs are physically reasonable. "
+              + "For PH/PS flashes, ensure spec values are reachable for this fluid."));
     }
 
     // --- Build response ---
@@ -1119,7 +1120,7 @@ public class FlashRunner {
       }
     } catch (Exception e) {
       return typedError("FLASH_ERROR", "Flash calculation failed (" + flashType + "): " + e.getMessage(),
-          "Check that inputs are physically reasonable.");
+          flashRemediation(e, "Check that inputs are physically reasonable."));
     }
 
     // --- Build typed result ---
@@ -1233,6 +1234,18 @@ public class FlashRunner {
   private static void requireEntropy(SystemInterface fluid, double target, String unit) {
     requireTarget("entropy", target, fluid.getEntropy(unit), unit,
         toleranceIn(fluid, ENTROPY_TOLERANCE_J_PER_MOL_K, unit));
+  }
+
+  /**
+   * Choose the advice for a failed flash. General advice to check the input does not help when the fluid has no dew
+   * point at the requested condition.
+   *
+   * @param failure reason that the flash stopped
+   * @param generalAdvice advice for all other failures
+   * @return remediation hint
+   */
+  private static String flashRemediation(Exception failure, String generalAdvice) {
+    return failure instanceof NoDewPointException noDewPoint ? noDewPoint.getRemediation() : generalAdvice;
   }
 
   /**
