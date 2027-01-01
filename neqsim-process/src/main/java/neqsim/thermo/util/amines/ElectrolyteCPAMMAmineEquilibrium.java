@@ -40,7 +40,26 @@ public final class ElectrolyteCPAMMAmineEquilibrium {
    */
   public static Diagnostic diagnose(AmineType type, double temperatureK, double pressureBar, double amineMassFraction,
       double loading) {
-    Result liquid = PitzerAmineEquilibrium.speciate(type, temperatureK, pressureBar, amineMassFraction, loading, true);
+    Result liquid = PitzerAmineEquilibrium.speciate(type, temperatureK, pressureBar, amineMassFraction, loading,
+        PitzerAmineEquilibrium.Model.CPA_MM);
+    return new Diagnostic(liquid, liquid.waterActivity() > 1.0, liquid.co2FugacityBar() > pressureBar);
+  }
+
+  /**
+   * Tests the experimental water and ion interaction fit documented in the amine solubility guide. The fit uses
+   * low-pressure CO2 data. Accuracy at high loading and pressure is unqualified.
+   *
+   * @param type MEA or MDEA
+   * @param temperatureK temperature in kelvin
+   * @param pressureBar total pressure in bara
+   * @param amineMassFraction unloaded mass fraction
+   * @param loading analytical CO2 per mole of amine
+   * @return diagnostic result with the fitted interactions on a private liquid
+   */
+  public static Diagnostic diagnoseFitted(AmineType type, double temperatureK, double pressureBar,
+      double amineMassFraction, double loading) {
+    Result liquid = PitzerAmineEquilibrium.speciate(type, temperatureK, pressureBar, amineMassFraction, loading,
+        PitzerAmineEquilibrium.Model.CPA_MM_FITTED);
     return new Diagnostic(liquid, liquid.waterActivity() > 1.0, liquid.co2FugacityBar() > pressureBar);
   }
 }

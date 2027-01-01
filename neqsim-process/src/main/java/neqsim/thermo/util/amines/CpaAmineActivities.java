@@ -1,5 +1,7 @@
 package neqsim.thermo.util.amines;
 
+import neqsim.thermo.mixingrule.EosMixingRulesInterface;
+import neqsim.thermo.phase.PhaseEos;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemElectrolyteCPAMM;
 import neqsim.thermo.util.amines.AmineSystem.AmineType;
@@ -26,8 +28,9 @@ final class CpaAmineActivities implements AmineActivities {
    * @param temperature kelvin
    * @param pressure bara
    * @param size number of active solutes
+   * @param fitted apply local fitted binary interactions
    */
-  CpaAmineActivities(AmineType type, double temperature, double pressure, int size) {
+  CpaAmineActivities(AmineType type, double temperature, double pressure, int size, boolean fitted) {
     fluid = new SystemElectrolyteCPAMM(temperature, pressure);
     String[] names = {"H+", "OH-", type.name(), type.name() + "+", "CO2", "HCO3-", "CO3--", "MEACOO-"};
     reference = new double[size + 1];
@@ -45,11 +48,43 @@ final class CpaAmineActivities implements AmineActivities {
     }
     fluid.setMixingRule(10);
     fluid.setForceSinglePhase(PhaseType.AQUEOUS);
+    if (fitted) {
+      if (type == AmineType.MEA) {
+        adjustPair("water", "MEA", -0.125);
+        adjustPair("water", "MEA+", -0.129);
+        if (fluid.hasComponent("MEACOO-")) {
+          adjustPair("water", "MEACOO-", -0.204);
+        }
+      } else {
+        adjustPair("water", "MDEA+", -0.033 - 0.001325 * (temperature - 353.15));
+        if (fluid.hasComponent("HCO3-")) {
+          adjustPair("MDEA+", "HCO3-", -0.403);
+        }
+      }
+    }
     fluid.init(0);
     fluid.init(1);
     for (int i = 0; i <= size; i++) {
       reference[i] = fluid.getPhase(0).getComponent(i).getLogFugacityCoefficient();
     }
+  }
+
+  /**
+   * Applies a symmetric offset before computing both the dilute reference and the loaded state.
+   *
+   * @param first first component
+   * @param second second component
+   * @param offset dimensionless change from the database value
+   */
+  private void adjustPair(String first, String second, double offset) {
+    PhaseEos phase = (PhaseEos) fluid.getPhase(0);
+    EosMixingRulesInterface rule = phase.getMixingRule();
+    int i = phase.getComponent(first).getComponentNumber();
+    int j = phase.getComponent(second).getComponentNumber();
+    double value = rule.getBinaryInteractionParameter(i, j) + offset;
+    rule.setBinaryInteractionParameter(i, j, value);
+    rule.setBinaryInteractionParameterij(i, j, value);
+    rule.setBinaryInteractionParameterji(i, j, value);
   }
 
   /** {@inheritDoc} */

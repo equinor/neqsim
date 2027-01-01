@@ -306,6 +306,52 @@ loading instead of inverting for loading gives 20.52% mean absolute relative dev
 for Pitzer and 13.00% for CPA-MM. The latter still predicts water activity of
 1.031 to 1.048. The two diagnostic flags are screening checks and cannot establish phase stability.
 
+### Experimental fitted CPA-MM interactions
+
+Call `ElectrolyteCPAMMAmineEquilibrium.diagnoseFitted` with the same arguments as
+`diagnose` to reproduce the trial. The two calculations share the reaction
+constants, Henry reference, molecular parameters and nonassociating carbamate assumption.
+The fitted model changes only the following dimensionless symmetric offsets to
+the database binary interactions on a private liquid before evaluating either reference
+or mixture fugacity. Temperature T is in kelvin.
+
+| Pair | Offset |
+|---|---:|
+| Water / MEA | −0.125 |
+| Water / MEA+ | −0.129 |
+| Water / MEACOO− | −0.204 |
+| Water / MDEA+ | −0.033 − 0.001325 (T − 353.15) |
+| MDEA+ / HCO3− | −0.403 |
+
+The neutral MEA offset was screened against the water-rich points at 374.09 and
+362.81 K in [Cai et al. (1996), Tables 2 and 3](https://doi.org/10.1021/je960118o).
+Approximating water activity by vapour mole fraction times total pressure divided
+by pure water saturation pressure gives 0.9638 and 0.9604. The fitted values are
+0.9617 and 0.9606. These are unloaded solutions. No measurements of water
+activity in loaded solvent were fitted.
+
+For each amine, the other offsets were estimated by finite-difference
+least-squares updates of log(predicted fugacity / measured partial pressure)
+with equal point weights on the six Wagner or eight Ermatchkov observations
+above, then rounded. Only MDEA uses a linear temperature term. The offsets are
+empirical and can compensate for errors in the pure-component and ionic data.
+They are specific to this CPA-MM parameter set and the molal reference.
+
+| Pressure comparison | Original CPA-MM | Fitted CPA-MM | Pitzer |
+|---|---:|---:|---:|
+| Wagner MEA, six calibration points | 42.13% | 3.55% | 5.96% |
+| Ermatchkov MDEA, eight calibration points | 216.56% | 4.63% | 2.62% |
+| Arshad MEA, five independent hot points | 13.00% | 16.07% | 20.52% |
+| Dicko MDEA, four independent points near 13 bara | 680.64% | 38.80% | 7.85% |
+
+Entries are mean absolute relative deviations at measured loading. The fitted
+model gives water activity below unity for all eleven loaded MEA cases but
+worsens hot MEA pressure predictions on average. At the separate 70.30 bara
+Dicko state, fitted fugacity is 2.38 bar versus 4.09 bar measured. Neither
+the low-pressure fit nor the water activity checks establish accuracy for
+speciation, energy balances or absorber design. No general flash or process
+unit selects these offsets.
+
 ## Kent-Eisenberg validation status
 
 The model is adequate for solvent screening and loading/circulation estimates,
