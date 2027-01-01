@@ -11,23 +11,58 @@ package neqsim.process.util.heattransfer;
  * not modelled. Conductive resistance is cylindrical, and the nonlinear surface balance is bracketed between bulk-fluid
  * and ambient temperatures. This is a local steady screening calculation, not a prediction of the axial fluid
  * temperature or a certified touch-temperature assessment.
+ *
+ * @author NeqSim
+ * @version 1.0
  */
 public final class BarePipeSurfaceTemperature {
+  /** Stefan-Boltzmann constant in W/(m2 K4). */
   private static final double SIGMA = 5.670374419e-8;
+
+  /** Circumference factor used in per-metre cylindrical heat-transfer balances. */
   private static final double TWO_PI = 2.0 * Math.PI;
 
+  /**
+   * Prevents construction of this static heat-transfer utility.
+   */
   private BarePipeSurfaceTemperature() {
   }
 
-  /** Immutable local heat-balance result, with positive heat loss directed out of the fluid. */
+  /**
+   * Immutable local heat-balance result, with positive heat loss directed out of the fluid.
+   *
+   * @author NeqSim
+   * @version 1.0
+   */
   public static final class Result {
+    /** Calculated outer pipe-surface temperature in K. */
     private final double outerTemperatureK;
+
+    /** Calculated inner pipe-wall temperature in K. */
     private final double innerTemperatureK;
+
+    /** Net heat loss from the fluid per metre of pipe in W/m. */
     private final double heatLossWPerM;
+
+    /** Convective heat transfer per metre of pipe in W/m. */
     private final double convectionWPerM;
+
+    /** Radiative heat transfer per metre of pipe in W/m. */
     private final double radiationWPerM;
+
+    /** External convection coefficient in W/(m2 K). */
     private final double convectionCoefficientWPerM2K;
 
+    /**
+     * Creates a result from the converged surface heat balance.
+     *
+     * @param outerTemperatureK outer surface temperature in K
+     * @param innerTemperatureK inner wall temperature in K
+     * @param heatLossWPerM net heat loss in W/m
+     * @param convectionWPerM convective heat transfer in W/m
+     * @param radiationWPerM radiative heat transfer in W/m
+     * @param convectionCoefficientWPerM2K external convection coefficient in W/(m2 K)
+     */
     private Result(double outerTemperatureK, double innerTemperatureK, double heatLossWPerM, double convectionWPerM,
         double radiationWPerM, double convectionCoefficientWPerM2K) {
       this.outerTemperatureK = outerTemperatureK;
@@ -38,26 +73,56 @@ public final class BarePipeSurfaceTemperature {
       this.convectionCoefficientWPerM2K = convectionCoefficientWPerM2K;
     }
 
+    /**
+     * Returns the outer pipe-surface temperature.
+     *
+     * @return outer surface temperature in K
+     */
     public double getOuterTemperatureK() {
       return outerTemperatureK;
     }
 
+    /**
+     * Returns the inner pipe-wall temperature.
+     *
+     * @return inner wall temperature in K
+     */
     public double getInnerTemperatureK() {
       return innerTemperatureK;
     }
 
+    /**
+     * Returns the net heat loss from the fluid.
+     *
+     * @return heat loss in W/m, positive out of the fluid
+     */
     public double getHeatLossWPerM() {
       return heatLossWPerM;
     }
 
+    /**
+     * Returns the convective heat-transfer contribution.
+     *
+     * @return convection in W/m
+     */
     public double getConvectionWPerM() {
       return convectionWPerM;
     }
 
+    /**
+     * Returns the radiative heat-transfer contribution.
+     *
+     * @return radiation in W/m
+     */
     public double getRadiationWPerM() {
       return radiationWPerM;
     }
 
+    /**
+     * Returns the external convection coefficient.
+     *
+     * @return convection coefficient in W/(m2 K)
+     */
     public double getConvectionCoefficientWPerM2K() {
       return convectionCoefficientWPerM2K;
     }
@@ -114,18 +179,44 @@ public final class BarePipeSurfaceTemperature {
     return new Result(surface, inner, heatLoss, convection, radiation, h);
   }
 
+  /**
+   * Checks that an input is finite and positive.
+   *
+   * @param value input value
+   * @param name input name used in the exception message
+   * @throws IllegalArgumentException if the value is non-finite or not positive
+   */
   private static void positive(double value, String name) {
     if (!Double.isFinite(value) || value <= 0.0) {
       throw new IllegalArgumentException(name + " must be finite and positive");
     }
   }
 
+  /**
+   * Calculates outward convection and radiation per unit pipe length.
+   *
+   * @param surface outer surface temperature in K
+   * @param ambient ambient temperature in K
+   * @param radius pipe outer radius in m
+   * @param wind crosswind speed in m/s
+   * @param emissivity surface emissivity
+   * @return outward heat flux per metre in W/m
+   */
   private static double externalFlux(double surface, double ambient, double radius, double wind, double emissivity) {
     double h = convectionCoefficient(surface, ambient, 2.0 * radius, wind);
     return TWO_PI * radius
         * (h * (surface - ambient) + emissivity * SIGMA * (Math.pow(surface, 4) - Math.pow(ambient, 4)));
   }
 
+  /**
+   * Estimates external convection from forced and natural crossflow correlations.
+   *
+   * @param surface pipe surface temperature in K
+   * @param ambient ambient air temperature in K
+   * @param diameter pipe outside diameter in m
+   * @param wind crosswind speed in m/s
+   * @return selected convection coefficient in W/(m2 K)
+   */
   private static double convectionCoefficient(double surface, double ambient, double diameter, double wind) {
     double film = (surface + ambient) / 2.0;
     double density = 1.225 * 293.15 / film;

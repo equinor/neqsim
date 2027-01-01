@@ -16,6 +16,9 @@ import neqsim.thermo.system.SystemInterface;
  * @version $Id: $
  */
 public final class AqueousHydrogenSulfideOxidationS8StreamApplicationPreview {
+  /**
+   * Prevents construction of this stateless preview utility.
+   */
   private AqueousHydrogenSulfideOxidationS8StreamApplicationPreview() {
   }
 
@@ -57,6 +60,14 @@ public final class AqueousHydrogenSulfideOxidationS8StreamApplicationPreview {
     return new Result(receipt, candidateStream);
   }
 
+  /**
+   * Creates and validates a stream clone with an independent fluid clone.
+   *
+   * @param source stream to clone
+   * @param name label used in validation errors
+   * @return independent stream and fluid clone
+   * @throws IllegalArgumentException if the stream or its fluid cannot be cloned independently
+   */
   private static StreamInterface independentClone(StreamInterface source, String name) {
     StreamInterface copy = source.clone();
     if (copy == null) {
@@ -76,20 +87,39 @@ public final class AqueousHydrogenSulfideOxidationS8StreamApplicationPreview {
     return copy;
   }
 
-  /** Serializable preview containing immutable evidence and a defensive candidate stream. */
+  /**
+   * Serializable preview containing immutable evidence and a defensive candidate stream.
+   *
+   * @author esol
+   * @version 1.0
+   */
   public static final class Result implements Serializable {
+    /** Serialization version identifier. */
     private static final long serialVersionUID = 1000L;
 
+    /** Immutable evidence verifying the candidate fluid inventory. */
     private final AqueousHydrogenSulfideOxidationS8ComponentApplicationReceipt.Result receipt;
+
+    /** Defensive snapshot of the candidate stream. */
     private final StreamInterface candidateSnapshot;
 
+    /**
+     * Creates a result containing the verified receipt and an independent candidate stream.
+     *
+     * @param receipt verified component-application evidence
+     * @param candidateStream candidate stream to snapshot
+     */
     private Result(AqueousHydrogenSulfideOxidationS8ComponentApplicationReceipt.Result receipt,
         StreamInterface candidateStream) {
       this.receipt = receipt;
       this.candidateSnapshot = independentClone(candidateStream, "Candidate stream");
     }
 
-    /** @return immutable evidence that the candidate stream inventory matches the plan. */
+    /**
+     * Returns the immutable evidence that the candidate stream inventory matches the plan.
+     *
+     * @return component-application receipt
+     */
     public AqueousHydrogenSulfideOxidationS8ComponentApplicationReceipt.Result getApplicationReceipt() {
       return receipt;
     }

@@ -13,12 +13,16 @@ public final class BlackOilFlash implements Serializable {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
+  /** Black-oil PVT tables used to calculate solution ratios and formation-volume factors. */
   private final BlackOilPVTTable pvt;
-  /* Density oil at standard conditions (kg/m3) */
+
+  /** Oil density at standard conditions in kg/m3. */
   private final double rho_o_sc;
-  /* Density gas at standard conditions (kg/m3) */
+
+  /** Gas density at standard conditions in kg/m3. */
   private final double rho_g_sc;
-  /* Density water at standard conditions (kg/m3) */
+
+  /** Water density at standard conditions in kg/m3. */
   private final double rho_w_sc;
 
   /**

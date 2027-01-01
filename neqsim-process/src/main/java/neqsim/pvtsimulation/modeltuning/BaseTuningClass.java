@@ -9,10 +9,19 @@ import neqsim.pvtsimulation.simulation.SimulationInterface;
  * @version $Id: $Id
  */
 public class BaseTuningClass implements TuningInterface {
+  /** Simulation whose parameters are tuned. */
   private SimulationInterface simulation = null;
+
+  /** Whether the plus-fraction molar mass is included in tuning. */
   private boolean tunePlusMolarMass = false;
+
+  /** Whether the volume-correction parameter is included in tuning. */
   private boolean tuneVolumeCorrection = false;
+
+  /** Saturation temperature used as a tuning constraint, in K. */
   public double saturationTemperature = 273.15;
+
+  /** Saturation pressure used as a tuning constraint, in the simulation pressure unit. */
   public double saturationPressure = 273.15;
 
   /**

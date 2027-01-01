@@ -3,15 +3,22 @@ package neqsim.mathlib.generalmath;
 /**
  * Solves a compact banded linear system without expanding it to a dense matrix.
  *
+ *
  * <p>
  * Row {@code i}, column {@code j} is stored at {@code bands[i][j - i + lowerBandwidth]}. Entries outside the declared
  * lower and upper bandwidths are zero. The implementation uses banded Gaussian elimination without pivoting and fails
  * explicitly when a usable diagonal pivot is absent.
- * </p>
+ *
+ * @author NeqSim
+ * @version 1.0
  */
 public final class BandedLinearSystemSolver {
+  /** Relative threshold used to reject numerically unusable elimination pivots. */
   private static final double RELATIVE_PIVOT_TOLERANCE = 1.0e-14;
 
+  /**
+   * Prevents construction of this static solver utility.
+   */
   private BandedLinearSystemSolver() {
   }
 
@@ -76,6 +83,15 @@ public final class BandedLinearSystemSolver {
     return solution;
   }
 
+  /**
+   * Validates matrix storage, bandwidths, and right-hand-side values.
+   *
+   * @param bands compact band-storage rows
+   * @param lowerBandwidth number of subdiagonals
+   * @param upperBandwidth number of superdiagonals
+   * @param rightHandSide right-hand-side vector
+   * @throws IllegalArgumentException if dimensions, bandwidths, or numeric values are invalid
+   */
   private static void validate(double[][] bands, int lowerBandwidth, int upperBandwidth, double[] rightHandSide) {
     if (bands == null || rightHandSide == null) {
       throw new IllegalArgumentException("Banded matrix and right-hand side must not be null.");
@@ -103,6 +119,12 @@ public final class BandedLinearSystemSolver {
     }
   }
 
+  /**
+   * Returns the largest absolute entry in a row.
+   *
+   * @param row row values
+   * @return maximum absolute value
+   */
   private static double rowMaximum(double[] row) {
     double maximum = 0.0;
     for (double value : row) {
@@ -111,6 +133,16 @@ public final class BandedLinearSystemSolver {
     return maximum;
   }
 
+  /**
+   * Reads a matrix element from compact band storage, returning zero outside the band.
+   *
+   * @param bands compact band-storage rows
+   * @param row matrix row index
+   * @param column matrix column index
+   * @param lowerBandwidth number of subdiagonals
+   * @param upperBandwidth number of superdiagonals
+   * @return matrix element, or zero outside the declared band
+   */
   private static double get(double[][] bands, int row, int column, int lowerBandwidth, int upperBandwidth) {
     int offset = column - row + lowerBandwidth;
     if (row < 0 || row >= bands.length || column < 0 || column >= bands.length || offset < 0
@@ -120,6 +152,17 @@ public final class BandedLinearSystemSolver {
     return bands[row][offset];
   }
 
+  /**
+   * Writes a matrix element to compact band storage.
+   *
+   * @param bands compact band-storage rows
+   * @param row matrix row index
+   * @param column matrix column index
+   * @param lowerBandwidth number of subdiagonals
+   * @param upperBandwidth number of superdiagonals
+   * @param value value to store
+   * @throws IllegalStateException if a nonzero value is assigned outside the declared band
+   */
   private static void set(double[][] bands, int row, int column, int lowerBandwidth, int upperBandwidth, double value) {
     int offset = column - row + lowerBandwidth;
     if (offset < 0 || offset > lowerBandwidth + upperBandwidth) {

@@ -16,13 +16,25 @@ import java.util.Set;
  */
 public class Api14cSafeChartItem implements Serializable {
 
+  /** Serialization version identifier. */
   private static final long serialVersionUID = 1L;
 
+  /** Name or tag of the process equipment represented by this row. */
   private final String equipmentName;
+
+  /** SAFE-chart category assigned to the equipment. */
   private final Api14cEquipmentCategory category;
+
+  /** Device functions required for the equipment category. */
   private final Set<Api14cDeviceType> required;
+
+  /** Device functions declared as present on the equipment. */
   private final Set<Api14cDeviceType> present;
+
+  /** Required device functions not declared as present. */
   private final Set<Api14cDeviceType> missing;
+
+  /** Provenance basis for the device list displayed in this row. */
   private String deviceBasis = "DECLARED";
 
   /**
@@ -62,12 +74,18 @@ public class Api14cSafeChartItem implements Serializable {
     return row;
   }
 
-  /** @return provenance of the displayed device list, or UNKNOWN for a historical row */
+  /**
+   * Returns the provenance basis of the displayed device list.
+   *
+   * @return provenance of the displayed device list, or UNKNOWN for a historical row
+   */
   public String getDeviceBasis() {
     return deviceBasis == null ? "UNKNOWN" : deviceBasis;
   }
 
   /**
+   * Returns the equipment name.
+   *
    * @return equipment name
    */
   public String getEquipmentName() {
@@ -75,6 +93,8 @@ public class Api14cSafeChartItem implements Serializable {
   }
 
   /**
+   * Returns the equipment category.
+   *
    * @return equipment category
    */
   public Api14cEquipmentCategory getCategory() {
@@ -82,6 +102,8 @@ public class Api14cSafeChartItem implements Serializable {
   }
 
   /**
+   * Returns the required device functions.
+   *
    * @return required device set
    */
   public Set<Api14cDeviceType> getRequired() {
@@ -89,6 +111,8 @@ public class Api14cSafeChartItem implements Serializable {
   }
 
   /**
+   * Returns the device functions declared as present.
+   *
    * @return device set declared as present
    */
   public Set<Api14cDeviceType> getPresent() {
@@ -96,13 +120,17 @@ public class Api14cSafeChartItem implements Serializable {
   }
 
   /**
-   * @return required \ present (the SAFE-chart gaps)
+   * Returns the required device functions that are not declared as present.
+   *
+   * @return required device functions that form the SAFE-chart gaps
    */
   public Set<Api14cDeviceType> getMissing() {
     return missing;
   }
 
   /**
+   * Indicates whether all required devices are present.
+   *
    * @return true when no required device is missing
    */
   public boolean isComplete() {
@@ -110,6 +138,8 @@ public class Api14cSafeChartItem implements Serializable {
   }
 
   /**
+   * Renders this item as a table row for a report.
+   *
    * @return rendered table row for printing in a report
    */
   public List<String> toRow() {
@@ -122,6 +152,12 @@ public class Api14cSafeChartItem implements Serializable {
     return row;
   }
 
+  /**
+   * Joins device names in their set iteration order.
+   *
+   * @param s device functions to render
+   * @return comma-separated device names
+   */
   private static String joined(Set<Api14cDeviceType> s) {
     StringBuilder sb = new StringBuilder();
     boolean first = true;

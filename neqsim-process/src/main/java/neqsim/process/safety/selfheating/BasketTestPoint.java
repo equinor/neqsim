@@ -16,10 +16,16 @@ import java.io.Serializable;
  * @version 1.0
  */
 public class BasketTestPoint implements Serializable {
+  /** Serialization version identifier. */
   private static final long serialVersionUID = 1L;
 
+  /** Basket geometry used for the observation. */
   private final SelfHeatingGeometry geometry;
+
+  /** Characteristic basket half-dimension in m. */
   private final double characteristicDimensionM;
+
+  /** Critical oven temperature at which the sample ran away, in K. */
   private final double criticalTemperatureK;
 
   /**
