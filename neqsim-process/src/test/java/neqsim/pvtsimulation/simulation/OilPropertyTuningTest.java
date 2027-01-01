@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Arrays;
 import org.junit.jupiter.api.Test;
+import neqsim.thermo.component.Component;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
@@ -368,6 +369,65 @@ class OilPropertyTuningTest {
     }
     ViscositySim withoutData = viscositySim(srkOil());
     assertThrows(IllegalArgumentException.class, withoutData::runTuning);
+  }
+
+  /** The point grid is required and must contain at least one point. */
+  @Test
+  void testAbsentAndEmptyPointGridsAreRejected() {
+    DensitySim density = new DensitySim(srkOil());
+    density.setTemperaturesAndPressures(TEMPERATURES, null);
+    density.setExperimentalData(new double[][] {{650.0}});
+    IllegalArgumentException absent = assertThrows(IllegalArgumentException.class, density::runTuning);
+    assertTrue(absent.getMessage().contains("temperature and pressure point"));
+
+    ViscositySim viscosity = new ViscositySim(srkOil());
+    viscosity.setTemperaturesAndPressures(new double[0], new double[0]);
+    viscosity.setExperimentalData(new double[][] {new double[0]});
+    IllegalArgumentException empty = assertThrows(IllegalArgumentException.class, viscosity::runTuning);
+    assertTrue(empty.getMessage().contains("temperature and pressure point"));
+  }
+
+  /** A post-fit replay failure restores both automatic and explicitly configured per-slot shifts. */
+  @Test
+  void testDensityReplayFailureRestoresPriorShifts() {
+    SystemInterface fluid = srkOil();
+    DensitySim density = new DensitySim(fluid) {
+      private int evaluations;
+
+      @Override
+      public void runCalc() {
+        super.runCalc();
+        if (++evaluations == 3) {
+          throw new IllegalStateException("injected post-fit replay failure");
+        }
+      }
+    };
+    density.setTemperaturesAndPressures(TEMPERATURES, PRESSURES);
+    density.runCalc();
+    Component decane = (Component) fluid.getPhase("oil").getComponent("n-decane");
+    Component propane = (Component) fluid.getPhase("oil").getComponent("propane");
+    double oldDecane = decane.getVolumeCorrection();
+    double oldPropane = propane.getVolumeCorrection() + 0.2;
+    propane.setVolumeCorrection(oldPropane);
+    density.setExperimentalData(new double[][] {scale(density.getOilDensity(), 1.05)});
+
+    IllegalStateException error = assertThrows(IllegalStateException.class, density::runTuning);
+    assertEquals("injected post-fit replay failure", error.getMessage());
+    assertNull(density.getTuningResult());
+    assertEquals(oldDecane, decane.getVolumeCorrection(), 0.0);
+    assertTrue(decane.getExplicitVolumeCorrection().isEmpty());
+    assertEquals(oldPropane, propane.getExplicitVolumeCorrection().orElseThrow(), 0.0);
+  }
+
+  /** A no-improvement density fit preserves the equation-of-state default. */
+  @Test
+  void testUnchangedDensityFitDoesNotSetAnExplicitShift() {
+    DensitySim density = densitySim(srkOil());
+    density.setExperimentalData(new double[][] {density.getOilDensity().clone()});
+    density.runTuning();
+    Component decane = (Component) density.getThermoSystem().getPhase("oil").getComponent("n-decane");
+    assertTrue(decane.getExplicitVolumeCorrection().isEmpty());
+    assertEquals(0.0, density.getTuningResult().deviationAfter(), 1.0e-12);
   }
 
   /** A laboratory point where the model has no oil is named in the message. */

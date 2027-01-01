@@ -80,6 +80,9 @@ final class OilPropertyTuner {
     if (experimentalData == null || experimentalData.length == 0 || experimentalData[0] == null) {
       throw new IllegalArgumentException("No laboratory data. Call setExperimentalData before runTuning.");
     }
+    if (temperatures == null || pressures == null || temperatures.length == 0 || pressures.length == 0) {
+      throw new IllegalArgumentException("Provide at least one temperature and pressure point before runTuning.");
+    }
     if (temperatures.length != pressures.length) {
       throw new IllegalArgumentException(
           "There are " + temperatures.length + " temperatures, but " + pressures.length + " pressures.");
@@ -123,18 +126,27 @@ final class OilPropertyTuner {
     optimizer.solve();
     double fitted = optimizer.getSample(0).getFunction().getFittingParams(0) - OPTIMIZER_OFFSET;
 
-    parameter.applyTo(fluid, fitted);
-    double deviationAfter = relativeDeviation(modelValues.get());
-    if (!(deviationAfter < deviationBefore)) {
-      // Keep the original model instead of one that is not better.
-      fitted = parameter.getInitialValue();
+    Runnable restore = parameter.captureRestoration(fluid);
+    try {
       parameter.applyTo(fluid, fitted);
-      deviationAfter = relativeDeviation(modelValues.get());
+      double deviationAfter = relativeDeviation(modelValues.get());
+      if (!(deviationAfter < deviationBefore)) {
+        restore.run();
+        fitted = parameter.getInitialValue();
+        deviationAfter = relativeDeviation(modelValues.get());
+      }
+      PvtTuningResult result = new PvtTuningResult(parameter.getName(), parameter.getInitialValue(), fitted,
+          deviationBefore, deviationAfter, isAtBound(parameter, fitted), optimizer.getResult().getConvergenceReason());
+      report(result);
+      return result;
+    } catch (RuntimeException failure) {
+      try {
+        restore.run();
+      } catch (RuntimeException restoreFailure) {
+        failure.addSuppressed(restoreFailure);
+      }
+      throw failure;
     }
-    PvtTuningResult result = new PvtTuningResult(parameter.getName(), parameter.getInitialValue(), fitted,
-        deviationBefore, deviationAfter, isAtBound(parameter, fitted), optimizer.getResult().getConvergenceReason());
-    report(result);
-    return result;
   }
 
   /**
