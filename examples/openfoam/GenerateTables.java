@@ -19,7 +19,7 @@ class GenerateTables {
    */
   public static void main(String[] args) throws IOException {
     Path root = Path.of(args[0]);
-    var grid = new OpenFoamPropertyTable(50000, 160000, 12, 280, 325, 46);
+    var grid = new OpenFoamPropertyTable(50000, 500000, 46, 280, 325, 46);
     var air = new SystemSrkEos(300, 1);
     air.addComponent("nitrogen", 0.79);
     air.addComponent("oxygen", 0.21);

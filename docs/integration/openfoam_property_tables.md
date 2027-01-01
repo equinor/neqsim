@@ -137,8 +137,10 @@ multiphaseEuler/bubbleColumnLaminar tutorials, generates dry air and water
 tables with the current core, and runs blockMesh, checkMesh, setFields
 for the column and foamRun. The air has 79 mol% nitrogen and 21 mol%
 oxygen. Water starts at 310 K and air at 300 K. Both use SRK for an
-interface test. The 50–160 kPa absolute and 280–325 K grid includes
-hydrostatic head. The column uses sensible enthalpy for both phases.
+interface test. The 50–500 kPa absolute and 280–325 K grid includes
+hydrostatic and transient pressure changes. The initial gas fraction is
+0.05 below the 0.701 m interface and 0.95 above it, so both phase
+energies are defined throughout the starting mesh. The column uses sensible enthalpy for both phases.
 
 Each case runs ten 0.1 ms steps. Inspect `target/openfoam13` for solver
 logs, tables and fields. The check requires finite internal fields, motion,

@@ -19,6 +19,11 @@ for caseName in cavity column; do
     if [[ "$caseName" == column ]]; then
       sed -i 's/"e\.\*"/"h.*"/' system/fvSolution
       grep -F '"h.*"' system/fvSolution
+      # Both materials occupy each cell initially. This exercises two energy
+      # equations without solving temperature for an absent phase at startup.
+      sed -i '/alpha\./{s/ 1;/ 0.95;/;s/ 0;/ 0.05;/;}' system/setFieldsDict
+      grep -Eq 'alpha.air +0.05;' system/setFieldsDict
+      grep -Eq 'alpha.water +0.95;' system/setFieldsDict
       foamDictionary 0/T.water -entry internalField -set 'uniform 310'
     fi
     control() { foamDictionary system/controlDict -entry "$1" -set "$2"; }

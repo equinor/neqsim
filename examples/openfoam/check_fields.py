@@ -37,14 +37,14 @@ def check(case):
     if len(re.findall(r"^Time = ", log, re.MULTILINE)) < 10 or "rhoTabulated" not in log:
         raise ValueError("Missing time steps or tabulated equation of state")
     pressure = field(folder, "p", count)
-    if not 50000 < min(pressure) <= max(pressure) < 160000:
+    if not 50000 < min(pressure) <= max(pressure) < 500000:
         raise ValueError("Pressure outside the grid")
     for suffix in (".air", ".water") if column else ("",):
         temperature = field(folder, "T" + suffix, count)
         if not 280 < min(temperature) <= max(temperature) < 325:
             raise ValueError("Temperature outside the grid")
         velocity = field(folder, "U" + suffix, count, 3)
-        if max(velocity) == min(velocity):
+        if all(value == velocity[i % 3] for i, value in enumerate(velocity)):
             raise ValueError("No motion detected")
     if column:
         air = field(folder, "alpha.air", count)
