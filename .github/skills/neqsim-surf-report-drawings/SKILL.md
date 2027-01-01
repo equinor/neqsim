@@ -35,7 +35,8 @@ Rules: every number is bound to the dataset or a registered input; every sheet s
 
 ## Visual gate (mandatory)
 
-Flow/network schematics and arrangement sheets also pass `neqsim pfd-check` (skill `neqsim-pfd-layout-review`, agent `pfd-layout-review`).
+Use `neqsim pfd-check` on the DWG-02/03/04 SVGs and arrangement sheets (skill `neqsim-pfd-layout-review`, agent `pfd-layout-review`).
+The network SVG groups expose the drawn symbols, flow paths and arrowheads. Resolve the independent findings before issue even if the drawing package QA passes.
 
 Render and look at **every** PNG at intended size: clipped text, overlaps, illegible labels, crossing lines, wrong arrows, blank views, misleading geometry. Automated QA
 (`layout_spec.json`: bounds, overlaps, minimum text 2.2 mm) is necessary, not sufficient. Fix the sheet code or the input and re-render; never hide a finding.
