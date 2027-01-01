@@ -108,6 +108,7 @@ public class PipelineEvaporationStudy {
     double remainingFraction = 1.0;
     double completionDistance = Double.NaN;
     boolean complete = false;
+    boolean stoppedAtStepLimit = false;
 
     LocalHydrodynamics initialHydrodynamics = calculateLocalHydrodynamics(state, characteristicSize(1.0));
     profile.add(new EvaporationProfilePoint(0.0, 1.0, characteristicSize(1.0), state.getPhase(0).getTemperature(),
@@ -138,11 +139,19 @@ public class PipelineEvaporationStudy {
       double candidateStep = Math.min(stepLength, config.getPipeLength() - distance);
       StepEstimate estimate = estimateStep(state, closure, areaPerLength, candidateStep);
 
-      while ((estimate.maximumDonorFraction > config.getMaximumDonorFractionPerStep()
-          || estimate.maximumTemperatureChange > config.getMaximumTemperatureChangePerStep())
-          && candidateStep > config.getMinimumStepLength()) {
+      while (exceedsStepLimits(estimate) && candidateStep > config.getMinimumStepLength()) {
         candidateStep = Math.max(config.getMinimumStepLength(), 0.5 * candidateStep);
         estimate = estimateStep(state, closure, areaPerLength, candidateStep);
+      }
+      if (exceedsStepLimits(estimate)) {
+        addWarningOnce(warnings,
+            "Axial step limits could not be met at " + distance + " m. Rejected step length " + candidateStep
+                + " m; predicted donor fraction " + estimate.maximumDonorFraction + " (limit "
+                + config.getMaximumDonorFractionPerStep() + "), predicted temperature change "
+                + estimate.maximumTemperatureChange + " K (limit " + config.getMaximumTemperatureChangePerStep()
+                + " K). Returning the last accepted state.");
+        stoppedAtStepLimit = true;
+        break;
       }
 
       double effectiveArea = areaPerLength * candidateStep;
@@ -242,7 +251,7 @@ public class PipelineEvaporationStudy {
     if (acceptedSteps >= config.getMaximumNumberOfSteps() && !complete) {
       addWarningOnce(warnings, "The maximum number of axial steps was reached before completion.");
     }
-    if (!complete && remainingFraction > config.getCompletionFraction()) {
+    if (!complete && !stoppedAtStepLimit && remainingFraction > config.getCompletionFraction()) {
       addWarningOnce(warnings,
           gasDissolution ? "The injected gas did not reach the dissolution criterion within the pipe length."
               : "The injected liquid did not reach the evaporation criterion within the pipe length.");
@@ -455,6 +464,17 @@ public class PipelineEvaporationStudy {
       return 0.0;
     }
     return (surfaceMassFraction - bulkMassFraction) / (1.0 - surfaceMassFraction);
+  }
+
+  /**
+   * Check that an estimated axial step stays within the configured donor and thermal bounds.
+   *
+   * @param estimate predicted donor fraction and temperature change
+   * @return whether the step must be reduced or rejected
+   */
+  private boolean exceedsStepLimits(StepEstimate estimate) {
+    return !(estimate.maximumDonorFraction <= config.getMaximumDonorFractionPerStep()
+        && estimate.maximumTemperatureChange <= config.getMaximumTemperatureChangePerStep());
   }
 
   private StepEstimate estimateStep(SystemInterface state, LocalClosure closure, double areaPerLength,
