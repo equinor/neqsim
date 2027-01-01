@@ -827,6 +827,13 @@ engineering/process-safety approval.
 
 ## `runPipeline` — Pipeline heat transfer, profiles and warnings
 
+For the inlet condition objects, both solvers use the same conversions as
+`runFlash`: temperature units K, C, F and R; pressure units bara, barg, Pa, kPa,
+MPa, psi, psia and atm. The `psi` and `psia` values are absolute pressure (725.19
+psia is approximately 50 bara). Bare numbers, or value objects without a unit,
+keep the K/bara defaults. An invalid explicit unit or nonfinite value returns
+`INPUT_ERROR` before a hydraulic calculation starts.
+
 Both solvers read `heatTransferCoefficient_W_m2K` and `surfaceTemperature_C`
 (or `surfaceTemperature_K`) from the `pipe` object or from the top level.
 
