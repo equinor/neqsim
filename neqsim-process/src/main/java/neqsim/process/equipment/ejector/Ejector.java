@@ -676,6 +676,7 @@ public class Ejector extends ProcessEquipmentBaseClass
         op.getSuctionVelocity(), fixedMixingArea, op.getMixingVelocity(), diffuserArea, diffuserVelocity,
         op.getEntrainmentRatio(), nozzleLength, suctionLength, mixingLength, diffuserLength, bodyVolume, piping,
         suctionConnection, dischargeConnection);
+    getMechanicalDesign().setMotiveNozzleExitArea(op.getNozzleExitArea());
   }
 
   /**
@@ -806,7 +807,9 @@ public class Ejector extends ProcessEquipmentBaseClass
     double deltaHNozzle = Math.max(hMotiveIn - hMotiveActual, 0.0);
     double velocityNozzle = Math.sqrt(2.0 * deltaHNozzle);
     double rhoNozzle = Math.max(motiveNozzle.getDensity("kg/m3"), 1.0e-9);
-    double motiveNozzleArea = mDotMotive / (rhoNozzle * Math.max(velocityNozzle, 1.0e-6));
+    double exitFlux = rhoNozzle * Math.max(velocityNozzle, 1.0e-6);
+    double nozzleExitArea = mDotMotive / exitFlux;
+    double nozzleThroatArea = calculateThroatArea(mDotMotive, localMixingPressure, exitFlux);
 
     // Mach number at motive nozzle exit (estimate speed of sound from fluid)
     double sosMotive = estimateSpeedOfSound(motiveNozzle);
@@ -869,7 +872,7 @@ public class Ejector extends ProcessEquipmentBaseClass
     mixingMach = sosMixing > 0 ? mixingVelocity / sosMixing : 0.0;
 
     // Area ratio (key Transvac sizing parameter)
-    areaRatio = motiveNozzleArea > 0 ? mixingArea / motiveNozzleArea : 0.0;
+    areaRatio = mDotMotive > 0.0 ? mixingArea / nozzleThroatArea : 0.0;
 
     // The diffuser calculation below overwrites mixedFluid, so the critical back pressure needs its own copy.
     SystemInterface mixedStaticState = mixedFluid.clone();
@@ -909,7 +912,7 @@ public class Ejector extends ProcessEquipmentBaseClass
           dischargePressure, criticalBackPressure);
     }
 
-    double motiveNozzleDiameter = diameterFromArea(motiveNozzleArea);
+    double motiveNozzleDiameter = diameterFromArea(nozzleThroatArea);
     double suctionDiameter = diameterFromArea(suctionArea);
     double mixingDiameter = diameterFromArea(mixingArea);
     double diffuserDiameter = diameterFromArea(diffuserArea);
@@ -924,7 +927,7 @@ public class Ejector extends ProcessEquipmentBaseClass
     double localDischargeConnectionLength = dischargeConnectionLengthOverride ? dischargeConnectionLength
         : estimateDischargeConnectionLength(diffuserDiameter, localMixingPressure, dischargePressure);
 
-    double bodyVolume = cylinderVolume(motiveNozzleArea, nozzleLength) + cylinderVolume(suctionArea, suctionLength)
+    double bodyVolume = cylinderVolume(nozzleThroatArea, nozzleLength) + cylinderVolume(suctionArea, suctionLength)
         + cylinderVolume(mixingArea, mixingLength) + cylinderVolume(diffuserArea, diffuserLength);
 
     double connectedPipingVolume = cylinderVolume(suctionArea, localSuctionConnectionLength)
@@ -934,10 +937,33 @@ public class Ejector extends ProcessEquipmentBaseClass
     mixedStream.setCalculationIdentifier(id);
     setCalculationIdentifier(id);
 
-    getMechanicalDesign().updateDesign(localMixingPressure, motiveNozzleArea, velocityNozzle, suctionArea,
+    getMechanicalDesign().updateDesign(localMixingPressure, nozzleThroatArea, velocityNozzle, suctionArea,
         velocitySuction, mixingArea, mixingVelocity, diffuserArea, diffuserVelocity, getEntrainmentRatio(),
         nozzleLength, suctionLength, mixingLength, diffuserLength, bodyVolume, connectedPipingVolume,
         localSuctionConnectionLength, localDischargeConnectionLength);
+    getMechanicalDesign().setMotiveNozzleExitArea(nozzleExitArea);
+  }
+
+  /**
+   * Calculates the nozzle throat area for the motive flow. The mass flux is highest at the throat, which is upstream of
+   * the exit when the flow chokes.
+   *
+   * @param motiveFlow motive flow in kg/s
+   * @param exitPressure pressure at the nozzle exit in bara
+   * @param exitFlux mass flux at the nozzle exit in kg/m2s
+   * @return throat area in m2, or NaN with a logged warning if the calculation fails
+   */
+  private double calculateThroatArea(double motiveFlow, double exitPressure, double exitFlux) {
+    if (motiveFlow <= 0.0) {
+      return 0.0;
+    }
+    try {
+      return newFixedSolver().throatArea(motiveStream.getThermoSystem(), motiveFlow, exitPressure, exitFlux);
+    } catch (RuntimeException e) {
+      logger.warn("Nozzle throat area calculation failed for ejector '{}'. The throat area and the area ratio are not "
+          + "available: {}", getName(), e.getMessage());
+      return Double.NaN;
+    }
   }
 
   /**
