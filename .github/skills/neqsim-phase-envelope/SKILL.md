@@ -1,7 +1,7 @@
 ---
 name: neqsim-phase-envelope
 description: "Generate, plot, interpret, validate, and troubleshoot NeqSim PT phase envelopes. USE WHEN: calculating phase envelopes, dew and bubble curves, cricondenbar, cricondentherm, critical points, retrograde regions, envelope segments, or fixing Michelsen continuation and singular-Jacobian failures caused by zero or trace components."
-last_verified: "2026-12-31"
+last_verified: "2027-01-01"
 ---
 
 # NeqSim PT Phase Envelopes
@@ -253,7 +253,10 @@ point. For a hydrocarbon dew point, clone the fluid and
 `removeComponent("water")` first.
 
 Versions after 3.32.0 check the answer for water-free, nonreactive mixtures and return the upper
-(warm) dew branch from any start temperature, or throw when no dew point exists. With 3.32.0,
+(warm) dew branch from any start temperature, or throw when no dew point exists. `NoDewPointException`
+means that the temperature is above the cricondentherm, or the pressure above the cricondenbar. Report
+that, and do not retry with another start value. `getLimitTemperature()` and `getLimitPressure()` give
+the limit. A plain `IsNaNException` is another failure, and its message gives what is known. With 3.32.0,
 seed the flash at the cricondentherm temperature so it descends onto the upper branch rather than
 a low-temperature root:
 

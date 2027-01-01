@@ -1,7 +1,7 @@
 ---
 name: neqsim-api-patterns
 description: "NeqSim Java/Python API patterns for fluids, flashes, process equipment and units. USE WHEN: selecting EOS/mixing-rule selection and property retrieval, including viscosity, thermal conductivity, binary/effective diffusion, gas-oil-water interfacial tension and black-oil PVT table conversion. Follow linked references for exact model selection, initialization and tested examples."
-last_verified: "2026-12-31"
+last_verified: "2027-01-01"
 ---
 
 # NeqSim API Patterns
@@ -392,6 +392,11 @@ ops.calcPTphaseEnvelope();              // Phase envelope
 > also throws from about 5 % below the pseudo-critical temperature, depending on the start
 > pressure (98 % CO2 with 2 % N2 at 22 °C fails from 1 to 300 bara). With that release, use
 > `calcPTphaseEnvelope()` or a scan of TP flashes.
+>
+> **No dew point and no convergence are different failures.** After 3.32.0, the dew point calls throw
+> `NoDewPointException` (a subclass of `IsNaNException`) above the cricondentherm or cricondenbar. Do
+> not retry with another start value. Older versions give "Could not find solution" for both cases;
+> compare with `calcEnvelopeExtrema()` or an envelope there.
 >
 > **Pure components are different.** `bubblePointPressureFlash()` and
 > `dewPointPressureFlash()` return a vapor pressure only for two separate density roots

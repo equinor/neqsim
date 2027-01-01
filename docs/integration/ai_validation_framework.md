@@ -268,6 +268,7 @@ try {
 - `InvalidInputException` - Lists valid options
 - `TooManyIterationsException` - Suggests convergence fixes
 - `IsNaNException` - Identifies the problematic parameter
+- `NoDewPointException` - Gives the cricondentherm or cricondenbar above which no dew point exists
 - `InvalidOutputException` - Describes expected output type
 - `NotInitializedException` - Lists required initialization steps
 

@@ -107,6 +107,7 @@ import neqsim.thermo.system.SystemUMRPRUMCEos;
 import neqsim.thermo.util.mercury.MercuryPhaseEquilibrium;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.exception.IsNaNException;
+import neqsim.util.exception.NoDewPointException;
 
 /**
  * Verifies that every code example shown in the engineering utilities documentation actually compiles and runs without
@@ -2600,6 +2601,23 @@ public class DocExamplesCompilationTest {
     double cascadeCop = co2.getRefrigerationDuty() / (co2.getCompressorPower() + highStage.getCompressorPower());
     assertEquals(co2.getCondenserDuty(), highStage.getRefrigerationDuty(), 1.0e-6);
     assertEquals(1.51, cascadeCop, 0.05);
+  }
+
+  /** Runs the example for a missing dew point in the flash calculations guide. */
+  @Test
+  void testFlashCalculationsGuideNoDewPointExample() throws IsNaNException {
+    SystemInterface gas = new SystemSrkEos(255.0, 10.0);
+    gas.addComponent("methane", 0.90);
+    gas.addComponent("ethane", 0.06);
+    gas.addComponent("propane", 0.04);
+    gas.setMixingRule("classic");
+    double cricondentherm = Double.NaN;
+    try {
+      new ThermodynamicOperations(gas).dewPointPressureFlash();
+    } catch (NoDewPointException noDewPoint) {
+      cricondentherm = noDewPoint.getLimitTemperature(); // 235.69 K
+    }
+    assertEquals(235.69, cricondentherm, 0.005);
   }
 
   /**
