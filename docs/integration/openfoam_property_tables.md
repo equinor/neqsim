@@ -136,14 +136,16 @@ The script copies the Foundation 13 fluid/cavity and
 multiphaseEuler/bubbleColumnLaminar tutorials, generates dry air and water
 tables with the current core, and runs blockMesh, checkMesh, setFields
 for the column and foamRun. The air has 79 mol% nitrogen and 21 mol%
-oxygen. Water starts at 310 K and air at 300 K. Both use SRK for an
+oxygen. The moving lid is held at 305 K to exercise heat transport from
+the first step. Water starts at 310 K and air at 300 K. Both use SRK for an
 interface test. The 50–500 kPa absolute and 280–325 K grid includes
 hydrostatic and transient pressure changes. The initial gas fraction is
 0.05 below the 0.701 m interface and 0.95 above it, so both phase
 energies are defined throughout the starting mesh. The column uses sensible enthalpy for both phases.
 
 Each case runs ten 0.1 ms steps. Inspect `target/openfoam13` for solver
-logs, tables and fields. The check requires finite internal fields, motion,
+logs, tables and fields. The check rejects linear solves hitting 1,000
+iterations and requires finite internal fields, cavity heating, motion,
 in-range pressure and temperature, and bounded phase fractions summing to
 one within 1e-6. This short test covers solver integration. It cannot
 establish flow convergence, model accuracy or steady holdup.

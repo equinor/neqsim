@@ -34,8 +34,12 @@ def check(case):
     count = 1875 if column else 400
     folder = case / "0.001"
     log = (case / "log.foamRun").read_text()
-    if len(re.findall(r"^Time = ", log, re.MULTILINE)) < 10 or "rhoTabulated" not in log:
+    if len(re.findall(r"^Time = ", log, re.MULTILINE)) < 10 or log.count(
+        "rhoTabulated"
+    ) < (2 if column else 1):
         raise ValueError("Missing time steps or tabulated equation of state")
+    if re.search(r"No Iterations 1000\b", log):
+        raise ValueError("A linear solve hit its iteration limit")
     pressure = field(folder, "p", count)
     if not 50000 < min(pressure) <= max(pressure) < 500000:
         raise ValueError("Pressure outside the grid")
@@ -43,6 +47,8 @@ def check(case):
         temperature = field(folder, "T" + suffix, count)
         if not 280 < min(temperature) <= max(temperature) < 325:
             raise ValueError("Temperature outside the grid")
+        if not column and max(temperature) <= 300.0001:
+            raise ValueError("No measurable heating from the moving wall")
         velocity = field(folder, "U" + suffix, count, 3)
         if all(value == velocity[i % 3] for i, value in enumerate(velocity)):
             raise ValueError("No motion detected")

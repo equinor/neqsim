@@ -14,7 +14,7 @@ java -cp "neqsim-process/target/classes:$(cat "$out/classpath")" examples/openfo
 for caseName in cavity column; do
   (
     cd "$out/$caseName"
-    # Leave the tutorial geometry, boundary types and interphase models in place.
+    # Leave the tutorial geometry and interphase models in place.
     # Use the enthalpy equation and a water temperature inside the sampled window.
     if [[ "$caseName" == column ]]; then
       sed -i 's/"e\.\*"/"h.*"/' system/fvSolution
@@ -25,6 +25,10 @@ for caseName in cavity column; do
       grep -Eq 'alpha.air +0.05;' system/setFieldsDict
       grep -Eq 'alpha.water +0.95;' system/setFieldsDict
       foamDictionary 0/T.water -entry internalField -set 'uniform 310'
+    else
+      # A warm lid gives the first enthalpy solve a finite thermal driving force.
+      sed -i '/movingWall/,/}/s/zeroGradient;/fixedValue; value uniform 305;/' 0/T
+      grep -F 'value uniform 305;' 0/T
     fi
     control() { foamDictionary system/controlDict -entry "$1" -set "$2"; }
     control writeFormat ascii
