@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import neqsim.thermo.mixingrule.EosMixingRulesInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
@@ -58,6 +59,43 @@ class TPFlashTest {
     testSystem.addComponent("water", 10.0);
     testSystem.setMixingRule("classic");
     testSystem.setMultiPhaseCheck(true);
+  }
+
+  /**
+   * Retain the former legacy solver's medium-gas fixture at the supported TP-flash API. Check equilibrium, material
+   * balance and deterministic repetition rather than comparing the incompatible low-level Newton variables.
+   */
+  @Test
+  void mediumGasPublicTpFlashIsClosedAndRepeatable() {
+    SystemInterface fluid = new SystemSrkEos(298.15, 50.0);
+    fluid.addComponent("nitrogen", 1.0);
+    fluid.addComponent("CO2", 2.0);
+    fluid.addComponent("methane", 80.0);
+    fluid.addComponent("ethane", 6.0);
+    fluid.addComponent("propane", 3.0);
+    fluid.addComponent("i-butane", 1.5);
+    fluid.addComponent("n-butane", 2.0);
+    fluid.addComponent("i-pentane", 1.0);
+    fluid.addComponent("n-pentane", 0.8);
+    fluid.addComponent("n-hexane", 0.5);
+    fluid.setMixingRule("classic");
+
+    ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
+    operations.TPflash();
+    fluid.initProperties();
+    assertClosedEquilibrium(fluid, "medium gas");
+    double[] phaseFractions = new double[fluid.getNumberOfPhases()];
+    for (int phase = 0; phase < phaseFractions.length; phase++) {
+      phaseFractions[phase] = fluid.getBeta(phase);
+    }
+
+    operations.TPflash();
+    fluid.initProperties();
+    assertClosedEquilibrium(fluid, "repeated medium gas");
+    assertEquals(phaseFractions.length, fluid.getNumberOfPhases());
+    for (int phase = 0; phase < phaseFractions.length; phase++) {
+      assertEquals(phaseFractions[phase], fluid.getBeta(phase), 1.0e-10);
+    }
   }
 
   @Test
