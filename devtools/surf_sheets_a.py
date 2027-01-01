@@ -135,7 +135,7 @@ def _kp_marks(sh, ds, pm):
                 p0, p1 = g["points"][i], g["points"][i + 1]
                 x, y = pm.pt(p0[0] + t * (p1[0] - p0[0]), p0[1] + t * (p1[1] - p0[1]))
                 sh.add(K.line(x, y - 1.6, x, y + 1.6, sw=0.4))
-                sh.text(x, y - 3.6, "KP %d" % km, 2.3, "middle", fill=GREY)
+                D.place_clear(sh, x, y - 3.6, "KP %d" % km, 2.3, "middle", tries=0, skip=True, fill=GREY)
                 break
     return True
 
@@ -258,12 +258,14 @@ def field_plan(sh, ds, rs, ctx):
             dy = {"host": -9.0, "plem": -5.4, "injection_source": 9.0, "plet": 12.6}[
                 n["kind"]
             ]
-            sh.text(
+            D.place_clear(
+                sh,
                 x + (-5.0 if n["kind"] in ("host", "injection_source") else 4.0),
                 y + dy,
                 "%s (%s)" % (n["tag"], n["id"]),
                 2.5,
                 "start",
+                step=(0.0, -3.4 if dy < 0 else 3.4),
                 bold=True,
             )
             sh.items.append(
@@ -654,18 +656,73 @@ def draw_graph(sh, ds, rs, ctx, domain, y_rng, overlay, case=None, x_rng=(30.0, 
                     size=2.4,
                     anchor="middle",
                 )
+    need = 21.0 if overlay else 17.0
     for n, (x, y) in pos.items():
         k = nodes[n]["kind"]
         D.symbol(sh, k, x, y, 2.6)
-        sh.text(x, y - 5.2, "%s" % nodes[n]["tag"], 2.5, "middle", bold=True)
-        sh.text(
-            x, y + (6.6 if k != "injection_well" else 8.2), n, 2.3, "middle", fill=GREY
-        )
+        # A crowded column (many wells or manifolds at one level) has no room for three stacked labels per node:
+        # print tag and identifier on one line above the symbol and keep only the pressure below it.
+        below = [oy - y for m, (ox, oy) in pos.items() if m != n and abs(ox - x) < 0.1 and oy > y]
+        compact = False
+        if below and min(below) < need:
+            # The stacked labels of this node reach down to y + low; the tag of the next node spans gap - 7.2 to gap - 4.6.
+            # Evenly interleaved labels are left as they are; only a real collision switches to the compact form.
+            gap = min(below)
+            offsets = [6.6 if k != "injection_well" else 8.2]
+            if overlay and n in res["nodes"]:
+                offsets.append(9.4 if k != "injection_well" else 11.0)
+            compact = any(off - 2.0 < gap - 4.5 and gap - 7.3 < off + 0.7 for off in offsets)
+        # A column of many wells leaves less than a label height between the symbols. A node at the open end of the
+        # graph (nothing drawn on its outer side) then carries its labels beside the symbol instead of above and below.
+        others = [abs(oy - y) for m, (ox, oy) in pos.items() if m != n and abs(ox - x) < 0.1]
+        has_in = any(r["to"] == n for r in lines)
+        has_out = any(r["from"] == n for r in lines)
+        side = None
+        if others and min(others) < 13.0 and has_in != has_out:
+            at_left = x <= min(px for px, _ in pos.values()) + 0.1
+            at_right = x >= max(px for px, _ in pos.values()) - 0.1
+            side = -1.0 if at_left else (1.0 if at_right else None)
+        if side:
+            anchor = "end" if side < 0 else "start"
+            has_p = overlay and n in res["nodes"]
+            room = (x - 4.2 - 11.2) if side < 0 else (408.8 - (x + 4.2))
+            D.fit(
+                sh,
+                x + side * 4.2,
+                y - (0.6 if has_p else -0.9),
+                "%s (%s)" % (nodes[n]["tag"], n),
+                room,
+                2.5,
+                anchor,
+                bold=True,
+            )
+            if has_p:
+                sh.bound_text(
+                    rs,
+                    x + side * 4.2,
+                    y + 2.5,
+                    "ds:results.%s.%s.%s.nodes.%s.pressure_bara" % (ref, case, rec_key, n),
+                    ".1f",
+                    suffix=" bara",
+                    size=2.4,
+                    anchor=anchor,
+                )
+            sh.items.append({"type": "asset", "id": n, "kind": k, "tag": nodes[n]["tag"]})
+            continue
+        if compact:
+            sh.text(x, y - 5.2, "%s (%s)" % (nodes[n]["tag"], n), 2.5, "middle", bold=True)
+        else:
+            sh.text(x, y - 5.2, "%s" % nodes[n]["tag"], 2.5, "middle", bold=True)
+            sh.text(
+                x, y + (6.6 if k != "injection_well" else 8.2), n, 2.3, "middle", fill=GREY
+            )
         if overlay and n in res["nodes"]:
             sh.bound_text(
                 rs,
                 x,
-                y + (9.4 if k != "injection_well" else 11.0),
+                y + (6.6 if k != "injection_well" else 8.2)
+                if compact
+                else y + (9.4 if k != "injection_well" else 11.0),
                 "ds:results.%s.%s.%s.nodes.%s.pressure_bara" % (ref, case, rec_key, n),
                 ".1f",
                 suffix=" bara",
@@ -778,17 +835,28 @@ def process_sheet(sh, ds, rs, ctx, domain):
             ]
         rows.append(row)
     widths = [24.0, 22.0] + [22.0, 22.0] * len(ds["cases"])
-    D.table(
+    # The table may use the sheet down to the status banner: 18 rows at the normal height, 21 at a reduced one.
+    row_h = 4.0 if len(rows) <= 18 else 3.4
+    shown = rows[:21]
+    bottom = D.table(
         sh,
         22.0,
         140.0,
         widths,
         header,
-        rows[:9],
+        shown,
         size=2.3,
-        row_h=4.0,
+        row_h=row_h,
         title="Operating conditions at the modelled nodes: p in bara, T in degC (solved values, all cases)",
     )
+    if len(shown) < len(rows):
+        sh.text(
+            22.0,
+            bottom + 3.4,
+            "%d further nodes are not listed on this sheet; see the results tables of the report." % (len(rows) - len(shown)),
+            2.4,
+            fill=GREY,
+        )
     omitted = [
         "Production/injection chokes and tree valves (master, wing, swab): not modelled",
         "Isolation valves, ESD and depressurisation valves: not modelled",

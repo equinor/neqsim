@@ -1579,3 +1579,102 @@ def test_report_chapter_four_prints_the_pressures_of_the_plan():
     column = header.index("Reservoir p used, by case (bara)")
     p1 = next(row for row in rows if row[0] == "P1")
     assert p1[column] == ", ".join("%s %g" % item for item in used.items())
+
+
+def _three_riser_dataset(n_lines=0):
+    """Minimal dataset with two production risers and one injection riser (all values synthetic)."""
+    nodes, lines, geometry, edges = [], [], {}, {"production": {}, "injection": {}}
+    for i, service in enumerate(("production", "production", "injection")):
+        base, top = "B%d" % i, "H%d" % i
+        nodes += [
+            {"id": base, "tag": "PLEM-%d" % i, "kind": "plem" if service == "production" else "plet", "service": service},
+            {"id": top, "tag": "HOST-%d" % i, "kind": "host" if service == "production" else "junction", "service": service},
+        ]
+        start, end = (base, top) if service == "production" else (top, base)
+        rid = "RI-%d" % i
+        lines.append(
+            {
+                "id": rid,
+                "tag": "RI-10%d" % i,
+                "kind": "riser",
+                "service": service,
+                "construction": "flexible" if service == "production" else "rigid",
+                "from": start,
+                "to": end,
+                "installed_length_m": 588.0,
+                "route_length_m": 588.0,
+                "id_mm": 304.8,
+                "od_mm": 450.0,
+                "wall_mm": None,
+                "insulation": "none (explicit U-value)",
+                "design_pressure_bara": 345.0,
+                "design_temperature_c": 120.0,
+            }
+        )
+        points = [[420.0, 0.0, -350.0], [290.0, 0.0, -260.0], [60.0, 0.0, -25.0], [0.0, 0.0, 25.0]]
+        geometry[rid] = {"points": points if service == "production" else points[::-1]}
+        edges[service][rid] = {
+            "inlet_pressure_bara": 49.4,
+            "outlet_pressure_bara": 40.0,
+            "outlet_temperature_c": 69.3,
+            "flow_kg_s": 78.0,
+        }
+    for j in range(n_lines):
+        lines.append(dict(lines[0], id="FL-%02d" % j, tag="FL-2%02d" % j, kind="flowline", wall_mm=14.3, od_mm=273.1))
+    return {
+        "reference_concept": "A",
+        "registers": {
+            "A": {
+                "equipment": nodes,
+                "lines": lines,
+                "mto": {
+                    "equipment_counts": {"host": 1, "plem": 2, "plet": 1},
+                    "structure_count": 4,
+                    "total_steel_kg": 5.0e6,
+                    "total_insulation_m3": 1500.0,
+                    "umbilical_length_m": 15200.0,
+                },
+            }
+        },
+        "geometry": {"A": geometry},
+        "cases": [{"id": "BASE", "role": "design"}],
+        "results": {"A": {"BASE": {s: {"edges": e} for s, e in edges.items()}}},
+        "structures": [],
+        "umbilical": {"spec": {}},
+        "drawings_plan": [{"code": "DWG-%02d" % i, "title": "Sheet %d" % i} for i in range(1, 16)],
+        "reconciliation_summary": {"n": 30, "n_pass": 30},
+    }
+
+
+def test_three_risers_and_a_long_line_register_stay_on_the_sheet():
+    """A field with two production risers and an injection riser drew the third riser off the sheet."""
+    import fa_draw
+    import surf_sheets_b as sheets
+
+    ds = _three_riser_dataset(n_lines=22)
+    riser = fa_draw.Sheet("DWG-07", 7, 15, "Risers", {"document_number": "S"}, "", "", min_text=2.2)
+    sheets.riser_sheet(riser, ds, None, {})
+    qa = riser.qa()
+    assert qa["status"] == "PASS", qa
+    drawn = {item["id"] for item in riser.items if item["type"] == "line"}
+    assert drawn == {"RI-0", "RI-1", "RI-2"}
+
+    quantities = fa_draw.Sheet("DWG-15", 15, 15, "Quantities", {"document_number": "S"}, "", "", min_text=2.2)
+    sheets.quantities_sheet(quantities, ds, None, {})
+    qa = quantities.qa()
+    assert qa["status"] == "PASS", qa
+
+
+def test_labels_avoid_text_already_on_the_sheet_and_lists_stay_readable():
+    import fa_draw
+    import surf_draw
+
+    sheet = fa_draw.Sheet("DWG-01", 1, 15, "Plan", {"document_number": "S"}, "", "", min_text=2.2)
+    sheet.text(100.0, 100.0, "PLEM-101 (PLEM-N)", 2.5, bold=True)
+    surf_draw.place_clear(sheet, 100.0, 100.0, "PLEM-102 (PLEM-S)", 2.5, bold=True)
+    assert surf_draw.place_clear(sheet, 100.0, 100.0, "KP 2", 2.3, tries=0, skip=True) is None
+    ids = ["LINE-%02d" % i for i in range(40)]
+    surf_draw.fit_list(sheet, 25.0, 150.0, "Assets: ", ids, 124.0, 2.3)
+    assert sheet.qa()["status"] == "PASS", sheet.qa()
+    text = [a for a in sheet.annotations if a["type"] == "text"][-1]
+    assert text["size"] >= 2.2 and "more)" in text["text"]

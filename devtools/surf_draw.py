@@ -18,6 +18,41 @@ def fit(sh, x, y, text, max_w, size=2.6, anchor="start", bold=False, fill=INK, *
     return sh.text(x, y, s, sz, anchor, bold=bold, fill=fill, **kw)
 
 
+def fit_list(sh, x, y, prefix, ids, max_w, size=2.3, **kw):
+    """List of identifiers kept at a readable size: the leading entries that fit ``max_w`` mm, then the number left out."""
+    import psr_diagrams
+
+    shown = list(ids)
+    text = prefix + ", ".join(shown)
+    while len(shown) > 1 and psr_diagrams.text_w(text, size, False) > max_w:
+        shown.pop()
+        text = "%s%s ... (+%d more)" % (prefix, ", ".join(shown), len(ids) - len(shown))
+    return fit(sh, x, y, text, max_w, size, **kw)
+
+
+def place_clear(sh, x, y, text, size, anchor="start", step=(0.0, -3.4), tries=6, skip=False, **kw):
+    """Place a label, moved in ``step`` increments until it is clear of the text already on the sheet.
+
+    Nodes that share a position at the sheet scale (two riser bases, a host beside KP ticks) otherwise print on top of
+    each other. With ``skip`` the label is left out when no clear position is found; the return value is then ``None``.
+    """
+    import psr_diagrams
+
+    s = K.ascii_text(text)
+    w = psr_diagrams.text_w(s, size, kw.get("bold", False))
+    h = size * 0.9
+    placed = [a["bbox"] for a in sh.annotations if a["type"] == "text" and not a.get("overlap_ok")]
+    for i in range(tries + 1):
+        px, py = x + i * step[0], y + i * step[1]
+        x0 = px if anchor == "start" else (px - w if anchor == "end" else px - w / 2.0)
+        box = (x0, py - h * 0.85, x0 + w, py + h * 0.25)
+        if not any(box[0] < b[2] and b[0] < box[2] and box[1] < b[3] and b[1] < box[3] for b in placed):
+            return sh.text(px, py, text, size, anchor, **kw)
+    if skip:
+        return None
+    return sh.text(x, y, text, size, anchor, **kw)
+
+
 class PlanMap:
     """Equal-scale world (x, y in m) to sheet (mm) mapping that fits a bounding box into a sheet rectangle; north is up."""
 
@@ -176,14 +211,16 @@ def scale_bar(sh, x, y, pm, length_m, label=None):
     w = length_m * pm.s
     sh.add(K.rect(x, y, w, 1.4, fill=INK, sw=0.2))
     sh.add(K.rect(x + w / 2.0, y, w / 2.0, 1.4, fill="#fff", sw=0.2))
-    sh.text(x, y - 1.2, "0", 2.4)
+    # A short bar (small plan scale) has no room for both labels above it: put them at its ends instead.
+    short = w < 10.0
+    sh.text(x - 0.8 if short else x, y + 1.3 if short else y - 1.2, "0", 2.4, "end" if short else "start")
     sh.text(
-        x + w,
-        y - 1.2,
+        x + w + 0.8 if short else x + w,
+        y + 1.3 if short else y - 1.2,
         label
         or ("%g m" % length_m if length_m < 1000 else "%g km" % (length_m / 1000.0)),
         2.4,
-        "middle",
+        "start" if short else "middle",
     )
     sh.raw_box((x, y, x + w, y + 1.4), "scalebar")
 
