@@ -9,6 +9,7 @@ import java.io.InputStream;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Scanner;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -60,6 +61,118 @@ class SteadyStateIntakeTest {
     assertTrue(result.getErrors().toString().contains(message), result::toString);
   }
 
+  /**
+   * Checks the fixture after a run. The flow floor separates empty phase placeholders from the synthetic product rates.
+   * The relative tolerance is the same as the independent product sum.
+   *
+   * @param prepared original intake result
+   * @return verified snapshot
+   */
+  private static SimulationResult verified(SimulationResult prepared) {
+    SimulationResult result = SteadyStateIntake.verifyMaterialBalance(prepared, 1e-8, 1e-6);
+    assertTrue(result.isSuccess(), result::toString);
+    assertSame(prepared.getProcessSystem(), result.getProcessSystem());
+    assertFalse(prepared.getMetadata().has("engineeringMaterialBalance"));
+    return result;
+  }
+
+  /** Preparation cannot certify a material balance. Verification never runs the model itself. */
+  @Test
+  void requiresCompletedRunAndValidStudyLimits() {
+    SimulationResult result = SteadyStateIntake.prepare(fixture("recycle"));
+    blocked(SteadyStateIntake.verifyMaterialBalance(result, 0, 1e-6), "completed, converged");
+    assertFalse(result.getProcessSystem().getRunStatus().isCompleted());
+    for (double bad : new double[] {-1, Double.NaN, Double.POSITIVE_INFINITY}) {
+      blocked(SteadyStateIntake.verifyMaterialBalance(result, bad, 1e-6), "flow floor");
+      blocked(SteadyStateIntake.verifyMaterialBalance(result, 0, bad), "mass tolerance");
+    }
+    blocked(SteadyStateIntake.verifyMaterialBalance(result, 0, 1), "mass tolerance");
+    blocked(SteadyStateIntake.verifyMaterialBalance(null, 0, 1e-6), "successful steady intake");
+  }
+
+  /** A lone feed may run as a stream calculation but supplies no material train. */
+  @Test
+  void cannotUseAnIsolatedFeedAsItsOwnProduct() {
+    JsonObject model = fixture("three-phase");
+    model.getAsJsonArray("process").remove(1);
+    SimulationResult result = SteadyStateIntake.prepare(model);
+    assertTrue(result.isSuccess(), result::toString);
+    result.getProcessSystem().run();
+    blocked(SteadyStateIntake.verifyMaterialBalance(result, 1e-8, 1e-6), "feed: fresh feed has no consumer");
+  }
+
+  /** Two feeds entering one mixer share a single boundary. The active flow limit is strict. */
+  @Test
+  void countsBothFeedsOnceAndRejectsStaleStatus() {
+    JsonObject model = fixture("three-phase");
+    JsonArray units = model.getAsJsonArray("process");
+    JsonObject other = units.get(0).getAsJsonObject().deepCopy();
+    other.addProperty("name", "second");
+    units.add(other);
+    units.add(JsonParser.parseString("""
+        {"name":"mix","type":"Mixer","inlets":["feed","second"]}
+        """));
+    units.get(1).getAsJsonObject().addProperty("inlet", "mix.outlet");
+    SimulationResult result = SteadyStateIntake.prepare(model);
+    ProcessSystem process = result.getProcessSystem();
+    process.run();
+    JsonArray trains = verified(result).getMetadata().getAsJsonObject("engineeringMaterialBalance")
+        .getAsJsonArray("trains");
+    assertEquals(1, trains.size());
+    JsonObject feeds = trains.get(0).getAsJsonObject().getAsJsonObject("feedsKgPerHour");
+    assertEquals(Set.of("feed", "second"), feeds.keySet());
+    blocked(SteadyStateIntake.verifyMaterialBalance(result, feeds.get("feed").getAsDouble(), 1e-6),
+        "feed: connected flow");
+    process.getRunStatus().recordFailure("mix", "Mixer", "synthetic failure");
+    blocked(SteadyStateIntake.verifyMaterialBalance(result, 1e-8, 1e-6), "completed, converged");
+  }
+
+  /** A converged dry train can leave an unused phase empty but cannot supply a water cooler. */
+  @Test
+  void distinguishesAbsentWaterFromActiveWaterRoute() {
+    JsonObject model = fixture("three-phase");
+    JsonObject components = model.getAsJsonObject("fluid").getAsJsonObject("components");
+    components.remove("water");
+    components.addProperty("methane", 0.8);
+    SimulationResult dry = SteadyStateIntake.prepare(model);
+    dry.getProcessSystem().run();
+    verified(dry);
+    model.getAsJsonArray("process").add(JsonParser.parseString("""
+        {"name":"waterLine","type":"Cooler","inlet":"V101.waterOut","properties":{"outTemperature":290}}
+        """));
+    SimulationResult connected = SteadyStateIntake.prepare(model);
+    connected.getProcessSystem().run();
+    assertTrue(connected.getProcessSystem().getRunStatus().isConverged());
+    blocked(SteadyStateIntake.verifyMaterialBalance(connected, 1e-8, 1e-6), "V101.waterOut: connected flow");
+  }
+
+  /** Equal and opposite product errors cannot cancel across independent material boundaries. */
+  @Test
+  void checksIndependentTrainsAndPreservesPreviousSnapshot() {
+    JsonObject model = fixture("three-phase");
+    JsonArray units = model.getAsJsonArray("process");
+    JsonObject other = units.get(0).getAsJsonObject().deepCopy();
+    other.addProperty("name", "second");
+    units.add(other);
+    units.add(JsonParser.parseString("""
+        {"name":"V102","type":"ThreePhaseSeparator","inlet":"second"}
+        """));
+    SimulationResult result = SteadyStateIntake.prepare(model);
+    ProcessSystem process = result.getProcessSystem();
+    process.run();
+    SimulationResult snapshot = verified(result);
+    JsonArray trains = snapshot.getMetadata().getAsJsonObject("engineeringMaterialBalance").getAsJsonArray("trains");
+    assertEquals(2, trains.size());
+    ThreePhaseSeparator first = (ThreePhaseSeparator) process.getUnit("V101");
+    ThreePhaseSeparator second = (ThreePhaseSeparator) process.getUnit("V102");
+    double rate = first.getGasOutStream().getFlowRate("kg/hr");
+    first.getGasOutStream().setFlowRate(rate + 10, "kg/hr");
+    second.getGasOutStream().setFlowRate(rate - 10, "kg/hr");
+    blocked(SteadyStateIntake.verifyMaterialBalance(result, 1e-8, 1e-6), "external mass residual");
+    assertEquals(rate, snapshot.getMetadata().getAsJsonObject("engineeringMaterialBalance").getAsJsonArray("trains")
+        .get(0).getAsJsonObject().getAsJsonObject("productsKgPerHour").get("V101.gasOut").getAsDouble(), 1e-9);
+  }
+
   /** The automatic run flag on a producer model must not start a simulation during intake. */
   @Test
   void buildsBeforeRunningAndClosesRecycle() {
@@ -99,6 +212,20 @@ class SteadyStateIntakeTest {
               + ((Separator) process.getUnit("LP")).getLiquidOutStream().getFlowRate("kg/hr");
         }
         assertEquals(feed, products, feed * 1e-6, example + " at " + feed + " kg/hr");
+        JsonObject balance = verified(result).getMetadata().getAsJsonObject("engineeringMaterialBalance");
+        assertEquals(1, balance.getAsJsonArray("trains").size());
+        JsonObject train = balance.getAsJsonArray("trains").get(0).getAsJsonObject();
+        JsonObject inputs = train.getAsJsonObject("feedsKgPerHour");
+        assertEquals(1, inputs.size());
+        assertEquals(feed, inputs.get("feed").getAsDouble(), 1e-8);
+        JsonObject outputs = train.getAsJsonObject("productsKgPerHour");
+        if ("three-phase".equals(example)) {
+          assertEquals(Set.of("V101.gasOut", "V101.oilOut", "V101.waterOut"), outputs.keySet());
+        } else {
+          assertEquals(Set.of("HP.gasOut", "LP.liquidOut"), outputs.keySet());
+        }
+        assertEquals(feed - products, train.get("residualKgPerHour").getAsDouble(), 1e-8);
+        assertTrue(train.get("relativeError").getAsDouble() <= 1e-6);
       }
     }
   }
@@ -122,6 +249,11 @@ class SteadyStateIntakeTest {
     assertSame(vessel.getGasOutStream(), process.getUnit("gasOut").getInletStreams().get(0));
     assertSame(vessel.getOilOutStream(), process.getUnit("oilOut").getInletStreams().get(0));
     assertSame(vessel.getWaterOutStream(), process.getUnit("waterOut").getInletStreams().get(0));
+    process.run();
+    JsonObject balance = verified(result).getMetadata().getAsJsonObject("engineeringMaterialBalance");
+    JsonObject train = balance.getAsJsonArray("trains").get(0).getAsJsonObject();
+    assertEquals(Set.of("gasOut.outlet", "oilOut.outlet", "waterOut.outlet"),
+        train.getAsJsonObject("productsKgPerHour").keySet());
     for (String bad : new String[] {"V101", "V101.liquidOut", "V101.typo", "V101.gasOut"}) {
       units.get(3).getAsJsonObject().addProperty("inlet", bad);
       blocked(SteadyStateIntake.prepare(model), bad);
@@ -439,6 +571,8 @@ class SteadyStateIntakeTest {
     assertEquals(reason, evidence.getAsJsonObject("omissions").get(indicator.getNodeId()).getAsString());
     assertEquals(2, evidence.getAsJsonObject("bindings").size());
     assertEquals(sheet.toJsonObject(), evidence.get("sheet"));
+    result.getProcessSystem().run();
+    assertEquals(evidence, verified(result).getMetadata().get("engineeringIntake"));
     graph.addEdge(new EngineeringEdge("mismatch", vessel.getNodeId(), valve.getNodeId(),
         EngineeringEdge.Kind.CONNECTS_TO, "MATERIAL:gasOut:inlet"));
     blocked(SteadyStateIntake.prepare(model, sheet, graph, exclusions), "mismatch");

@@ -1,7 +1,7 @@
 ---
 name: neqsim-engineering-design-package
 description: "Guides agents through NeqSim EngineeringProject, EngineeringDesignLoop, PidDesignSynthesizer, DexpiEngineeringExporter, EngineeringDeliverableCompiler, and EngineeringApprovalLedger. USE WHEN: building a governed engineering design basis, producing equipment datasheets and weight registers, iterating equipment design modules over cases, synthesizing and checking P&IDs, exporting DEXPI or CFIHOS handovers, validating package numerics, assessing change impact, or recording review decisions."
-last_verified: "2026-12-31"
+last_verified: "2027-01-01"
 ---
 
 # Engineering Design Package
@@ -20,7 +20,10 @@ Run stages in this order:
    separator outlets, tear streams and registered omission reasons. On failure report the diagnostics without
    running a partial model. On success run the returned process separately and check closure and convergence.
    Trace each return downstream to a free product port. A tear or an outlet on a different train cannot
-   discharge fresh feed. Verify actual product flows after solving because a phase may be absent.
+   discharge fresh feed. After running the unchanged process, call
+   `SteadyStateIntake.verifyMaterialBalance(prepared, minimumActiveKgPerHour, relativeTolerance)`.
+   Require success before using the per-train rates and residuals in `engineeringMaterialBalance`.
+   Specify a study flow floor above empty phase placeholders. Review component and energy balances separately.
    Treat the tear pressure as an initial guess. Supply an independent absolute pressure setting in each
    return loop. Check active mixer inlet pressures, valve drops and compressor direction after case overlays.
    With a partial register, supply canonical inlets and inspect `engineeringIntake.wiringSource`
