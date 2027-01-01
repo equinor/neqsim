@@ -5396,11 +5396,19 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     boolean forward = pipe.getFlowRate() > 0.0;
     NetworkNode upstream = nodes.get(forward ? pipe.getFromNode() : pipe.getToNode());
     SystemInterface inletFluid = fluid.clone();
-    inletFluid.setPressure(upstream.getPressure(), "Pa");
-    inletFluid.setTemperature(upstream.getTemperature(), "K");
+    boolean preserveEnthalpy = hasMixedPipeDonor(pipe);
+    if (!preserveEnthalpy) {
+      inletFluid.setPressure(upstream.getPressure(), "Pa");
+      inletFluid.setTemperature(upstream.getTemperature(), "K");
+    }
     Stream inlet = new Stream(pipe.getName() + "_tfInlet", inletFluid);
-    inlet.setFlowRate(Math.abs(pipe.getFlowRate()), "kg/sec");
-    inlet.run();
+    double flowKgs = Math.abs(pipe.getFlowRate());
+    if (preserveEnthalpy) {
+      prepareEnthalpyOwnedStream(inlet, inletFluid, flowKgs);
+    } else {
+      inlet.setFlowRate(flowKgs, "kg/sec");
+      inlet.run();
+    }
     TwoFluidPipe model = new TwoFluidPipe(pipe.getName() + "_twoFluid", inlet);
     model.setLength(pipe.getLength());
     model.setIncludeMassTransfer(pipe.isTwoFluidEquilibriumMassTransferEnabled());
@@ -5501,7 +5509,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
    * Identify thermal pipe adapters that accept an initialized pressure-enthalpy donor.
    *
    * @param pipe network edge
-   * @return whether the selected steady Darcy or Beggs-Brill route preserves the donor
+   * @return whether the selected thermal adapter preserves an enthalpy-owned inlet
    */
   private boolean supportsMixedEnthalpyTransfer(NetworkPipe pipe) {
     if (!thermalHydraulicsEnabled || (pipe.getElementType() != NetworkElementType.PIPE
@@ -5509,7 +5517,8 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       return false;
     }
     PipeModelType model = getEffectiveHydraulicModelType(pipe.getName());
-    return model == PipeModelType.DARCY_WEISBACH || model == PipeModelType.BEGGS_BRILL;
+    return model == PipeModelType.DARCY_WEISBACH || model == PipeModelType.BEGGS_BRILL
+        || model == PipeModelType.TWO_FLUID;
   }
 
   /**
@@ -6704,7 +6713,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
         return Math.signum(flow) * headLossAboveCapacity(pipe, inletPa,
             trial -> trialHeadLoss(pipe, trial, () -> runBeggsBrillPipe(pipe, fluid)));
       }
-      if (hasMixedBeggsBrillDonor(pipe)) {
+      if (hasMixedPipeDonor(pipe)) {
         throw ex;
       }
       logger.warn("Beggs-Brill calculation failed for {}, falling back to Darcy-Weisbach: {}", pipe.getName(),
@@ -6732,7 +6741,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     NetworkNode upstreamNode = nodes.get(upstreamNodeName);
     NetworkNode downstreamNode = nodes.get(downstreamNodeName);
     SystemInterface pipeFluid = beggsBrillInletFluid(fluid, upstreamNode);
-    boolean preserveEnthalpy = hasMixedBeggsBrillDonor(pipe);
+    boolean preserveEnthalpy = hasMixedPipeDonor(pipe);
 
     PipeBeggsAndBrills bbPipe = pipe.getBBModel();
     Stream inletStream = bbPipe == null ? new Stream(pipe.getName() + "_bbInlet", pipeFluid)
@@ -6800,12 +6809,12 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Identify an owned saturation state at the physical upstream node of an active Beggs-Brill route.
+   * Identify an owned saturation state at the physical upstream node of a thermal route.
    *
    * @param pipe pipe being evaluated
    * @return true when its thermal inlet is supplied by a mixed pure two-phase node
    */
-  private boolean hasMixedBeggsBrillDonor(NetworkPipe pipe) {
+  private boolean hasMixedPipeDonor(NetworkPipe pipe) {
     String upstream = pipe.getFlowRate() > 0.0 ? pipe.getFromNode() : pipe.getToNode();
     return thermalHydraulicsEnabled && !assignedNodeFluidNames.contains(upstream)
         && isPureGasLiquid(nodeFluidMap.get(upstream));
@@ -6827,9 +6836,20 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       stream.run();
       return;
     }
+    prepareEnthalpyOwnedStream(stream, fluid, flowKgs);
+  }
+
+  /**
+   * Scale an initialized donor to the pipe rate while retaining its specific enthalpy.
+   *
+   * @param stream receiving inlet stream
+   * @param fluid initialized donor at the pipe inlet pressure
+   * @param flowKgs physical mass flow in kg/s
+   */
+  private void prepareEnthalpyOwnedStream(Stream stream, SystemInterface fluid, double flowKgs) {
     double target = fluid.getEnthalpy("J/kg");
     if (!Double.isFinite(target)) {
-      throw new IllegalStateException("Non-finite Beggs-Brill donor enthalpy: " + stream.getName());
+      throw new IllegalStateException("Non-finite pipe donor enthalpy: " + stream.getName());
     }
     SystemInterface scaled = fluid.clone();
     if (Math.abs(scaled.getFlowRate("kg/sec") - flowKgs) > Math.ulp(flowKgs)) {
@@ -6842,7 +6862,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     stream.setSpecification("PH");
     stream.run();
     if (!(Math.abs(stream.getFluid().getEnthalpy("J/kg") - target) <= Math.max(1.0e-6, 1.0e-9 * Math.abs(target)))) {
-      throw new IllegalStateException("Beggs-Brill inlet did not preserve donor enthalpy: " + stream.getName());
+      throw new IllegalStateException("Pipe inlet did not preserve donor enthalpy: " + stream.getName());
     }
   }
 
@@ -6860,7 +6880,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     NetworkNode upstreamNode = nodes.get(upstreamNodeName);
     SystemInterface currentFluid = beggsBrillInletFluid(fluid, upstreamNode);
     SystemInterface inletFluid = null;
-    boolean preserveEnthalpy = hasMixedBeggsBrillDonor(pipe);
+    boolean preserveEnthalpy = hasMixedPipeDonor(pipe);
     List<Double> breakpoints = getRouteBreakpoints(pipe);
     List<PipeBeggsAndBrills> solvedSegments = new ArrayList<PipeBeggsAndBrills>();
     double totalPressureLossPa = 0.0;
@@ -8465,7 +8485,9 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
           if ((compositionalHydraulicsEnabled || thermalHydraulicsEnabled) && pipe.outletFluid != null
               && stateMatchesDirection) {
             upstreamFluid = pipe.outletFluid;
-            ownedDonor = supportsMixedEnthalpyTransfer(pipe);
+            // Two-fluid admission is conservative here; its downstream thermal reconstruction has a separate contract.
+            ownedDonor = supportsMixedEnthalpyTransfer(pipe)
+                && getEffectiveHydraulicModelType(pipe.getName()) != PipeModelType.TWO_FLUID;
           }
           if (upstreamFluid == null) {
             continue;

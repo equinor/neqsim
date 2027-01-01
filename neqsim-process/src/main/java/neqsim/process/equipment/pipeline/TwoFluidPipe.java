@@ -2007,7 +2007,7 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
         // re-evaluate it where the pressure boundary has moved the inlet, so the phase rates carried down the line
         // do not depend on a pressure the pipe never sees. The snapshot above holds the rates before this update,
         // so the change is part of the thermodynamic residual.
-        if (!includeMassTransfer && !useStreamPhaseSplit
+        if (!includeMassTransfer && !useStreamPhaseSplit && !hasUnshiftedPreparedPurePhInlet()
             && Math.abs(P_inlet - sourceFreeSplitPressure) > FEED_SPLIT_PRESSURE_TOLERANCE * P_inlet) {
           double[] feedPhaseMassFractions = sourceFreeFeedPhaseMassFractions(P_inlet);
           sourceFreeSplitPressure = P_inlet;
@@ -2380,9 +2380,8 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
    * Update thermodynamics along pipe with condensation tracking.
    *
    * <p>
-   * Performs TP-flash at each section to determine local phase fractions accounting for condensation/vaporization. This
-   * is critical for gas systems with water where liquid may condense as pressure drops and temperature decreases along
-   * the pipeline.
+   * TP-flashes interior sections to account for condensation and vaporization. At a first section coincident with a
+   * prepared pure PH inlet, its phase split is specified by the boundary; TP at saturation cannot recover it.
    * </p>
    *
    * @param massFlow Total mass flow rate [kg/s]
@@ -2397,11 +2396,11 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
       TwoFluidSection sec = sections[i];
       try {
         SystemInterface flash = referenceFluid.clone();
-        flash.setPressure(sec.getPressure() / 1e5, "bara"); // Convert Pa to bar
-        flash.setTemperature(sec.getTemperature(), "K");
-
-        ThermodynamicOperations ops = new ThermodynamicOperations(flash);
-        ops.TPflash();
+        if (i != 0 || !matchesPreparedPurePhInlet(sec.getPressure(), sec.getTemperature())) {
+          flash.setPressure(sec.getPressure() / 1e5, "bara");
+          flash.setTemperature(sec.getTemperature(), "K");
+          new ThermodynamicOperations(flash).TPflash();
+        }
         flash.initProperties();
 
         // Update phase properties
@@ -9790,8 +9789,51 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
    */
   private double[] sourceFreeFeedPhaseMassFractions(double inletPressurePa) {
     SystemInterface feed = getInletStream().getFluid();
-    return useStreamPhaseSplit || referenceFluid == null ? calculateInletPhaseMassFractions(feed)
-        : flashFeedPhaseMassFractions(feed, inletPressurePa, sections[0].getTemperature());
+    if (useStreamPhaseSplit || referenceFluid == null || hasUnshiftedPreparedPurePhInlet()
+        || matchesPreparedPurePhInlet(inletPressurePa, sections[0].getTemperature())) {
+      return calculateInletPhaseMassFractions(feed);
+    }
+    return flashFeedPhaseMassFractions(feed, inletPressurePa, sections[0].getTemperature());
+  }
+
+  /**
+   * Check whether the connected stream owns the actual admission state, rather than a pressure-boundary solve.
+   *
+   * @return true for a prepared pure PH feed with no separate specified inlet or outlet pressure
+   */
+  private boolean hasUnshiftedPreparedPurePhInlet() {
+    // In an explicit face mesh the first cell centre is not the admission face. Its pressure drop changes local
+    // properties, not the phase rates entering a source-free pipe.
+    return !inletPressureSet && !outletPressureSet && hasPreparedPurePhInlet();
+  }
+
+  /**
+   * Check for a pure gas/liquid pressure-enthalpy inlet whose phase split was provided by the caller.
+   *
+   * @return whether the steady reference owns a pure two-phase state
+   */
+  private boolean hasPreparedPurePhInlet() {
+    return referenceFluid != null && "PH".equals(getInletStream().getSpecification())
+        && referenceFluid.getNumberOfComponents() == 1 && referenceFluid.getNumberOfPhases() == 2
+        && referenceFluid.hasPhaseType("gas") && referenceFluid.hasPhaseType("oil");
+  }
+
+  /**
+   * Recognize a pure gas/liquid PH boundary at the same pressure and temperature as the first steady section.
+   *
+   * @param pressurePa section pressure in Pa
+   * @param temperatureK section temperature in K
+   * @return whether the prepared boundary state supplies the phase split
+   */
+  private boolean matchesPreparedPurePhInlet(double pressurePa, double temperatureK) {
+    if (!hasPreparedPurePhInlet()) {
+      return false;
+    }
+    double feedPressurePa = referenceFluid.getPressure("Pa");
+    double feedTemperatureK = referenceFluid.getTemperature("K");
+    // Allow only roundoff from unit conversion, not a physically shifted inlet pressure boundary.
+    return Math.abs(pressurePa - feedPressurePa) <= 4.0 * Math.ulp(feedPressurePa)
+        && Math.abs(temperatureK - feedTemperatureK) <= 4.0 * Math.ulp(feedTemperatureK);
   }
 
   /**

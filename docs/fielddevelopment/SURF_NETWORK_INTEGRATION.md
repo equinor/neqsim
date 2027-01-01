@@ -119,7 +119,20 @@ existing energy balance rather than accept an analytical-temperature fallback.
 The adiabatic CO₂ regression checks both route declarations, the first gas
 superficial velocity, and enthalpy plus gravitational potential at the host.
 This tests the handoff and balance, not the accuracy of pressure drop, holdup
-or phase velocity; the two-fluid inlet and first cell are not changed.
+or phase velocity.
+
+The thermal two-fluid route also transfers an owned pure gas/liquid junction
+state to its inlet stream by enthalpy. At the first steady section, if pressure
+and temperature match that prepared inlet to roundoff, the property refresh
+retains the specified split instead of reflashing at the saturation temperature.
+With no phase transfer and no separate specified pressure boundary, phase rates
+are fixed by the inlet face even when the first cell centre is offset. The
+two-fluid closure still computes in-situ holdup and slip. The CO₂ regressions
+check static enthalpy flux when the first section coincides with the inlet, and
+switch the same export edge from Beggs-Brill to two-fluid in both declarations
+to check the inlet enthalpy and first-section phase rates. They do not qualify
+offset-cell or downstream energy closure, transient initialization, or
+cross-model profile accuracy.
 
 ### Tested Java example
 
