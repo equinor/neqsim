@@ -129,6 +129,36 @@ visits each unit and connection at most once and skips trains without recycles.
 A free phase can still have zero flow. After running, verify phase rates, component
 and mass balances and recycle convergence separately.
 
+**Check the solved material boundary**
+
+After a successful preparation, run the returned process and immediately call
+`SteadyStateIntake.verifyMaterialBalance(prepared, 1e-8, 1e-6)`. The first number is the
+flow floor in kg/h for connected streams. The second is the dimensionless external mass
+tolerance. These example settings distinguish empty phase placeholders from active
+streams in the public fixtures and allow 0.01 kg/h residual at 10,000 kg/h feed.
+Choose both limits for the study. The verifier never runs the process.
+
+The check requires a successful, completed and converged steady run, active equipment,
+finite nonnegative rates and flow strictly above the floor at every consumed port.
+For example, remove water from the three-phase fixture and use methane and n-heptane
+mole fractions of 0.8 and 0.2. The unused water outlet may be empty. If you connect
+`V101.waterOut` to a cooler, the same dry feed cannot supply that branch even if the
+solver reports convergence.
+
+For each connected train, let $F$ be total fresh feed and $P$ the sum of unconsumed
+product rates, both in kg/h. The signed residual is $F-P$, positive for missing
+production. The check requires $F>0$ and $|F-P|/F$ at or below the specified tolerance.
+A standalone feed cannot count as its own product. Internal streams, including recycle tears, cancel. A mixer joins its feeds into one
+train. Opposite errors in separate trains cannot cancel.
+
+Check `isSuccess()` before using the returned result. On success it shares the original
+process and preserves the register metadata. Read `engineeringMaterialBalance.trains`
+in `getMetadata()` for the per-train `feedsKgPerHour` and `productsKgPerHour` maps,
+`residualKgPerHour` and `relativeError`. A failure returns diagnostics without a
+process. The original result remains available for investigation. Treat the snapshot
+as evidence for the unchanged process at verification time. Prepare again after
+editing the model. Check component, energy and individual equipment balances separately.
+
 **Steady pressure basis**
 
 The check assumes that every declared branch carries material. Feed pressure comes from the

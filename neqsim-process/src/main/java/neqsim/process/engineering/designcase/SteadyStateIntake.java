@@ -62,6 +62,43 @@ public final class SteadyStateIntake {
   }
 
   /**
+   * Checks the live material boundary immediately after running a process prepared by this class. Applies the study's
+   * flow floor to connected streams, allowing an unused phase to be absent. Checks each independent train separately.
+   * The result records rates at verification time and does not track subsequent edits.
+   *
+   * <p>
+   * Call again after each run. This check does not run the process, verify component or energy closure, or establish
+   * that an edited model still matches its original register.
+   * </p>
+   *
+   * @param prepared successful strict intake result with its unchanged process, after a steady run
+   * @param minimumActiveKgPerHour finite nonnegative flow that each connected stream must exceed, in kg/h
+   * @param relativeTolerance maximum absolute external imbalance divided by fresh feed, from zero to less than one
+   * @return result retaining the process and metadata with an added {@code engineeringMaterialBalance} snapshot, or
+   * diagnostics without a process on failure
+   */
+  public static SimulationResult verifyMaterialBalance(SimulationResult prepared, double minimumActiveKgPerHour,
+      double relativeTolerance) {
+    try {
+      if (prepared == null || !prepared.isSuccess() || prepared.getProcessSystem() == null) {
+        throw new IllegalArgumentException("Expected a successful steady intake");
+      }
+      check(Double.isFinite(minimumActiveKgPerHour) && minimumActiveKgPerHour >= 0, "Invalid active flow floor");
+      check(relativeTolerance >= 0 && relativeTolerance < 1, "Invalid relative mass tolerance");
+      ProcessSystem process = prepared.getProcessSystem();
+      check(process.getRunStatus().isCompleted() && process.getRunStatus().isSuccess()
+          && process.getRunStatus().isConverged() && process.solved(), "Require a completed, converged steady run");
+      JsonObject metadata = prepared.getMetadata();
+      metadata.add("engineeringMaterialBalance",
+          new SteadyMaterialBalance().verify(process, minimumActiveKgPerHour, relativeTolerance));
+      return SimulationResult.success(process, prepared.getReportJson(), prepared.getWarnings(), metadata);
+    } catch (RuntimeException ex) {
+      return SimulationResult.error("STEADY_MATERIAL_BALANCE", "Cannot verify material balance: " + ex.getMessage(),
+          "Check run status, active phase routes and external product rates");
+    }
+  }
+
+  /**
    * Resolves a case against a merged register graph. Explicitly unmapped assets require a reason. Multiple drawing
    * occurrences share the registered asset's case bindings. Declared javaClass and valve function must agree with each
    * mapped runtime unit. Canonical inlets supply the wiring. The register may cover only some assets, but any supplied
