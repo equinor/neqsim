@@ -9,25 +9,58 @@ import neqsim.process.engineering.pid.PidElementType;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.compressor.Compressor;
 
-/** Proposes compressor trips, shutdown isolation, reverse-flow prevention and blowdown. */
+/**
+ * Proposes compressor trips, shutdown isolation, reverse-flow prevention and blowdown.
+ *
+ * @author NeqSim
+ * @version 1.0
+ */
 public final class CompressorSafeguardingPidRule implements PidDesignRule {
+  /** Stable identifier for this compressor safeguarding rule. */
   public static final String RULE_ID = "PID-SAFEGUARD-COMPRESSOR";
 
+  /** Creates a compressor safeguarding rule. */
+  public CompressorSafeguardingPidRule() {
+  }
+
+  /**
+   * Returns the stable identifier for this rule.
+   *
+   * @return rule identifier
+   */
   @Override
   public String getId() {
     return RULE_ID;
   }
 
+  /**
+   * Returns the order in which this rule is applied.
+   *
+   * @return rule order
+   */
   @Override
   public int getOrder() {
     return 600;
   }
 
+  /**
+   * Determines whether this rule supports the supplied equipment.
+   *
+   * @param equipment process equipment to check
+   * @return true if the equipment is a compressor
+   */
   @Override
   public boolean supports(ProcessEquipmentInterface equipment) {
     return equipment instanceof Compressor;
   }
 
+  /**
+   * Proposes safeguarding elements for a compressor.
+   *
+   * @param context context used to create and trace proposed elements
+   * @param equipment process equipment being safeguarded
+   * @return proposed safeguarding elements
+   */
   @Override
   public List<PidElement> propose(PidDesignContext context, ProcessEquipmentInterface equipment) {
     List<PidElement> result = new ArrayList<PidElement>();
@@ -104,6 +137,18 @@ public final class CompressorSafeguardingPidRule implements PidDesignRule {
     return result;
   }
 
+  /**
+   * Creates and traces a measurement element for a compressor safeguard.
+   *
+   * @param context context used to create and trace the element
+   * @param equipment compressor associated with the element
+   * @param function instrument function code
+   * @param purpose stable purpose identifier
+   * @param variable measured process variable
+   * @param description human-readable function description
+   * @param requirementToken requirement identifier used for traceability
+   * @return configured measurement element
+   */
   private static PidElement sensor(PidDesignContext context, ProcessEquipmentInterface equipment, String function,
       String purpose, String variable, String description, String requirementToken) {
     PidElement element = PidRuleSupport
@@ -115,6 +160,17 @@ public final class CompressorSafeguardingPidRule implements PidDesignRule {
     return element;
   }
 
+  /**
+   * Creates and traces a trip element for a compressor safeguard.
+   *
+   * @param context context used to create and trace the element
+   * @param equipment compressor associated with the element
+   * @param function trip function code
+   * @param purpose stable purpose identifier
+   * @param description human-readable trip description
+   * @param requirementToken requirement identifier used for traceability
+   * @return configured trip element
+   */
   private static PidElement trip(PidDesignContext context, ProcessEquipmentInterface equipment, String function,
       String purpose, String description, String requirementToken) {
     PidElement element = PidRuleSupport

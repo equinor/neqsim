@@ -7,8 +7,12 @@ import java.util.Set;
 
 /**
  * Shared constants describing the recommended DEXPI metadata handled by the reader and writer.
+ *
+ * @author NeqSim
+ * @version 1.0
  */
 public final class DexpiMetadata {
+  /** Prevents instantiation of this utility class. */
   private DexpiMetadata() {
   }
 
@@ -76,10 +80,12 @@ public final class DexpiMetadata {
   /** Generic attribute containing the fail-safe action of a valve actuator. */
   public static final String FAILURE_ACTION = "FailureAction";
 
+  /** Generic attributes recommended for DEXPI piping segments. */
   private static final Set<String> RECOMMENDED_STREAM_ATTRIBUTES = Collections.unmodifiableSet(new LinkedHashSet<>(
       Arrays.asList(LINE_NUMBER, FLUID_CODE, SEGMENT_NUMBER, OPERATING_PRESSURE_VALUE, OPERATING_PRESSURE_UNIT,
           OPERATING_TEMPERATURE_VALUE, OPERATING_TEMPERATURE_UNIT, OPERATING_FLOW_VALUE, OPERATING_FLOW_UNIT)));
 
+  /** Generic attributes recommended for DEXPI equipment items. */
   private static final Set<String> RECOMMENDED_EQUIPMENT_ATTRIBUTES = Collections
       .unmodifiableSet(new LinkedHashSet<>(Arrays.asList(TAG_NAME, LINE_NUMBER, FLUID_CODE)));
 

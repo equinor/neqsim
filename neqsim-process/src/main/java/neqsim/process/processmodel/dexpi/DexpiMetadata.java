@@ -7,8 +7,12 @@ import java.util.Set;
 
 /**
  * Shared constants describing the recommended DEXPI metadata handled by the reader and writer.
+ *
+ * @author NeqSim
+ * @version 1.0
  */
 public final class DexpiMetadata {
+  /** Prevents instantiation of this utility class. */
   private DexpiMetadata() {
   }
 
@@ -155,15 +159,18 @@ public final class DexpiMetadata {
   /** Default volumetric flow unit written to DEXPI documents. */
   public static final String DEFAULT_FLOW_UNIT = "MSm3/day";
 
+  /** Generic attributes recommended for DEXPI piping segments. */
   private static final Set<String> RECOMMENDED_STREAM_ATTRIBUTES = Collections.unmodifiableSet(new LinkedHashSet<>(
       Arrays.asList(LINE_NUMBER, FLUID_CODE, SEGMENT_NUMBER, OPERATING_PRESSURE_VALUE, OPERATING_PRESSURE_UNIT,
           OPERATING_TEMPERATURE_VALUE, OPERATING_TEMPERATURE_UNIT, OPERATING_FLOW_VALUE, OPERATING_FLOW_UNIT,
           NOMINAL_DIAMETER_REPRESENTATION, PIPING_CLASS_CODE_ASSIGNMENT, INSULATION_TYPE_ASSIGNMENT)));
 
+  /** Generic attributes recommended for DEXPI equipment items. */
   private static final Set<String> RECOMMENDED_EQUIPMENT_ATTRIBUTES = Collections.unmodifiableSet(new LinkedHashSet<>(
       Arrays.asList(TAG_NAME, LINE_NUMBER, FLUID_CODE, INSIDE_DIAMETER, NOMINAL_DIAMETER, TANGENT_TO_TANGENT_LENGTH,
           DESIGN_PRESSURE, DESIGN_TEMPERATURE, ORIENTATION, VALVE_CV, WALL_THICKNESS, WEIGHT)));
 
+  /** Generic attributes that may define equipment or piping sizing data. */
   private static final Set<String> SIZING_ATTRIBUTES = Collections
       .unmodifiableSet(new LinkedHashSet<>(Arrays.asList(INSIDE_DIAMETER, NOMINAL_DIAMETER, TANGENT_TO_TANGENT_LENGTH,
           DESIGN_PRESSURE, DESIGN_TEMPERATURE, ORIENTATION, VALVE_CV, WALL_THICKNESS, WEIGHT, PIPING_CLASS_CODE,

@@ -148,6 +148,7 @@ final class DexpiLayoutEngine {
   /** Row height in revision history table (mm). */
   private static final double REVISION_ROW_HEIGHT = 4.5;
 
+  /** Prevents instantiation of this utility class. */
   private DexpiLayoutEngine() {
   }
 
@@ -3383,6 +3384,15 @@ final class DexpiLayoutEngine {
     appendFittingLabel(document, parent, label, x, y - 12.0);
   }
 
+  /**
+   * Appends a centered text label for a fitting to its parent XML element.
+   *
+   * @param document XML document used to create the label elements
+   * @param parent parent element that receives the label
+   * @param label fitting label text
+   * @param x horizontal label coordinate in millimeters
+   * @param y vertical label coordinate in millimeters
+   */
   private static void appendFittingLabel(Document document, Element parent, String label, double x, double y) {
     if (label == null || label.trim().isEmpty()) {
       return;
@@ -3408,6 +3418,15 @@ final class DexpiLayoutEngine {
     parent.appendChild(text);
   }
 
+  /**
+   * Finds the midpoint and direction vector along an orthogonal connection route.
+   *
+   * @param fromX horizontal coordinate of the route start
+   * @param fromY vertical coordinate of the route start
+   * @param toX horizontal coordinate of the route end
+   * @param toY vertical coordinate of the route end
+   * @return array containing midpoint x, midpoint y, direction x, and direction y
+   */
   private static double[] routeMidpointAndDirection(double fromX, double fromY, double toX, double toY) {
     double[][] route = routeConnection(fromX, fromY, toX, toY);
     double totalLength = 0.0;

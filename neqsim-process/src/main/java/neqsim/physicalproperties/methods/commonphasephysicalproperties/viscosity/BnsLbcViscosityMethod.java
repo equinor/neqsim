@@ -11,10 +11,17 @@ import neqsim.thermo.phase.PhaseBNS;
  * @version 1.0
  */
 public class BnsLbcViscosityMethod extends LBCViscosityMethod {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1L;
+
+  /** Component index used for the hydrocarbon pseudo-component. */
   private static final int HYDROCARBON_INDEX = 4;
+
+  /** Methane molar mass used in the fitted hydrocarbon critical-volume correlation, in g/mol. */
   private static final double METHANE_MOLAR_MASS = 16.0425; // g/mol
+
   // CO2, H2S, N2, H2, HC (calculated), He. Values are in ft3/lb-mol.
+  /** Fitted critical volumes for the supported component order, in ft3/lb-mol. */
   private static final double[] CRITICAL_VOLUMES = {1.46352, 1.46808, 1.35526, 0.68473, 0.0, 0.76778};
 
   /**

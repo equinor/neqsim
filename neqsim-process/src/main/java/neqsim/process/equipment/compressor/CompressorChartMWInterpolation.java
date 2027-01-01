@@ -897,12 +897,27 @@ public class CompressorChartMWInterpolation extends CompressorChart {
 
   /**
    * Internal class to hold interpolation indices and fraction.
+   *
+   * @author NeqSim
+   * @version 1.0
    */
   private static class InterpolationIndices {
+    /** Index of the lower interpolation point. */
     final int lowerIndex;
+
+    /** Index of the upper interpolation point. */
     final int upperIndex;
+
+    /** Fractional distance from the lower to the upper point. */
     final double fraction;
 
+    /**
+     * Creates an interpolation coordinate from its bracketing indices and fraction.
+     *
+     * @param lowerIndex index of the lower interpolation point
+     * @param upperIndex index of the upper interpolation point
+     * @param fraction fractional distance from the lower to the upper point
+     */
     InterpolationIndices(int lowerIndex, int upperIndex, double fraction) {
       this.lowerIndex = lowerIndex;
       this.upperIndex = upperIndex;

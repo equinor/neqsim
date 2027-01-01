@@ -9,8 +9,13 @@ import neqsim.thermo.system.SystemInterface;
  * @version 1.0
  */
 public class CricondenThermFlash extends PTphaseEnvelope {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
+
+  /** Thermodynamic system whose cricondentherm is refined. */
   private SystemInterface system;
+
+  /** Vapor phase fraction used by the refinement. */
   private double betaVal;
 
   /**

@@ -32,8 +32,10 @@ import neqsim.process.equipment.valve.ThrottlingValve;
  * @version 1.0
  */
 public final class DexpiEquipmentFactory {
+  /** Logger for factory diagnostics. */
   private static final Logger logger = LogManager.getLogger(DexpiEquipmentFactory.class);
 
+  /** Prevents instantiation of this utility class. */
   private DexpiEquipmentFactory() {
   }
 
