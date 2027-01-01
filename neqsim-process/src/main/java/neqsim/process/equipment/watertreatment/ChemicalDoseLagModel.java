@@ -19,6 +19,7 @@ import com.google.gson.GsonBuilder;
  * @version 1.0
  */
 public class ChemicalDoseLagModel implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
   /** Well-mixed liquid hold-up volume in m3. */

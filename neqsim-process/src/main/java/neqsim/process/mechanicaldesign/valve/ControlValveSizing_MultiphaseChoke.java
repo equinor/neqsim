@@ -50,6 +50,7 @@ import neqsim.thermo.system.SystemInterface;
  * @see GilbertChokeFlow
  */
 public class ControlValveSizing_MultiphaseChoke implements ControlValveSizingInterface, Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1L;
 
   /** The valve mechanical design object. */

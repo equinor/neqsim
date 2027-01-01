@@ -37,6 +37,7 @@ import java.io.Serializable;
  * @version 1.0
  */
 public final class BrazilSpecialParticipation implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
   /** Marginal rates of the five taxable bands. */

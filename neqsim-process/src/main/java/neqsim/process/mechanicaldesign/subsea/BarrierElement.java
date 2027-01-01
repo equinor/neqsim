@@ -21,6 +21,7 @@ import java.io.Serializable;
  * @see WellBarrierSchematic
  */
 public class BarrierElement implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
   /**

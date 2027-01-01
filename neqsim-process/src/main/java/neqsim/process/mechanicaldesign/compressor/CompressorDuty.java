@@ -10,6 +10,7 @@ import neqsim.process.equipment.compressor.Compressor;
  * @version 1.0
  */
 final class CompressorDuty implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1L;
 
   /** Actual inlet volume flow in m3/s. */

@@ -468,6 +468,12 @@ public class CO2InjectionWellAnalyzer {
 
   /** Collects the gas in the well, from the top and down. */
   static final class WellCheck {
+    /**
+     * Creates an empty well-check result.
+     */
+    WellCheck() {
+    }
+
     /** False when a flash failed. */
     private boolean flashed = true;
     /** True when a point has multiple phases, including two liquids without gas. */

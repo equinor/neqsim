@@ -523,6 +523,14 @@ public class ConceptEvaluator {
     builder.overallScore(overall);
   }
 
+  /**
+   * Adds flow assurance, safety, and emissions warnings to the concept KPIs.
+   *
+   * @param builder KPI builder receiving the warnings
+   * @param faReport flow assurance assessment results
+   * @param safetyReport process safety assessment results
+   * @param emissionsReport emissions assessment results
+   */
   private void addWarnings(ConceptKPIs.Builder builder, FlowAssuranceReport faReport, SafetyReport safetyReport,
       EmissionsReport emissionsReport) {
     if (faReport.getOverallResult() == FlowAssuranceResult.FAIL) {

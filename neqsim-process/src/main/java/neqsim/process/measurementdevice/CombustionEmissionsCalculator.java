@@ -18,7 +18,7 @@ public class CombustionEmissionsCalculator extends StreamMeasurementDeviceBaseCl
   /** Molar mass of carbon dioxide in kg/mol. */
   private static final double CO2_MOLAR_MASS = 0.0440095;
 
-  // Component molar masses (kg/mol)
+  /** Component molar masses in kg/mol, keyed by NeqSim component name. */
   private static final Map<String, Double> COMPONENT_MOLAR_MASS = new HashMap<>();
 
   static {

@@ -21,6 +21,7 @@ package neqsim.process.equipment.pipeline;
  * @version 1.0
  */
 public class DewPointGuardedOutletController implements java.io.Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
   /** Feed cricondenbar in bara. */
   private final double cricondenbarBara;

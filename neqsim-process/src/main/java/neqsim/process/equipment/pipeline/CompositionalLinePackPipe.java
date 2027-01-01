@@ -53,6 +53,7 @@ import neqsim.util.validation.ValidationResult;
  * @version 1.0
  */
 public class CompositionalLinePackPipe extends Pipeline {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
   /** Logger. */
   private static final Logger logger = LogManager.getLogger(CompositionalLinePackPipe.class);

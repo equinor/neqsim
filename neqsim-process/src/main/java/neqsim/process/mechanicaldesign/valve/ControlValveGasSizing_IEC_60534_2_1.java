@@ -38,6 +38,7 @@ import neqsim.thermo.system.SystemInterface;
  * @version 1.0
  */
 public class ControlValveGasSizing_IEC_60534_2_1 implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1L;
 
   /** Logger for this class. */

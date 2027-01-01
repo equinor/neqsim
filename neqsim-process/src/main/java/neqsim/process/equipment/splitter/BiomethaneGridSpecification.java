@@ -58,6 +58,12 @@ public class BiomethaneGridSpecification implements Serializable {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
+  /**
+   * Creates a specification with typical European screening limits.
+   */
+  public BiomethaneGridSpecification() {
+  }
+
   /** Lowest methane content in vol%. */
   private double minimumMethanePercent = 95.0;
   /** Highest CO2 content in vol%. */

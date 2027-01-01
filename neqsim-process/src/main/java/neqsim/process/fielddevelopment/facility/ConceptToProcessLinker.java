@@ -53,6 +53,7 @@ import neqsim.thermo.system.SystemSrkEos;
  * @version 1.0
  */
 public class ConceptToProcessLinker implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
   /** Logger instance. */
