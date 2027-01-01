@@ -3,6 +3,11 @@ package neqsim.process.equipment.ejector;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import org.apache.commons.math3.optim.MaxEval;
+import org.apache.commons.math3.optim.nonlinear.scalar.GoalType;
+import org.apache.commons.math3.optim.univariate.BrentOptimizer;
+import org.apache.commons.math3.optim.univariate.SearchInterval;
+import org.apache.commons.math3.optim.univariate.UnivariateObjectiveFunction;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.physicalproperties.PhysicalPropertyType;
@@ -46,6 +51,16 @@ public class EjectorFixedGeometrySolver {
 
   /** Largest mixing to throat area ratio in the sizing. */
   private static final double LARGEST_AREA_RATIO = 400.0;
+  /** Lowest throat pressure of the choked-flow search, as a fraction of the motive pressure. */
+  private static final double LOWEST_THROAT_PRESSURE_RATIO = 0.15;
+  /** Highest throat pressure of the choked-flow search, as a fraction of the motive pressure. */
+  private static final double HIGHEST_THROAT_PRESSURE_RATIO = 0.98;
+  /** Typical throat pressure of a gas nozzle as a fraction of the motive pressure, the start of the throat sizing. */
+  private static final double TYPICAL_THROAT_PRESSURE_RATIO = 0.55;
+  /** Relative pressure tolerance of the throat sizing. The flux is flat at its maximum, so its error is far smaller. */
+  private static final double THROAT_PRESSURE_TOLERANCE = 5.0e-3;
+  /** Highest number of mass flux calculations in the throat sizing. */
+  private static final int LARGEST_THROAT_TRIALS = 60;
   /** Bisection steps of the sizing. They give the area ratio within 0.2 %. */
   private static final int SIZING_STEPS = 12;
 
@@ -192,14 +207,25 @@ public class EjectorFixedGeometrySolver {
   }
 
   /**
-   * Specific enthalpy of the isentropic state of a unit fluid at a pressure. If the PS flash fails the ideal-gas
-   * isentrope with the real kappa is used for the temperature.
+   * Specific enthalpy of the isentropic state of a unit fluid at a pressure.
    *
    * @param f unit fluid
    * @param pressureBara pressure in bara
    * @return enthalpy in J/kg
    */
   double isentropicEnthalpy(SystemInterface f, double pressureBara) {
+    return enthalpy(isentropicState(f, pressureBara));
+  }
+
+  /**
+   * State of a unit fluid at a pressure with unchanged entropy. If the PS flash fails the ideal-gas isentrope with the
+   * real kappa is used for the temperature.
+   *
+   * @param f unit fluid; it is not changed
+   * @param pressureBara pressure in bara
+   * @return new fluid at the isentropic state
+   */
+  private SystemInterface isentropicState(SystemInterface f, double pressureBara) {
     flashCount++;
     try {
       SystemInterface g = f.clone();
@@ -207,9 +233,8 @@ public class EjectorFixedGeometrySolver {
       g.setPressure(pressureBara, "bara");
       new ThermodynamicOperations(g).PSflash(s);
       g.init(3);
-      double h = enthalpy(g);
-      if (!Double.isNaN(h)) {
-        return h;
+      if (!Double.isNaN(enthalpy(g))) {
+        return g;
       }
     } catch (RuntimeException e) {
       logger.debug("PS flash failed, using ideal-gas isentrope: {}", e.getMessage());
@@ -221,7 +246,7 @@ public class EjectorFixedGeometrySolver {
     g.setPressure(pressureBara, "bara");
     new ThermodynamicOperations(g).TPflash();
     g.init(3);
-    return enthalpy(g);
+    return g;
   }
 
   /**
@@ -257,8 +282,11 @@ public class EjectorFixedGeometrySolver {
       return cached;
     }
     double h0 = enthalpy(f0);
-    double h = h0 - eta * (h0 - isentropicEnthalpy(f0, pressureBara));
-    SystemInterface g = flashPH(f0, pressureBara, h);
+    // The real state is close to the isentropic one. Starting there keeps the temperature search away from the phase
+    // boundary between the cold state and the warm inlet, where the flash can stop without a solution.
+    SystemInterface isentropic = isentropicState(f0, pressureBara);
+    double h = h0 - eta * (h0 - enthalpy(isentropic));
+    SystemInterface g = flashPH(isentropic, pressureBara, h);
     double v = Math.sqrt(Math.max(2.0 * (h0 - h), 0.0));
     double[] out = new double[] {h, v, density(g), g.getTemperature("C"), vaporFraction(g)};
     expansionCache.put(key, out);
@@ -273,8 +301,8 @@ public class EjectorFixedGeometrySolver {
    * @return array {mass flux kg/m2s, throat pressure bara}
    */
   double[] chokedFlux(SystemInterface f0, double p0) {
-    double a = 0.15 * p0;
-    double b = 0.98 * p0;
+    double a = LOWEST_THROAT_PRESSURE_RATIO * p0;
+    double b = HIGHEST_THROAT_PRESSURE_RATIO * p0;
     double c = b - GOLDEN * (b - a);
     double d = a + GOLDEN * (b - a);
     double gc = flux(f0, c);
@@ -296,6 +324,66 @@ public class EjectorFixedGeometrySolver {
     }
     double p = 0.5 * (a + b);
     return new double[] {flux(f0, p), p};
+  }
+
+  /**
+   * Nozzle throat area that passes a motive flow.
+   *
+   * <p>
+   * The narrowest section of a nozzle is where the mass flux is highest between the inlet and the outlet pressure. When
+   * the flow chokes on the way, this is the sonic throat and the nozzle widens after it. When it does not choke, the
+   * flux rises all the way, so the outlet is the narrowest section. The expansion uses the nozzle efficiency, as in
+   * {@link #solvePoint}, so a fixed geometry with this throat area takes the same motive flow.
+   * </p>
+   *
+   * <p>
+   * The flux has one smooth maximum along the expansion. Brent's method fits a parabola through the best trial
+   * pressures to find it, and falls back to golden-section steps when the fit is poor. This needs about half the
+   * flashes of a golden-section search.
+   * </p>
+   *
+   * @param f0 motive fluid at rest, at any flow rate
+   * @param motiveFlow motive flow in kg/s
+   * @param exitPressure pressure at the nozzle outlet in bara
+   * @param exitFlux mass flux at the nozzle outlet in kg/m2s
+   * @return throat area in m2, never larger than the outlet area
+   * @throws IllegalStateException if the mass flux can not be calculated at a trial pressure
+   */
+  double throatArea(SystemInterface f0, double motiveFlow, double exitPressure, double exitFlux) {
+    double motivePressure = f0.getPressure("bara");
+    double highestPressure = HIGHEST_THROAT_PRESSURE_RATIO * motivePressure;
+    double highestFlux = exitFlux;
+    if (exitPressure < highestPressure) {
+      expansionCache.clear();
+      double start = TYPICAL_THROAT_PRESSURE_RATIO * motivePressure;
+      if (start <= exitPressure) {
+        start = 0.5 * (exitPressure + highestPressure);
+      }
+      double insideFlux = new BrentOptimizer(THROAT_PRESSURE_TOLERANCE, THROAT_PRESSURE_TOLERANCE * exitPressure)
+          .optimize(new MaxEval(LARGEST_THROAT_TRIALS), GoalType.MAXIMIZE,
+              new UnivariateObjectiveFunction(pressure -> finiteFlux(f0, pressure)),
+              new SearchInterval(exitPressure, highestPressure, start))
+          .getValue();
+      highestFlux = Math.max(exitFlux, insideFlux);
+    }
+    return motiveFlow / highestFlux;
+  }
+
+  /**
+   * Mass flux of the motive nozzle that stops the search when a flash gives no valid state.
+   *
+   * @param f0 motive fluid at rest
+   * @param pressureBara pressure in bara
+   * @return mass flux in kg/m2s
+   * @throws IllegalStateException if the mass flux is not a finite number
+   */
+  private double finiteFlux(SystemInterface f0, double pressureBara) {
+    double massFlux = flux(f0, pressureBara);
+    if (!Double.isFinite(massFlux)) {
+      throw new IllegalStateException(
+          "the mass flux in the motive nozzle is not a number at " + pressureBara + " bara");
+    }
+    return massFlux;
   }
 
   /**
@@ -634,6 +722,7 @@ public class EjectorFixedGeometrySolver {
     op.setMixedMolarMass(out.getMolarMass("kg/mol") * 1000.0);
     op.setNozzleExitTemperatureC(nz[3]);
     op.setNozzleVaporFraction(nz[4]);
+    op.setNozzleExitArea(mP / (nz[2] * Math.max(nz[1], 1.0e-9)));
     op.setVelocities(nz[1], sc[1], state == null ? 0.0 : state.v3);
     if (state != null) {
       op.setMixingTemperatureC(state.fluid.getTemperature("C"));

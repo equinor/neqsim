@@ -93,6 +93,7 @@ public final class EjectorProcessExample {
     assert Math.abs(expansionRatio - 10.0 / 1.4) < 1.0e-2;
     assert !ejector.isInBreakdown();
     assert design.getMotiveNozzleThroatArea() > 0.0;
+    assert design.getMotiveNozzleExitArea() >= design.getMotiveNozzleThroatArea();
     assert design.getMixingChamberArea() > 0.0;
     assert design.getDiffuserOutletArea() > 0.0;
 
@@ -138,6 +139,8 @@ After `run()`, inspect:
 | Expansion ratio | `getExpansionRatio()` | Motive absolute pressure divided by discharge absolute pressure |
 | Critical back pressure | `getCriticalBackPressure()` | Highest discharge pressure the diffuser can recover, in bara (screening estimate) |
 | Area ratio | `getAreaRatio()` | Calculated mixing area divided by motive-nozzle throat area |
+| Nozzle throat | `getMechanicalDesign().getMotiveNozzleThroatArea()`, `getMotiveNozzleDiameter()` | Smallest flow area of the motive nozzle, sonic when the nozzle is choked |
+| Nozzle exit | `getMechanicalDesign().getMotiveNozzleExitArea()`, `getMotiveNozzleExitDiameter()` | Flow area where the motive gas has expanded to the mixing pressure |
 | Mach diagnostics | `getMotiveNozzleMach()`, `getSuctionMach()`, `getMixingMach()` | Calculated local velocity divided by estimated speed of sound |
 | Breakdown flag | `isInBreakdown()` | True when the specified discharge exceeds the calculated critical back pressure |
 
@@ -149,6 +152,27 @@ can be reached, not the energy. `setDesignSuctionVelocity` only changes the size
 and volumes. These values are preliminary process-model sizing outputs. They are not a
 fabrication drawing, materials assessment, code check, nozzle-stress analysis, or vendor
 guarantee.
+
+### Nozzle throat and exit
+
+The throat is where the mass flux (density times velocity) is highest on the way from the
+motive pressure to the mixing pressure. When the flow chokes, the nozzle widens after the
+throat and the exit is larger. When it does not choke, throat and exit are the same. The
+expansion uses `setEfficiencyIsentropic`, also upstream of the throat, as in the
+fixed-geometry mode. `setFixedGeometry` with the reported throat area therefore takes the
+same motive flow.
+
+A lower nozzle efficiency gives a larger throat. For 20 000 kg/h natural gas at 120 bara and
+40 °C, which expands to 23.9 bara, the throat is 2.77 cm² with the default efficiency of 0.75
+and 2.30 cm² without losses. The exit is 4.26 cm² and 3.37 cm². If most of the loss is
+downstream of the throat, the real throat is closer to the lossless value.
+
+If a flash fails during the throat calculation, the throat area and the area ratio are `NaN`
+and a warning is logged.
+
+NeqSim versions before this correction returned the exit area as the throat area, also in
+`getAreaRatio()`. A nozzle built with that throat takes too much motive gas. Recheck earlier
+throat areas, nozzle diameters and area ratios from the default mode.
 
 ### Critical back pressure
 

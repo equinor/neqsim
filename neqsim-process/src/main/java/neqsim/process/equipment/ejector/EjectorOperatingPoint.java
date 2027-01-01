@@ -52,6 +52,7 @@ public class EjectorOperatingPoint implements Serializable {
   private double areaRatio;
   private double throatArea;
   private double mixingArea;
+  private double nozzleExitArea = Double.NaN;
   private boolean motiveChoked;
   private double dischargeTemperatureC = Double.NaN;
   private double mixedMolarMass = Double.NaN;
@@ -533,6 +534,25 @@ public class EjectorOperatingPoint implements Serializable {
   }
 
   /**
+   * Gets the area of the motive jet when it has expanded to the mixing pressure, which is the nozzle exit area of a
+   * fully expanded nozzle.
+   *
+   * @return nozzle exit area in m2, NaN before the point is solved
+   */
+  public double getNozzleExitArea() {
+    return nozzleExitArea;
+  }
+
+  /**
+   * Sets the nozzle exit area.
+   *
+   * @param nozzleExitArea area in m2
+   */
+  void setNozzleExitArea(double nozzleExitArea) {
+    this.nozzleExitArea = nozzleExitArea;
+  }
+
+  /**
    * Returns the operating point as an ordered map for reports and JSON output.
    *
    * @return map of result names to values
@@ -555,6 +575,7 @@ public class EjectorOperatingPoint implements Serializable {
     m.put("breakdownMargin", breakdownMargin);
     m.put("areaRatio", areaRatio);
     m.put("throatArea_m2", throatArea);
+    m.put("nozzleExitArea_m2", nozzleExitArea);
     m.put("mixingArea_m2", mixingArea);
     m.put("motiveChoked", motiveChoked);
     m.put("dischargeTemperature_C", dischargeTemperatureC);

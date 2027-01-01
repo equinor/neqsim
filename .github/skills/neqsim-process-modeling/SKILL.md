@@ -437,7 +437,7 @@ are custom unless actual datasheet provenance is declared.
 
 ## Ejector (gas-jet compressor) pitfalls
 
-`neqsim.process.equipment.ejector.Ejector` (motive + suction streams, discharge pressure, four efficiencies) is a design-point model by default (both flows are inputs, `setThroatArea` is a no-op, `generatePerformanceCurve` has a constant entrainment ratio). For an
+`neqsim.process.equipment.ejector.Ejector` (motive + suction streams, discharge pressure, four efficiencies) is a design-point model by default (both flows are inputs, `setThroatArea` is a no-op, `generatePerformanceCurve` has a constant entrainment ratio). Its mechanical design gives the nozzle throat (`getMotiveNozzleThroatArea`, smallest area) and exit (`getMotiveNozzleExitArea`) separately; use the throat in `setFixedGeometry`. For an
 installed ejector at a new year / motive pressure / gas MW use the **fixed-geometry mode**: `setFixedGeometry(throatM2, mixingM2)` (or `setFixedGeometryAreaRatio`),
 `autoSizeFixedGeometry(designSuctionFlow, 0.10)` to size it once (it throws `IllegalStateException` with the highest possible discharge pressure when one stage cannot reach the set one), then `run()`; flows are results (`getOperatingPoint()`, `getOperatingWindowReport()`, `isInBreakdown()`,
 `getBreakdownMargin()`, `generateFixedGeometryCurve`). Pitfalls: stream flow rates are ignored in this mode (use `setLimitEntrainmentToSuctionSupply(true)` to cap by supply),

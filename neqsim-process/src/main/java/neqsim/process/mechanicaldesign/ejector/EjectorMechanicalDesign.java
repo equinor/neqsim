@@ -12,6 +12,7 @@ public class EjectorMechanicalDesign extends MechanicalDesign {
 
   private double mixingPressure;
   private double motiveNozzleThroatArea;
+  private double motiveNozzleExitArea;
   private double motiveNozzleExitVelocity;
   private double suctionInletArea;
   private double suctionInletVelocity;
@@ -38,6 +39,7 @@ public class EjectorMechanicalDesign extends MechanicalDesign {
   public void resetDesign() {
     mixingPressure = 0.0;
     motiveNozzleThroatArea = 0.0;
+    motiveNozzleExitArea = 0.0;
     motiveNozzleExitVelocity = 0.0;
     suctionInletArea = 0.0;
     suctionInletVelocity = 0.0;
@@ -57,10 +59,11 @@ public class EjectorMechanicalDesign extends MechanicalDesign {
   }
 
   /**
-   * Store the latest mechanical design results from an ejector calculation.
+   * Store the latest mechanical design results from an ejector calculation. The nozzle exit area is set to the throat
+   * area, as for a nozzle that does not widen. Call {@link #setMotiveNozzleExitArea(double)} afterwards to change it.
    *
    * @param mixingPressure mixing chamber pressure in Pa
-   * @param motiveNozzleThroatArea motive nozzle throat area in m2
+   * @param motiveNozzleThroatArea motive nozzle throat (smallest) area in m2
    * @param motiveNozzleExitVelocity motive nozzle exit velocity in m/s
    * @param suctionInletArea suction inlet area in m2
    * @param suctionInletVelocity suction inlet velocity in m/s
@@ -86,6 +89,7 @@ public class EjectorMechanicalDesign extends MechanicalDesign {
       double dischargeConnectionLength) {
     this.mixingPressure = mixingPressure;
     this.motiveNozzleThroatArea = motiveNozzleThroatArea;
+    this.motiveNozzleExitArea = motiveNozzleThroatArea;
     this.motiveNozzleExitVelocity = motiveNozzleExitVelocity;
     this.suctionInletArea = suctionInletArea;
     this.suctionInletVelocity = suctionInletVelocity;
@@ -108,14 +112,52 @@ public class EjectorMechanicalDesign extends MechanicalDesign {
     return mixingPressure;
   }
 
+  /**
+   * Gets the throat area of the motive nozzle, its smallest flow area. The flow is sonic there when the nozzle is
+   * choked. When it is not choked, the throat is the nozzle exit.
+   *
+   * @return throat area in m2, NaN if it could not be calculated
+   */
   public double getMotiveNozzleThroatArea() {
     return motiveNozzleThroatArea;
+  }
+
+  /**
+   * Gets the exit area of the motive nozzle, where the gas has expanded to the mixing pressure.
+   *
+   * @return exit area in m2, at least the throat area
+   */
+  public double getMotiveNozzleExitArea() {
+    return motiveNozzleExitArea;
+  }
+
+  /**
+   * Sets the exit area of the motive nozzle.
+   *
+   * @param motiveNozzleExitArea exit area in m2
+   */
+  public void setMotiveNozzleExitArea(double motiveNozzleExitArea) {
+    this.motiveNozzleExitArea = motiveNozzleExitArea;
+  }
+
+  /**
+   * Gets the exit diameter of the motive nozzle.
+   *
+   * @return exit diameter in m
+   */
+  public double getMotiveNozzleExitDiameter() {
+    return areaToDiameter(motiveNozzleExitArea);
   }
 
   public double getMotiveNozzleExitVelocity() {
     return motiveNozzleExitVelocity;
   }
 
+  /**
+   * Gets the throat diameter of the motive nozzle.
+   *
+   * @return throat diameter in m, NaN if the throat area could not be calculated
+   */
   public double getMotiveNozzleDiameter() {
     return areaToDiameter(motiveNozzleThroatArea);
   }
