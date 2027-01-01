@@ -83,6 +83,10 @@ with equal and opposite changes in the two phases. Donor inventories are bounded
 negative. Separate gas and liquid enthalpy targets use the boundary heat fluxes; optional wall heat is added to the gas
 for droplets and to the liquid for bubbles or a wall film. The step is halved until both the maximum donor depletion and estimated
 temperature change meet their configured limits.
+If the smallest permitted trial still exceeds either estimated limit, the march stops at the last accepted
+state, sets the completion flag to false, and returns a warning with the rejected step and its estimates.
+An unfinished profile is diagnostic. This numerical safeguard does not qualify the closure or establish
+whether a stable two-phase interface exists for volatile feeds near the critical region.
 
 No TP flash is run between steps. A TP flash would impose instantaneous phase equilibrium and erase the finite-rate
 question being solved.

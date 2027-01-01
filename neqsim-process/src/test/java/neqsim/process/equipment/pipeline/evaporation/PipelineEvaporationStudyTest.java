@@ -248,6 +248,73 @@ public class PipelineEvaporationStudyTest {
     assertTrue(result.getRelativeEnergyBalanceError() < 1.0e-5);
   }
 
+  /** Verifies that a minimum-length step cannot bypass the donor or thermal bounds. */
+  @Test
+  @Timeout(value = 30, unit = TimeUnit.SECONDS)
+  void testHighPressureEthaneRejectsInfeasibleStepInsteadOfReportingCompletion() {
+    for (double pressure : new double[] {20.0, 40.0, 70.0}) {
+      double liquidTemperature = pressure == 20.0 ? 253.15 : 278.15;
+      SystemInterface inlet = createEthaneDispersion(pressure, liquidTemperature);
+      PipelineEvaporationConfig config = new PipelineEvaporationConfig();
+      config.setPipeLength(50.0);
+      config.setPipeDiameter(0.30);
+      config.setGasVelocity(10.74);
+      config.setLiquidVelocity(10.74);
+      config.setInitialDropletDiameter(500.0e-6);
+      config.setSlipModel(DispersedPhaseSlipModel.TERMINAL_VELOCITY);
+      config.setMinimumStepLength(1.0e-8);
+      config.setInitialStepLength(1.0e-4);
+      config.setMaximumStepLength(0.05);
+      config.setMaximumDonorFractionPerStep(0.05);
+      config.setMaximumTemperatureChangePerStep(5.0);
+      config.setCompletionFraction(0.01);
+
+      PipelineEvaporationResult result = new PipelineEvaporationStudy(inlet, config).run();
+      List<EvaporationProfilePoint> points = result.getProfile();
+      EvaporationProfilePoint last = points.get(points.size() - 1);
+      assertFalse(result.isCompleteTransfer(), "Unexpected completion at " + pressure + " bara");
+      assertTrue(Double.isNaN(result.getCompletionDistance()));
+      assertTrue(result.getWarnings().stream().anyMatch(w -> w.contains("Axial step limits could not be met")
+          && w.contains("Rejected step length") && w.contains("predicted donor fraction")));
+      assertTrue(last.getRemainingTrackedPhaseFraction() > config.getCompletionFraction());
+      assertEquals(last.getLiquidTemperature(), result.getOutletSystem().getPhase(1).getTemperature(), 1.0e-10);
+      assertTrue(result.getMaximumComponentMolarBalanceError() < 1.0e-8);
+      assertEquals(liquidTemperature, inlet.getPhase(1).getTemperature(), 1.0e-10);
+    }
+  }
+
+  /**
+   * Create the reported segregated sales-gas and ethane inlet.
+   *
+   * @param pressure gas and liquid pressure in bara
+   * @param liquidTemperature ethane inlet temperature in K
+   * @return explicit gas and liquid phases
+   */
+  private static SystemInterface createEthaneDispersion(double pressure, double liquidTemperature) {
+    SystemInterface system = new SystemSrkEos(303.15, pressure);
+    String[] names = {"methane", "ethane", "propane", "n-butane", "nitrogen", "CO2"};
+    double[] composition = {0.86, 0.075, 0.035, 0.01, 0.01, 0.01};
+    for (int i = 0; i < names.length; i++) {
+      system.addComponent(names[i], 1322.96 * composition[i], 0);
+    }
+    system.addComponent("ethane", 41.57, 1);
+    system.createDatabase(true);
+    system.setMixingRule(2);
+    system.setPhaseType(0, PhaseType.GAS);
+    system.setPhaseType(1, PhaseType.OIL);
+    system.initBeta();
+    system.init_x_y();
+    system.init(3);
+    system.initPhysicalProperties();
+    system.setPhaseType(1, PhaseType.OIL);
+    system.getPhase(1).setType(PhaseType.OIL);
+    system.getPhase(0).setTemperature(303.15);
+    system.getPhase(1).setTemperature(liquidTemperature);
+    system.init(3);
+    system.initPhysicalProperties();
+    return system;
+  }
+
   private static SystemInterface createTwoPhaseHydrocarbonSystem() {
     SystemInterface system = new SystemSrkEos(335.15, 10.0);
     system.addComponent("methane", 5.0, 0);
