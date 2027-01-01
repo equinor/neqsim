@@ -22,6 +22,12 @@ profiles (elevation, p, T, hydrate, erosion on one chainage), 07 riser configura
 
 Sheets scale with the layout: DWG-07 shares its width between all risers, DWG-08 between all PLEMs/PLETs (plan panels show the first two structures and a note names the rest), DWG-10 spaces any number of terminations, DWG-11 reduces the section scale for a second row, DWG-15 moves the count tables beside a long line register, and crowded labels are moved or merged (`surf_draw.place_clear`, `fit_list`). Measured 2027-01-01 on a synthetic field with four templates, 12 wells and three risers: nine sheets failed layout QA before, none after; the four-well example still passes. The title-block cell fits long titles using both SVG review and glyph-width estimates at no less than 2.2 mm, with an ellipsis if necessary; the layout spec retains the full titles. This does not qualify the separate flow-diagram structure gate.
 
+DWG-03/04 node temperatures use the accepted native mixing result, an assigned well fluid,
+a direction-matched single incoming pipe outlet or an explicitly specified source boundary.
+The node record identifies the provenance as `temperature_source`; unknown or legacy temperatures
+without provenance are shown as n/a. Regenerate pre-1.1 cached runs/datasets for this evidence.
+Do not infer a multi-inlet mixture temperature from arithmetic averages or node guesses.
+
 Omit DWG-10 without renumbering when no umbilical is specified. Check the bypass lanes on DWG-02/03/04 for parallel lines that cross intermediate columns; verify every tag and flow label remains readable.
 
 Rules: every number is bound to the dataset or a registered input; every sheet states scale or NOT TO SCALE; checker/approver stay
