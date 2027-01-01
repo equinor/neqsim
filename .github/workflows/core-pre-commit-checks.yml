@@ -47,7 +47,12 @@ jobs:
         shell: bash
         run: |
           for attempt in 1 2 3; do
-            if pre-commit run --all-files --hook-stage pre-push 2>&1 | tee pre-commit.log; then
+            # Skip the per-file Spotless hooks, which re-run once per pre-commit
+            # batch with --all-files, and check each project once instead.
+            if {
+              SKIP=spotless-check,spotless-check-mcp pre-commit run --all-files --hook-stage pre-push &&
+                bash devtools/run_spotless.sh check
+            } 2>&1 | tee pre-commit.log; then
               exit 0
             fi
             status=${PIPESTATUS[0]}
