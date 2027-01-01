@@ -1284,57 +1284,36 @@ public class PipelineRunner {
   }
 
   /**
-   * Parses temperature from JSON element.
+   * Parses an inlet temperature using the same units as the flash runner and the pipeline schema.
    *
-   * @param element the JSON element
+   * @param element the JSON temperature element
    * @return temperature in Kelvin
+   * @throws DynamicInput.InvalidField if the value or explicit unit is invalid
    */
   static double parseTemperature(JsonElement element) {
-    if (element.isJsonPrimitive()) {
-      return element.getAsDouble();
+    double temperature = FlashRunner.parseTemperature(element);
+    if (!Double.isFinite(temperature)) {
+      throw new DynamicInput.InvalidField("Invalid inlet temperature: " + element,
+          "Use a finite number in K, or a value with unit K, C, F or R");
     }
-    JsonObject obj = element.getAsJsonObject();
-    double value = obj.get("value").getAsDouble();
-    String unit = obj.has("unit") ? obj.get("unit").getAsString() : "K";
-    switch (unit) {
-    case "C":
-      return value + 273.15;
-    case "F":
-      return (value - 32.0) * 5.0 / 9.0 + 273.15;
-    default:
-      return value;
-    }
+    return temperature;
   }
 
   /**
-   * Parses pressure from JSON element.
+   * Parses an inlet pressure using the flash runner's absolute-pressure conversion. In particular, psi and psia are
+   * absolute and are converted directly to bar, not to atmospheres.
    *
-   * @param element the JSON element
+   * @param element the JSON pressure element
    * @return pressure in bara
+   * @throws DynamicInput.InvalidField if the value or explicit unit is invalid
    */
   static double parsePressure(JsonElement element) {
-    if (element.isJsonPrimitive()) {
-      return element.getAsDouble();
+    double pressure = FlashRunner.parsePressure(element);
+    if (!Double.isFinite(pressure)) {
+      throw new DynamicInput.InvalidField("Invalid inlet pressure: " + element,
+          "Use a finite number in bara, or a value with unit bara, barg, Pa, kPa, MPa, psi, psia or atm");
     }
-    JsonObject obj = element.getAsJsonObject();
-    double value = obj.get("value").getAsDouble();
-    String unit = obj.has("unit") ? obj.get("unit").getAsString() : "bara";
-    switch (unit) {
-    case "barg":
-      return value + 1.01325;
-    case "Pa":
-      return value / 100000.0;
-    case "kPa":
-      return value / 100.0;
-    case "MPa":
-      return value * 10.0;
-    case "psi":
-      return value / 14.696;
-    case "atm":
-      return value * 1.01325;
-    default:
-      return value;
-    }
+    return pressure;
   }
 
   /**

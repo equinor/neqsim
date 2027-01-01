@@ -915,7 +915,10 @@ for (double qgMSm3d : gasRates) {
 > [TwoFluidPipe model, run time](../../../docs/process/TWOFLUIDPIPE_MODEL.md#run-time-and-where-it-goes).
 
 > **MCP `runPipeline` solver and response handoff.** Omit `solver` (or use
-> `beggsBrill`) for the established correlation path. **Give
+> `beggsBrill`) for the established correlation path. Prefer explicit inlet `temperature_C`
+> and `pressure_bara`, especially on older runtimes. Where the current source condition parser is available,
+> value/unit objects accept K, C, F, R and bara, barg, Pa, kPa, MPa, psi, psia, atm;
+> psi and psia are absolute. Unknown units are errors. **Give
 > `heatTransferCoefficient_W_m2K` and `surfaceTemperature_C` for every arrival
 > temperature, hydrate or wax question**: without a coefficient `beggsBrill` is
 > isothermal and `twoFluid` adiabatic. Check `data.thermal.model` and `warnings`

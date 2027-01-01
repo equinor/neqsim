@@ -740,6 +740,12 @@ pressure margin.
 }
 ```
 
+For the normal Beggs & Brill and two-fluid pipeline solvers, bare inlet temperature
+and pressure are in K and bara. The value-with-unit object accepts temperature
+K, C, F or R and pressure bara, barg, Pa, kPa, MPa, psi, psia or atm. Both psi and
+psia represent absolute pressure. Invalid explicit units are input errors, not
+defaults. A missing unit in a value object still defaults to K or bara.
+
 For workflow-style agents, the same runner can be reached through `runPipeline`
 when the payload sets `analysis` or `mode` to `waterHammer`,
 `liquidHammer`, or `hydraulicTransient`.
