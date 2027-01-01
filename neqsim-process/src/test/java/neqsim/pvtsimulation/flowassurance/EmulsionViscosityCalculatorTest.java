@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -311,6 +313,52 @@ public class EmulsionViscosityCalculatorTest {
     calc.calculate();
     assertTrue(calc.getEffectiveViscosity() > 30.0);
     assertEquals("", calc.getInvalidReason());
+  }
+
+  /** Colab 1125: 50 bara and 850 kg/m3 were shown as inputs, whatever was given. */
+  @Test
+  void defaultsWithoutEffectAreNotShownAsInputs() {
+    EmulsionViscosityCalculator calc = calculator(10.0);
+    calc.calculate();
+    Map<String, Object> reply = calc.toMap();
+    assertEquals(
+        Set.of("oilViscosity_cP", "waterViscosity_cP", "waterCut", "model", "tightnessFactor", "maxPackingFraction"),
+        ((Map<?, ?>) reply.get("inputs")).keySet());
+    assertEquals(Set.of("inputs", "results"), reply.keySet());
+  }
+
+  @Test
+  void givenValuesWithoutEffectAreShownAsUnused() {
+    EmulsionViscosityCalculator calc = calculator(10.0);
+    calc.calculate();
+    Object results = calc.toMap().get("results");
+    calc.setOilDensity(700.0);
+    calc.setWaterDensity(1000.0);
+    calc.setTemperatureC(20.0);
+    calc.setPressureBara(200.0);
+    calc.setInterfacialTension(5.0);
+    calc.setShearRate(10.0);
+    calc.calculate();
+    Map<String, Object> reply = calc.toMap();
+    assertEquals(results, reply.get("results"));
+    assertEquals(Map.of("oilDensity_kgm3", 700.0, "waterDensity_kgm3", 1000.0, "temperatureC", 20.0, "pressureBara",
+        200.0, "interfacialTension_mNm", 5.0, "shearRate_1s", 10.0), reply.get("unusedInputs"));
+  }
+
+  @Test
+  void everyValueThatChangesTheResultIsShownAsInput() {
+    EmulsionViscosityCalculator calc = calculator(10.0);
+    calc.setMeasuredInversionWaterCut(0.60);
+    calc.setDemulsifierPresent(true);
+    calc.setDemulsifierEfficiency(0.5);
+    calc.setTightnessFactor(0.8);
+    calc.setMaxPackingFraction(0.70);
+    calc.calculate();
+    Map<?, ?> inputs = (Map<?, ?>) calc.toMap().get("inputs");
+    assertEquals(0.60, inputs.get("measuredInversionWaterCut"));
+    assertEquals(0.5, inputs.get("demulsifierEfficiency"));
+    assertEquals(0.8, inputs.get("tightnessFactor"));
+    assertEquals(0.70, inputs.get("maxPackingFraction"));
   }
 
   @Test

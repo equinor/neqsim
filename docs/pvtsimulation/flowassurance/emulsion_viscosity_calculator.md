@@ -80,8 +80,6 @@ import neqsim.pvtsimulation.flowassurance.EmulsionViscosityCalculator;
 EmulsionViscosityCalculator calc = new EmulsionViscosityCalculator();
 calc.setOilViscosity(20.0);      // mPa.s (cP)
 calc.setWaterViscosity(0.8);     // mPa.s (cP)
-calc.setOilDensity(850.0);       // kg/m3
-calc.setWaterDensity(1020.0);    // kg/m3
 calc.setWaterCut(0.30);          // 30% water cut
 calc.setModel("pal_rhodes");     // Default model
 calc.calculate();
@@ -105,8 +103,6 @@ String[] models = {"einstein", "taylor", "brinkman", "pal_rhodes", "woelflin", "
 EmulsionViscosityCalculator calc = new EmulsionViscosityCalculator();
 calc.setOilViscosity(15.0);
 calc.setWaterViscosity(1.0);
-calc.setOilDensity(860.0);
-calc.setWaterDensity(1020.0);
 calc.setWaterCut(0.25);
 
 for (String model : models) {
@@ -125,8 +121,6 @@ Generate data for plotting viscosity as a function of water cut:
 EmulsionViscosityCalculator calc = new EmulsionViscosityCalculator();
 calc.setOilViscosity(20.0);
 calc.setWaterViscosity(1.0);
-calc.setOilDensity(850.0);
-calc.setWaterDensity(1020.0);
 calc.setModel("pal_rhodes");
 
 // Generate curve from 0% to 80% water cut, 50 points
@@ -185,11 +179,7 @@ Tight emulsions (high surfactant, asphaltene, or fine solid content) have higher
 |-----------|--------|------|---------|
 | Oil viscosity | `setOilViscosity()` | mPa.s (cP) | 10.0 |
 | Water viscosity | `setWaterViscosity()` | mPa.s (cP) | 0.5 |
-| Oil density | `setOilDensity()` | kg/m3 | 850.0 |
-| Water density | `setWaterDensity()` | kg/m3 | 1020.0 |
 | Water cut | `setWaterCut()` | fraction (0-1) | 0.30 |
-| Temperature, not used in the calculation | `setTemperatureC()` | °C | 60.0 |
-| Pressure, not used in the calculation | `setPressureBara()` | bara | 50.0 |
 | Model | `setModel()` | string | `"pal_rhodes"` |
 | Measured inversion water cut | `setMeasuredInversionWaterCut()` | fraction (0-1) | calculated |
 | Max packing fraction | `setMaxPackingFraction()` | fraction | 0.74 |
@@ -198,7 +188,12 @@ Tight emulsions (high surfactant, asphaltene, or fine solid content) have higher
 | Demulsifier efficiency | `setDemulsifierEfficiency()` | 0-1 | 0.0 |
 
 A water cut outside 0 to 1, a viscosity that is not positive and an unknown model name give an
-`IllegalArgumentException`. Give the viscosities at the operating temperature.
+`IllegalArgumentException`.
+
+The models take no temperature, pressure, density, interfacial tension or shear rate. Give the viscosities at the
+operating temperature and pressure. The setters `setTemperatureC()`, `setPressureBara()`, `setOilDensity()`,
+`setWaterDensity()`, `setInterfacialTension()` and `setShearRate()` exist, but they do not change the result. Their
+values are only repeated in `unusedInputs` of the JSON output.
 
 ## Output Values
 
@@ -223,8 +218,14 @@ String json = calc.toJson();
 ```
 
 Returns a JSON object with:
-- `inputs` - all input parameters
+- `inputs` - the values that the result depends on. A measured inversion water cut and a demulsifier are there when they are given
+- `unusedInputs` - values that were set, but have no effect, such as the pressure. Left out when there are none
 - `results` - effective viscosity, relative viscosity, emulsion type, inversion point
+
+In the MCP tool `runFlowAssurance` with `analysis` = `emulsionViscosity`, `inputs` has the field names of the request:
+`oilViscosity_cP`, `waterViscosity_cP`, `waterCut`, `emulsionModel` and, when it is given, `inversionWaterCut`.
+`modelSettings` has the tightness factor and the packing limit, which a request can not change. `unusedInputs` repeats
+`temperature_C`, `pressure_bara` and the fluid, when they are given.
 
 ---
 
@@ -238,8 +239,6 @@ EmulsionViscosityCalculator = jneqsim.pvtsimulation.flowassurance.EmulsionViscos
 calc = EmulsionViscosityCalculator()
 calc.setOilViscosity(20.0)
 calc.setWaterViscosity(1.0)
-calc.setOilDensity(850.0)
-calc.setWaterDensity(1020.0)
 calc.setWaterCut(0.30)
 calc.setModel("pal_rhodes")
 calc.calculate()
