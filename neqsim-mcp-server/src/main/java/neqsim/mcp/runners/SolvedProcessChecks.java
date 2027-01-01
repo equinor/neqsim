@@ -21,6 +21,7 @@ import neqsim.process.util.report.ProcessValidator;
  * when it is run alone. They read the solved streams and need no extra calculation:
  * </p>
  * <ol>
+ * <li>every stream has a pressure above absolute zero,</li>
  * <li>no throttling valve raises the pressure,</li>
  * <li>no heat exchanger has a cold stream that is warmer than the hot stream,</li>
  * <li>no compressor gets much liquid, lowers the pressure or runs outside its map,</li>
@@ -64,6 +65,7 @@ final class SolvedProcessChecks {
    */
   static SolvedProcessChecks of(ProcessSystem process) {
     SolvedProcessChecks checks = new SolvedProcessChecks(UnsolvedUnits.of(process));
+    checks.issues.addAll(Validator.nonPositivePressureIssues(process));
     checks.issues.addAll(Validator.valvePressureIssues(process));
     checks.issues.addAll(Validator.temperatureCrossIssues(process));
     for (Validator.Issue issue : Validator.equipmentDutyIssues(process)) {

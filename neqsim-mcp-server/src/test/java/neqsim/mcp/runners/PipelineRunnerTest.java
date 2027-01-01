@@ -1164,6 +1164,24 @@ class PipelineRunnerTest {
       assertTrue(reply.getAsJsonObject("provenance").getAsJsonArray("limitations").toString().contains("mesh"));
     }
 
+    /** A level run from the riser top to the choke is left out of the screening, and the reply says so. */
+    @Test
+    void screeningTellsWhichTopsidePipingIsLeftOut() {
+      JsonObject request = request();
+      settings(request).addProperty("duration_s", 120);
+      assertFalse(result(solve(request)).getAsJsonObject("screening").has("topsideSectionsLeftOut"));
+
+      JsonObject pipe = request.getAsJsonObject("pipe");
+      pipe.getAsJsonArray("sectionLengths_m").add(2.5);
+      pipe.getAsJsonArray("cellFaceElevationProfile_m").add(14);
+      JsonObject screening = result(solve(request)).getAsJsonObject("screening");
+      assertTrue(screening.get("applicable").getAsBoolean(), screening.toString());
+      assertEquals(1, screening.get("risingLimbs").getAsInt());
+      assertEquals(15.0, number(screening, "netRiserHeight_m"), 1.0e-9);
+      assertEquals(1, screening.get("topsideSectionsLeftOut").getAsInt());
+      assertEquals(2.5, number(screening, "topsideLengthLeftOut_m"), 1.0e-9);
+    }
+
     /** One long call of the Java API gives the same cycle as the short calls of the JSON route. */
     @Test
     void agreesWithTheJavaApi() {

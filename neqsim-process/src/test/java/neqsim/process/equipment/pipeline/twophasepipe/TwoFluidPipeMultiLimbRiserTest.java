@@ -107,6 +107,55 @@ class TwoFluidPipeMultiLimbRiserTest {
   }
 
   /**
+   * A 20 m level run from the riser top to the choke, in a 0.2 m line with 17 t/h of methane and decane. The automatic
+   * and the indexed screen describe the S-riser before the run and say what they left out.
+   */
+  @Test
+  void levelTopsideRunIsLeftOutOfTheScreen() {
+    var fluid = new SystemSrkEos(303.15, 15.0);
+    fluid.addComponent("methane", 0.47);
+    fluid.addComponent("nC10", 0.53);
+    fluid.setMixingRule("classic");
+    fluid.setMultiPhaseCheck(true);
+    Stream feed = new Stream("Feed", fluid);
+    feed.setFlowRate(17000.0, "kg/hr");
+    feed.run();
+
+    double[][] legs = {{1700.0, -29.75, 10}, {300.0, -5.25, 8}, {85.0, 60.0, 8}, {40.0, -15.0, 4}, {95.0, 75.0, 9},
+        {20.0, 0.0, 2}};
+    double[] lengths = new double[41];
+    double[] elevations = new double[42];
+    double totalLength = 0.0;
+    int cell = 0;
+    for (double[] leg : legs) {
+      totalLength += leg[0];
+      for (int i = 0; i < leg[2]; i++) {
+        lengths[cell] = leg[0] / leg[2];
+        elevations[cell + 1] = elevations[cell] + leg[1] / leg[2];
+        cell++;
+      }
+    }
+    TwoFluidPipe pipe = new TwoFluidPipe("S-riser with topside run", feed);
+    pipe.setLength(totalLength);
+    pipe.setDiameter(0.2);
+    pipe.setSectionLengths(lengths);
+    pipe.setCellFaceElevationProfile(elevations);
+    pipe.setOutletPressure(10.0, "bara");
+    pipe.setSteadyStateMaxWallClockTime(Double.POSITIVE_INFINITY);
+    pipe.configureSevereSlugging(0.0);
+    pipe.run();
+
+    for (var screen : java.util.List.of(pipe.evaluateSevereSluggingSystem(), pipe.evaluateSevereSluggingSystem(18))) {
+      assertEquals(Status.NOT_VALIDATED_MULTI_LIMB_RISER, screen.getStatus());
+      assertEquals(2, screen.getRisingLimbCount());
+      assertEquals(120.0, screen.getNetRiserHeightM(), 1.0e-6);
+      assertEquals(1.5, screen.getPressureBuildUpRatio(), 0.05);
+      assertEquals(2, screen.getTopsideSectionCount());
+      assertEquals(20.0, screen.getTopsideLengthM(), 1.0e-9);
+    }
+  }
+
+  /**
    * At the higher rate of the reported case the whole-riser values are close to their limits on the quiet side. Only
    * the first limb shows that the blockage can grow, which is why the screen does not return a verdict.
    */

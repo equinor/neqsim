@@ -204,6 +204,19 @@ def field_plan(sh, ds, rs, ctx):
                 "length_m": r["installed_length_m"],
             }
         )
+    # Draw behind the physical routes and node symbols. A shallow offset in
+    # sheet coordinates separates the functional links from nearby flowlines.
+    umb = ds["umbilical"]["spec"]
+    termination_nodes = sorted({t["node"] for t in umb.get("terminations", [])})
+    host = next(n for n in nodes.values() if n["kind"] == "host")
+    hx, hy = pm_a.pt(host["x_m"], host["y_m"])
+    for node_id in termination_nodes:
+        n = nodes[node_id]
+        px, py = pm_a.pt(n["x_m"], n["y_m"])
+        mid = ((hx + px) / 2.0, (hy + py) / 2.0 + 12.0)
+        D.polyline(
+            sh, [(hx, hy), mid, (px, py)], D.COLORS["umbilical"], 0.5, "dot"
+        )
     _plan_lines(
         sh,
         ds,
@@ -225,32 +238,6 @@ def field_plan(sh, ds, rs, ctx):
         (rect_b[0], rect_b[1], rect_b[2], rect_b[3]),
         lambda r: r["kind"] in ("flowline", "trunkline"),
     )
-    # umbilical: functional connection only (route not defined)
-    umb = ds["umbilical"]["spec"]
-    host = next(n for n in nodes.values() if n["kind"] == "host")
-    hx, hy = pm_a.pt(host["x_m"], host["y_m"])
-    prev = (hx, hy + 16.0)
-    for i, t in enumerate(umb.get("terminations", [])):
-        n = nodes[t["node"]]
-        px, py = pm_a.pt(n["x_m"], n["y_m"])
-        D.polyline(sh, [prev, (px - 4.0, py + 16.0)], D.COLORS["umbilical"], 0.5, "dot")
-        if i == 0:
-            # Centre on the first leg in sheet coordinates. The local grid
-            # origin is arbitrary and the label can be wider than the leg.
-            label = (
-                "UMBILICAL (functional connection only, length from the specification)"
-            )
-            half = K.text_w(label, 2.5) / 2.0
-            mid = (hx + px - 4.0) / 2.0
-            sh.text(
-                max(rect_a[0] + half, min(mid, rect_a[2] - half)),
-                hy + 24.0,
-                label,
-                2.5,
-                "middle",
-                fill=D.COLORS["umbilical"],
-            )
-        prev = (px - 4.0, py + 16.0)
     for n in nodes.values():
         if n["kind"] in ("plem", "plet", "host", "injection_source"):
             x, y = pm_a.pt(n["x_m"], n["y_m"])
@@ -387,9 +374,9 @@ def field_plan(sh, ds, rs, ctx):
     sh.legend.append(("line", D.COLORS["production"], "solid", "production line"))
     if any(line["service"] == "injection" for line in lines.values()):
         sh.legend.append(("line", D.COLORS["injection"], "dash", "injection line"))
-    if umb:
+    if termination_nodes:
         sh.legend.append(
-            ("line", D.COLORS["umbilical"], "dot", "umbilical (functional)")
+            ("line", D.COLORS["umbilical"], "dot", "umbilical (functional reach)")
         )
     if ds["structures"]:
         sh.legend.append(
@@ -398,11 +385,18 @@ def field_plan(sh, ds, rs, ctx):
     sh.legend.append(
         ("marker", "diamond", False, "PLEM / PLET / host symbols (exaggerated)")
     )
+    if termination_nodes:
+        umbilical_note = (
+            "Dotted umbilical links show host-to-termination connectivity only. "
+            "Route and branch topology are unspecified; see DWG-10."
+        )
+    elif umb:
+        umbilical_note = "No umbilical termination locations specified; see DWG-10."
+    else:
+        umbilical_note = "No umbilical specified; chemical distribution not assessed."
     sh.notes += [
         "Plan view of the reference concept from the canonical dataset; line coordinates are the specification route points (synthetic, not surveyed).",
-        "The umbilical is drawn as a functional connection between the host and the subsea terminations; its route and cross-section are not defined."
-        if umb
-        else "No umbilical specified; chemical distribution not assessed.",
+        umbilical_note,
         "Symbols are exaggerated for legibility; positions are accurate only for line geometry and template footprints at the stated scales.",
     ]
 

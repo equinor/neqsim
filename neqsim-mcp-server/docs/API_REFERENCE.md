@@ -1048,6 +1048,8 @@ start from the outlet of such a run. `data.severeSlugging` holds:
   averaged over 1, 5, 10 and 20 s (`window_s`, `massFlow_kg_h`). A window that is longer than the time after the warm-up
   is left out.
 - `screening`: the Taitel check and the pressure build-up ratio of the steady start. They do not decide the answer.
+  When the line ends with level or slightly descending pipe after the riser top, `topsideSectionsLeftOut` and
+  `topsideLengthLeftOut_m` tell how much of it is not part of the screened riser.
 - `massBalance`: each phase over the ends of the pipe, and the feed against outflow and stored mass.
 - `timeSeries`, and `profiles` on request.
 

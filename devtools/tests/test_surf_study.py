@@ -1241,6 +1241,66 @@ def test_mixed_template_and_satellite_detail_on_a_translated_grid():
     assert network.qa()["status"] == "PASS"
 
 
+@pytest.mark.parametrize("index_order", [(0, 1, 2, 3), (2, 3, 0, 1), (0,), ()])
+def test_field_plan_umbilical_connects_each_node_to_the_host(index_order, monkeypatch):
+    import fa_draw
+    import surf_sheets_a as sheets
+
+    spec = mini_spec()
+    findings, model = surf_spec.check_spec(spec)
+    assert not codes(findings), findings
+    equipment = surf_quantities.equipment_register(spec, model, "A")
+    terminations = [
+        {"id": "UTA-1", "node": "M1"},
+        {"id": "UTA-3", "node": "IM-1"},
+        {"id": "UTA-2", "node": "M2"},
+        {"id": "UTA-4", "node": "M1"},
+    ]
+    selected = [terminations[i] for i in index_order]
+    geom = surf_spec.case_for_concept(model, spec, "A")
+    dataset = {
+        "reference_concept": "A",
+        "registers": {
+            "A": {
+                "equipment": equipment,
+                "lines": surf_quantities.line_register(spec, model, "A"),
+            }
+        },
+        "geometry": {"A": geom},
+        "concepts": model["concepts"],
+        "structures": spec["structures"],
+        "umbilical": {"spec": {"terminations": selected}},
+    }
+    strokes = []
+    draw = sheets.D.polyline
+
+    def capture(sheet, points, color, width, pattern=None):
+        if color == sheets.D.COLORS["umbilical"]:
+            assert pattern == "dot"
+            strokes.append(points)
+        draw(sheet, points, color, width, pattern)
+
+    monkeypatch.setattr(sheets.D, "polyline", capture)
+    sheet = fa_draw.Sheet(
+        "DWG-01", 1, 15, "Plan", spec["document"], "", "", min_text=2.2
+    )
+    sheets.field_plan(sheet, dataset, None, {})
+    assert sheet.qa()["status"] == "PASS"
+
+    coords = {n["id"]: (n["x_m"], n["y_m"]) for n in equipment}
+    plan_points = list(coords.values()) + [
+        point[:2] for edge in geom.values() for point in edge["points"]
+    ]
+    plan = sheets.D.PlanMap(sheets.D.bbox_of(plan_points, 150.0), (22, 52, 400, 104))
+    host = next(n["id"] for n in equipment if n["kind"] == "host")
+    hx, hy = plan.pt(*coords[host])
+    destinations = sorted({t["node"] for t in selected})
+    assert [line[0] for line in strokes] == [(hx, hy)] * len(destinations)
+    assert [line[-1] for line in strokes] == [
+        plan.pt(*coords[node_id]) for node_id in destinations
+    ]
+
+
 def test_report_uses_service_kinds_instead_of_list_positions():
     from surf_report import _control_requirements
 

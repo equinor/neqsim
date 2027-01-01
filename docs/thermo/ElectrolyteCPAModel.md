@@ -467,6 +467,13 @@ Database pairs marked fitted (`CalcWij != 0`) retain their reference and
 temperature coefficients. The named-solvent tables, the Piperazine approximation,
 the MDEA+ ion-ion override, and gas-ion/organic-inhibitor overrides are unchanged.
 
+**Ca++ and Mg++ with the Huron-Vidal rule.** With mixing rule 4, the database parameters for Ca++ and Mg++ in water give
+ln(gamma) of about -1,970 and -29,300. NeqSim uses these values without overflow, so a trace of the ion no longer
+changes the density of the water, and logs a warning once per ion. The parameters remain outside a physical range: with
+0.1 mol MgCl2 in 1 kg of water at 30 °C, `SystemFurstElectrolyteEos` gives 1,110 kg/m3 with rule 4 and 995 kg/m3 with
+the classic rule (2). Use rule 2 for brines with Ca++ or Mg++ in the two Fürst systems. Rule 4 has the same limit with SRK, Peng-Robinson and
+`SystemElectrolyteCPAstatoil`.
+
 For ScRK, the existing six-coefficient table gives the same correlation for
 monovalent and divalent cations, with diameters in angstroms:
 

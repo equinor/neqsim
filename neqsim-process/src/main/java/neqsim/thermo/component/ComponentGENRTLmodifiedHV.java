@@ -98,7 +98,8 @@ public class ComponentGENRTLmodifiedHV extends ComponentGeNRTL {
           ? activity.getGammaWithRowPureTerms(phase, count, temperature, pressure, pt, nonrandomness, energies, offsets,
               kij, rules, rowPure, rowReady)
           : activity.getGamma(phase, count, temperature, pressure, pt, nonrandomness, energies, offsets, kij, rules);
-      sum += phase.getComponent(i).getx() * Math.log(coefficient);
+      sum += phase.getComponent(i).getx()
+          * ComponentGEInterface.logActivityCoefficient(coefficient, activity.getLnGamma());
     }
     return sum;
   }

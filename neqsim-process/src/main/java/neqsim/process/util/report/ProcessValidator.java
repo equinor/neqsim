@@ -149,6 +149,8 @@ public class ProcessValidator implements Serializable {
   private static final double SEPARATOR_ENERGY_ERROR_K = 10.0;
   /** Issue code: a feed stream has no flow although other units carry flow. */
   public static final String EMPTY_FEED = "EMPTY_FEED";
+  /** Code for an outlet stream with an absolute pressure of zero or less. */
+  public static final String NON_POSITIVE_PRESSURE = "NON_POSITIVE_PRESSURE";
   /** Mass fraction of the wrong phase that gives a warning. */
   private static final double SECOND_PHASE_WARNING = 0.001;
   /** Accepted difference between requested and delivered compressor pressure, as a fraction of the requested value. */
@@ -317,6 +319,45 @@ public class ProcessValidator implements Serializable {
       issues.addAll(emptyFeedIssues(processSystem));
     }
     validated = true;
+  }
+
+  /**
+   * Finds outlet streams with an absolute pressure of zero, below zero or that is not a number.
+   *
+   * <p>
+   * No fluid can have such a pressure, but an equation of state can still return a phase split and a temperature for
+   * it, and the mass balance closes. The check reads the solved streams, so it covers every type of unit. The issues
+   * follow the order of the units in the flowsheet, so the unit that caused the pressure normally comes before the
+   * units that received it.
+   * </p>
+   *
+   * @param process flowsheet after its last run
+   * @return one error for each outlet stream with an impossible pressure
+   */
+  public static List<ValidationIssue> nonPositivePressureIssues(ProcessSystem process) {
+    List<ValidationIssue> found = new ArrayList<>();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      List<StreamInterface> outlets = unit instanceof StreamInterface
+          ? Collections.singletonList((StreamInterface) unit)
+          : unit.getOutletStreams();
+      if (outlets == null) {
+        continue;
+      }
+      for (StreamInterface outlet : outlets) {
+        if (outlet == null || outlet.getThermoSystem() == null) {
+          continue;
+        }
+        double pressure = outlet.getPressure("bara");
+        // The negated comparison also catches NaN.
+        if (!(pressure > 0.0)) {
+          found.add(new ValidationIssue(
+              Severity.ERROR, unit.getName(), "Stream '" + outlet.getName() + "' from '" + unit.getName()
+                  + "' has an absolute pressure of " + pressure + " bara, which is not possible",
+              pressure, NON_POSITIVE_PRESSURE));
+        }
+      }
+    }
+    return found;
   }
 
   /**

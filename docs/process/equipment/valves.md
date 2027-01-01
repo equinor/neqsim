@@ -87,6 +87,24 @@ overshoot. For wet feeds that can split into gas, oil and water, enable the
 multiphase check before running the inlet stream so the inlet enthalpy and
 valve outlet use the same phase policy.
 
+## Valid range of the outlet pressure
+
+The outlet pressure must be above absolute zero. `setOutletPressure(value)` uses bara unless another unit was set
+before, and `setOutletPressure(value, unit)` converts the value before the check:
+
+| Setting | Absolute pressure | Result |
+|---|---:|---|
+| `setOutletPressure(0.5, "bara")` | 0.5 bara | Accepted |
+| `setOutletPressure(-0.5, "barg")` | 0.51325 bara | Accepted |
+| `setOutletPressure(0.0, "bara")` | 0 bara | `IllegalArgumentException`, the last setting is kept |
+| `setOutletPressure(-5.0, "bara")` | -5 bara | `IllegalArgumentException`, the last setting is kept |
+
+An outlet pressure that is **calculated** from Kv and opening, or from `setDeltaPressure`, can still become zero or
+negative when the flow or the drop is too large. The valve then logs a warning and the run continues, because a recycle
+can pass through such a state. Check the solved flowsheet with `ProcessValidator.nonPositivePressureIssues(process)`.
+It reads the outlet streams of every unit. `runProcess` and the study tools use the same check and fail the quality
+gate with `NON_POSITIVE_PRESSURE`.
+
 ## Requested outlet pressure above the inlet
 
 A throttling valve is a pressure-letdown device: it does not add shaft work or
