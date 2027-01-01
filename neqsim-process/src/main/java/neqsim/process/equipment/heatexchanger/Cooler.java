@@ -1,9 +1,13 @@
 package neqsim.process.equipment.heatexchanger;
 
 import com.google.gson.GsonBuilder;
+import java.io.Serializable;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import neqsim.process.dynamics.TransientStateParticipant;
+import neqsim.process.equipment.stream.EnergyPort;
+import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.mechanicaldesign.heatexchanger.HeatExchangerMechanicalDesign;
 import neqsim.process.util.monitor.HeaterResponse;
@@ -22,9 +26,15 @@ import neqsim.util.unit.TemperatureUnit;
  * @author Even Solbraa
  * @version $Id: $Id
  */
-public class Cooler extends Heater {
+public class Cooler extends Heater implements TransientStateParticipant<Cooler.Snapshot> {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
+
+  /** Stable owner token, also initialized on first use for older serialized equipment. */
+  private UUID transientStateIdentity;
+
+  /** Last clock advance, independent of policy changes that clear the thermal evaluation cache. */
+  private UUID lastTransientStep;
 
   /** Whether the bounded utility-valve transient temperature model is enabled. */
   private volatile boolean dynamicTemperatureControlEnabled = false;
@@ -303,9 +313,16 @@ public class Cooler extends Heater {
   /** {@inheritDoc} */
   @Override
   public void runTransient(double dt, UUID id) {
+    boolean clockAdvanced = id != null && id.equals(lastTransientStep);
     if (!dynamicTemperatureControlEnabled || getCalculateSteadyState()) {
       dynamicStepIdentifier = null;
-      super.runTransient(dt, id);
+      if (clockAdvanced) {
+        // Refresh the flash without applying the inherited pressure feedback and clock a second time.
+        run(id);
+      } else {
+        super.runTransient(dt, id);
+        lastTransientStep = id;
+      }
       return;
     }
 
@@ -347,8 +364,147 @@ public class Cooler extends Heater {
     setOutletTemperature(outletTemperature, "K");
     runAtDynamicOutlet(id);
     dynamicStepIdentifier = id;
-    if (!alreadyEvaluatedForStep) {
+    if (!clockAdvanced) {
       increaseTime(dt);
+      lastTransientStep = id;
+    }
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public String getTransientStateIdentity() {
+    if (transientStateIdentity == null) {
+      transientStateIdentity = UUID.randomUUID();
+    }
+    return "equipment:cooler:" + transientStateIdentity;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public String getTransientStateCoverageIssue() {
+    if (getClass() != Cooler.class) {
+      return "Cooler subclass must cover its additional mutable state";
+    }
+    if (!hasOnlyInternalCalculatedEnergyPort("heatDuty")) {
+      return "Cooler requires an internal calculated heat duty";
+    }
+    String issue = getBaseTransientStateCoverageIssue(false, true);
+    if (issue != null) {
+      return issue;
+    }
+    issue = getHeaterTransientStateCoverageIssue();
+    if (issue != null) {
+      return issue;
+    }
+    if (!(inStream instanceof Stream) || !(outStream instanceof Stream)) {
+      return "Cooler requires concrete inlet and outlet streams";
+    }
+    for (StreamInterface port : new StreamInterface[] {inStream, outStream}) {
+      issue = ((Stream) port).getTransientStateCoverageIssue();
+      if (issue != null) {
+        return "Cooler stream " + port.getName() + ": " + issue;
+      }
+    }
+    if (inStream.getThermoSystem() == outStream.getThermoSystem()) {
+      return "Cooler requires independent inlet and outlet fluids";
+    }
+    if (system != null && system != outStream.getThermoSystem()) {
+      return "Cooler calculation state is detached from its outlet";
+    }
+    return null;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public Snapshot captureTransientState() {
+    String issue = getTransientStateCoverageIssue();
+    if (issue != null) {
+      throw new IllegalStateException(issue);
+    }
+    return new Snapshot(this);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void restoreTransientState(Snapshot state) {
+    if (state == null || !getTransientStateIdentity().equals(state.owner)) {
+      throw new IllegalArgumentException("Snapshot belongs to another cooler");
+    }
+    if (!(inStream instanceof Stream) || !(outStream instanceof Stream)
+        || !state.inletId.equals(((Stream) inStream).getTransientStateIdentity())
+        || !state.outletId.equals(((Stream) outStream).getTransientStateIdentity())
+        || !hasOnlyInternalCalculatedEnergyPort("heatDuty")
+        || !state.dutyPortId.equals(getEnergyPort("heatDuty").getParticipantId())) {
+      throw new IllegalStateException("Cooler connections changed during trial");
+    }
+    restoreBaseTransientState(state.base);
+    restoreHeaterSpecificationState(state.heater);
+    ((Stream) inStream).restoreTransientState(state.inlet);
+    ((Stream) outStream).restoreTransientState(state.outlet);
+    system = state.initialized ? outStream.getThermoSystem() : null;
+    EnergyPort port = getEnergyPort("heatDuty");
+    port.setRequestedPower(state.requestedPower);
+    port.setDuty(state.duty);
+    // Applying a policy resets the evaluation cache. Reinstall the accepted scan only afterwards.
+    applyDynamicTemperatureControlConfiguration(state.policy);
+    coolingValveOpening = state.opening;
+    lastTransientStep = state.clockStep;
+    dynamicStepIdentifier = state.thermalStep;
+    dynamicStepInitialValveOpening = state.startOpening;
+    dynamicStepInitialOutletTemperature = state.startTemperature;
+  }
+
+  /**
+   * State of a fixed-topology cooler. The inherited transient path can change the inlet pressure, so a checkpoint
+   * includes both fluids even when the upstream stream is not registered separately.
+   *
+   * @author Even Solbraa
+   * @version 1.0
+   */
+  public static final class Snapshot implements Serializable {
+    private static final long serialVersionUID = 1L;
+    private final String owner;
+    private final ProcessEquipmentTransientState base;
+    private final HeaterSpecificationState heater;
+    private final String inletId;
+    private final String outletId;
+    private final Stream.TransientState inlet;
+    private final Stream.TransientState outlet;
+    private final boolean initialized;
+    private final String dutyPortId;
+    private final double requestedPower;
+    private final double duty;
+    private final Map<String, Object> policy;
+    private final double opening;
+    private final UUID clockStep;
+    private final UUID thermalStep;
+    private final double startOpening;
+    private final double startTemperature;
+
+    /**
+     * Saves the physical state and the initial values needed for another evaluation of the current step.
+     *
+     * @param cooler owner with verified coverage
+     */
+    private Snapshot(Cooler cooler) {
+      owner = cooler.getTransientStateIdentity();
+      base = cooler.captureBaseTransientState();
+      heater = cooler.captureHeaterSpecificationState();
+      inletId = ((Stream) cooler.inStream).getTransientStateIdentity();
+      outletId = ((Stream) cooler.outStream).getTransientStateIdentity();
+      inlet = ((Stream) cooler.inStream).captureTransientState();
+      outlet = ((Stream) cooler.outStream).captureTransientState();
+      initialized = cooler.system != null;
+      EnergyPort port = cooler.getEnergyPort("heatDuty");
+      dutyPortId = port.getParticipantId();
+      requestedPower = port.getRequestedPower();
+      duty = port.getDuty();
+      policy = cooler.getDynamicTemperatureControlConfiguration();
+      opening = cooler.coolingValveOpening;
+      clockStep = cooler.lastTransientStep;
+      thermalStep = cooler.dynamicStepIdentifier;
+      startOpening = cooler.dynamicStepInitialValveOpening;
+      startTemperature = cooler.dynamicStepInitialOutletTemperature;
     }
   }
 

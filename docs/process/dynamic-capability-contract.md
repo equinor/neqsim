@@ -240,6 +240,24 @@ thermowells, initialized capacity constraints, attached controllers and detached
 step doubling and checks serialization and replay. This algebraic pipe stores no line inventory. The
 test covers neither a connected pressure network nor adaptive rollback of the downstream line-pack model.
 
+A concrete `Cooler` with an internal calculated `heatDuty` port and two independent local streams supports
+rollback in steady dispatch and in the utility-valve temperature model. The inherited pressure-feedback path
+can change the inlet, so both streams participate. Rejection restores the live heater settings and caches,
+heat duty, utility availability, valve position, thermal state, clock and start-of-step values. A repeated
+non-null step ID refreshes the steady flash without repeating pressure feedback or counting time twice.
+Use a fresh ID for each physical step. Keep the connections, mechanical design and port configuration fixed.
+External heat specifications, attached controllers, custom utility specifications, runtime capacity constraints
+and subclasses require additional state coverage.
+
+`CoolerTransientTransactionTest` couples a cooler to a 5 km adiabatic export pipe through the same stream
+object. At 6 kg/s of methane and 70 bara, cooling reduces the feed from 80 to 35 °C with utility at 20 °C.
+The test trips cooling from 4 to 10 s and raises inlet pressure by 2 bar from 6 to 12 s. It compares one
+process area with two ordered areas at 1, 0.5 and 0.25 s, and separately forces an adaptive retry at loss of
+cooling. A scheduled 10 percentage point valve reduction must appear exactly once in the accepted state.
+During the outage the outlet temperature approaches 80 °C with a 10 s time constant. The analytical rise
+after six seconds is 45 × (1 − exp(−6/10)) K. The duty measures the process enthalpy change. This model
+has no separate utility inventory or wall energy ledger.
+
 Concrete `Separator` and `ThreePhaseSeparator` instances are covered participants. Before a dynamic inventory update,
 they checkpoint the vessel inventory, phase and level state, outlet streams, and their owned inlet mixer without
 replacing any process-graph object. A returned VU state is accepted only when pressure, temperature, volume, and energy
