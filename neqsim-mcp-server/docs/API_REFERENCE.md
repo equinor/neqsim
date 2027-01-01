@@ -954,6 +954,81 @@ The example gives these values (synthetic line, 8 sections, 5 s calculation time
 `cellFaceElevationProfile_m` in `pipe` gives the elevations at the ends of the sections, one more value than there are
 sections, for a steady state too. Use it for a riser: the solver then takes the whole height into account.
 
+### Severe slugging with `twoFluid`
+
+`severeSlugging` beside `pipe` finds out if a flowline and riser cycle at a constant feed rate, and how large the cycle
+is. It uses the severe-slugging mode of `TwoFluidPipe`.
+
+```json
+{
+  "solver": "twoFluid",
+  "model": "SRK",
+  "components": {"nitrogen": 0.022, "nC16": 0.978},
+  "temperature_C": 25.0,
+  "pressure_bara": 1.8,
+  "flowRate": {"value": 7000, "unit": "kg/hr"},
+  "pipe": {
+    "diameter_m": 0.0762,
+    "roughness_m": 1.5e-6,
+    "sectionLengths_m": [2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5],
+    "cellFaceElevationProfile_m": [0, -0.125, -0.25, -0.375, -0.5, -0.625, -0.75, -0.875, -1,
+      1.5, 4, 6.5, 9, 11.5, 14]
+  },
+  "severeSlugging": {
+    "upstreamGasVolume_m3": 0.08,
+    "outletPressure_bara": 1.01325,
+    "duration_s": 600,
+    "warmUp_s": 60
+  }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `upstreamGasVolume_m3` | Required. Gas space that is connected to the inlet and is not part of the pipe, 0 for none. Gas in the flowline itself is already counted. **It has a large influence on the cycle** |
+| `outletPressure_bara` | Required. Constant separator pressure |
+| `duration_s` | Required. Simulated time. Cover the warm-up and several cycles |
+| `warmUp_s` | Time at the start that the statistics leave out, 20 % of `duration_s` by default |
+| `sampleInterval_s` | Interval of the time series. The default gives about 200 samples. It does not change the statistics |
+| `profileInterval_s` | Interval of the holdup and pressure profiles, a multiple of `sampleInterval_s`. Without it there are no profiles |
+| `maxWallClockTime_s` | Calculation time after which the run stops, 90 s by default |
+
+Put a section end at each bend, and give an S-riser with its real elevations. `flowRate` is required. The gas and liquid
+amounts are those of the feed at `pressure_bara` during the whole run, so give a pressure close to that of the flowline; a
+warning tells when it does not fit. Heat transfer settings, `transient` in the same request, a feed with one phase, and
+wrong or unknown fields are refused.
+
+The other fields in `data` are for the end of the run, which is one moment of a cycle. A workflow step can therefore not
+start from the outlet of such a run. `data.severeSlugging` holds:
+
+- `cycles`: `repeatedUnloading` is `true` with at least 3 complete pressure cycles and 3 blowouts after the warm-up.
+  With it come the period, the peak-to-peak inlet pressure, the lowest and highest outlet liquid rate and
+  `peakLiquidSurge_kg`. `swingToRiserHead` compares the pressure swing with a riser full of liquid: a small value means
+  short slugs and not severe slugging. Read both values.
+- `screening`: the Taitel check and the pressure build-up ratio of the steady start. They do not decide the answer.
+- `massBalance`: each phase over the ends of the pipe, and the feed against outflow and stored mass.
+- `timeSeries`, and `profiles` on request.
+
+`qualityGate` is `failed` when the run stopped early (`completed` is `false`, and the finished part is returned), when the
+state of the line is not valid, or when the mass balance is open by more than 0.1 %. It is `warning` when there are
+blowouts but too few cycles to say that they repeat.
+
+The example, and the same line with other meshes and without the gas space:
+
+| Sections | Gas space, m³ | Period, s | Swing, bar | Swing to riser head | Highest liquid rate, t/h | Surge, kg |
+| --- | --- | --- | --- | --- | --- | --- |
+| 14 | 0.08 | 43.2 | 0.98 | 0.84 | 44.5 | 51.8 |
+| 21 | 0.08 | 42.1 | 1.00 | 0.85 | 51.2 | 52.1 |
+| 32 | 0.08 | 41.8 | 1.02 | 0.87 | 58.6 | 52.4 |
+| 48 | 0.08 | 41.8 | 1.02 | 0.88 | 71.6 | 52.6 |
+| 14 | 0 | no cycle | 0.00 | 0.00 | 7.0 | 0.1 |
+
+The Taitel check gives `STABLE` for all of these lines, although four of them cycle. The highest liquid rate does not settle
+with a finer mesh, so size receiving equipment from the surge and not from that rate. The model was compared with three
+cycles measured on a 15 m laboratory riser, with a fitted gas space; see the
+[model guide](../../docs/process/TWOFLUIDPIPE_MODEL.md#staggered-step-benchmark-and-limits). It is not qualified for
+field scale.
+
 ## Pipeline control replay evidence
 
 For `runPipeline` with `analysis="wellToTopsideSlugControl"`, the runner returns

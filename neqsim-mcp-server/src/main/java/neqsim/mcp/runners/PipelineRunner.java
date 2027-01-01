@@ -110,6 +110,10 @@ public class PipelineRunner {
       SURFACE_TEMPERATURE_PROFILE_C, SURFACE_TEMPERATURE_PROFILE_K, WALL_CLOCK_LIMIT, HYDRATE_TEMPERATURE_C,
       HYDRATE_TEMPERATURE_K, WAX_TEMPERATURE_C, WAX_TEMPERATURE_K);
 
+  /** Heat transfer settings, which the isothermal severe-slugging calculation refuses. */
+  private static final String[][] ISOTHERMAL_CONFLICTS = {HEAT_TRANSFER_COEFFICIENT, HEAT_TRANSFER_PROFILE,
+      SURFACE_TEMPERATURE_C, SURFACE_TEMPERATURE_K, SURFACE_TEMPERATURE_PROFILE_C, SURFACE_TEMPERATURE_PROFILE_K};
+
   /** Descriptive entries of a pipe object that never affect a calculation. */
   private static final Set<String> DESCRIPTIVE_ENTRIES = settingNames(
       new String[] {"name", "id", "tag", "description", "comment"});
@@ -175,7 +179,7 @@ public class PipelineRunner {
       if (wrongInput != null) {
         return errorJson("INPUT_ERROR", wrongInput, "Correct the value and run again");
       }
-      PipelineRateChange rateChange = readRateChange(input, isTwoFluidSolver(solver));
+      PipelineStudy study = readStudy(input, isTwoFluidSolver(solver));
       SystemInterface fluid = createFluidFromInput(input);
 
       // --- Create feed stream ---
@@ -183,16 +187,13 @@ public class PipelineRunner {
       if (input.has("flowRate")) {
         JsonObject fr = input.getAsJsonObject("flowRate");
         feed.setFlowRate(fr.get("value").getAsDouble(), fr.has("unit") ? fr.get("unit").getAsString() : "kg/hr");
-        if (rateChange != null) {
-          rateChange.checkFeedFlow(feed.getFlowRate("kg/hr"));
-        }
       }
-      if (rateChange != null) {
-        feed.setFlowRate(rateChange.initialFlow(), "kg/hr");
+      if (study != null) {
+        study.prepareFeed(feed, input.has("flowRate"));
       }
 
       if (isTwoFluidSolver(solver)) {
-        return runTwoFluid(input, feed, startTime, solvedOutlet, rateChange);
+        return runTwoFluid(input, feed, startTime, solvedOutlet, study);
       }
 
       // --- Create pipeline ---
@@ -272,25 +273,52 @@ public class PipelineRunner {
   }
 
   /**
-   * Reads the rate change over time. A request that cannot be run in time is refused, because the steady result would
+   * Reads the calculation over time. A request that cannot be run in time is refused, because the steady result would
    * otherwise look like the answer.
    *
    * @param input pipeline input
    * @param twoFluid true when the two-fluid solver is chosen
-   * @return settings of the rate change, or null for a steady state
-   * @throws DynamicInput.InvalidField if the settings are wrong or the solver has no transient
+   * @return the study, or null for a steady state
+   * @throws DynamicInput.InvalidField if the settings are wrong or the solver has no such calculation
    */
-  private static PipelineRateChange readRateChange(JsonObject input, boolean twoFluid) {
+  private static PipelineStudy readStudy(JsonObject input, boolean twoFluid) {
     JsonObject pipeInput = getPipeInput(input);
-    if (pipeInput != input && PipelineRateChange.isRequested(pipeInput)) {
-      throw new DynamicInput.InvalidField("transient is inside pipe, where it is not read",
-          "Put transient beside pipe, at the top level of the request");
+    for (String field : new String[] {PipelineRateChange.FIELD, PipelineSevereSlugging.FIELD}) {
+      if (pipeInput != input && isGiven(pipeInput, field)) {
+        throw new DynamicInput.InvalidField(field + " is inside pipe, where it is not read",
+            "Put " + field + " beside pipe, at the top level of the request");
+      }
+      if (isGiven(input, field) && !twoFluid) {
+        throw new DynamicInput.InvalidField("The solver beggsBrill has no " + field + ". It only gives a steady state",
+            "Use solver twoFluid, or leave out " + field);
+      }
     }
-    if (PipelineRateChange.isRequested(input) && !twoFluid) {
-      throw new DynamicInput.InvalidField("The solver beggsBrill has no transient. It only gives a steady state",
-          "Use solver twoFluid, or leave out transient");
+    if (!isGiven(input, PipelineSevereSlugging.FIELD)) {
+      return PipelineRateChange.read(input);
     }
-    return PipelineRateChange.read(input);
+    if (isGiven(input, PipelineRateChange.FIELD)) {
+      throw new DynamicInput.InvalidField("severeSlugging and transient can not be used in one request",
+          "Cycle statistics need a constant feed rate. Make one request for each");
+    }
+    for (String[] names : ISOTHERMAL_CONFLICTS) {
+      if (getOptionalElement(input, names) != null || getOptionalElement(pipeInput, names) != null) {
+        throw new DynamicInput.InvalidField(names[0] + " can not be used with severeSlugging",
+            "The severe-slugging calculation has no heat transfer. Leave the field out, and give the temperature of the "
+                + "line as the feed temperature");
+      }
+    }
+    return PipelineSevereSlugging.read(input);
+  }
+
+  /**
+   * Tells if a field has a value.
+   *
+   * @param input object with the field
+   * @param field field name
+   * @return true when the field is given and is not null
+   */
+  private static boolean isGiven(JsonObject input, String field) {
+    return input.has(field) && !input.get(field).isJsonNull();
   }
 
   /**
@@ -502,15 +530,15 @@ public class PipelineRunner {
    * @param feed configured inlet stream
    * @param startTime calculation start time in epoch milliseconds
    * @param solvedOutlet receiver for the solved outlet stream, or {@code null}
-   * @param rateChange rate change to run after the steady state, or {@code null}
-   * @return response envelope containing a {@link TwoFluidPipeResponse}, for the end of the run with a rate change
+   * @param study calculation over time to run after the steady state, or {@code null}
+   * @return response envelope containing a {@link TwoFluidPipeResponse}, for the end of the run with a study
    */
   private static String runTwoFluid(JsonObject input, Stream feed, long startTime,
-      Consumer<StreamInterface> solvedOutlet, PipelineRateChange rateChange) {
+      Consumer<StreamInterface> solvedOutlet, PipelineStudy study) {
     TwoFluidPipe pipe = new TwoFluidPipe("Pipeline", feed);
     applyTwoFluidConfiguration(pipe, input);
-    if (rateChange != null) {
-      rateChange.configure(pipe);
+    if (study != null) {
+      study.configure(pipe);
     }
     List<String> warnings = twoFluidInputWarnings(pipe, input);
     warnings.addAll(FlashRunner.modelWarnings(feed.getFluid()));
@@ -524,16 +552,16 @@ public class PipelineRunner {
       return noPressureLeft(input, pipe);
     }
     List<String> failures = new ArrayList<String>();
-    if (rateChange != null) {
+    if (study != null) {
       if (!pipe.isSteadyStateConverged()) {
         warnings.add("The steady state at the start did not converge. Part of the change over time comes from that");
       }
-      rateChange.run(pipe, startTime);
-      warnings.addAll(rateChange.warnings(pipe));
-      failures.addAll(rateChange.failures(pipe));
+      study.run(pipe, startTime);
+      warnings.addAll(study.warnings(pipe));
+      failures.addAll(study.failures(pipe));
     }
     warnings.addAll(denseCo2Warnings(process));
-    if (solvedOutlet != null && failures.isEmpty()) {
+    if (solvedOutlet != null && failures.isEmpty() && (study == null || study.hasRepresentativeOutlet())) {
       solvedOutlet.accept(pipe.getOutletStream());
     }
 
@@ -549,8 +577,8 @@ public class PipelineRunner {
     if (detailLevel != DetailLevel.HIDE) {
       data.add("thermal", describeTwoFluidThermalModel(pipe));
     }
-    if (rateChange != null) {
-      data.add("transient", rateChange.results(pipe, detailLevel == DetailLevel.FULL));
+    if (study != null) {
+      data.add(study.field(), study.results(pipe, detailLevel == DetailLevel.FULL));
     }
     result.add("data", data);
 
@@ -559,12 +587,8 @@ public class PipelineRunner {
     provenance.setThermodynamicModel(getString(input, "model", "SRK"));
     provenance.setConverged(pipe.isSteadyStateConverged() && failures.isEmpty());
     provenance.setComputationTimeMs(System.currentTimeMillis() - startTime);
-    if (rateChange != null) {
-      provenance.setCalculationType("pipeline rate change over time (finite-volume two-fluid model)");
-      provenance
-          .addAssumption("The outlet pressure is constant, and the composition and temperature of the feed do not "
-              + "change with the rate.");
-      provenance.addLimitation(PipelineRateChange.meshCheck());
+    if (study != null) {
+      study.describe(provenance);
     }
     failures.addAll(warnings);
     publishWarnings(result, failures, provenance);

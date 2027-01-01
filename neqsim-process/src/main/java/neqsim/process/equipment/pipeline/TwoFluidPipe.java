@@ -206,6 +206,9 @@ public class TwoFluidPipe extends Pipeline {
   /** Numerical epsilon used only inside closure denominators; it is never a phase-state floor. */
   private static final double CLOSURE_DENOMINATOR_EPSILON = 1.0e-14;
 
+  /** Part of a staggered step by which the last step of an interval can be longer, to leave no unusable remainder. */
+  private static final double STAGGERED_REMAINDER_TOLERANCE = 1.0e-9;
+
   /** Volume fraction of a cell above which a phase counts as held by the cell when a flash is checked against it. */
   private static final double OCCUPIED_PHASE_VOLUME_FRACTION = 0.01;
 
@@ -516,7 +519,6 @@ public class TwoFluidPipe extends Pipeline {
 
   /** Include energy equation. */
   private boolean includeEnergyEquation = false;
-
   /** Include mass transfer (flash/condensation). */
   private volatile boolean includeMassTransfer = false;
 
@@ -7545,7 +7547,8 @@ public class TwoFluidPipe extends Pipeline {
 
       if (staggeredMomentum) {
         double stable = staggeredStep.stableStep(Math.min(cflNumber, 0.4));
-        dtActual = Math.min(stable, timeRemaining);
+        // A remainder below the resolution of the clock can never be run, so the step before it takes it along.
+        dtActual = timeRemaining <= stable * (1.0 + STAGGERED_REMAINDER_TOLERANCE) ? timeRemaining : stable;
         if (!(dtActual > 0.0) || !Double.isFinite(dtActual) || simulationTime + dtActual <= simulationTime) {
           lastStepRejection = "staggered time step cannot advance the clock";
           clockStopped = true;

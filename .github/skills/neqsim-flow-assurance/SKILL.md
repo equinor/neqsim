@@ -1088,6 +1088,11 @@ for (double qgMSm3d : gasRates) {
 > `run()`, use one long `runTransient` call, or call `setAccumulateSevereSluggingHistory(true)` first and
 > use short calls. Then read `analyzeSevereSlugging(warmUp)`. Without the setting, the analysis covers
 > only the last call. Call `clearSevereSluggingHistory()` after a change of feed rate or outlet pressure.
+> Without Java, send `severeSlugging` (`upstreamGasVolume_m3`, `outletPressure_bara`, `duration_s`, `warmUp_s`)
+> with `solver: "twoFluid"` to MCP `runPipeline`. Answer from `data.severeSlugging.cycles`: `repeatedUnloading`
+> with a large `swingToRiserHead` is severe slugging, a small one means short slugs. `screening` can say
+> `STABLE` for a line that cycles. Repeat with about 1.5 times as many sections and with other gas volumes.
+> NeqSim 4.0.0-alpha.2 and older ignore the field and return the steady state.
 > Measured 2026-12-31 on Tengesdal Test 3 (24 cells, 600 s): calls of 600, 10, 1 and 0.25 s all gave 13
 > cycles, with periods from 42.56 to 42.67 s. This does not qualify field-scale predictions.
 >

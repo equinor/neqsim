@@ -10,10 +10,12 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import neqsim.mcp.model.ResultProvenance;
 import neqsim.process.equipment.pipeline.TwoFluidMassBalanceReport;
 import neqsim.process.equipment.pipeline.TwoFluidMassBalanceReport.Phase;
 import neqsim.process.equipment.pipeline.TwoFluidPipe;
 import neqsim.process.equipment.pipeline.twophasepipe.numerics.TimeIntegrator;
+import neqsim.process.equipment.stream.Stream;
 
 /**
  * Runs a two-fluid pipe through a feed rate that changes over time, such as a ramp-up or a turndown.
@@ -33,7 +35,7 @@ import neqsim.process.equipment.pipeline.twophasepipe.numerics.TimeIntegrator;
  * @author Even Solbraa
  * @version 1.0
  */
-final class PipelineRateChange {
+final class PipelineRateChange implements PipelineStudy {
   /** Input field that holds the settings. */
   static final String FIELD = "transient";
 
@@ -221,7 +223,8 @@ final class PipelineRateChange {
    *
    * @param pipe configured pipe
    */
-  void configure(TwoFluidPipe pipe) {
+  @Override
+  public void configure(TwoFluidPipe pipe) {
     pipe.setAllowOutletPhaseBackflow(false);
     pipe.setEnableCoupledPressureMomentum(true);
     pipe.setEnableInterfacialPressure(true);
@@ -239,7 +242,8 @@ final class PipelineRateChange {
    * @param pipe pipe after the steady solve
    * @param requestStart start of the request in epoch milliseconds
    */
-  void run(TwoFluidPipe pipe, long requestStart) {
+  @Override
+  public void run(TwoFluidPipe pipe, long requestStart) {
     if (outletPressure == null) {
       pipe.setOutletPressure(pipe.getOutletPressure(), "bara");
     }
@@ -448,7 +452,7 @@ final class PipelineRateChange {
    * @param factor unit conversion factor
    * @return list with rounded values
    */
-  private static JsonArray rounded(double[] values, double factor) {
+  static JsonArray rounded(double[] values, double factor) {
     JsonArray list = new JsonArray();
     for (double value : values) {
       addRounded(list, value * factor);
@@ -463,7 +467,7 @@ final class PipelineRateChange {
    * @param list list to extend
    * @param value value to add
    */
-  private static void addRounded(JsonArray list, double value) {
+  static void addRounded(JsonArray list, double value) {
     list.add(Double.isFinite(value) ? BigDecimal.valueOf(value).round(new MathContext(7)).doubleValue() : null);
   }
 
@@ -473,7 +477,7 @@ final class PipelineRateChange {
    * @param value finite number
    * @return text for a message
    */
-  private static String text(double value) {
+  static String text(double value) {
     return BigDecimal.valueOf(value).round(new MathContext(6)).stripTrailingZeros().toPlainString();
   }
 
@@ -484,7 +488,8 @@ final class PipelineRateChange {
    * @param alwaysProfiles true to return the first and last profile also when no profile interval is given
    * @return results of the run
    */
-  JsonObject results(TwoFluidPipe pipe, boolean alwaysProfiles) {
+  @Override
+  public JsonObject results(TwoFluidPipe pipe, boolean alwaysProfiles) {
     JsonObject results = new JsonObject();
     results.addProperty("completed", stopReason == null);
     results.addProperty("requestedDuration_s", duration);
@@ -561,7 +566,8 @@ final class PipelineRateChange {
    * @param pipe pipe at the end of the run
    * @return reasons, empty for a run that passed
    */
-  List<String> failures(TwoFluidPipe pipe) {
+  @Override
+  public List<String> failures(TwoFluidPipe pipe) {
     List<String> failures = new ArrayList<String>();
     if (stopReason != null) {
       failures
@@ -588,7 +594,8 @@ final class PipelineRateChange {
    * @param pipe pipe at the end of the run
    * @return warnings, empty for a clean run
    */
-  List<String> warnings(TwoFluidPipe pipe) {
+  @Override
+  public List<String> warnings(TwoFluidPipe pipe) {
     List<String> warnings = new ArrayList<String>();
     double residual = relativeMassResidual(pipe);
     if (residual > MASS_RESIDUAL_WARNING && residual <= MASS_RESIDUAL_FAILURE) {
@@ -630,13 +637,30 @@ final class PipelineRateChange {
         massResidual(pipe), relativeMassResidual(pipe));
   }
 
-  /**
-   * Gets the note about the mesh.
-   *
-   * @return limitation for the provenance
-   */
-  static String meshCheck() {
-    return MESH_CHECK;
+  @Override
+  public String field() {
+    return FIELD;
+  }
+
+  @Override
+  public void prepareFeed(Stream feed, boolean flowRateGiven) {
+    if (flowRateGiven) {
+      checkFeedFlow(feed.getFlowRate("kg/hr"));
+    }
+    feed.setFlowRate(initialFlow(), "kg/hr");
+  }
+
+  @Override
+  public boolean hasRepresentativeOutlet() {
+    return true;
+  }
+
+  @Override
+  public void describe(ResultProvenance provenance) {
+    provenance.setCalculationType("pipeline rate change over time (finite-volume two-fluid model)");
+    provenance.addAssumption("The outlet pressure is constant, and the composition and temperature of the feed do not "
+        + "change with the rate.");
+    provenance.addLimitation(MESH_CHECK);
   }
 
   /**

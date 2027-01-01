@@ -1556,6 +1556,9 @@ int unloadingEvents = cycles.liquidBlowouts();
 double peakExcessKg = cycles.peakLiquidSurgeKg();
 ```
 
+The same calculation runs from JSON with `severeSlugging` in the MCP tool `runPipeline`, see the
+[API reference](../../neqsim-mcp-server/docs/API_REFERENCE.md#severe-slugging-with-twofluid).
+
 **Steady screening.** Call `evaluateSevereSluggingSystem()` after an ordinary steady
 run to screen a line without enabling the transient option. It finds a riser
 of constant area, with rises above 1°, after a level or descending feeder. A riser with more
