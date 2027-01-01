@@ -1197,6 +1197,12 @@ for (double qgMSm3d : gasRates) {
 > `getLastBoundaryPhasePressureForces()`. Those arrays qualify the external
 > boundary contract only, not a complete momentum residual or physical restart.
 >
+> **Riser that feeds a dynamic separator.** Gas can flow back into the riser, and a stream cannot carry it.
+> Call `pipe.connectReceivingSeparator(separator)` after `configureSevereSlugging(...)`, or the plant gains that
+> mass. It also passes the separator pressure to the pipe. Run the pipe first, then the separator, with the same
+> step. Component amounts differ by `separator.getReturnGasLedger().getCompositionDifferenceKg()`, and the pipe
+> has no energy balance. See `docs/process/TWOFLUIDPIPE_MODEL.md`, "Riser with a receiving separator".
+>
 > **Two severe-slugging screens exist; pick by question.**
 > `pipe.evaluateSevereSluggingSystem(riserBaseSection)` is the quasi-steady Taitel
 > criterion on a solved `TwoFluidPipe` profile (stable/unstable, pressure margin in
