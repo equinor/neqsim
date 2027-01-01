@@ -1572,6 +1572,15 @@ public class Pipeline extends TwoPortEquipment
   private transient java.util.Map<String, neqsim.process.equipment.capacity.CapacityConstraint> thermowellConstraints;
 
   /**
+   * Checks for mutable pipeline attachments without creating default constraints during a coverage audit.
+   *
+   * @return true when a checkpoint must account for constraints or thermowell state
+   */
+  protected final boolean hasPipelineConstraintState() {
+    return pressureDropLimitSet || !capacityConstraints.isEmpty() || (thermowells != null && !thermowells.isEmpty());
+  }
+
+  /**
    * Registers a thermowell installed in this pipe, adding frequency and stress capacity constraints that follow the
    * pipe outlet flow.
    *

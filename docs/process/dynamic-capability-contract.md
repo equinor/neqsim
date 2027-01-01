@@ -221,6 +221,25 @@ and mechanical design fixed during trials. A separator's internal mixer continue
 leaving upstream feeds to their owners. The two-area regression in `MixerTransientTransactionTest` checks this
 algebraic mixing boundary. It does not qualify rollback for a complete compressor or pump train.
 
+A concrete `AdiabaticPipe` checkpoints both stream states because an imposed outlet pressure solves for flow
+and updates the inlet. Rollback also restores the last hydraulic results, clock, calculation ID, geometry used
+by the pressure calculation, thermal mode and any pending outlet specifications. Re-evaluating the same non-null
+step ID refreshes the outlet while advancing time only once. Use a new ID for each physical step. Calls with
+a null ID each advance time.
+
+In fixed-pressure mode the flow solver checks the incoming rate first. Otherwise a second solve can change
+flow solely because the previous solution changed the bisection interval. The solver targets a pressure
+error of 1e-9 times the absolute pressure difference or a relative flow bracket below 1e-9, with at most
+50 bisections. Before bisection, it tries up to six hydraulic evaluations using a secant update in squared
+flow. Each rate must still satisfy the same pressure check for early acceptance. An unchanged solved boundary can reuse the rate after a single hydraulic evaluation.
+A changed boundary can require additional trial flashes. The default forward calculation is unaffected.
+
+Keep the connections and mechanical design fixed. Use distinct local `Stream` fluids. Subclasses, fittings,
+thermowells, initialized capacity constraints, attached controllers and detached results block coverage.
+`AdiabaticPipeTransientTransactionTest` rejects a trial in two independent areas, retries with adaptive
+step doubling and checks serialization and replay. This algebraic pipe stores no line inventory. The
+test covers neither a connected pressure network nor adaptive rollback of the downstream line-pack model.
+
 Concrete `Separator` and `ThreePhaseSeparator` instances are covered participants. Before a dynamic inventory update,
 they checkpoint the vessel inventory, phase and level state, outlet streams, and their owned inlet mixer without
 replacing any process-graph object. A returned VU state is accepted only when pressure, temperature, volume, and energy
