@@ -1765,6 +1765,81 @@ Limits:
   pressure changes. Store the pressure and flow of each step instead.
 - The transactional step of `ProcessSystem` does not include `TwoFluidPipe`.
 
+#### Riser with a topside choke and a receiving separator
+
+A dynamic `ThrottlingValve` calculates its own flow and writes it to its inlet stream. After a severe-slugging
+pipe this is wrong, because the pipe has already moved another amount: in the case below, a third of the feed
+disappears, and the riser does not feel the opening. NeqSim logs a warning when this happens. Connect the three units
+instead:
+
+```java
+ThrottlingValve choke = new ThrottlingValve("topside choke", pipe.getOutletStream());
+choke.setOutletPressure(1.2, "bara");
+choke.setKv(23.9);
+choke.setPercentValveOpening(50.0);
+choke.run();
+Separator separator = new Separator("receiver", choke.getOutletStream());
+separator.run();
+choke.setCalculateSteadyState(false);
+separator.setCalculateSteadyState(false);
+pipe.connectReceivingSeparator(choke, separator);
+for (int step = 0; step < 200; step++) {
+  if (step == 100) {
+    choke.setPercentValveOpening(35.0);
+  }
+  java.util.UUID id = java.util.UUID.randomUUID();
+  pipe.runTransient(0.5, id);
+  choke.runTransient(0.5, id);
+  separator.runTransient(0.5, id);
+}
+double pressureBeforeChokeBara = pipe.getOutletPressure("bara");
+```
+
+The units can also be in a `ProcessSystem`, in the order pipe, choke, separator. In each step:
+
+1. The pipe reads the choke opening and the separator pressure.
+2. Each internal step of the pipe (here about 0.05 s) solves the pressure before the choke together with the cell
+   pressures, so that the flow out of the last cell is the flow that the choke passes. With mass rate $m$, volume rates
+   $q$, and the conductance $K = 0.01\,(K_v/3600)^2$ at the present opening, the pressure drop follows from
+   $m\,(q_{gas}/Y^2 + q_{liquid}) = K\,\Delta p$. This is the default valve equation of NeqSim for liquid alone and for
+   gas alone, where $Y$ is the expansion factor of IEC 60534-2-1. `setAllowChoked(true)` on the valve limits the gas part
+   at the critical pressure ratio.
+3. The choke moves its actuator and passes the flow of the pipe on, with an isenthalpic pressure drop.
+4. Gas that returned through the choke is taken from the separator, as without a choke. Gas and liquid cannot pass
+   each other in the choke. If they would, the smaller volume flow is stopped.
+
+Results for the invented S-riser of `TwoFluidPipeReceivingChokeTest` (43 cells, feed 1.174 kg/s, 300 s, opening 50 %,
+35 % from 100 s, 50 % from 200 s):
+
+| Coupling | Step, s | Out of pipe, kg | Through choke, kg | Largest mass error, kg |
+|---|---:|---:|---:|---:|
+| Streams only | 0.5 | 348.19 | 228.50 | 120 |
+| `connectReceivingSeparator(choke, separator)` | 0.5 | 344.05 | 344.05 | below 1e-11 |
+| `connectReceivingSeparator(choke, separator)` | 0.25 | 344.06 | 344.06 | below 1e-11 |
+
+The range of the inlet pressure shows whether the cycles continue. It is taken from 400 to 600 s with a fixed opening:
+
+| Largest cell, m | 100 % open, bara | 50 % open, bara | 35 % open, bara |
+|---:|---:|---:|---:|
+| 1 | 2.14 to 2.25 | 2.56 to 2.56 | 2.94 to 2.94 |
+| 0.5 | 2.15 to 2.27 | 2.59 to 2.59 | 2.97 to 2.97 |
+| 0.25 | 2.14 to 2.30 | 2.14 to 2.48 | 2.38 to 2.69 |
+
+**Do not conclude from one mesh that an opening stops the slugging.** With 1 m and 0.5 m cells the flow becomes steady at
+50 % and 35 % opening. With 0.25 m cells it still cycles. None of these values has been compared with a measurement.
+
+Limits:
+
+- Only `ThrottlingValve` and `ControlValve` with the default sizing method are accepted. Liquid is not choked, no liquid
+  flashes inside the valve, and the phases have the same velocity in it.
+- A new opening acts on the pipe from the next step, and the separator pressure is exchanged once per step. Repeat with
+  half the step.
+- A closed choke is allowed while the riser fills. If it stays closed until liquid reaches the gas space at the pipe
+  inlet, the step stops with an error, because the model has no liquid in that space.
+- `getOutletPressure` is the average pressure before the choke in the last call. A value set with `setOutletPressure` is
+  only used by the next steady `run()`.
+- The limits of the connection without a choke, above, also apply here.
+
 #### Staggered-step benchmark and limits
 
 `TwoFluidPipeSevereSluggingTest` uses the 19.81 m flowline and 14.94 m riser with

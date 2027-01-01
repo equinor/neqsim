@@ -28,7 +28,7 @@ import neqsim.process.equipment.pipeline.twophasepipe.closure.WallFriction;
  * Stratified geometry and shear follow Taitel and Dukler (1976), doi:10.1002/aic.690220105. The slug drag uses the
  * long-bubble speed of Bendiksen (1984), doi:10.1016/0301-9322(84)90057-0. The blend widths, relaxation and
  * regularization below are numerical choices inherited from PR 6320, not fitted flow-map boundaries. The outlet is a
- * gas space at prescribed pressure.
+ * gas space at prescribed pressure, or a choke valve between the pipe and such a space.
  * </p>
  *
  * @author NeqSim
@@ -58,6 +58,14 @@ final class StaggeredPipeStep implements Serializable {
   private static final double MAXIMUM_COURANT = 0.9;
   /** Largest number of donor-direction iterations of the pressure equation in one step. */
   private static final int MAXIMUM_DONOR_ITERATIONS = 4;
+  /** First distance from the downstream pressure in the search for the pressure before a choke, as a fraction. */
+  private static final double CHOKE_SEARCH_START = 1.0e-3;
+  /** Number of times the distance is doubled before the search is given up. */
+  private static final int CHOKE_SEARCH_DOUBLINGS = 40;
+  /** Accuracy of the pressure before a choke, relative to the downstream pressure. */
+  private static final double CHOKE_PRESSURE_TOLERANCE = 1.0e-10;
+  /** Largest number of iterations for the pressure before a choke. */
+  private static final int CHOKE_ITERATIONS = 200;
   /** Largest growth of the time step from one step to the next. */
   private static final double STEP_GROWTH = 1.2;
   /** Reference speed that sets the default largest time step from the shortest cell, in m/s. */
@@ -110,6 +118,15 @@ final class StaggeredPipeStep implements Serializable {
   private double inletOilRate;
   private double inletWaterRate;
   private double outletPressure;
+  /** Choke at the outlet in this step, or null when the pipe ends in a gas space with known pressure. */
+  private OutletChoke outletChoke;
+  /** Pressure before the choke after the last accepted step in Pa, or NaN before the first step with a choke. */
+  private double lastChokeInletPressure = Double.NaN;
+  /** Integral of the outlet face pressure over the present interval in Pa s, and the time it covers in s. */
+  private double outletPressureIntegral;
+  private double outletPressureDuration;
+  /** Coefficient of the outlet face pressure in the volume balance of the last cell in 1/Pa. */
+  private double outletCoefficient;
   private final double maximumTimeStep;
   private final int n;
   private final double diameter;
@@ -174,7 +191,7 @@ final class StaggeredPipeStep implements Serializable {
   private int samples;
   /** Time already covered by the history when the current outer interval started, in s. */
   private double historyOffset;
-  /** Feed rates of gas, oil and water in kg/s and the outlet pressure in Pa at the start of the history. */
+  /** Feed rates in kg/s, pressure after the pipe in Pa and choke conductance in m4 at the start of the history. */
   private double[] historyBoundaries;
   /** Time in the history of the first boundary change in s, or NaN while the boundaries are fixed. */
   private double boundaryChangeTime = Double.NaN;
@@ -202,20 +219,24 @@ final class StaggeredPipeStep implements Serializable {
    *
    * @param accumulate true to append to the existing history
    * @param feed gas, oil and water rates in kg/s
-   * @param separatorPressure outlet face pressure in Pa
+   * @param separatorPressure pressure after the pipe, and after its choke if there is one, in Pa
+   * @param chokeConductance conductance of the outlet choke in m4, zero without a choke
    */
-  void beginInterval(boolean accumulate, double[] feed, double separatorPressure) {
+  void beginInterval(boolean accumulate, double[] feed, double separatorPressure, double chokeConductance) {
+    outletPressureIntegral = 0.0;
+    outletPressureDuration = 0.0;
     if (!accumulate) {
       clearHistory();
     }
     if (samples == 0) {
-      historyBoundaries = new double[] {feed[0], feed[1], feed[2], separatorPressure};
+      historyBoundaries = new double[] {feed[0], feed[1], feed[2], separatorPressure, chokeConductance};
       return;
     }
     historyOffset = times[samples - 1];
     double totalFeed = historyBoundaries[0] + historyBoundaries[1] + historyBoundaries[2];
     boolean changed = Math.abs(separatorPressure - historyBoundaries[3]) > BOUNDARY_CHANGE_TOLERANCE
-        * historyBoundaries[3];
+        * historyBoundaries[3]
+        || Math.abs(chokeConductance - historyBoundaries[4]) > BOUNDARY_CHANGE_TOLERANCE * historyBoundaries[4];
     for (int phase = 0; phase < feed.length; phase++) {
       changed |= Math.abs(feed[phase] - historyBoundaries[phase]) > BOUNDARY_CHANGE_TOLERANCE * totalFeed;
     }
@@ -654,23 +675,38 @@ final class StaggeredPipeStep implements Serializable {
   }
 
   /**
+   * Get the time average of the outlet face pressure over the accepted steps of the present interval.
+   *
+   * @return absolute pressure in Pa
+   */
+  double meanOutletPressure() {
+    return outletPressureIntegral / outletPressureDuration;
+  }
+
+  /**
    * Attempt one substep. Trial values are committed together only after all cells pass.
    *
    * @param cells accepted finite volumes
    * @param feed gas, oil and water rates in kg/s
-   * @param separatorPressure outlet face pressure in Pa
+   * @param separatorPressure outlet face pressure in Pa, not used with a choke
+   * @param choke choke at the outlet, or null for none
    * @param maximumPressure adaptive cell pressure ceiling in Pa
    * @param dt proposed duration in seconds
    * @param inlet integrated pipe inlet masses in kg
    * @param outlet integrated outlet masses in kg
    * @return true on acceptance, false to retry at a shorter duration
    */
-  boolean advance(TwoFluidSection[] cells, double[] feed, double separatorPressure, double maximumPressure, double dt,
-      double[] inlet, double[] outlet) {
+  boolean advance(TwoFluidSection[] cells, double[] feed, double separatorPressure, OutletChoke choke,
+      double maximumPressure, double dt, double[] inlet, double[] outlet) {
     inletGasRate = feed[0];
     inletOilRate = feed[1];
     inletWaterRate = feed[2];
-    outletPressure = separatorPressure;
+    outletChoke = choke;
+    if (choke == null) {
+      outletPressure = separatorPressure;
+    } else {
+      outletPressure = Double.isNaN(lastChokeInletPressure) ? choke.downstreamPressure() : lastChokeInletPressure;
+    }
     for (int i = 0; i < n; i++) {
       TwoFluidSection cell = cells[i];
       pressure[i] = cell.getPressure();
@@ -705,13 +741,20 @@ final class StaggeredPipeStep implements Serializable {
     }
     updateRegimeWeights(dt);
     assembleFaceCoefficients(dt);
+    if (choke != null && choke.isClosed()) {
+      blockGasAtOutlet();
+      blockLiquidAtOutlet();
+    }
     predictVelocities();
     reconstructFaceMasses(gasSlopeDensity[n - 1] * outletPressure);
     double previousBound = nextStep;
     nextStep = dt * 0.5;
     for (int iteration = 0; iteration < MAXIMUM_DONOR_ITERATIONS; iteration++) {
-      solvePressureChange(dt);
-      if (!updateVelocitiesAndDetectReversal()) {
+      if (!solvePressureChange(dt)) {
+        return false;
+      }
+      boolean reversed = updateVelocitiesAndDetectReversal();
+      if (!reversed && !blockOpposingPhaseInChoke()) {
         break;
       }
       if (iteration + 1 == MAXIMUM_DONOR_ITERATIONS) {
@@ -738,6 +781,14 @@ final class StaggeredPipeStep implements Serializable {
     if (!transportMasses(dt, maximumPressure)) {
       return false;
     }
+    if (choke != null) {
+      if (choke.isClosed()) {
+        outletPressure = newPressure[n - 1] - halfCellHead(n - 1);
+      }
+      lastChokeInletPressure = outletPressure;
+    }
+    outletPressureIntegral += outletPressure * dt;
+    outletPressureDuration += dt;
     // The pipe ledger ends at its physical inlet. Deduct the change in gas-space mass only once.
     double inletGas = dt * inletGasRate
         - extraVolume * area * dx[0] * gasSlopeDensity[0] * (newPressure[0] - pressure[0]);
@@ -1120,11 +1171,13 @@ final class StaggeredPipeStep implements Serializable {
   }
 
   /**
-   * Assemble and solve the tridiagonal volume balance for the pressure change of every cell.
+   * Assemble and solve the tridiagonal volume balance for the pressure change of every cell. With a choke, the pressure
+   * of the outlet face is found in the same solution.
    *
    * @param dt time step in s
+   * @return false when no pressure before the choke fits the flow
    */
-  private void solvePressureChange(double dt) {
+  private boolean solvePressureChange(double dt) {
     for (int i = 0; i < n; i++) {
       double storage = compressibility[i];
       double source = i == 0
@@ -1155,16 +1208,160 @@ final class StaggeredPipeStep implements Serializable {
       lower[i] = -leftCoefficient;
       upper[i] = i < n - 1 ? -rightCoefficient : 0.0;
       rightHandSide[i] = source - rightFlow + leftFlow;
+      outletCoefficient = rightCoefficient;
     }
     for (int i = 1; i < n; i++) {
       double multiplier = lower[i] / diagonal[i - 1];
       diagonal[i] -= multiplier * upper[i - 1];
       rightHandSide[i] -= multiplier * rightHandSide[i - 1];
     }
+    if (outletChoke != null && !outletChoke.isClosed() && !solveChokeInletPressure()) {
+      return false;
+    }
     pressureChange[n - 1] = rightHandSide[n - 1] / diagonal[n - 1];
     for (int i = n - 2; i >= 0; i--) {
       pressureChange[i] = (rightHandSide[i] - upper[i] * pressureChange[i + 1]) / diagonal[i];
     }
+    return true;
+  }
+
+  /**
+   * Find the pressure between pipe and choke, so that the flow out of the last cell is the flow that the choke passes.
+   *
+   * <p>
+   * After the forward elimination, the pressure of the last cell is a straight line in the face pressure, and so are
+   * both face velocities. One scalar equation is then left: the drop over the choke must fit these velocities. A higher
+   * face pressure gives less flow and a larger available drop, so the search starts at the downstream pressure and
+   * moves in the direction of the flow until the sign changes. Regula falsi with the Illinois weighting closes the
+   * interval, and a bisection is made when it does not halve the interval fast enough. The result goes into the
+   * right-hand side, so the pressures of all cells follow the choke in the same step. An exchange of pressure between
+   * separate steps of pipe and choke would oscillate when a liquid slug arrives.
+   * </p>
+   *
+   * @return false when no pressure fits
+   */
+  private boolean solveChokeInletPressure() {
+    double assembledPressure = outletPressure;
+    double cellPressure = pressure[n - 1] + rightHandSide[n - 1] / diagonal[n - 1];
+    double response = outletCoefficient / diagonal[n - 1];
+    // Pressure of the last cell = cellAtZero + response * face pressure.
+    double cellAtZero = cellPressure - response * assembledPressure;
+    double near = outletChoke.downstreamPressure();
+    double nearValue = chokeImbalance(near, cellAtZero, response);
+    double face = near;
+    if (nearValue != 0.0) {
+      double direction = nearValue < 0.0 ? 1.0 : -1.0;
+      double distance = CHOKE_SEARCH_START * near;
+      double far = near;
+      double farValue = nearValue;
+      for (int i = 0; i < CHOKE_SEARCH_DOUBLINGS && farValue * nearValue > 0.0; i++) {
+        near = far;
+        nearValue = farValue;
+        far = Math.max(MINIMUM_PRESSURE_PA, near + direction * distance);
+        farValue = chokeImbalance(far, cellAtZero, response);
+        distance *= 2.0;
+      }
+      if (!(farValue * nearValue <= 0.0)) {
+        return false;
+      }
+      face = closeChokeInterval(near, nearValue, far, farValue, cellAtZero, response);
+    }
+    rightHandSide[n - 1] += outletCoefficient * (face - assembledPressure);
+    outletPressure = face;
+    return true;
+  }
+
+  /**
+   * Close an interval that holds the pressure before the choke.
+   *
+   * @param start one end of the interval in Pa
+   * @param startValue imbalance at the start
+   * @param end other end of the interval in Pa
+   * @param endValue imbalance at the end, with the opposite sign or zero
+   * @param cellAtZero constant of the last cell pressure in Pa
+   * @param response change of the last cell pressure with the face pressure
+   * @return pressure in Pa
+   */
+  private double closeChokeInterval(double start, double startValue, double end, double endValue, double cellAtZero,
+      double response) {
+    double a = start;
+    double b = end;
+    double valueA = startValue;
+    double valueB = endValue;
+    double tolerance = CHOKE_PRESSURE_TOLERANCE * outletChoke.downstreamPressure();
+    for (int i = 0; i < CHOKE_ITERATIONS && valueB != 0.0 && Math.abs(b - a) > tolerance; i++) {
+      // Every third iteration halves the interval, which bounds the number of iterations.
+      double trial = i % 3 == 2 ? 0.5 * (a + b) : b - valueB * (b - a) / (valueB - valueA);
+      double value = chokeImbalance(trial, cellAtZero, response);
+      if (value * valueB < 0.0) {
+        a = b;
+        valueA = valueB;
+      } else {
+        valueA *= 0.5;
+      }
+      b = trial;
+      valueB = value;
+    }
+    return b;
+  }
+
+  /**
+   * Compare the pressure drop over the choke with the flow out of the last cell.
+   *
+   * @param face trial pressure between pipe and choke in Pa
+   * @param cellAtZero constant of the last cell pressure in Pa
+   * @param response change of the last cell pressure with the face pressure
+   * @return imbalance, zero at the solution
+   */
+  private double chokeImbalance(double face, double cellAtZero, double response) {
+    double difference = face - (cellAtZero + response * face);
+    double gas = gasOffset[n] - gasSlope[n] * difference;
+    double liquid = liquidOffset[n] - liquidSlope[n] * difference;
+    if (liquidHoldup[n - 1] < ABSENT_FRACTION) {
+      liquid = gas;
+    }
+    double gasRate = gasDonor(n, gas) * gas * area;
+    double oilRate = oilDonor(n, liquid) * liquid * area;
+    double waterRate = waterDonor(n, liquid) * liquid * area;
+    double gasInletDensity = gasSlopeDensity[n - 1] * Math.max(face, outletChoke.downstreamPressure());
+    return outletChoke.imbalance(face, Math.abs(gasRate) + Math.abs(oilRate + waterRate), gasRate / gasInletDensity,
+        oilRate / oilDensity[n - 1] + waterRate / waterDensity[n - 1]);
+  }
+
+  /**
+   * Stop the smaller volume flow when gas and liquid go in opposite directions through the choke. Gas can rise past
+   * falling liquid in an open pipe end, but not in the narrow opening of a valve.
+   *
+   * @return true if a phase was stopped, so that the step must be solved again
+   */
+  private boolean blockOpposingPhaseInChoke() {
+    if (outletChoke == null) {
+      return false;
+    }
+    double gas = gasDonor(n, newGasVelocity[n]) * newGasVelocity[n] / gasDensity[n - 1];
+    double liquid = oilDonor(n, newLiquidVelocity[n]) * newLiquidVelocity[n] / oilDensity[n - 1]
+        + waterDonor(n, newLiquidVelocity[n]) * newLiquidVelocity[n] / waterDensity[n - 1];
+    if (!(gas * liquid < 0.0)) {
+      return false;
+    }
+    if (Math.abs(gas) < Math.abs(liquid)) {
+      blockGasAtOutlet();
+    } else {
+      blockLiquidAtOutlet();
+    }
+    return true;
+  }
+
+  /** Keep the gas at the outlet face at rest in this step. */
+  private void blockGasAtOutlet() {
+    gasOffset[n] = 0.0;
+    gasSlope[n] = 0.0;
+  }
+
+  /** Keep the liquid at the outlet face at rest in this step. */
+  private void blockLiquidAtOutlet() {
+    liquidOffset[n] = 0.0;
+    liquidSlope[n] = 0.0;
   }
 
   /**

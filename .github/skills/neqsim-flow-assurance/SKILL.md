@@ -1227,6 +1227,11 @@ for (double qgMSm3d : gasRates) {
 > step. Component amounts differ by `separator.getReturnGasLedger().getCompositionDifferenceKg()`, and the pipe
 > has no energy balance. See `docs/process/TWOFLUIDPIPE_MODEL.md`, "Riser with a receiving separator".
 >
+> **Topside choke between riser and separator.** Call `pipe.connectReceivingSeparator(choke, separator)`. Without it the
+> dynamic valve replaces the flow of the pipe, the plant loses mass (a third of the feed in one case), and the riser does
+> not feel the opening. Use the default valve sizing method and set the Kv. Check with at least two meshes before you say
+> that an opening stops the slugging: one S-riser was steady at 50 % with 0.5 m cells and still cycled with 0.25 m cells.
+>
 > **Two severe-slugging screens exist; pick by question.**
 > `pipe.evaluateSevereSluggingSystem(riserBaseSection)` is the quasi-steady Taitel
 > criterion on a solved `TwoFluidPipe` profile (stable/unstable, pressure margin in
