@@ -19,6 +19,9 @@ import neqsim.process.safety.api14c.Api14cSafetyAnalysisTable;
  * @version 1.0
  */
 final class Api14cProtectionReview {
+  /**
+   * Prevents instantiation of this utility class.
+   */
   private Api14cProtectionReview() {
   }
 

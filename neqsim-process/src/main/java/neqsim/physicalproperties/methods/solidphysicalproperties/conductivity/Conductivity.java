@@ -25,6 +25,7 @@ public class Conductivity extends SolidPhysicalPropertyMethod implements Conduct
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(Conductivity.class);
 
+  /** Calculated solid-phase thermal conductivity. */
   double conductivity = 0;
 
   /**

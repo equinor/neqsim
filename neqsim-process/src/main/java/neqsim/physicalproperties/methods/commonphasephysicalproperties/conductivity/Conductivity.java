@@ -17,6 +17,7 @@ public abstract class Conductivity extends CommonPhysicalPropertyMethod implemen
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(Conductivity.class);
 
+  /** Calculated thermal conductivity. */
   double conductivity = 0;
 
   /**

@@ -27,6 +27,7 @@ import java.io.Serializable;
  * @version 1.0
  */
 public class CompressorCurveCorrections implements Serializable {
+  /** Serialization version identifier. */
   private static final long serialVersionUID = 1001L;
 
   /** Gas constant R = 8314 J/(kmol·K). */

@@ -17,6 +17,12 @@ public class CompressorChartAlternativeMapLookupExtrapolate extends CompressorCh
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(CompressorChartAlternativeMapLookupExtrapolate.class);
 
+  /**
+   * Creates a compressor chart lookup that extrapolates between available map values.
+   */
+  public CompressorChartAlternativeMapLookupExtrapolate() {
+  }
+
   /** {@inheritDoc} */
   @Override
   public ArrayList<Double> getClosestRefSpeeds(double speed) {

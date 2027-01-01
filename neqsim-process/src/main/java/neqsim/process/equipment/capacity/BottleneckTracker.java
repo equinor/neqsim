@@ -43,6 +43,12 @@ public class BottleneckTracker implements Serializable {
   /** Serialization version identifier. */
   private static final long serialVersionUID = 1000L;
 
+  /**
+   * Creates an empty bottleneck history.
+   */
+  public BottleneckTracker() {
+  }
+
   /** Schema version of the {@link #toJson()} output. */
   public static final String SCHEMA_VERSION = "1.0";
 

@@ -23,6 +23,7 @@ public abstract class Conductivity extends GasPhysicalPropertyMethod implements 
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(Conductivity.class);
 
+  /** Calculated gas-phase thermal conductivity. */
   double conductivity = 0;
 
   /**

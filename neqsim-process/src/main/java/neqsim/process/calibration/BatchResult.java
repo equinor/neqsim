@@ -46,6 +46,7 @@ import org.apache.commons.lang3.StringUtils;
  * @see BatchParameterEstimator
  */
 public class BatchResult implements Serializable {
+  /** Serialization version identifier. */
   private static final long serialVersionUID = 1000L;
 
   /** Parameter names in order. */

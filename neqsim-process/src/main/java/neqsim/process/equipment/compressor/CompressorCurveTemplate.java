@@ -81,6 +81,7 @@ import java.util.Arrays;
  * @see CompressorChartInterface
  */
 public class CompressorCurveTemplate implements Serializable {
+  /** Serialization version identifier. */
   private static final long serialVersionUID = 1001L;
 
   /** Name/identifier for this template. */
