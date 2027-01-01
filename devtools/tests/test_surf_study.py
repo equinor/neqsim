@@ -2126,3 +2126,68 @@ def test_surf_svg_exposes_drawn_nodes_lines_and_arrows(tmp_path, overlay):
         f["code"] in ("NO_ARROWHEAD", "NO_DIRECTION") and "p-1" in f["message"]
         for f in findings
     )
+
+
+@pytest.mark.parametrize("overlay", [False, True])
+@pytest.mark.parametrize("parallel_chain", [False, True])
+def test_surf_branch_lanes_do_not_overlap(tmp_path, overlay, parallel_chain):
+    import fa_draw
+    import surf_sheets_a as sheets
+    from pfd_layout_check import check_spec
+    from pfd_layout_svg import load_svg
+
+    spec = mini_spec()
+    findings, model = surf_spec.check_spec(spec)
+    assert not codes(findings), findings
+    equipment = surf_quantities.equipment_register(spec, model, "A")
+    lines = surf_quantities.line_register(spec, model, "A")
+    if parallel_chain:
+        def mirror(node_id):
+            return node_id if node_id == "HOST-IN" else f"S-{node_id}"
+
+        equipment += [
+            dict(node, id=mirror(node["id"]), tag=f"S-{node['tag']}")
+            for node in equipment
+            if node["service"] == "production" and node["id"] != "HOST-IN"
+        ]
+        lines += [
+            dict(line, id=f"S-{line['id']}", tag=f"S-{line['tag']}",
+                 **{"from": mirror(line["from"]), "to": mirror(line["to"])})
+            for line in lines if line["service"] == "production"
+        ]
+    pumps = [
+        dict(edge, id=edge_id, discharge_pressure_bara=220.0)
+        for edge_id, edge in surf_spec.case_for_concept(model, spec, "A").items()
+        if edge["kind"] == "pump"
+    ]
+    domains = ("production", "injection")
+    ds = {
+        "reference_concept": "A",
+        "registers": {"A": {"equipment": equipment, "lines": lines, "pumps": pumps}},
+        "cases": [{"id": "BASE", "role": "design"}],
+        "results": {"A": {"BASE": {
+            domain: {
+                "nodes": {},
+                "edges": {line["id"]: {"flow_kg_s": 2.0} for line in lines},
+            }
+            for domain in domains
+        }}},
+    }
+    sheet = fa_draw.Sheet("DWG-02", 2, 15, "Network", {"document_number": "S"}, "", "")
+    for domain, band in zip(domains, ((50.0, 120.0), (150.0, 205.0))):
+        sheets.draw_graph(sheet, ds, surf_dataset.SurfResolver(ds), {}, domain, band, overlay)
+    path = tmp_path / "branches.svg"
+    path.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297">'
+        + "".join(sheet.els) + "</svg>",
+        encoding="utf-8",
+    )
+    layout = load_svg(path, kind="flow")
+    assert len(layout["edges"]) == len(lines) + len(pumps)
+    assert all(edge["arrow_end"] for edge in layout["edges"])
+    report = check_spec(layout)
+    assert report.counts["ERROR"] == 0, [r for r in report.findings if r["severity"] == "ERROR"]
+    codes_found = {finding["code"] for finding in report.findings}
+    assert "LINE_OVERLAP" not in codes_found
+    if not parallel_chain:
+        assert "PORT_CROWDED" not in codes_found

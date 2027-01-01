@@ -513,6 +513,23 @@ def _bypass_lane(pos, start, end, y_rng, occupied, overlay):
     return min(clear or candidates, key=lambda y: (abs(y - y1), abs(y - y2)))
 
 
+def _branch_ports(lines, pos, endpoint):
+    """Assign distinct schematic ports ordered by the adjacent node position."""
+    other = "to" if endpoint == "from" else "from"
+    by_node = {}
+    for line in lines:
+        if pos[line["from"]][0] < pos[line["to"]][0]:
+            group = by_node.setdefault(line[endpoint], {})
+            group.setdefault(line[other], line)
+    offsets = {}
+    for group in by_node.values():
+        ordered = sorted(group.values(), key=lambda line: (pos[line[other]][1], line["id"]))
+        if len(ordered) > 1:
+            pitch = 3.6 / (len(ordered) - 1)
+            offsets.update((line["id"], index * pitch - 1.8) for index, line in enumerate(ordered))
+    return offsets
+
+
 def draw_graph(sh, ds, rs, ctx, domain, y_rng, overlay, case=None, x_rng=(30.0, 385.0)):
     """Draw one service graph with tags, sizes, flow arrows and (optionally) the design-case operating overlay."""
     ref = ds["reference_concept"]
@@ -525,6 +542,9 @@ def draw_graph(sh, ds, rs, ctx, domain, y_rng, overlay, case=None, x_rng=(30.0, 
         out_count[r["from"]] = out_count.get(r["from"], 0) + 1
     drawn = {}
     occupied = []
+    start_ports = _branch_ports(lines, pos, "from")
+    end_ports = _branch_ports(lines, pos, "to")
+    bypass_entries = []
 
     def skips_column(line):
         left, right = pos[line["from"]][0], pos[line["to"]][0]
@@ -536,9 +556,20 @@ def draw_graph(sh, ds, rs, ctx, domain, y_rng, overlay, case=None, x_rng=(30.0, 
         parallel = drawn.get(pair, 0)
         drawn[pair] = parallel + 1
         (x1, y1), (x2, y2) = pos[r["from"]], pos[r["to"]]
+        start_offset = start_ports.get(r["id"], 0.0)
+        end_offset = end_ports.get(r["id"], 0.0)
+        y1 += start_offset
+        y2 += end_offset
         color = D.COLORS[domain]
         branch = abs(y1 - y2) > 0.1
-        xm = (x1 + 16.0 if out_count[r["from"]] > 1 else x2 - 14.0) if branch else None
+        xm = None
+        if branch:
+            side = -1 if y1 < y2 else 1
+            xm = (
+                x1 + 16.0 + side * start_offset
+                if out_count[r["from"]] > 1
+                else x2 - 14.0 + side * end_offset
+            )
         if x2 < x1:
             # Route the closing leg below the nodes, with its own label
             # and arrow, instead of covering the forward legs of the ring.
@@ -557,14 +588,32 @@ def draw_graph(sh, ds, rs, ctx, domain, y_rng, overlay, case=None, x_rng=(30.0, 
             # Approach from the bypass side instead of merging into a
             # neighbouring line's arrow at a shared destination.
             side = -1 if lane_y < y2 else 1
-            approach = min(abs(y2 - lane_y), 4.0 + 3.0 * parallel)
+            end_bend = x2 - inset + side * end_offset
+            # Stagger overlapping vertical entries while keeping the bend
+            # before the first column the path bypasses.
+            start_bend = x1 + inset
+            first_column = min(x for x, _ in pos.values() if x1 < x < x2)
+            last_entry = min(first_column - 6.0, end_bend - 6.0)
+            y_top, y_bottom = sorted((y1, lane_y))
+            for shift in range(math.floor(last_entry - start_bend) + 1):
+                entry = start_bend + shift
+                if all(
+                    abs(entry - x) >= 3.0 or y_top >= y_max or y_bottom <= y_min
+                    for x, y_min, y_max in bypass_entries
+                ):
+                    start_bend = entry
+                    break
+            bypass_entries.append((start_bend, y_top, y_bottom))
+            # Short jumpers can suppress an overlay label, but their bypass
+            # still occupies its lane and must not be reused by another line.
+            occupied.append((start_bend, end_bend, lane_y))
             pts = [
                 (x1 + 4.5, y1),
-                (x1 + inset, y1),
-                (x1 + inset, lane_y),
-                (x2 - inset, lane_y),
-                (x2 - inset, y2 + side * approach),
-                (x2 - 3.0, y2 + side * min(approach, 1.0 + parallel)),
+                (start_bend, y1),
+                (start_bend, lane_y),
+                (end_bend, lane_y),
+                (end_bend, y2),
+                (x2 - 4.5, y2),
             ]
         elif parallel:
             # Leave the first connection in place. Additional parallel pipes
