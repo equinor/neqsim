@@ -36,9 +36,10 @@ def test_mcp_hook_matches_source_gate():
             "m:configuration/m:rulesets/m:ruleset", namespaces=NS
         )
         assert ruleset and ruleset.endswith("pmd-unused-locals.xml")
-    assert hook.findtext("m:properties/m:maven.compiler.source", namespaces=NS) == (
-        mcp.findtext("m:properties/m:maven.compiler.source", namespaces=NS)
-    )
+    mcp_release = mcp.findtext("m:properties/m:maven.compiler.release", namespaces=NS)
+    assert mcp_release, "MCP POM must declare maven.compiler.release"
+    hook_target_jdk = fast_plugin.findtext("m:configuration/m:targetJdk", namespaces=NS)
+    assert hook_target_jdk == mcp_release
     for tag, path in (
         ("sourceDirectory", "src/main/java"),
         ("testSourceDirectory", "src/test/java"),
