@@ -109,8 +109,17 @@ same saturation temperature. The inner and inlet consistency checks use 0.1 J/kg
 as a numerical tolerance (0.4 W at 4 kg/s in the synthetic regression).
 The regression checks an adiabatic elevation change and reversed declarations on
 the same physical route. It does not qualify the lumped Darcy pressure-drop model
-for multiphase service, or change the inlet preparation in Beggs-Brill and the
-two-fluid model.
+for multiphase service.
+
+For thermal Beggs-Brill routes, an accepted pure gas/liquid junction donor also
+supplies the inlet stream by enthalpy. A uniform route and each segment of a
+profiled route retain the equilibrium state rather than flashing at the
+saturation temperature. With an owned PH inlet, each increment must close its
+existing energy balance rather than accept an analytical-temperature fallback.
+The adiabatic CO₂ regression checks both route declarations, the first gas
+superficial velocity, and enthalpy plus gravitational potential at the host.
+This tests the handoff and balance, not the accuracy of pressure drop, holdup
+or phase velocity; the two-fluid inlet and first cell are not changed.
 
 ### Tested Java example
 
