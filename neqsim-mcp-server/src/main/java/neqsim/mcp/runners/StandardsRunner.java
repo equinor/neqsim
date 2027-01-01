@@ -48,8 +48,10 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  */
 public class StandardsRunner {
 
+  /** JSON serializer used for standards results. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
+  /** Standard identifiers supported by this runner. */
   private static final List<String> SUPPORTED_STANDARDS = Collections
       .unmodifiableList(Arrays.asList("ISO6976", "ISO6976_2016", "ISO12213", "ISO13443", "ISO18453", "ISO14687",
           "ISO15112", "ISO6578", "AGA3", "AGA7", "GPA2145", "GPA2172", "EN16723", "EN16726", "ASTM_D86", "ASTM_D445",

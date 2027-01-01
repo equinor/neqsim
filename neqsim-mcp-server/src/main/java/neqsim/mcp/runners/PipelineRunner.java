@@ -53,40 +53,65 @@ public class PipelineRunner {
   /** Time for the search of the largest flow in a line that can not deliver the given flow. */
   private static final long LARGEST_FLOW_SEARCH_MS = 15000L;
 
+  /** JSON serializer used for pipeline requests and results. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
+  /** Conversion from kelvin to degrees Celsius. */
   private static final double KELVIN_OFFSET = 273.15;
 
   // Accepted names of each pipe setting, in priority order. The readers and the check for ignored settings share these
   // arrays, so a name cannot be read without also being known to the check.
+  /** Accepted request names for pipe length, in metres. */
   private static final String[] LENGTH = {"length_m", "length"};
+  /** Accepted request names for the lengths of individual sections, in metres. */
   private static final String[] SECTION_LENGTHS = {"sectionLengths_m", "lengthProfile_m", "sectionLengths"};
+  /** Accepted request names for pipe internal diameter, in metres. */
   private static final String[] DIAMETER = {"diameter_m", "diameter"};
+  /** Accepted request names for pipe-wall roughness, in metres. */
   private static final String[] ROUGHNESS = {"pipeWallRoughness_m", "roughness_m", "roughness"};
+  /** Accepted request names for the number of pipe sections. */
   private static final String[] SECTIONS = {"numberOfSections", "numberOfSegments", "numberOfIncrements",
       "numberOfNodes"};
+  /** Accepted request names for the number of solver increments. */
   private static final String[] INCREMENTS = {"numberOfSegments", "numberOfIncrements", "numberOfNodes"};
+  /** Accepted request names for the net elevation change, in metres. */
   private static final String[] ELEVATION_CHANGE = {"elevation_m", "elevationChange_m"};
+  /** Accepted request name for inlet elevation, in metres. */
   private static final String[] INLET_ELEVATION = {"inletElevation_m"};
+  /** Accepted request name for outlet elevation, in metres. */
   private static final String[] OUTLET_ELEVATION = {"outletElevation_m"};
+  /** Accepted request names for elevations at pipe nodes, in metres. */
   private static final String[] ELEVATION_PROFILE = {"elevationProfile_m", "heightProfile_m", "elevationProfile"};
+  /** Accepted request name for elevations at two-fluid cell faces, in metres. */
   private static final String[] FACE_ELEVATION_PROFILE = {"cellFaceElevationProfile_m"};
+  /** Accepted request names for pipe inclination, in degrees. */
   private static final String[] ANGLE = {"angle_degrees", "angle_deg"};
+  /** Accepted request names for the overall heat-transfer coefficient, in W/(m2 K). */
   private static final String[] HEAT_TRANSFER_COEFFICIENT = {"heatTransferCoefficient_W_m2K", "uValue_W_m2K",
       "heatTransferCoefficient", "U_value"};
+  /** Accepted request names for the heat-transfer coefficient profile, in W/(m2 K). */
   private static final String[] HEAT_TRANSFER_PROFILE = {"heatTransferProfile_W_m2K", "uValueProfile_W_m2K",
       "heatTransferProfile"};
+  /** Accepted request names for the pipe surroundings temperature profile, in degrees Celsius. */
   private static final String[] SURFACE_TEMPERATURE_C = {"surfaceTemperature_C", "ambientTemperature_C"};
+  /** Accepted request names for the pipe surroundings temperature profile, in kelvin. */
   private static final String[] SURFACE_TEMPERATURE_K = {"surfaceTemperature_K", "ambientTemperature_K"};
+  /** Accepted request names for surroundings temperature profiles, in degrees Celsius. */
   private static final String[] SURFACE_TEMPERATURE_PROFILE_C = {"surfaceTemperatureProfile_C",
       "ambientTemperatureProfile_C"};
+  /** Accepted request names for surroundings temperature profiles, in kelvin. */
   private static final String[] SURFACE_TEMPERATURE_PROFILE_K = {"surfaceTemperatureProfile_K",
       "ambientTemperatureProfile_K"};
+  /** Accepted request name for the maximum steady-state solver wall-clock time, in seconds. */
   private static final String[] WALL_CLOCK_LIMIT = {"steadyStateMaxWallClockTime_s"};
 
+  /** Accepted request names for hydrate-formation temperature, in degrees Celsius. */
   private static final String[] HYDRATE_TEMPERATURE_C = {"hydrateFormationTemperature_C"};
+  /** Accepted request names for hydrate-formation temperature, in kelvin. */
   private static final String[] HYDRATE_TEMPERATURE_K = {"hydrateFormationTemperature_K"};
+  /** Accepted request names for wax-appearance temperature, in degrees Celsius. */
   private static final String[] WAX_TEMPERATURE_C = {"waxAppearanceTemperature_C"};
+  /** Accepted request names for wax-appearance temperature, in kelvin. */
   private static final String[] WAX_TEMPERATURE_K = {"waxAppearanceTemperature_K"};
 
   /**
@@ -1405,13 +1430,21 @@ public class PipelineRunner {
    * </p>
    */
   private static final class BeggsAndBrillProfile {
+    /** Axial positions at the profile nodes, in metres. */
     private final double[] positionM;
+    /** Elevations at the profile nodes, in metres. */
     private final double[] elevationM;
+    /** Pressures at the profile nodes, in bara. */
     private final double[] pressureBara;
+    /** Temperatures at the profile nodes, in degrees Celsius. */
     private final double[] temperatureC;
+    /** Liquid holdup at the profile nodes as a fraction. */
     private final double[] liquidHoldup;
+    /** Superficial gas velocity at the profile nodes, in m/s. */
     private final double[] gasVelocityMS;
+    /** Superficial liquid velocity at the profile nodes, in m/s. */
     private final double[] liquidVelocityMS;
+    /** Flow-regime name at each profile node. */
     private final String[] flowRegime;
 
     /**

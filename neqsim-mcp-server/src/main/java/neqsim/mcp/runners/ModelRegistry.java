@@ -45,6 +45,7 @@ import neqsim.process.processmodel.SimulationResult;
  */
 public final class ModelRegistry {
 
+  /** JSON serializer used for model definitions and metadata. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /** Prefix identifying a model handle. */
@@ -1082,6 +1083,12 @@ public final class ModelRegistry {
 
     /** Number of reads served from this cached solve. */
     private int hits;
+
+    /**
+     * Creates an empty cached-solve record.
+     */
+    private SolvedModel() {
+    }
   }
 
   /**
@@ -1125,5 +1132,11 @@ public final class ModelRegistry {
 
     /** Number of times the handle has been resolved by a tool. */
     private int useCount;
+
+    /**
+     * Creates a new model record with its current principal scope.
+     */
+    private ModelRecord() {
+    }
   }
 }

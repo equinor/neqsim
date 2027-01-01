@@ -34,6 +34,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  */
 public final class StreamingRunner {
 
+  /** JSON serializer used for streaming results. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /** Background thread pool for async simulations. */
@@ -50,8 +51,10 @@ public final class StreamingRunner {
       "sweepVariable", "from", "to", "points", "unit", "fixedTemperature", "fixedTemperatureUnit", "fixedPressure",
       "fixedPressureUnit");
 
+  /** Top-level fields accepted by the dynamic-simulation start action. */
   private static final List<String> DYNAMIC_FIELDS = List.of("action", "processJson", "totalTime", "timeStep");
 
+  /** Top-level fields accepted by the Monte Carlo start action. */
   private static final List<String> MONTE_CARLO_FIELDS = List.of("action", "components", "model", "mixingRule",
       "iterations", "temperatureMean", "temperatureStd", "pressureMean", "pressureStd");
 
@@ -1146,6 +1149,7 @@ public final class StreamingRunner {
      * Gets results added since the given index.
      *
      * @param fromIndex the start index
+     * @param limit maximum number of results to return
      * @return new results
      */
     List<JsonObject> getResultsSince(int fromIndex, int limit) {

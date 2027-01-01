@@ -28,6 +28,7 @@ import neqsim.mcp.model.FieldUnits;
  * @version 1.0
  */
 final class TaskKeyResults {
+  /** Offset from kelvin to degrees Celsius. */
   private static final double ZERO_CELSIUS_IN_KELVIN = 273.15;
 
   /**
@@ -46,8 +47,11 @@ final class TaskKeyResults {
   /** Plain numbers of the equipment reports, which do not state their unit: name in the report, new name and unit. */
   private static final Map<String, String[]> PLAIN_NUMBERS = plainNumbers();
 
+  /** Original tool reply from which values are extracted. */
   private final JsonObject reply;
+  /** Selected scalar results for the task report. */
   private final JsonObject keyResults = new JsonObject();
+  /** Selected tabular results for the task report. */
   private final JsonArray tables = new JsonArray();
 
   /**

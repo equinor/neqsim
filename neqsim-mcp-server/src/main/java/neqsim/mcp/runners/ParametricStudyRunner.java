@@ -64,6 +64,7 @@ import neqsim.process.processmodel.SimulationResult;
  */
 public class ParametricStudyRunner {
 
+  /** JSON serializer used for study results. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /** Maximum total cases to prevent resource exhaustion. */
@@ -75,6 +76,9 @@ public class ParametricStudyRunner {
   /** Number of similar addresses that are named for an output that cannot be read. */
   private static final int MAX_CLOSEST_ADDRESSES = 5;
 
+  /**
+   * Creates no runner state because all operations are static.
+   */
   private ParametricStudyRunner() {
   }
 
@@ -850,6 +854,14 @@ public class ParametricStudyRunner {
     return cases;
   }
 
+  /**
+   * Appends every combination of sweep values to the result list.
+   *
+   * @param sweeps sweep definitions
+   * @param depth current sweep index
+   * @param current values selected for the current combination
+   * @param cases destination for the completed combinations
+   */
   private static void generateFactorialRecursive(List<SweepDef> sweeps, int depth, Map<String, Double> current,
       List<Map<String, Double>> cases) {
     if (depth == sweeps.size()) {
@@ -947,20 +959,41 @@ public class ParametricStudyRunner {
 
   // --- Helper classes ---
 
+  /**
+   * Defines an input address, its unit, and the values to test.
+   */
   private static class SweepDef {
+    /** Process variable address to vary. */
     String address;
+    /** Unit used for the values. */
     String unit;
+    /** Values to apply in the sweep. */
     List<Double> values = new ArrayList<>();
+
+    /**
+     * Creates an empty sweep definition for JSON deserialization.
+     */
+    private SweepDef() {
+    }
   }
 
+  /** Defines one process output requested in a parametric study. */
   private static class OutputDef {
+    /** Process variable address to read. */
     final String address;
+    /** Unit requested for the output. */
     final String unit;
     /** Unit of the recorded values, null until a value has been read. */
     String unitUsed;
     /** Addresses to use instead, null until the output could not be read. */
     AddressHelp help;
 
+    /**
+     * Creates an output definition.
+     *
+     * @param address process variable address
+     * @param unit requested output unit
+     */
     OutputDef(String address, String unit) {
       this.address = address;
       this.unit = unit;
@@ -975,6 +1008,12 @@ public class ParametricStudyRunner {
     final JsonArray ofUnit = new JsonArray();
 
     /**
+     * Creates an empty set of address suggestions.
+     */
+    private AddressHelp() {
+    }
+
+    /**
      * Names the similar addresses.
      *
      * @return sentence that starts with a space, or an empty text when no address is similar
@@ -986,6 +1025,14 @@ public class ParametricStudyRunner {
     }
   }
 
+  /**
+   * Creates a structured error response.
+   *
+   * @param code machine-readable error code
+   * @param message explanation of the failure
+   * @param remediation suggested corrective action
+   * @return serialized error response
+   */
   private static String errorJson(String code, String message, String remediation) {
     JsonObject obj = new JsonObject();
     obj.addProperty("status", "error");

@@ -47,6 +47,7 @@ public final class BarrierRegisterRunner {
   private static final int MAX_TEXT_CHARS = 4096;
   /** Maximum nesting depth accepted in request JSON. */
   private static final int MAX_NESTING_DEPTH = 12;
+  /** Phrase used in diagnostics for references absent from the register. */
   private static final String UNRESOLVED_REFERENCE = "is not defined in";
   /** JSON fields whose values are arrays of objects. */
   private static final Set<String> OBJECT_ARRAY_FIELDS = new HashSet<String>(
@@ -1273,7 +1274,14 @@ public final class BarrierRegisterRunner {
 
     /** Safety barriers indexed by barrier ID. */
     final Map<String, SafetyBarrier> barriersById = new LinkedHashMap<String, SafetyBarrier>();
+    /** References that could not be resolved against the parsed register. */
     final List<String> unresolvedReferences = new ArrayList<String>();
+
+    /**
+     * Creates an empty parsed-register context.
+     */
+    ParsedRegister() {
+    }
 
     /**
      * Records a reference that names nothing in the register. The link is left out, so it has to be reported.
