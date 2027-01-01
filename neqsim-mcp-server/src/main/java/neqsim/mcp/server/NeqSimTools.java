@@ -1158,6 +1158,8 @@ public class NeqSimTools {
       + "(total pure inhibitor, initial plus added, greater than 0 and at most 2 kg/kg total water). "
       + "Include wet feed and any existing selected inhibitor in components. The reported injection is additional "
       + "pure inhibitor; aqueous concentration and partition are total inhibitor. "
+      + "If the margin is not met at that limit, the error DOSE_LIMIT_TOO_LOW gives the temperature reached and the "
+      + "shortfall_C in partialData. "
       + "For waxAppearance, temperatureRange is an object with startC, endC and optional stepC. "
       + "A range without a bracket can return partial results with waxOnsetStatus and boundary wax fractions. "
       + "CO2Corrosion needs flowVelocity_m_s, erosion needs mixtureVelocity_m_s, and asphalteneStability needs SARA "
