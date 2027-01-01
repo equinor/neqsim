@@ -1880,6 +1880,10 @@ check on a process `Stream`.
   double caco3MgL = mass.calcCaCO3Mass(cCaMolL, cCO3MolL, siCaCO3);  // mg/L
   // also calcBaSO4Mass, calcCaSO4Mass, calcSrSO4Mass, calcFeCO3Mass
   ```
+  For one 1:1 mineral the fixed-activity-factor balance depletes both ion pools;
+  equal 1 mmol/L Ba and sulphate at SI 1 give 159.59 mg/L (the large-excess
+  approximation gave 210.05 mg/L). Activity coefficients and speciation are not
+  recalculated as precipitation progresses.
   ⚠️ `ScaleMassCalculator` is **decoupled** — each mineral is treated
   independently, so it *overpredicts* competing minerals (e.g. it reports
   celestite scaling even when barite has already consumed the shared sulphate).

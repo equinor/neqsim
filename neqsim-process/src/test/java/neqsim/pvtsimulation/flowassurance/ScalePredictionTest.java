@@ -277,6 +277,64 @@ public class ScalePredictionTest {
     }
   }
 
+  /** Comparable ions require depletion of both pools at the initial saturation index. */
+  @Test
+  void testScaleMassComparableIons() {
+    ScaleMassCalculator mass = new ScaleMassCalculator(new ScalePredictionCalculator());
+    assertEquals(159.5856, mass.calcBaSO4Mass(0.001, 0.001, 1.0), 0.0001);
+    assertEquals(102.1452, mass.calcBaSO4Mass(0.001, 0.001, 0.5), 0.0001);
+    assertEquals(210.051, mass.calcBaSO4Mass(0.001, 0.001, 2.0), 0.0001);
+    assertEquals(79.7928, mass.calcBaSO4Mass(0.0005, 0.0005, 1.0), 0.0001);
+    assertEquals(193.5222, mass.calcBaSO4Mass(0.002, 0.001, 1.0), 0.0001);
+  }
+
+  /** All five independent 1:1 minerals use the same stoichiometric balance. */
+  @Test
+  void testScaleMassAllMineralsEqualPools() {
+    ScaleMassCalculator mass = new ScaleMassCalculator(new ScalePredictionCalculator());
+    double fraction = 1.0 - Math.sqrt(0.1);
+    assertEquals(100.09 * fraction, mass.calcCaCO3Mass(0.001, 0.001, 1.0), 1e-10);
+    assertEquals(233.39 * fraction, mass.calcBaSO4Mass(0.001, 0.001, 1.0), 1e-10);
+    assertEquals(183.68 * fraction, mass.calcSrSO4Mass(0.001, 0.001, 1.0), 1e-10);
+    assertEquals(136.14 * fraction, mass.calcCaSO4Mass(0.001, 0.001, 1.0), 1e-10);
+    assertEquals(115.85 * fraction, mass.calcFeCO3Mass(0.001, 0.001, 1.0), 1e-10);
+  }
+
+  /** The residual ion product closes under fixed activity factors and is symmetric in the two pools. */
+  @Test
+  void testScaleMassResidualProduct() {
+    ScaleMassCalculator mass = new ScaleMassCalculator(new ScalePredictionCalculator());
+    for (double ratio : new double[] {1.0, 2.0, 10.0, 100.0}) {
+      double a = 0.001;
+      double b = a * ratio;
+      for (double si : new double[] {0.01, 0.5, 1.0, 2.0, 4.0}) {
+        double mgL = mass.calcBaSO4Mass(a, b, si);
+        double x = mgL / (233.39 * 1000.0);
+        assertTrue(x >= 0.0 && x <= a);
+        assertEquals(Math.pow(10.0, -si), (a - x) / a * ((b - x) / b), 1e-12);
+        assertEquals(mgL, mass.calcBaSO4Mass(b, a, si), 1e-10);
+      }
+    }
+    double largeExcess = mass.calcBaSO4Mass(0.001, 0.1, 1.0);
+    assertEquals(209.8393, largeExcess, 0.0001);
+    assertEquals(210.051, largeExcess, 210.051 * 0.005);
+  }
+
+  /** Stable limits near SI zero, extreme concentration imbalance and complete depletion. */
+  @Test
+  void testScaleMassNumericalLimits() {
+    ScaleMassCalculator mass = new ScaleMassCalculator(new ScalePredictionCalculator());
+    assertEquals(0.0, mass.calcBaSO4Mass(0.0, 0.001, 1.0), 0.0);
+    assertEquals(0.0, mass.calcBaSO4Mass(0.0, 0.0, 1.0), 0.0);
+    assertEquals(0.0, mass.calcBaSO4Mass(0.001, 0.001, 0.0), 0.0);
+    double smallSi = 1e-17;
+    double expected = 233.39 * smallSi * Math.log(10.0) / 2.0;
+    assertEquals(expected, mass.calcBaSO4Mass(0.001, 0.001, smallSi), expected * 1e-12);
+    double limiting = 1e-100;
+    assertEquals(limiting * 233.39 * 1000.0 * 0.9, mass.calcBaSO4Mass(limiting, 1e100, 1.0), limiting * 1e-10);
+    assertEquals(233.39, mass.calcBaSO4Mass(0.001, 0.001, 1000.0), 1e-10);
+  }
+
   @Test
   void testScaleMassJsonOutput() {
     ScalePredictionCalculator calc = new ScalePredictionCalculator();
