@@ -22,9 +22,12 @@ import neqsim.thermo.system.SystemInterface;
 public class CalcIonicComposition extends Flash {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
+  /** Logger for ionic-composition calculation messages. */
   Logger logger = LogManager.getLogger(CalcIonicComposition.class);
 
+  /** Index of the phase whose ionic composition is formatted. */
   int phaseNumber;
+  /** Formatted table containing the ionic-composition results. */
   String[][] resultTable = null;
 
   /**

@@ -18,8 +18,11 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * @version 1.0
  */
 public final class CompressorMapSimilarity implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+  /** Dimensionless ratio of reference to actual isentropic sound speed. */
   private final double acousticRatio;
+  /** Dimensionless ratio of reference to actual gas density. */
   private final double densityRatio;
 
   /**

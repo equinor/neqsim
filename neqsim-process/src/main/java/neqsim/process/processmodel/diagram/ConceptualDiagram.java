@@ -20,8 +20,11 @@ import neqsim.process.processmodel.graph.ProcessNode;
  * @version 1.0
  */
 final class ConceptualDiagram {
+  /** Map from original graph nodes to their representative nodes in the projection. */
   private final Map<ProcessNode, ProcessNode> aliases = new IdentityHashMap<>();
+  /** Display stage assigned to each representative node. */
   private final Map<ProcessNode, String> stages = new IdentityHashMap<>();
+  /** Edges internal to recognized blocks and omitted from the conceptual diagram. */
   private final Set<ProcessEdge> internal = Collections.newSetFromMap(new IdentityHashMap<ProcessEdge, Boolean>());
 
   /**

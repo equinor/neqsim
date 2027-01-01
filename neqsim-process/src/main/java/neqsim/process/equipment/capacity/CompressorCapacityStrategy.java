@@ -35,8 +35,11 @@ public class CompressorCapacityStrategy implements EquipmentCapacityStrategy {
   /** Default maximum discharge temperature (200°C). */
   public static final double DEFAULT_MAX_DISCHARGE_TEMP = 200.0;
 
+  /** Minimum allowable margin from the compressor surge limit. */
   private double minSurgeMargin = DEFAULT_MIN_SURGE_MARGIN;
+  /** Minimum allowable margin from the compressor stonewall limit. */
   private double minStonewallMargin = DEFAULT_MIN_STONEWALL_MARGIN;
+  /** Maximum allowable discharge temperature in degrees Celsius. */
   private double maxDischargeTemp = DEFAULT_MAX_DISCHARGE_TEMP;
 
   /**

@@ -81,12 +81,23 @@ public class AsphalteneStabilityAnalyzer {
     /** Severe risk, major problems expected. */
     SEVERE_RISK("Severe Risk - Extensive mitigation required");
 
+    /** Human-readable explanation of the risk level. */
     private final String description;
 
+    /**
+     * Creates a risk level with its description.
+     *
+     * @param description human-readable risk description
+     */
     AsphalteneRisk(String description) {
       this.description = description;
     }
 
+    /**
+     * Returns the human-readable explanation of this risk level.
+     *
+     * @return risk description
+     */
     public String getDescription() {
       return description;
     }

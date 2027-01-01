@@ -47,14 +47,22 @@ public enum Api14cDeviceType {
   /** Combustible gas detection sensor. */
   GAS("Combustible gas detection");
 
+  /** Human-readable description of the safety device type. */
   private final String description;
 
+  /**
+   * Creates a device type with its display description.
+   *
+   * @param description human-readable device description
+   */
   Api14cDeviceType(String description) {
     this.description = description;
   }
 
   /**
-   * @return human readable device description
+   * Returns the human-readable device description.
+   *
+   * @return device description
    */
   public String getDescription() {
     return description;

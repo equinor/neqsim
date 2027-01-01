@@ -25,8 +25,11 @@ import org.w3c.dom.NodeList;
  * @version 1.0
  */
 public final class Dexpi201ModelValidator {
+  /** Lazily loaded declarations from the pinned DEXPI 2.0.1 model files. */
   private static volatile Map<String, Element> definitions;
+  /** Model file names included in validation. */
   private static final String[] MODELS = {"Core", "Plant", "Process", "Builtin"};
+  /** Pinned SHA-256 hashes for the DEXPI 2.0.1 model files. */
   private static final String[] HASHES = {"7136f8440c08c8bf7759c4e9eb614b046cc3196f2f45695122629a2020e61e4a",
       "0a5175535c1263464fee653c7b99f38eb810c15824f84155748eac165f50edbf",
       "b4d6a7e35fe62e6fd81153cf1f4c54e3f08718802d96ac21cdd4167d5753d341",

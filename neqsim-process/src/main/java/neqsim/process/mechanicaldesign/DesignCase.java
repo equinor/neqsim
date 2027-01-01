@@ -68,8 +68,11 @@ public enum DesignCase {
    */
   LATE_LIFE("Late Life", "Declining field with reduced rates", 0.6);
 
+  /** Human-readable name of the design case. */
   private final String displayName;
+  /** Description of the operating conditions represented by the case. */
   private final String description;
+  /** Typical load factor relative to normal operation. */
   private final double typicalLoadFactor;
 
   /**

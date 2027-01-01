@@ -245,6 +245,12 @@ public class CPAMixingRuleHandler extends MixingRuleHandler {
 
   /** Base implementation of CPA association mixing-rule operations. */
   public abstract class CPA_Radoch_base implements CPAMixingRulesInterface {
+    /**
+     * Creates the base CPA association mixing rule using Radoch combining rules.
+     */
+    public CPA_Radoch_base() {
+    }
+
     /** Serialization version UID. */
     private static final long serialVersionUID = 1000;
 
@@ -333,6 +339,12 @@ public class CPAMixingRuleHandler extends MixingRuleHandler {
 
   /** CPA association mixing rule using the Radoch combining rules. */
   public class CPA_Radoch extends CPA_Radoch_base {
+    /**
+     * Creates a CPA association mixing rule using the Radoch combining rules.
+     */
+    public CPA_Radoch() {
+    }
+
     /** Serialization version UID. */
     private static final long serialVersionUID = 1000;
 
@@ -746,6 +758,12 @@ public class CPAMixingRuleHandler extends MixingRuleHandler {
 
   /** PC-SAFT association mixing rule using the Radoch combining rules. */
   public class PCSAFTa_Radoch extends CPA_Radoch {
+    /**
+     * Creates a PC-SAFT association mixing rule using the Radoch combining rules.
+     */
+    public PCSAFTa_Radoch() {
+    }
+
     /** Serialization version UID. */
     private static final long serialVersionUID = 1000;
 

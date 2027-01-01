@@ -37,14 +37,22 @@ public enum Api14cEquipmentCategory {
   /** Wellhead and Christmas tree. */
   WELLHEAD("Wellhead / Christmas tree");
 
+  /** Human-readable description of the equipment category. */
   private final String description;
 
+  /**
+   * Creates an equipment category with its display description.
+   *
+   * @param description human-readable category description
+   */
   Api14cEquipmentCategory(String description) {
     this.description = description;
   }
 
   /**
-   * @return human readable category description
+   * Returns the human-readable equipment category description.
+   *
+   * @return category description
    */
   public String getDescription() {
     return description;

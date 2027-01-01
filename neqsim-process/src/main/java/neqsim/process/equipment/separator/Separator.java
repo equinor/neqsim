@@ -258,7 +258,11 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     }
   }
 
-  /** @return true when the solved separator flash has gas and no other phase */
+  /**
+   * Checks whether the solved separator flash contains only a gas phase.
+   *
+   * @return true when the solved flash has gas and no other phase
+   */
   private boolean hasGasOnlyStartupBasis() {
     return thermoSystem2 != null && thermoSystem2.getNumberOfPhases() == 1 && thermoSystem2.hasPhaseType("gas");
   }
@@ -388,7 +392,11 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   /** Immutable independently sampled balance from the last completed steady tracer operation. */
   protected AqueousTracerBalance lastAqueousTracerBalance;
 
-  /** @return last native steady tracer balance, or null when the last feed had no tracer identities */
+  /**
+   * Returns the native steady tracer balance from the last completed operation.
+   *
+   * @return last balance, or null when the last feed had no tracer identities
+   */
   public AqueousTracerBalance getAqueousTracerBalance() {
     return lastAqueousTracerBalance;
   }
@@ -5320,7 +5328,11 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     return calcKValue(highLiquidLevelForRating());
   }
 
-  /** @return HLL in metres, defaulting to 70% of diameter when unset */
+  /**
+   * Returns the high-liquid-level value used for separator rating.
+   *
+   * @return HLL in metres, defaulting to 70% of diameter when unset
+   */
   private double highLiquidLevelForRating() {
     double hll = getMechanicalDesign().getHLL();
     return hll <= 0.0 ? getInternalDiameter() * 0.70 : hll;

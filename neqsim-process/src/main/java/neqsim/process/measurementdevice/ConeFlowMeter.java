@@ -152,9 +152,14 @@ public class ConeFlowMeter extends DifferentialPressureFlowMeter {
 
   /** Immutable marker proving that the concrete cone meter owns no state beyond its base snapshot. */
   private static final class ConeFlowMeterState implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
+    /** Shared marker instance for the stateless cone flow meter. */
     private static final ConeFlowMeterState INSTANCE = new ConeFlowMeterState();
 
+    /**
+     * Creates the stateless cone flow-meter snapshot marker.
+     */
     private ConeFlowMeterState() {
     }
   }
