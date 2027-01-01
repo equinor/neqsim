@@ -24,6 +24,43 @@ import neqsim.thermo.system.SystemSrkEos;
  * @version 1.0
  */
 class VfpTableBuilderTest {
+  /** The built-in production tubing model cannot be sampled into an injection table. */
+  @Test
+  void injectorRejectsProductionTubingProvider() {
+    SystemInterface template = new SystemSrkEos(330.0, 100.0);
+    template.addComponent("methane", 0.92);
+    template.addComponent("ethane", 0.05);
+    template.addComponent("propane", 0.03);
+    template.setMixingRule("classic");
+    TubingVlpProvider production = new TubingVlpProvider((rate, water, gas, lift) -> {
+      SystemInterface fluid = template.clone();
+      fluid.setTotalFlowRate(rate, "Sm3/day");
+      return fluid;
+    }, 2500.0, 0.1016);
+    VfpTableBuilder builder = VfpTableBuilder.injector(1, "GAS").setRates(new double[] {0.5e6, 1.0e6, 2.0e6, 3.0e6})
+        .setOutletPressures(new double[] {150.0});
+
+    IllegalArgumentException failure = assertThrows(IllegalArgumentException.class, () -> builder.build(production));
+    assertTrue(failure.getMessage().contains("VFPINJ"));
+    assertTrue(failure.getMessage().contains("TubingVlpProvider"));
+    assertTrue(failure.getMessage().contains("InjectionVlpProvider"));
+  }
+
+  /** Reject the reverse mismatch before production constraints can shape an injection curve. */
+  @Test
+  void producerRejectsInjectionProvider() {
+    SystemInterface template = new SystemSrkEos(330.0, 100.0);
+    template.addComponent("methane", 1.0);
+    template.setMixingRule("classic");
+    InjectionVlpProvider injection = new InjectionVlpProvider(template, 2500.0, 0.1016);
+    VfpTableBuilder builder = VfpTableBuilder.gasWell(1).setRates(new double[] {0.5e6})
+        .setOutletPressures(new double[] {150.0});
+
+    IllegalArgumentException failure = assertThrows(IllegalArgumentException.class, () -> builder.build(injection));
+    assertTrue(failure.getMessage().contains("VFPPROD"));
+    assertTrue(failure.getMessage().contains("InjectionVlpProvider"));
+  }
+
   @TempDir
   Path tempDir;
 
