@@ -45,6 +45,10 @@ def extend(case):
 
     for name in ("constant/momentumTransport", "0/U", "0/T", "0/alpha"):
         water = case / (name + ".water")
+        # Foundation 13 setFields reads alpha.<phase>.orig before creating
+        # the initial fields. Keep the same naming convention for the oil.
+        if name == "0/alpha" and not water.exists():
+            water = water.with_suffix(".water.orig")
         oil = water.read_text().replace(".water", ".oil")
         if name == "0/T":
             oil = re.sub(
@@ -59,7 +63,7 @@ def extend(case):
             oil = re.sub(
                 r"internalField\s+uniform 1;", "internalField uniform 0.02;", oil
             )
-        (case / (name + ".oil")).write_text(oil)
+        water.with_name(water.name.replace(".water", ".oil")).write_text(oil)
 
     path = case / "system/setFieldsDict"
     text = path.read_text()
