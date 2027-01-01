@@ -482,6 +482,7 @@ public class PhaseModifiedFurstElectrolyteEosMod2004 extends PhaseSrkEos {
     }
     double BonVold = BonV;
     double Btemp = getB();
+    double d1 = 0.0;
     if (Btemp <= 0) {
       logger.info("b negative in volume calc");
     }
@@ -498,7 +499,7 @@ public class PhaseModifiedFurstElectrolyteEosMod2004 extends PhaseSrkEos {
       double dhh = -2.0 * Btemp / Math.pow(BonV, 3.0) * (Btemp / numberOfMolesInPhase * dFdVdV())
           - Math.pow(Btemp, 2.0) / Math.pow(BonV, 4.0) * (Btemp / numberOfMolesInPhase * dFdVdVdV());
 
-      double d1 = -h / dh;
+      d1 = -h / dh;
       double d2 = -dh / dhh;
 
       if (Math.abs(d1 / d2) <= 1.0) {
@@ -528,6 +529,10 @@ public class PhaseModifiedFurstElectrolyteEosMod2004 extends PhaseSrkEos {
       Z = pressure * getMolarVolume() / (R * temperature);
     } while (Math.abs((BonV - BonVold) / BonV) > 1.0e-10 && iterations < maxIterations);
     this.volInit();
+    if (Double.isNaN(d1)) {
+      // A non-finite energy term stops the loop at once, so the volume is still the start value and not a root.
+      throw new neqsim.util.exception.IsNaNException(this, "molarVolume", "Volume correction");
+    }
     if (iterations >= maxIterations) {
       throw new neqsim.util.exception.TooManyIterationsException(this, "molarVolume", maxIterations);
     }
