@@ -86,20 +86,20 @@ public class EmulsionViscosityCalculator implements Serializable {
   /** Water (dispersed phase) dynamic viscosity in mPa.s (cP). */
   private double waterViscosity = 0.5;
 
-  /** Oil density in kg/m3. */
-  private double oilDensity = 850.0;
+  /** Oil density in kg/m3, or NaN when it is not given. Not used by the models. */
+  private double oilDensity = Double.NaN;
 
-  /** Water density in kg/m3. */
-  private double waterDensity = 1020.0;
+  /** Water density in kg/m3, or NaN when it is not given. Not used by the models. */
+  private double waterDensity = Double.NaN;
 
   /** Water cut as volume fraction (0.0 to 1.0). */
   private double waterCut = 0.30;
 
-  /** Temperature in degrees Celsius. */
-  private double temperatureC = 60.0;
+  /** Temperature in degrees Celsius, or NaN when it is not given. Not used by the models. */
+  private double temperatureC = Double.NaN;
 
-  /** Pressure in bara. */
-  private double pressureBara = 50.0;
+  /** Pressure in bara, or NaN when it is not given. Not used by the models. */
+  private double pressureBara = Double.NaN;
 
   /** Maximum packing fraction for dispersed phase (used in Pal-Rhodes). */
   private double maxPackingFraction = 0.74;
@@ -114,11 +114,11 @@ public class EmulsionViscosityCalculator implements Serializable {
    */
   private double tightnessFactor = 0.5;
 
-  /** Interfacial tension in mN/m. */
-  private double interfacialTension = 25.0;
+  /** Interfacial tension in mN/m, or NaN when it is not given. Not used by the models. */
+  private double interfacialTension = Double.NaN;
 
-  /** Shear rate in 1/s (affects droplet size and hence viscosity). */
-  private double shearRate = 100.0;
+  /** Shear rate in 1/s, or NaN when it is not given. Not used by the models. */
+  private double shearRate = Double.NaN;
 
   /**
    * Whether to apply chemical demulsifier correction (reduces effective viscosity).
@@ -588,7 +588,7 @@ public class EmulsionViscosityCalculator implements Serializable {
   }
 
   /**
-   * Sets the oil density.
+   * Sets the oil density. It has no effect on the result and is only repeated as an unused input.
    *
    * @param oilDensity oil density in kg/m3
    */
@@ -597,7 +597,7 @@ public class EmulsionViscosityCalculator implements Serializable {
   }
 
   /**
-   * Sets the water density.
+   * Sets the water density. It has no effect on the result and is only repeated as an unused input.
    *
    * @param waterDensity water density in kg/m3
    */
@@ -615,7 +615,8 @@ public class EmulsionViscosityCalculator implements Serializable {
   }
 
   /**
-   * Sets the temperature. It is only repeated in the result. Give the viscosities at this temperature.
+   * Sets the temperature. It has no effect on the result and is only repeated as an unused input. Give the viscosities
+   * at this temperature.
    *
    * @param temperatureC temperature in degrees Celsius
    */
@@ -624,7 +625,8 @@ public class EmulsionViscosityCalculator implements Serializable {
   }
 
   /**
-   * Sets the pressure.
+   * Sets the pressure. It has no effect on the result and is only repeated as an unused input. Give the viscosities at
+   * this pressure.
    *
    * @param pressureBara pressure in bara
    */
@@ -682,7 +684,7 @@ public class EmulsionViscosityCalculator implements Serializable {
   }
 
   /**
-   * Sets the interfacial tension.
+   * Sets the interfacial tension. It has no effect on the result and is only repeated as an unused input.
    *
    * @param interfacialTension interfacial tension in mN/m
    */
@@ -691,7 +693,7 @@ public class EmulsionViscosityCalculator implements Serializable {
   }
 
   /**
-   * Sets the shear rate.
+   * Sets the shear rate. It has no effect on the result and is only repeated as an unused input.
    *
    * @param shearRate shear rate in 1/s
    */
@@ -745,6 +747,24 @@ public class EmulsionViscosityCalculator implements Serializable {
   }
 
   /**
+   * Gets the emulsion tightness factor.
+   *
+   * @return tightness factor (0.0 = loose, 1.0 = tight)
+   */
+  public double getTightnessFactor() {
+    return tightnessFactor;
+  }
+
+  /**
+   * Gets the maximum packing fraction.
+   *
+   * @return largest part of the volume that the drops can fill
+   */
+  public double getMaxPackingFraction() {
+    return maxPackingFraction;
+  }
+
+  /**
    * Gets the model name.
    *
    * @return model name
@@ -756,7 +776,13 @@ public class EmulsionViscosityCalculator implements Serializable {
   /**
    * Converts results to a map suitable for JSON serialization.
    *
-   * @return map of all inputs and results
+   * <p>
+   * {@code inputs} has only the values that the result depends on. A value that was set but has no effect, such as the
+   * pressure, is in {@code unusedInputs}. That block is left out when there is no such value, so a default is never
+   * shown as a condition of the calculation.
+   * </p>
+   *
+   * @return map with the inputs, the unused inputs if any, and the results
    */
   public Map<String, Object> toMap() {
     Map<String, Object> result = new LinkedHashMap<String, Object>();
@@ -765,15 +791,20 @@ public class EmulsionViscosityCalculator implements Serializable {
     Map<String, Object> inputs = new LinkedHashMap<String, Object>();
     inputs.put("oilViscosity_cP", oilViscosity);
     inputs.put("waterViscosity_cP", waterViscosity);
-    inputs.put("oilDensity_kgm3", oilDensity);
-    inputs.put("waterDensity_kgm3", waterDensity);
     inputs.put("waterCut", waterCut);
-    inputs.put("temperatureC", temperatureC);
-    inputs.put("pressureBara", pressureBara);
     inputs.put("model", model);
     inputs.put("tightnessFactor", tightnessFactor);
     inputs.put("maxPackingFraction", maxPackingFraction);
+    putIfGiven(inputs, "measuredInversionWaterCut", measuredInversionWaterCut);
+    if (demulsifierPresent) {
+      inputs.put("demulsifierEfficiency", demulsifierEfficiency);
+    }
     result.put("inputs", inputs);
+
+    Map<String, Object> unusedInputs = unusedInputs();
+    if (!unusedInputs.isEmpty()) {
+      result.put("unusedInputs", unusedInputs);
+    }
 
     // Results
     Map<String, Object> results = new LinkedHashMap<String, Object>();
@@ -794,7 +825,36 @@ public class EmulsionViscosityCalculator implements Serializable {
   }
 
   /**
-   * Returns JSON representation of all inputs and results.
+   * Collects the values that were set but that no model reads.
+   *
+   * @return values by name, empty when none was set
+   */
+  private Map<String, Object> unusedInputs() {
+    Map<String, Object> unused = new LinkedHashMap<String, Object>();
+    putIfGiven(unused, "oilDensity_kgm3", oilDensity);
+    putIfGiven(unused, "waterDensity_kgm3", waterDensity);
+    putIfGiven(unused, "temperatureC", temperatureC);
+    putIfGiven(unused, "pressureBara", pressureBara);
+    putIfGiven(unused, "interfacialTension_mNm", interfacialTension);
+    putIfGiven(unused, "shearRate_1s", shearRate);
+    return unused;
+  }
+
+  /**
+   * Adds a value to a map when it was given.
+   *
+   * @param map map to extend
+   * @param name name of the value
+   * @param value the value, or NaN when it was not given
+   */
+  private static void putIfGiven(Map<String, Object> map, String name, double value) {
+    if (!Double.isNaN(value)) {
+      map.put(name, value);
+    }
+  }
+
+  /**
+   * Returns JSON representation of the inputs and results, with the blocks of {@link #toMap()}.
    *
    * @return a JSON string
    */

@@ -85,6 +85,10 @@ public class FlowAssuranceRunner {
       "hydrateDose", "waxAppearance", "asphalteneStability", "CO2Corrosion", "scalePrediction", "erosion",
       "pipelineCooldown", "shutInRestart", "emulsionViscosity", "demulsifierDoseOptimization", "waterPhaseBoundaries"));
 
+  /** Fields of the fluid and its state, which every analysis accepts, also when it does not read them. */
+  private static final List<String> FLUID_FIELDS = Collections
+      .unmodifiableList(Arrays.asList("temperature_C", "pressure_bara", "model", "mixingRule", "components"));
+
   /**
    * Private constructor — all methods are static.
    */
@@ -106,8 +110,8 @@ public class FlowAssuranceRunner {
             {"barium_mgL", "0 mg/L"}, {"strontium_mgL", "0 mg/L"}, {"iron_mgL", "0 mg/L"},
             {"bicarbonate_mgL", "500 mg/L"}, {"sulphate_mgL", "100 mg/L"}, {"TDS_mgL", "50000 mg/L"},
             {"CO2PartialPressure_bara", "2 bara"}, {"pH", "6.5"}});
-    assumed.put("emulsionViscosity", new String[][] {{"oilViscosity_cP", "10 cP"}, {"waterViscosity_cP", "0.5 cP"},
-        {"waterCut", "0.30"}, {"temperature_C", "60 C"}});
+    assumed.put("emulsionViscosity",
+        new String[][] {{"oilViscosity_cP", "10 cP"}, {"waterViscosity_cP", "0.5 cP"}, {"waterCut", "0.30"}});
     return assumed;
   }
 
@@ -1383,6 +1387,11 @@ public class FlowAssuranceRunner {
    * read as the viscosity equation only when it has the name of one, as in earlier versions.
    * </p>
    *
+   * <p>
+   * {@code inputs} in the reply has the request names and only values that the result depends on. What the request
+   * gives without effect, such as the pressure, is repeated in {@code unusedInputs}.
+   * </p>
+   *
    * @param input the JSON input with emulsion parameters
    * @return JSON object with emulsion viscosity results
    */
@@ -1400,17 +1409,17 @@ public class FlowAssuranceRunner {
     if (input.has("inversionWaterCut")) {
       calc.setMeasuredInversionWaterCut(input.get("inversionWaterCut").getAsDouble());
     }
+    boolean modelIsViscosityEquation = false;
     if (input.has("emulsionModel")) {
       calc.setModel(input.get("emulsionModel").getAsString());
     } else if (input.has("model") && EmulsionViscosityCalculator.getModels()
         .contains(input.get("model").getAsString().toLowerCase(Locale.ROOT))) {
       calc.setModel(input.get("model").getAsString());
-    }
-    if (input.has("temperature_C")) {
-      calc.setTemperatureC(input.get("temperature_C").getAsDouble());
+      modelIsViscosityEquation = true;
     }
     calc.calculate();
-    JsonObject data = JsonParser.parseString(calc.toJson()).getAsJsonObject();
+    JsonObject data = emulsionBasis(calc, input, modelIsViscosityEquation);
+    data.add("results", JsonParser.parseString(calc.toJson()).getAsJsonObject().get("results"));
     JsonArray curve = new JsonArray();
     for (double[] point : calc.calculateViscosityCurve(0.0, 1.0, 21)) {
       JsonObject row = new JsonObject();
@@ -1420,12 +1429,56 @@ public class FlowAssuranceRunner {
     }
     data.add("viscosityCurve", curve);
     JsonArray notes = new JsonArray();
-    notes.add("The temperature is not used. Give the oil and water viscosity at the operating temperature.");
+    notes.add("The temperature, the pressure, the densities and the fluid composition are not used. Give the oil and "
+        + "water viscosity at the operating temperature and pressure.");
     notes.add(
         "The viscosity is highest just below the inversion water cut. A measured value (inversionWaterCut) is better "
             + "than the correlation, because crude oils often invert at a higher water cut.");
     data.add("notes", notes);
     return data;
+  }
+
+  /**
+   * Describes what an emulsion viscosity was calculated from. The names are those of the request, so a reader can
+   * compare the two. The fixed settings of the equations stand apart, because a request can not change them.
+   *
+   * @param calc calculator with the values that were used
+   * @param input the JSON input
+   * @param modelIsViscosityEquation true when {@code model} selected the viscosity equation
+   * @return object with {@code inputs}, {@code modelSettings} and, when the request has such fields,
+   * {@code unusedInputs}
+   */
+  private static JsonObject emulsionBasis(EmulsionViscosityCalculator calc, JsonObject input,
+      boolean modelIsViscosityEquation) {
+    JsonObject inputs = new JsonObject();
+    inputs.addProperty("oilViscosity_cP", calc.getOilViscosity());
+    inputs.addProperty("waterViscosity_cP", calc.getWaterViscosity());
+    inputs.addProperty("waterCut", calc.getWaterCut());
+    if (input.has("inversionWaterCut")) {
+      inputs.add("inversionWaterCut", input.get("inversionWaterCut"));
+    }
+    inputs.addProperty("emulsionModel", calc.getModel());
+
+    JsonObject settings = new JsonObject();
+    settings.addProperty("tightnessFactor", calc.getTightnessFactor());
+    settings.addProperty("maxPackingFraction", calc.getMaxPackingFraction());
+
+    // Every analysis accepts the fluid and its state, so the input check does not report them here.
+    JsonObject unused = new JsonObject();
+    for (String field : FLUID_FIELDS) {
+      boolean used = "model".equals(field) && modelIsViscosityEquation;
+      if (input.has(field) && !used) {
+        unused.add(field, input.get(field).deepCopy());
+      }
+    }
+
+    JsonObject basis = new JsonObject();
+    basis.add("inputs", inputs);
+    basis.add("modelSettings", settings);
+    if (unused.size() > 0) {
+      basis.add("unusedInputs", unused);
+    }
+    return basis;
   }
 
   /**

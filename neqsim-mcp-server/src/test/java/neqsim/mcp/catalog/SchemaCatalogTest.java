@@ -851,6 +851,22 @@ class SchemaCatalogTest {
       assertEquals(1, find("run_flow_assurance", "{\"analysis\":[],\"waterCut\":0.3,\"nonsense\":1}").size());
     }
 
+    /**
+     * The inputs in an emulsion viscosity reply must be fields of the request, and a density, which the analysis does
+     * not read, must give a warning. See NeqSim-Colab issue 1125.
+     */
+    @Test
+    void emulsionReplyShowsOnlyFieldsOfTheRequestAsInputs() {
+      String input = "{\"analysis\":\"emulsionViscosity\",\"oilViscosity_cP\":10,\"waterViscosity_cP\":0.5,"
+          + "\"waterCut\":0.3,\"inversionWaterCut\":0.5,\"oilDensity_kgm3\":700,\"pressureBara\":20}";
+      JsonObject reply = JsonParser.parseString(new NeqSimTools().runFlowAssurance(input)).getAsJsonObject();
+      Set<String> shown = new TreeSet<>(reply.getAsJsonObject("data").getAsJsonObject("inputs").keySet());
+      shown.removeAll(FlowAssuranceFields.of("emulsionViscosity"));
+      assertEquals(Set.of(), shown);
+      String warnings = reply.get("warnings").toString();
+      assertTrue(warnings.contains("oilDensity_kgm3") && warnings.contains("pressureBara"), warnings);
+    }
+
     /** The runner reads no unit beside a number and no "eos", so 25 would be 25 K and the model would be SRK. */
     @Test
     void flowAssuranceReportsTheFlatFormThatItDoesNotRead() {

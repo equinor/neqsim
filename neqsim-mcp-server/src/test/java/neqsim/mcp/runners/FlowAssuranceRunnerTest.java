@@ -1,8 +1,10 @@
 package neqsim.mcp.runners;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.Set;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -538,6 +540,41 @@ class FlowAssuranceRunnerTest {
       assertEquals(viscosity(input + "'model':'SRK'"), viscosity(input + "'emulsionModel':'pal_rhodes'"), 1e-9);
       assertEquals(viscosity(input + "'model':'woelflin'"), viscosity(input + "'emulsionModel':'woelflin'"), 1e-9);
       assertEquals(54.7, viscosity(input + "'emulsionModel':'woelflin'"), 0.05);
+    }
+
+    /** Colab 1125: the reply showed 50 bara and 850 kg/m3 as inputs, also for a request at 20 bara. */
+    @Test
+    void inputsAreThoseOfTheRequest() {
+      String used = "'oilViscosity_cP':10,'waterCut':0.30";
+      JsonObject plain = run(used).getAsJsonObject("data");
+      assertEquals(
+          JsonParser
+              .parseString("{oilViscosity_cP:10.0,waterViscosity_cP:0.5,waterCut:0.3,emulsionModel:'pal_rhodes'}"),
+          plain.get("inputs"));
+      assertEquals(26.163222, plain.getAsJsonObject("results").get("effectiveViscosity_cP").getAsDouble(), 1e-6);
+
+      JsonObject cold = run(used + ",'pressure_bara':20,'temperature_C':5,'model':'SRK','mixingRule':'classic'")
+          .getAsJsonObject("data");
+      assertEquals(plain.get("inputs"), cold.get("inputs"));
+      assertEquals(plain.get("results"), cold.get("results"));
+      assertEquals(
+          JsonParser.parseString("{temperature_C:5,pressure_bara:20,model:'SRK',mixingRule:'classic',components:{}}"),
+          cold.get("unusedInputs"));
+      assertTrue(cold.get("notes").toString().contains("the pressure, the densities"), cold.toString());
+    }
+
+    @Test
+    void usedFieldsAreNotListedAsUnused() {
+      JsonObject data = run("'oilViscosity_cP':30,'waterCut':0.2,'inversionWaterCut':0.6,'model':'woelflin'")
+          .getAsJsonObject("data");
+      assertEquals("woelflin", data.getAsJsonObject("inputs").get("emulsionModel").getAsString());
+      assertEquals(0.6, data.getAsJsonObject("inputs").get("inversionWaterCut").getAsDouble(), 0.0);
+      assertEquals(Set.of("components"), data.getAsJsonObject("unusedInputs").keySet());
+
+      JsonObject bare = analyse("analysis:'emulsionViscosity',oilViscosity_cP:30,waterViscosity_cP:0.5,waterCut:0.2");
+      assertFalse(bare.getAsJsonObject("data").has("unusedInputs"), bare.toString());
+      // The temperature has no effect, so a request without it has nothing assumed.
+      assertFalse(bare.has("warnings"), bare.toString());
     }
 
     @Test

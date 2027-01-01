@@ -1331,8 +1331,10 @@ public final class SchemaCatalog {
     putWaxFields(properties);
     putShutInRestartFields(properties);
     putDemulsifierFields(properties);
-    properties.put("oilViscosity_cP", numberProp("emulsionViscosity: oil viscosity at the operating temperature"));
-    properties.put("waterViscosity_cP", numberProp("emulsionViscosity: water viscosity at the operating temperature"));
+    properties.put("oilViscosity_cP", numberProp("emulsionViscosity: oil viscosity at the operating "
+        + "temperature and pressure. The analysis uses no temperature, pressure, density or composition"));
+    properties.put("waterViscosity_cP",
+        numberProp("emulsionViscosity: water viscosity at the operating temperature and pressure"));
     properties.put("waterCut", numberProp("emulsionViscosity: water volume fraction of the liquid, 0 to 1"));
     properties.put("emulsionModel", enumProp("emulsionViscosity: viscosity equation (default pal_rhodes)",
         Arrays.asList("einstein", "taylor", "brinkman", "pal_rhodes", "woelflin", "richardson")));

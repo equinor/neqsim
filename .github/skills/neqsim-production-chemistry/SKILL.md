@@ -1,7 +1,7 @@
 ---
 name: neqsim-production-chemistry
 description: "NeqSim workflows for selecting and dosing scale, corrosion, hydrate, wax and asphaltene inhibitors, scavengers, biocides, demulsifiers, antifoam and pH adjusters. Use for chemical cocktail compatibility, dose and performance, produced-water and formation-water blending, silica and silicate scaling, or chemical root-cause analysis."
-last_verified: "2026-12-29"
+last_verified: "2027-01-01"
 ---
 
 # Production Chemistry with NeqSim
@@ -441,7 +441,8 @@ curve turns over past the optimum): more demulsifier is not monotonically better
 Emulsion viscosity for the hydraulics side: `EmulsionViscosityCalculator`
 (`neqsim.pvtsimulation.flowassurance`) has a `demulsifierPresent` / efficiency correction. Its viscosity peaks just
 below the phase inversion point: use `setMeasuredInversionWaterCut` when the oil has been tested, and check
-`getInvalidReason()` when the viscosity is NaN.
+`getInvalidReason()` when the viscosity is NaN. It takes no temperature, pressure or density: give both viscosities at
+the operating condition.
 
 ## 5b. Produced Water — Flocculant Dose Response from Bottle Tests
 
