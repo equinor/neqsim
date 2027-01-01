@@ -1,11 +1,7 @@
 package neqsim.pvtsimulation.simulation;
 
-import java.util.ArrayList;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import neqsim.physicalproperties.util.parameterfitting.purecomponentparameterfitting.purecompviscosity.linearliquidmodel.ViscosityFunction;
-import neqsim.statistics.parameterfitting.SampleSet;
-import neqsim.statistics.parameterfitting.SampleValue;
 import neqsim.statistics.parameterfitting.nonlinearparameterfitting.LevenbergMarquardt;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
@@ -24,6 +20,7 @@ public class DensitySim extends BasePVTsimulation {
   double[] temperature = null;
 
   double[] pressure = null;
+  private PvtTuningResult tuningResult = null;
   private double[] waxFraction = null;
   private double[] gasDensity;
   private double[] oilDensity;
@@ -55,46 +52,43 @@ public class DensitySim extends BasePVTsimulation {
   }
 
   /**
-   * runTuning.
+   * Fits the oil density to laboratory data and leaves the tuned model in the fluid.
+   *
+   * <p>
+   * One parameter is fitted: a volume shift that is added to all hydrocarbons, as a fraction of their covolume. It does
+   * not move the phase equilibrium. The gas density changes a little, because the gas holds the same hydrocarbons.
+   * </p>
+   *
+   * <p>
+   * Call {@link #setTemperaturesAndPressures(double[], double[])} first, and then {@code setExperimentalData} with one
+   * row that holds the oil density of each point in kg/m3. Every point needs an oil phase. {@link #getTuningResult()}
+   * gives the fitted parameter, and the deviation from the data before and after. A model that cannot be improved is
+   * left as it was, and a warning is logged.
+   * </p>
+   *
+   * @throws IllegalArgumentException if the laboratory data do not fit the points, or are not finite and positive
+   * @throws IllegalStateException if a point has no oil phase, or the model does not react to the parameter
+   * @throws UnsupportedOperationException if the fluid uses a model without a parameter that can be fitted
    */
   public void runTuning() {
-    ArrayList<SampleValue> sampleList = new ArrayList<SampleValue>();
-
-    try {
-      System.out.println("adding....");
-
-      for (int i = 0; i < experimentalData[0].length; i++) {
-        ViscosityFunction function = new ViscosityFunction();
-        double[] guess = {1.0}; // getThermoSystem().getPhase(0).getComponent(0).getCriticalViscosity()};
-        function.setInitialGuess(guess);
-
-        SystemInterface tempSystem = getThermoSystem(); // getThermoSystem().clone();
-
-        tempSystem.setTemperature(temperature[i]);
-        tempSystem.setPressure(pressure[i]);
-        thermoOps.TPflashForModel();
-        // tempSystem.display();
-        double[] sample1 = {temperature[i]};
-        double viscosity = experimentalData[0][i];
-        double[] standardDeviation1 = {1.5};
-        SampleValue sample = new SampleValue(viscosity, viscosity / 50.0, sample1, standardDeviation1);
-        sample.setFunction(function);
-        sample.setThermodynamicSystem(tempSystem);
-        sampleList.add(sample);
-      }
-    } catch (Exception ex) {
-      logger.error("database error", ex);
-    }
-
-    SampleSet sampleSet = new SampleSet(sampleList);
-
+    tuningResult = null;
+    OilPropertyTuner tuner = new OilPropertyTuner(getThermoSystem(), temperature, pressure, experimentalData,
+        (fluid, point) -> fluid.getPhase("oil").getPhysicalProperties().calcDensity());
     optimizer = new LevenbergMarquardt();
     optimizer.setMaxNumberOfIterations(20);
+    tuningResult = tuner.tune(OilTuningParameter::forOilDensity, optimizer, () -> {
+      runCalc();
+      return oilDensity;
+    });
+  }
 
-    optimizer.setSampleSet(sampleSet);
-    optimizer.solve();
-    runCalc();
-    optimizer.displayCurveFit();
+  /**
+   * Returns the outcome of the last {@link #runTuning()}.
+   *
+   * @return fitted parameter and deviations, or null before tuning and after a tuning that failed
+   */
+  public PvtTuningResult getTuningResult() {
+    return tuningResult;
   }
 
   /**

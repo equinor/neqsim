@@ -176,6 +176,8 @@ real-gas Z. Results from NeqSim 3.29.0 and earlier differ (#5195). Details: `doc
 When PVT simulation results don't match experimental data, tune EOS parameters:
 - Load the `neqsim-eos-regression` skill for the full regression workflow
 - Common tuning targets: binary interaction parameters (kij), volume translation, C7+ characterization
+- Oil viscosity or density only: `ViscositySim.runTuning()` or `DensitySim.runTuning()` fits one parameter.
+  Report `getTuningResult()` (deviation before and after, and whether the parameter stopped at a limit)
 - Use scipy minimize in Python or Levenberg-Marquardt in Java
 - Objective function: minimize sum of squared errors between simulated and experimental values
 
