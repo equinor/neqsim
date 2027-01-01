@@ -8,6 +8,8 @@ import org.ejml.dense.row.factory.LinearSolverFactory_DDRM;
 import org.ejml.interfaces.linsol.LinearSolverDense;
 import org.ejml.interfaces.linsol.LinearSolverSparse;
 import org.ejml.sparse.csc.factory.LinearSolverFactory_DSCC;
+import org.ojalgo.matrix.decomposition.LU;
+import org.ojalgo.matrix.store.RawStore;
 
 /**
  * Sparse and dense linear system solvers for pipeline network equations.
@@ -44,7 +46,12 @@ public class NetworkLinearSolver {
    * @version 1.0
    */
   static final class Workspace {
+    // Measured range for the direct double[][] path. With ojAlgo 57.7.0 the LU factory
+    // switches from RawLU to DenseLU above 60. See devtools/benchmarks/network_raw_lu.md.
+    private static final int RAW_LU_MIN = 48;
+    private static final int RAW_LU_MAX = 60;
     private final int size;
+    private LU<Double> rawSolver;
     private DMatrixRMaj rhs;
     private DMatrixRMaj solution;
     private DMatrixRMaj dense;
@@ -73,6 +80,9 @@ public class NetworkLinearSolver {
         return NetworkLinearSolver.solve(matrix, vector, size);
       }
       try {
+        if (size >= RAW_LU_MIN && size <= RAW_LU_MAX) {
+          return solveRaw(matrix, vector);
+        }
         if (rhs == null) {
           rhs = new DMatrixRMaj(size, 1);
           solution = new DMatrixRMaj(size, 1);
@@ -109,7 +119,35 @@ public class NetworkLinearSolver {
         denseSolver = null;
         sparseSolver = null;
         sparse = null;
+        rawSolver = null;
       }
+      return NetworkLinearSolver.solve(matrix, vector, size);
+    }
+
+    /**
+     * Let the LU decomposition copy the current coefficients directly from the caller's rows. The in-place forward
+     * transform works on a private copy so that retries and previously returned corrections remain independent.
+     *
+     * @param matrix current Schur complement
+     * @param vector current right-hand side
+     * @return pressure correction, using the original dispatch if the solve is rejected
+     */
+    private double[] solveRaw(double[][] matrix, double[] vector) {
+      if (rawSolver == null) {
+        rawSolver = LU.R064.make(size, size);
+      }
+      if (rawSolver.decompose(RawStore.wrap(matrix)) && rawSolver.countSignificant(0.0) == size) {
+        double[] correction = vector.clone();
+        rawSolver.ftran(correction);
+        for (double value : correction) {
+          if (!Double.isFinite(value)) {
+            rawSolver = null;
+            return NetworkLinearSolver.solve(matrix, vector, size);
+          }
+        }
+        return correction;
+      }
+      rawSolver = null;
       return NetworkLinearSolver.solve(matrix, vector, size);
     }
 
