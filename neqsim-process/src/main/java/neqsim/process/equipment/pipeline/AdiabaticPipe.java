@@ -2,12 +2,14 @@ package neqsim.process.equipment.pipeline;
 
 import neqsim.fluidmechanics.util.FrictionFactorCalculator;
 
+import java.io.Serializable;
 import java.util.Locale;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.google.gson.GsonBuilder;
 import neqsim.fluidmechanics.flowsystem.FlowSystemInterface;
+import neqsim.process.dynamics.TransientStateParticipant;
 import neqsim.process.electricaldesign.pipeline.PipelineElectricalDesign;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
@@ -76,7 +78,8 @@ import neqsim.util.exception.InvalidOutputException;
  * @author Even Solbraa
  * @version 2.0
  */
-public class AdiabaticPipe extends Pipeline implements neqsim.process.design.AutoSizeable {
+public class AdiabaticPipe extends Pipeline
+    implements neqsim.process.design.AutoSizeable, TransientStateParticipant<AdiabaticPipe.TransientState> {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
@@ -432,13 +435,20 @@ public class AdiabaticPipe extends Pipeline implements neqsim.process.design.Aut
    * Calculate the flow rate required to achieve the specified outlet pressure.
    *
    * <p>
-   * Uses bisection iteration to find the flow rate that achieves the target outlet pressure.
+   * Checks the previous rate and tries local corrections before falling back to bisection.
    * </p>
    *
    * @return the calculated flow rate in the current system units
    */
   public double calcFlow() {
     double originalFlowRate = system.getFlowRate("kg/sec");
+    // The previous solve writes its result back to the feed. Accept it only after checking the
+    // hydraulic residual, so a repeated boundary does not drift as the bisection interval moves.
+    double tolerance = 1.0e-9;
+    double pressureTolerance = tolerance * Math.abs(inletPressure - pressureOut);
+    if (originalFlowRate > 0 && tryPressureFlow(originalFlowRate, pressureTolerance)) {
+      return system.getFlowRate("kg/sec");
+    }
     if (originalFlowRate <= 0) {
       originalFlowRate = 1.0;
     }
@@ -467,14 +477,12 @@ public class AdiabaticPipe extends Pipeline implements neqsim.process.design.Aut
     double flowMid = 0;
     double pOutMid = 0;
     int maxIter = 50;
-    double tolerance = 1e-4;
 
     for (int i = 0; i < maxIter; i++) {
       flowMid = (flowLow + flowHigh) / 2.0;
       pOutMid = calcPressureOutAtFlow(flowMid);
 
-      double relError = Math.abs(pOutMid - pressureOut) / pressureOut;
-      if (relError < tolerance) {
+      if (Math.abs(pOutMid - pressureOut) <= pressureTolerance) {
         break;
       }
 
@@ -490,6 +498,38 @@ public class AdiabaticPipe extends Pipeline implements neqsim.process.design.Aut
     }
 
     return system.getFlowRate("kg/sec");
+  }
+
+  /**
+   * Tries the incoming rate, then a few secant updates in squared flow. This approximates turbulent friction and avoids
+   * repeated flashes over the whole bisection interval for small boundary changes. Fall back to bracketing when a trial
+   * is infeasible or the pressure loss is dominated by elevation.
+   *
+   * @param rate positive incoming flow in kg/s
+   * @param pressureTolerance maximum absolute pressure error in bar
+   * @return true if the current fluid state satisfies the imposed pressure
+   */
+  private boolean tryPressureFlow(double rate, double pressureTolerance) {
+    double previousSquare = 0.0;
+    double previousPressure = inletPressure;
+    for (int i = 0; i < 6; i++) {
+      double pressure = calcPressureOutAtFlow(rate);
+      if (Math.abs(pressure - pressureOut) <= pressureTolerance) {
+        return true;
+      }
+      double square = rate * rate;
+      if (!Double.isFinite(pressure) || pressure == previousPressure || pressure <= 0.0) {
+        return false;
+      }
+      double nextSquare = square + (pressureOut - pressure) * (square - previousSquare) / (pressure - previousPressure);
+      if (!Double.isFinite(nextSquare) || nextSquare < 0.01 * square || nextSquare > 100.0 * square) {
+        return false;
+      }
+      previousSquare = square;
+      previousPressure = pressure;
+      rate = Math.sqrt(nextSquare);
+    }
+    return false;
   }
 
   /**
@@ -644,8 +684,186 @@ public class AdiabaticPipe extends Pipeline implements neqsim.process.design.Aut
    */
   @Override
   public void runTransient(double dt, UUID id) {
+    boolean alreadyEvaluatedForStep = id != null && id.equals(getCalculationIdentifier());
     run(id);
-    increaseTime(dt);
+    if (!alreadyEvaluatedForStep) {
+      increaseTime(dt);
+    }
+  }
+
+  /** Stable across serialization, including lazy initialization for older process files. */
+  private UUID transientStateIdentity;
+
+  /** {@inheritDoc} */
+  @Override
+  public String getTransientStateIdentity() {
+    if (transientStateIdentity == null) {
+      transientStateIdentity = UUID.randomUUID();
+    }
+    return "equipment:adiabatic-pipe:" + transientStateIdentity;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public String getTransientStateCoverageIssue() {
+    if (getClass() != AdiabaticPipe.class) {
+      return "pipe subclass must extend the snapshot for subclass-owned mutable state";
+    }
+    String issue = getBaseTransientStateCoverageIssue();
+    if (issue != null) {
+      return issue;
+    }
+    if (getNumberOfFittings() != 0 || hasPipelineConstraintState()) {
+      return "pipe fittings, capacity constraints and thermowells require separate state coverage";
+    }
+    if (!(inStream instanceof Stream) || !(outStream instanceof Stream)) {
+      return "pipe requires concrete inlet and outlet streams";
+    }
+    for (StreamInterface port : new StreamInterface[] {inStream, outStream}) {
+      issue = ((Stream) port).getTransientStateCoverageIssue();
+      if (issue != null) {
+        return "pipe stream " + port.getName() + ": " + issue;
+      }
+    }
+    if (inStream.getThermoSystem() == outStream.getThermoSystem()) {
+      return "pipe inlet and outlet must have independent fluid states";
+    }
+    if (system != null && system != outStream.getThermoSystem()) {
+      return "pipe calculation state is detached from the outlet";
+    }
+    return null;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public TransientState captureTransientState() {
+    String issue = getTransientStateCoverageIssue();
+    if (issue != null) {
+      throw new IllegalStateException("Cannot capture pipe '" + getName() + "': " + issue);
+    }
+    return new TransientState(this);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void restoreTransientState(TransientState snapshot) {
+    if (!getTransientStateIdentity().equals(snapshot.owner)) {
+      throw new IllegalArgumentException("Transient snapshot belongs to another pipe");
+    }
+    if (!(inStream instanceof Stream) || !(outStream instanceof Stream)
+        || !snapshot.inletId.equals(((Stream) inStream).getTransientStateIdentity())
+        || !snapshot.outletId.equals(((Stream) outStream).getTransientStateIdentity())) {
+      throw new IllegalStateException("Pipe connections changed during the trial");
+    }
+    restoreBaseTransientState(snapshot.base);
+    ((Stream) inStream).restoreTransientState(snapshot.inlet);
+    ((Stream) outStream).restoreTransientState(snapshot.outlet);
+    system = snapshot.initialized ? outStream.getThermoSystem() : null;
+    inletPressure = snapshot.inletPressure;
+    temperatureOut = snapshot.temperatureOut;
+    pressureOut = snapshot.pressureOut;
+    dH = snapshot.dH;
+    length = snapshot.length;
+    diameter = snapshot.diameter;
+    insideDiameter = snapshot.insideDiameter;
+    roughness = snapshot.roughness;
+    pipeWallRoughnessLocal = snapshot.pipeWallRoughnessLocal;
+    elevation = snapshot.elevation;
+    inletElevation = snapshot.inletElevation;
+    outletElevation = snapshot.outletElevation;
+    angle = snapshot.angle;
+    pressureDrop = snapshot.pressureDrop;
+    velocity = snapshot.velocity;
+    reynoldsNumber = snapshot.reynoldsNumber;
+    frictionFactor = snapshot.frictionFactor;
+    setTemperature = snapshot.setTemperature;
+    energyBalanceEnabled = snapshot.energyBalanceEnabled;
+    setPressureOut = snapshot.setPressureOut;
+    adiabatic = snapshot.adiabatic;
+    useFittings = snapshot.useFittings;
+    singlePhaseModelWarningLogged = snapshot.singlePhaseModelWarningLogged;
+    pipeSpecification = snapshot.pipeSpecification;
+    flowRegime = snapshot.flowRegime;
+  }
+
+  /**
+   * Checkpoint of a fixed-topology algebraic pipe. Specifying delivery pressure changes the inlet flow, so both stream
+   * states are required even when the feed is not registered separately.
+   */
+  public static final class TransientState implements Serializable {
+    private static final long serialVersionUID = 1L;
+    private final String owner;
+    private final ProcessEquipmentTransientState base;
+    private final String inletId;
+    private final String outletId;
+    private final Stream.TransientState inlet;
+    private final Stream.TransientState outlet;
+    private final boolean initialized;
+    private final double inletPressure;
+    private final double temperatureOut;
+    private final double pressureOut;
+    private final double dH;
+    private final double length;
+    private final double diameter;
+    private final double insideDiameter;
+    private final double roughness;
+    private final double pipeWallRoughnessLocal;
+    private final double elevation;
+    private final double inletElevation;
+    private final double outletElevation;
+    private final double angle;
+    private final double pressureDrop;
+    private final double velocity;
+    private final double reynoldsNumber;
+    private final double frictionFactor;
+    private final boolean setTemperature;
+    private final boolean energyBalanceEnabled;
+    private final boolean setPressureOut;
+    private final boolean adiabatic;
+    private final boolean useFittings;
+    private final boolean singlePhaseModelWarningLogged;
+    private final String pipeSpecification;
+    private final String flowRegime;
+
+    /**
+     * Captures the live specifications independently of the last hydraulic solution.
+     *
+     * @param source pipe with verified coverage
+     */
+    private TransientState(AdiabaticPipe source) {
+      owner = source.getTransientStateIdentity();
+      base = source.captureBaseTransientState();
+      inletId = ((Stream) source.inStream).getTransientStateIdentity();
+      outletId = ((Stream) source.outStream).getTransientStateIdentity();
+      inlet = ((Stream) source.inStream).captureTransientState();
+      outlet = ((Stream) source.outStream).captureTransientState();
+      initialized = source.system != null;
+      inletPressure = source.inletPressure;
+      temperatureOut = source.temperatureOut;
+      pressureOut = source.pressureOut;
+      dH = source.dH;
+      length = source.length;
+      diameter = source.diameter;
+      insideDiameter = source.insideDiameter;
+      roughness = source.roughness;
+      pipeWallRoughnessLocal = source.pipeWallRoughnessLocal;
+      elevation = source.elevation;
+      inletElevation = source.inletElevation;
+      outletElevation = source.outletElevation;
+      angle = source.angle;
+      pressureDrop = source.pressureDrop;
+      velocity = source.velocity;
+      reynoldsNumber = source.reynoldsNumber;
+      frictionFactor = source.frictionFactor;
+      setTemperature = source.setTemperature;
+      energyBalanceEnabled = source.energyBalanceEnabled;
+      setPressureOut = source.setPressureOut;
+      adiabatic = source.adiabatic;
+      useFittings = source.useFittings;
+      singlePhaseModelWarningLogged = source.singlePhaseModelWarningLogged;
+      pipeSpecification = source.pipeSpecification;
+      flowRegime = source.flowRegime;
+    }
   }
 
   /** {@inheritDoc} */
