@@ -15,6 +15,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import neqsim.mcp.catalog.SchemaCatalog;
 import neqsim.mcp.catalog.InputFieldCheck;
 import neqsim.mcp.catalog.SchemaChecker;
@@ -27,6 +28,7 @@ import neqsim.process.processmodel.ProcessJsonValidator;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.processmodel.SimulationResult;
 import neqsim.process.util.report.ProcessValidator;
+import neqsim.util.unit.PressureUnit;
 
 /**
  * Pre-flight validator for NeqSim JSON inputs (flash or process definitions).
@@ -1093,6 +1095,8 @@ public class Validator {
       }
     }
 
+    checkOutletPressure(unit, name, issues);
+
     // Parameters placed beside 'properties' are ignored by the builder, so the unit silently runs on defaults.
     List<String> misplaced = new ArrayList<String>();
     for (Map.Entry<String, JsonElement> entry : unit.entrySet()) {
@@ -1112,6 +1116,49 @@ public class Validator {
               + "Property names are unit-free (outletPressure in bara, or a [value, unit] pair); see "
               + "getSchema(run_process, input) for the per-equipment property list."));
     }
+  }
+
+  /**
+   * Reports an outlet pressure of absolute zero or less. An unknown unit is left to the setter of the equipment, which
+   * names the supported units.
+   *
+   * @param unit process unit definition
+   * @param name name of the unit
+   * @param issues the issue list to populate
+   */
+  private static void checkOutletPressure(JsonObject unit, String name, List<Issue> issues) {
+    JsonElement properties = unit.get("properties");
+    JsonElement given = properties != null && properties.isJsonObject()
+        ? properties.getAsJsonObject().get("outletPressure")
+        : null;
+    boolean withUnit = given != null && given.isJsonArray() && given.getAsJsonArray().size() == 2;
+    JsonElement value = withUnit ? given.getAsJsonArray().get(0) : given;
+    JsonElement pressureUnit = withUnit ? given.getAsJsonArray().get(1) : new JsonPrimitive("bara");
+    if (!isNumber(value) || !pressureUnit.isJsonPrimitive()) {
+      return;
+    }
+    double pressureBara;
+    try {
+      pressureBara = PressureUnit.convert(value.getAsDouble(), pressureUnit.getAsString(), "bara");
+    } catch (IllegalArgumentException e) {
+      return;
+    }
+    if (pressureBara <= 0.0) {
+      issues.add(Issue.error(ProcessValidator.NON_POSITIVE_PRESSURE,
+          "Equipment '" + name + "' has an outlet pressure of " + value.getAsDouble() + " " + pressureUnit.getAsString()
+              + ", which is not above absolute zero",
+          "Give a positive absolute pressure, or a gauge pressure with its unit, e.g. [-0.5, \"barg\"]"));
+    }
+  }
+
+  /**
+   * Tells whether a JSON value is a number.
+   *
+   * @param value JSON value, or null
+   * @return true for a number
+   */
+  private static boolean isNumber(JsonElement value) {
+    return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber();
   }
 
   /**
@@ -1244,6 +1291,21 @@ public class Validator {
   }
 
   /**
+   * Finds streams with an absolute pressure of zero or less after a run.
+   *
+   * @param process flowsheet after its last run
+   * @return one error for each stream with an impossible pressure
+   */
+  static List<Issue> nonPositivePressureIssues(ProcessSystem process) {
+    List<Issue> issues = new ArrayList<>();
+    for (ProcessValidator.ValidationIssue issue : ProcessValidator.nonPositivePressureIssues(process)) {
+      issues.add(Issue.error(issue.code, issue.message,
+          "Correct the pressure specification of this unit. A pressure without a unit is in bara"));
+    }
+    return issues;
+  }
+
+  /**
    * Checks after solving that no valve raises the pressure and that each ejector can reach its discharge pressure.
    *
    * @param process solved process
@@ -1269,7 +1331,9 @@ public class Validator {
    * @return issues for the public validation envelope
    */
   static List<Issue> solvedProcessIssues(ProcessSystem process) {
-    List<Issue> issues = valvePressureIssues(process);
+    // An impossible pressure comes first, because it also disturbs the other checks.
+    List<Issue> issues = nonPositivePressureIssues(process);
+    issues.addAll(valvePressureIssues(process));
     issues.addAll(singlePhasePipeIssues(process));
     issues.addAll(twoFluidPipeIssues(process));
     issues.addAll(temperatureCrossIssues(process));

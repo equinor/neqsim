@@ -237,6 +237,23 @@ class EngineeringValidatorTest {
       }
     }
 
+    /**
+     * A negative outlet pressure is always below the inlet pressure, so it needs a check of its own.
+     *
+     * @param outletPressure valve outlet pressure in bara
+     * @param found whether the pressure is reported
+     */
+    @ParameterizedTest
+    @CsvSource({"-5.0, true", "0.0, true", "40.0, false"})
+    void valveOutletPressureMustBeAboveAbsoluteZero(double outletPressure, boolean found) {
+      JsonObject report = JsonParser
+          .parseString(EngineeringValidator
+              .validateEquipment("{\"inletPressure\":60.0,\"outletPressure\":" + outletPressure + "}", "valve"))
+          .getAsJsonObject();
+      assertEquals(found, report.get("findings").toString().contains("VALVE_OUTLET_PRESSURE"), report.toString());
+      assertEquals(!found, report.get("passed").getAsBoolean(), report.toString());
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"{}", "{'status':'success','converged':true}", "{'status':'error','errors':[{'code':'X'}]}",
         "{'qualityGate':{'verdict':'failed'}}", "{'data':{'converged':false}}", "{'massBalanceError':0.009}"})

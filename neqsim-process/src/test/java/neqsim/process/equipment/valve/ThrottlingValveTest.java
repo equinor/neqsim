@@ -2,6 +2,7 @@ package neqsim.process.equipment.valve;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Map;
 import java.util.UUID;
@@ -14,6 +15,7 @@ import neqsim.process.mechanicaldesign.valve.ControlValveSizing_IEC_60534;
 import neqsim.process.mechanicaldesign.valve.ControlValveSizing_simple;
 import neqsim.process.mechanicaldesign.valve.ValveMechanicalDesign;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.process.util.report.ProcessValidator;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
@@ -652,6 +654,69 @@ public class ThrottlingValveTest {
     assertEquals(deltaPressure, valve1.getDeltaPressure(), 1e-2);
     assertEquals(deltaPressure, stream1.getPressure("bara") - stream2.getPressure("bara"), 1e-4);
     assertEquals(52.269428855, stream2.getTemperature("C"), 1e-2);
+  }
+
+  /**
+   * Builds a methane feed at 100 bara for the tests of the outlet pressure.
+   *
+   * @return solved feed stream
+   */
+  private static Stream methaneAt100Bara() {
+    SystemInterface fluid = new SystemSrkEos(298.15, 100.0);
+    fluid.addComponent("methane", 1.0);
+    fluid.setMixingRule("classic");
+    Stream feed = new Stream("feed", fluid);
+    feed.setFlowRate(100.0, "kg/hr");
+    feed.run();
+    return feed;
+  }
+
+  /**
+   * A pressure at or below absolute zero is refused, and the valve keeps its last accepted setting.
+   *
+   * @param pressure refused outlet pressure
+   * @param unit pressure unit
+   */
+  @ParameterizedTest
+  @CsvSource({"-5.0, bara", "0.0, bara", "-1.5, barg", "-20.0, psig", "0.0, Pa", "NaN, bara", "Infinity, bara"})
+  void impossibleOutletPressureIsRefused(double pressure, String unit) {
+    ThrottlingValve valve = new ThrottlingValve("LP valve", methaneAt100Bara());
+    valve.setOutletPressure(10.0, "bara");
+    IllegalArgumentException refusal = assertThrows(IllegalArgumentException.class,
+        () -> valve.setOutletPressure(pressure, unit));
+    assertTrue(refusal.getMessage().contains("'LP valve'"), refusal.getMessage());
+    assertTrue(refusal.getMessage().contains(pressure + " " + unit), refusal.getMessage());
+    valve.run();
+    assertEquals(10.0, valve.getOutletPressure(), 1e-12);
+    assertEquals(10.0, valve.getOutletStream().getPressure("bara"), 1e-12);
+  }
+
+  /** A negative gauge pressure is below the atmosphere but above absolute zero. */
+  @Test
+  void outletPressureBelowAtmosphereIsAccepted() {
+    ThrottlingValve valve = new ThrottlingValve("vacuum valve", methaneAt100Bara());
+    valve.setOutletPressure(-0.5, "barg");
+    valve.run();
+    assertEquals(0.51325, valve.getOutletStream().getPressure("bara"), 1e-9);
+    assertThrows(IllegalArgumentException.class, () -> valve.setOutletPressure(-2.0));
+  }
+
+  /** A calculated pressure can pass below zero while a flowsheet converges, so it is reported after the run. */
+  @Test
+  void pressureDropLargerThanTheInletPressureIsReportedAfterTheRun() {
+    Stream feed = methaneAt100Bara();
+    ThrottlingValve valve = new ThrottlingValve("choke", feed);
+    valve.setDeltaPressure(120.0, "bara");
+    ProcessSystem process = new ProcessSystem();
+    process.add(feed);
+    process.add(valve);
+    process.run();
+    assertEquals("choke", ProcessValidator.nonPositivePressureIssues(process).get(0).location);
+
+    valve.setDeltaPressure(90.0, "bara");
+    process.run();
+    assertEquals(10.0, valve.getOutletStream().getPressure("bara"), 1e-9);
+    assertTrue(ProcessValidator.nonPositivePressureIssues(process).isEmpty());
   }
 
   @Test

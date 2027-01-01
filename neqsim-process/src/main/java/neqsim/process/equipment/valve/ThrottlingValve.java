@@ -240,33 +240,82 @@ public class ThrottlingValve extends TwoPortEquipment
     setOutletPressure(pressure, unit);
   }
 
-  /** {@inheritDoc} */
+  /**
+   * Sets the outlet pressure in the unit that was used last, bara by default.
+   *
+   * @param pressure outlet pressure, which must be above absolute zero
+   * @throws IllegalArgumentException if the absolute pressure is zero, negative or not a finite number
+   */
   @Override
   public void setOutletPressure(double pressure) {
-    this.pressure = pressure;
-    getOutletStream().getThermoSystem().setPressure(pressure, pressureUnit);
+    setOutletPressure(pressure, pressureUnit);
   }
 
   /**
-   * setOutletPressure.
+   * Sets the outlet pressure.
    *
-   * @param pressure a double
-   * @param unit a {@link java.lang.String} object
+   * <p>
+   * The pressure is checked as an absolute pressure, so -0.5 barg is accepted and -0.5 bara is refused. An equation of
+   * state can return a result for a negative pressure, but that result has no physical meaning. A refused value leaves
+   * the valve unchanged.
+   * </p>
+   *
+   * @param pressure outlet pressure, which must be above absolute zero
+   * @param unit pressure unit, for example bara, barg, psia or kPa
+   * @throws IllegalArgumentException if the absolute pressure is zero, negative or not a finite number, or if the unit
+   * is not supported
    */
   @Override
   public void setOutletPressure(double pressure, String unit) {
+    double pressureBara = new PressureUnit(pressure, unit).getValue("bara");
+    if (!isPhysicalPressure(pressureBara)) {
+      throw new IllegalArgumentException("Expected a positive absolute outlet pressure for valve '" + getName()
+          + "', but got " + pressure + " " + unit + " (" + pressureBara + " bara)");
+    }
+    applyOutletPressure(pressure, unit);
+  }
+
+  /**
+   * Stores an outlet pressure and gives it to the outlet stream, without a check of the value.
+   *
+   * @param pressure outlet pressure
+   * @param unit pressure unit
+   */
+  private void applyOutletPressure(double pressure, String unit) {
     pressureUnit = unit;
     this.pressure = pressure;
     getOutletStream().getThermoSystem().setPressure(pressure, pressureUnit);
   }
 
   /**
+   * Tells whether a fluid can have this pressure.
+   *
+   * @param pressureBara absolute pressure in bara
+   * @return true for a finite pressure above zero
+   */
+  private static boolean isPhysicalPressure(double pressureBara) {
+    return Double.isFinite(pressureBara) && pressureBara > 0.0;
+  }
+
+  /**
    * Applies a solver pressure without changing the user's configured pressure unit.
+   *
+   * <p>
+   * A flow that is too large for the valve gives a negative pressure. This is logged and not stopped, because a recycle
+   * or a controller can pass through such a state before it converges. After the run,
+   * {@link neqsim.process.util.report.ProcessValidator#nonPositivePressureIssues} reports it when it remains.
+   * </p>
    *
    * @param pressureBara calculated outlet pressure in absolute bar
    */
   private void setCalculatedOutletPressure(double pressureBara) {
-    setOutletPressure(new PressureUnit(pressureBara, "bara").getValue(pressureUnit));
+    if (!isPhysicalPressure(pressureBara)) {
+      logger.warn(
+          "Valve '{}' has no pressure left at the outlet: the calculation gives {} bara from {} bara at the "
+              + "inlet. Open the valve, use a larger Kv or specify a smaller pressure drop.",
+          getName(), pressureBara, getInletPressure());
+    }
+    applyOutletPressure(new PressureUnit(pressureBara, "bara").getValue(pressureUnit), pressureUnit);
   }
 
   /** {@inheritDoc} */
@@ -1853,9 +1902,10 @@ public class ThrottlingValve extends TwoPortEquipment
   }
 
   /**
-   * Setter for the field <code>deltaPressure</code>.
+   * Sets a fixed pressure drop. It must be smaller than the absolute inlet pressure, otherwise no pressure is left at
+   * the outlet and the run logs a warning.
    *
-   * @param deltaPressure a double
+   * @param deltaPressure pressure drop
    * @param unit a {@link java.lang.String} object
    */
   public void setDeltaPressure(double deltaPressure, String unit) {
