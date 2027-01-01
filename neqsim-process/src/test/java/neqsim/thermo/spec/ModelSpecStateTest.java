@@ -478,7 +478,7 @@ class ModelSpecStateTest extends neqsim.NeqSimTest {
     double[] raw = vega.propertiesVega();
     double[] values = {vega.getMolarDensity(), phase.getEnthalpy("J/mol"), phase.getInternalEnergy("J/mol"),
         phase.getEntropy("J/molK"), phase.getGibbsEnergy() / phase.getNumberOfMolesInPhase(), phase.getCp("J/molK"),
-        phase.getCv("J/molK"), phase.getSoundSpeed(), phase.getJouleThomsonCoefficient() / 1000.0, raw[14],
+        phase.getCv("J/molK"), phase.getSoundSpeed(), phase.getJouleThomsonCoefficient("K/bar") / 100.0, raw[14],
         phase.getZ()};
     for (double value : values) {
       assertTrue(Double.isFinite(value));
