@@ -97,7 +97,10 @@ text and defaults to “not specified”.
 
 DWG-02 and the functional sheets order branches by their upstream connections and use separate
 lanes across intermediate columns. Inspect parallel runs and ring closures visually as well as
-checking layout QA: crowded bands can still require review.
+checking layout QA: crowded bands can still require review. The DWG-02/03/04 SVG groups expose
+actual equipment symbols, flow paths and arrowheads to `neqsim pfd-check`. Run the independent
+check on the SVGs before issue. Resolve its findings in the drawing generator or study input.
+The package's `layout_spec.json` status covers a separate set of checks.
 
 Production-only studies can omit injection nodes, edges, water, pump and reservoir settings and the fracture
 criterion. The drawing register omits DWG-04 and DWG-06 in that case. For satellite wells without a template,

@@ -2050,3 +2050,79 @@ def test_arrangement_continuations_fit_long_drawing_register(count):
     surf_sheets_b.quantities_sheet(sheet, ds, None, {})
     assert sheet.qa()["status"] == "PASS"
     assert {row["code"] for row in continuation} <= {a["text"] for a in sheet.annotations}
+
+
+@pytest.mark.parametrize("overlay", [False, True])
+def test_surf_svg_exposes_drawn_nodes_lines_and_arrows(tmp_path, overlay):
+    import xml.etree.ElementTree as ET
+
+    import fa_draw
+    import surf_sheets_a as sheets
+    from pfd_layout_check import check_spec
+    from pfd_layout_svg import load_svg
+
+    line_id = 'line & "1"'
+    services = ("production", "injection")
+    ds = {
+        "reference_concept": "A",
+        "registers": {"A": {
+            "equipment": [
+                {"id": node, "tag": node, "kind": kind, "service": domain}
+                for domain, pair in (
+                    ("production", (("P", "production_well"), ("H", "host"))),
+                    ("injection", (("S", "injection_source"), ("I", "injection_well"))),
+                )
+                for node, kind in pair
+            ],
+            "lines": [
+                {
+                    "id": line, "tag": line, "service": domain, "kind": "flowline",
+                    "from": source, "to": target, "installed_length_m": 500.0, "id_mm": 200.0,
+                }
+                for domain, source, target, line in (
+                    ("production", "P", "H", line_id),
+                    ("injection", "S", "I", "inj"),
+                )
+            ],
+        }},
+        "cases": [{"id": "BASE", "role": "design"}],
+        "results": {"A": {"BASE": {
+            domain: {
+                "nodes": {},
+                "edges": {line_id if domain == "production" else "inj": {"flow_kg_s": 2.0}},
+            }
+            for domain in services
+        }}},
+    }
+    sh = fa_draw.Sheet("DWG-02", 2, 15, "Network", {"document_number": "S"}, "", "")
+    for idx, domain in enumerate(services):
+        sheets.draw_graph(
+            sh, ds, surf_dataset.SurfResolver(ds), {}, domain,
+            (50 + 100 * idx, 120 + 100 * idx), overlay,
+        )
+    path = tmp_path / "network.svg"
+    path.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297">'
+        + "".join(sh.els) + "</svg>",
+        encoding="utf-8",
+    )
+
+    spec = load_svg(path, kind="flow")
+    assert {node["tag"] for node in spec["nodes"]} == {"p:P", "p:H", "i:S", "i:I"}
+    assert {edge["id"] for edge in spec["edges"]} == {"p-1", "i-1"}
+    assert all(edge["arrow_end"] and len(edge["points"]) == 2 for edge in spec["edges"])
+    report = check_spec(spec)
+    assert not {"NO_STRUCTURE", "NO_ARROWHEAD", "NO_DIRECTION"} & {
+        f["code"] for f in report.findings
+    }
+
+    tree = ET.parse(path)
+    edge = next(g for g in tree.findall(".//{*}g") if g.get("data-edge") == "p-1")
+    assert edge.get("data-model-id") == line_id
+    edge.remove(edge.find("{*}polygon"))
+    tree.write(path, encoding="utf-8")
+    findings = check_spec(load_svg(path, kind="flow")).findings
+    assert any(
+        f["code"] in ("NO_ARROWHEAD", "NO_DIRECTION") and "p-1" in f["message"]
+        for f in findings
+    )

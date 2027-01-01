@@ -2,6 +2,7 @@
 
 import math
 from collections import deque
+from xml.sax.saxutils import quoteattr
 
 import fa_draw
 import surf_design
@@ -530,7 +531,7 @@ def draw_graph(sh, ds, rs, ctx, domain, y_rng, overlay, case=None, x_rng=(30.0, 
         return any(left < x < right for x, _ in pos.values())
 
     # Reserve the short runs first; long connections can move between lanes.
-    for r in sorted(lines, key=skips_column):
+    for edge_index, r in enumerate(sorted(lines, key=skips_column), 1):
         pair = (r["from"], r["to"])
         parallel = drawn.get(pair, 0)
         drawn[pair] = parallel + 1
@@ -582,10 +583,14 @@ def draw_graph(sh, ds, rs, ctx, domain, y_rng, overlay, case=None, x_rng=(30.0, 
             pts = [(x1 + 4.5, y1), (xm, y1), (xm, y2), (x2 - 4.5, y2)]
         else:
             pts = [(x1 + 4.5, y1), (x2 - 4.5, y2)]
+        # Give the independent SVG checker the actual line and arrow.
+        edge_key = f"{domain[0]}-{edge_index}"
+        sh.add(f'<g data-edge={quoteattr(edge_key)} data-model-id={quoteattr(r["id"])}>')
         D.polyline(sh, pts, color, 0.8)
         ex, ey = pts[-2]
         tip_x, tip_y = pts[-1]
         sh.add(K.arrowhead(tip_x, tip_y, tip_x - ex, tip_y - ey))
+        sh.add("</g>")
         sh.items.append(
             {
                 "type": "line",
@@ -655,6 +660,8 @@ def draw_graph(sh, ds, rs, ctx, domain, y_rng, overlay, case=None, x_rng=(30.0, 
     need = 21.0 if overlay else 17.0
     for n, (x, y) in pos.items():
         k = nodes[n]["kind"]
+        node_key = f"{domain[0]}:{n}"
+        sh.add(f'<g data-tag={quoteattr(node_key)}>')
         D.symbol(sh, k, x, y, 2.6)
         # A crowded column (many wells or manifolds at one level) has no room for three stacked labels per node:
         # print tag and identifier on one line above the symbol and keep only the pressure below it.
@@ -703,6 +710,7 @@ def draw_graph(sh, ds, rs, ctx, domain, y_rng, overlay, case=None, x_rng=(30.0, 
                     size=2.4,
                     anchor=anchor,
                 )
+            sh.add("</g>")
             sh.items.append({"type": "asset", "id": n, "kind": k, "tag": nodes[n]["tag"]})
             continue
         if compact:
@@ -725,6 +733,7 @@ def draw_graph(sh, ds, rs, ctx, domain, y_rng, overlay, case=None, x_rng=(30.0, 
                 size=2.4,
                 anchor="middle",
             )
+        sh.add("</g>")
         sh.items.append({"type": "asset", "id": n, "kind": k, "tag": nodes[n]["tag"]})
     return pos
 
