@@ -149,3 +149,44 @@ iterations and requires finite internal fields, cavity heating, motion,
 in-range pressure and temperature, and bounded phase fractions summing to
 one within 1e-6. This short test covers solver integration. It cannot
 establish flow convergence, model accuracy or steady holdup.
+
+### Inventory, resolution and three-fluid checks
+
+The same command runs two single-variable cavity comparisons at 1 ms.
+Compare the baseline 20 by 20 mesh with `fine` (40 by 40) and compare
+the baseline 0.1 ms step with `half` (0.05 ms on the original mesh).
+Compare integrated energy gain and temperature extrema at the same time.
+These pairs measure sensitivity only. The thermal boundary layer may
+remain unresolved. Each `resources.txt` reports one Linux foamRun wall
+time and peak RSS in KiB including field writes. Do not infer speedup
+without repeated matched controls.
+
+The `three` case adds independently tabulated SRK n-decane at 305 K.
+Its volume fraction starts at 0.02 everywhere. Air and water start at
+0.04 and 0.94 below the interface and 0.94 and 0.04 above. The inlet
+fractions are 0.50 air, 0.48 water and 0.02 oil. The oil inherits the
+stationary water inlet velocity. Diameter, surface tension, drag,
+virtual mass and heat transfer settings are copied from the tutorial
+to exercise the three pairings. They are synthetic numerical inputs
+and have no experimental calibration for this mixture. All three
+materials remain separate, with no equilibrium or mass transfer.
+
+Run `python3 examples/openfoam/balances.py target/openfoam13/column`
+to repeat the diagnostics. The script interpolates the exported density
+and enthalpy matrices independently. On these uniform meshes each cell
+contributes mass alpha times density times cell volume. Stored energy
+uses sensible enthalpy minus pressure divided by density plus kinetic
+energy per kg. The closed cavity checks density against the solver
+within 10 ppm and mass drift within 1 ppm, loose numerical consistency
+limits compared with the original 12-digit output. It gains energy
+from the lid. The script does not integrate lid work or heat flux.
+
+For the columns, keep every step. The mass residual is the inventory
+change plus the time integral of signed outward alphaRhoPhi, normalized
+by initial phase mass. The energy diagnostic adds the corresponding
+advected sensible enthalpy and kinetic energy using patch values.
+End-step samples approximate the flux history. They can differ from
+the fluxes within phase subcycles and correctors. Gravity work, viscous
+work and conductive boundary fluxes are excluded. The enthalpy datum
+can amplify a mass residual in the energy diagnostic. Treat both
+column quantities as diagnostics pending refinement and flux validation.

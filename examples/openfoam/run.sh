@@ -9,14 +9,19 @@ mkdir "$out"
 cp -RL "$FOAM_TUTORIALS/fluid/cavity" "$out/cavity"
 cp -RL "$FOAM_TUTORIALS/multiphaseEuler/bubbleColumnLaminar" "$out/column"
 rm "$out/cavity/constant/physicalProperties" "$out/column/constant/physicalProperties."{air,water}
+cp -R "$out/column" "$out/three"
 ./mvnw -B -ntp -pl :neqsim-process compile dependency:build-classpath -Dmdep.outputFile="$out/classpath"
 java -cp "neqsim-process/target/classes:$(cat "$out/classpath")" examples/openfoam/GenerateTables.java "$out"
-for caseName in cavity column; do
+cp "$out/column/constant/physicalProperties."{air,water} "$out/three/constant/"
+cp -R "$out/cavity" "$out/fine"
+cp -R "$out/cavity" "$out/half"
+scripts="$PWD/examples/openfoam"
+for caseName in cavity column fine half three; do
   (
     cd "$out/$caseName"
     # Leave the tutorial geometry and interphase models in place.
     # Use the enthalpy equation and a water temperature inside the sampled window.
-    if [[ "$caseName" == column ]]; then
+    if [[ "$caseName" == column || "$caseName" == three ]]; then
       sed -i 's/"e\.\*"/"h.*"/' system/fvSolution
       grep -F '"h.*"' system/fvSolution
       # Both materials occupy each cell initially. This exercises two energy
@@ -25,6 +30,9 @@ for caseName in cavity column; do
       grep -Eq 'alpha.air +0.05;' system/setFieldsDict
       grep -Eq 'alpha.water +0.95;' system/setFieldsDict
       foamDictionary 0/T.water -entry internalField -set 'uniform 310'
+      if [[ "$caseName" == three ]]; then
+        python3 "$scripts/three_fluids.py" .
+      fi
     else
       # A warm lid gives the first enthalpy solve a finite thermal driving force.
       sed -i '/movingWall/,/}/s/zeroGradient;/fixedValue; value uniform 305;/' 0/T
@@ -37,14 +45,23 @@ for caseName in cavity column; do
     control endTime 0.001
     control writeControl timeStep
     control writeInterval 10
+    case "$caseName" in
+      column|three) control writeInterval 1 ;;
+      fine) sed -i 's/(20 20 1)/(40 40 1)/' system/blockMeshDict ;;
+      half)
+        control deltaT 0.00005
+        control writeInterval 20
+        ;;
+    esac
     blockMesh 2>&1 | tee log.blockMesh
     checkMesh 2>&1 | tee log.checkMesh
     grep -F 'Mesh OK' log.checkMesh
-    if [[ "$caseName" == column ]]; then
+    if [[ "$caseName" == column || "$caseName" == three ]]; then
       setFields 2>&1 | tee log.setFields
     fi
-    foamRun 2>&1 | tee log.foamRun
+    /usr/bin/time -f "wall_s=%e max_rss_KiB=%M" -o resources.txt foamRun 2>&1 | tee log.foamRun
+    cat resources.txt
     grep -E '^End[[:space:]]*$' log.foamRun
   )
-  python3 examples/openfoam/check_fields.py "$out/$caseName"
+  python3 examples/openfoam/balances.py "$out/$caseName"
 done
