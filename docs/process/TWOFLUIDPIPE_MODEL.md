@@ -1687,6 +1687,56 @@ The outlet stream represents the net interval rate, with composition from forwar
 transfers and a flash at outlet pressure. Use the report for signed phase amounts when
 gas returns from the pressure boundary.
 
+#### Riser with a receiving separator
+
+In a severe-slugging cycle, gas can flow from the separator back into the riser while liquid
+builds up. A process stream has no negative flow. Without a connection, that gas enters the riser
+but never leaves the separator, so the plant gains mass. `connectReceivingSeparator` closes the
+balance:
+
+```java
+Separator separator = new Separator("receiver", pipe.getOutletStream());
+separator.run();
+separator.setCalculateSteadyState(false);
+pipe.connectReceivingSeparator(separator);
+for (int step = 0; step < 200; step++) {
+  java.util.UUID id = java.util.UUID.randomUUID();
+  pipe.runTransient(0.5, id);
+  separator.runTransient(0.5, id);
+}
+double returnedGasKg = separator.getReturnGasLedger().getMassKg();
+```
+
+Call `configureSevereSlugging` and `run()` on the pipe first, and use the pipe outlet stream directly as
+a separator inlet. The units can also be in a `ProcessSystem`, with the pipe before the separator.
+In each step:
+
+1. The pipe uses the pressure that the separator had at the start of the step.
+2. The outlet stream has the phases that flowed out. Gas that came back is not subtracted from it.
+3. The separator takes `pipe.getReturnGasRate()` from its gas phase, with the composition and
+   enthalpy of that gas. `Separator` and `ThreePhaseSeparator` both support this.
+
+The invented S-riser of `TwoFluidPipeReceivingSeparatorTest` has a 0.5 m x 3 m separator with pressure and
+level control. Mass error is the mass in both units plus the export, minus the start mass and the feed
+(352 kg in 300 s):
+
+| Coupling | Step, s | Gas returned, kg | Mass error, kg |
+|---|---:|---:|---:|
+| Outlet stream only | 0.5 | 0.0835 | 0.0834 |
+| `connectReceivingSeparator` | 0.5 | 0.0827 | below 1e-12 |
+| `connectReceivingSeparator` | 0.25 | 0.0773 | below 1e-12 |
+
+Limits:
+
+- The pipe keeps the gas composition of its feed. The total mass is exact, but a component balance over both
+  units is wrong by `getReturnGasLedger().getCompositionDifferenceKg()`, here 1.2e-6 kg of nitrogen in
+  300 s. The difference grows when the separator has another feed with a different gas.
+- The pipe is isothermal and has no energy balance. Only the separator side of the returned enthalpy is counted.
+- The pressure is exchanged once per step. Repeat with half the step to check the result.
+- `analyzeSevereSlugging` covers only the last call here. An accumulated history is refused, because the separator
+  pressure changes. Store the pressure and flow of each step instead.
+- The transactional step of `ProcessSystem` does not include `TwoFluidPipe`.
+
 #### Staggered-step benchmark and limits
 
 `TwoFluidPipeSevereSluggingTest` uses the 19.81 m flowline and 14.94 m riser with

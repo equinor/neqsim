@@ -8,12 +8,14 @@ package neqsim.process.equipment.separator;
 
 import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.google.gson.GsonBuilder;
@@ -177,6 +179,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     requireNoTransientAqueousTracers();
     transientOwedMoles = null;
     transientLedgerMass = Double.NaN;
+    returnGasLedger = null;
     transientMassWarningLogged = false;
     resetConservativeTransientEnergyIntegration();
     if (newTrackingEpoch && transientEnergyBalanceTracker != null) {
@@ -347,6 +350,10 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   private double[] transientOwedMoles;
   /** Mass from the start mass and all flow in and out of a dynamic run in kg, or NaN before the first step. */
   private double transientLedgerMass = Double.NaN;
+  /** Equipment before the inlet that can take gas back from the vessel, or null. */
+  private ReturnGasSource returnGasSource;
+  /** Gas that left through the inlet in this dynamic run, or null before the first return. */
+  private ReturnGasLedger returnGasLedger;
   /** True after the warning about the mass balance is logged. */
   private boolean transientMassWarningLogged;
 
@@ -1270,6 +1277,9 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
           && liquidOutStream.getThermoSystem().getTotalNumberOfMoles() > 0.0) {
         outletKgPerSec += liquidOutStream.getFlowRate("kg/sec");
       }
+      if (returnGasSource != null) {
+        outletKgPerSec += returnGasSource.getReturnGasRate();
+      }
       double boundaryKgPerSec = Math.max(inletKgPerSec, outletKgPerSec);
       if (!(gasMassKg > 0.0) || !(boundaryKgPerSec > 1.0e-12)) {
         return Double.POSITIVE_INFINITY;
@@ -1348,6 +1358,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     conservativeTransientEnergyTargetJ = snapshot.conservativeEnergyTargetJ;
     transientOwedMoles = snapshot.owedMoles == null ? null : snapshot.owedMoles.clone();
     transientLedgerMass = snapshot.ledgerMass;
+    returnGasLedger = snapshot.returnGasLedger;
     conservativeTransientEnergyScaleJ = snapshot.conservativeEnergyScaleJ;
     conservativeTransientEnergyTolerance = snapshot.conservativeEnergyTolerance;
   }
@@ -1487,6 +1498,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     private final double conservativeEnergyTolerance;
     private final double[] owedMoles;
     private final double ledgerMass;
+    private final ReturnGasLedger returnGasLedger;
 
     /**
      * Creates a checkpoint.
@@ -1531,6 +1543,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
       conservativeEnergyTolerance = source.conservativeTransientEnergyTolerance;
       owedMoles = source.transientOwedMoles == null ? null : source.transientOwedMoles.clone();
       ledgerMass = source.transientLedgerMass;
+      returnGasLedger = source.returnGasLedger;
     }
   }
 
@@ -1778,6 +1791,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
           transientEnergyBalanceTracker.beginAttempt(dt, id, getTime());
         }
         inletStreamMixer.run(id);
+        double returnGasRate = requestedReturnGasRate();
 
         // Check if separator has enough moles for calculation
         if (thermoSystem.getTotalNumberOfMoles() < 1e-10) {
@@ -1822,6 +1836,10 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
         double deliq = hasliq ? -transientBoundaryEnthalpy(liquidOutStream) : 0.0;
         double inletEnthalpyRate = transientBoundaryEnthalpy(inletStreamMixer.getOutletStream());
         double gasEnthalpyRate = transientBoundaryEnthalpy(gasOutStream);
+        // Gas that went back through the inlet leaves with the composition and enthalpy of the vessel gas.
+        double[] returnMolarRates = returnGasMolarRates(returnGasRate);
+        double returnMolarRate = Arrays.stream(returnMolarRates).sum();
+        gasEnthalpyRate += returnGasEnthalpyRate(returnMolarRate);
         double deltaEnergy = inletEnthalpyRate - gasEnthalpyRate + deliq;
 
         // Add external heat input (e.g., from flare radiation)
@@ -1843,8 +1861,9 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
         double newEnergy = integrationBaseEnergy + dt * deltaEnergy;
         if (transientEnergyBalanceTracker != null) {
           recordConsumedEnergyEquation(beforeEnergy, newEnergy, deltaEnergy, inletEnthalpyRate, gasEnthalpyRate,
-              hasliq ? -deliq : 0.0, setHeatInput && heatInput != 0.0 ? heatInput : 0.0, hasliq);
+              hasliq ? -deliq : 0.0, setHeatInput && heatInput != 0.0 ? heatInput : 0.0, returnMolarRate, hasliq);
         }
+        recordReturnGas(returnGasRate * dt);
         thermoSystem.init(0);
         for (int i = 0; i < thermoSystem.getPhase(0).getNumberOfComponents(); i++) {
           double dncomp = 0.0;
@@ -1853,13 +1872,14 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
           if (hasliq) {
             dniliq = -liquidOutStream.getThermoSystem().getComponent(i).getNumberOfmoles();
           }
-          dncomp += -gasOutStream.getThermoSystem().getComponent(i).getNumberOfmoles() + dniliq;
+          dncomp += -gasOutStream.getThermoSystem().getComponent(i).getNumberOfmoles() + dniliq - returnMolarRates[i];
 
           double molesChange = limitedMolesChange(i, dncomp * dt);
           thermoSystem.addComponent(i, molesChange);
         }
-        updateTransientMassLedger((inletStreamMixer.getOutletStream().getFlowRate("kg/sec")
-            - gasOutStream.getFlowRate("kg/sec") - (hasliq ? liquidOutStream.getFlowRate("kg/sec") : 0.0)) * dt);
+        updateTransientMassLedger(
+            (inletStreamMixer.getOutletStream().getFlowRate("kg/sec") - gasOutStream.getFlowRate("kg/sec")
+                - (hasliq ? liquidOutStream.getFlowRate("kg/sec") : 0.0) - returnGasRate) * dt);
 
         // Skip VU flash if system has too few moles (essentially empty separator)
         if (thermoSystem.getTotalNumberOfMoles() < 1e-10) {
@@ -1992,6 +2012,112 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
         throw ex;
       }
     }
+  }
+
+  /**
+   * Sets the equipment before the inlet that can take gas back from this vessel. Use
+   * {@link neqsim.process.equipment.pipeline.TwoFluidPipe#connectReceivingSeparator(Separator)} for a pipe, which also
+   * gives the pipe the pressure of the vessel.
+   *
+   * <p>
+   * In each transient step, the separator takes the returned mass out of its gas phase, with the composition and
+   * enthalpy that the gas had at the start of the step. The gas and liquid outlet streams are not changed.
+   * </p>
+   *
+   * @param source equipment that reports the returned gas, or null for none
+   */
+  public void setReturnGasSource(ReturnGasSource source) {
+    returnGasSource = source;
+  }
+
+  /**
+   * Gets the equipment that can take gas back from this vessel.
+   *
+   * @return source of the returned gas rate, or null for none
+   */
+  @SuppressFBWarnings(value = "EI_EXPOSE_REP", justification = "The source is connected equipment, not internal state")
+  public ReturnGasSource getReturnGasSource() {
+    return returnGasSource;
+  }
+
+  /**
+   * Gets the gas that left through the inlet since the start of the dynamic run.
+   *
+   * @return immutable sums, or null when no gas has gone back
+   */
+  public ReturnGasLedger getReturnGasLedger() {
+    return returnGasLedger;
+  }
+
+  /**
+   * Gets the rate of gas going back through the inlet, and checks that the vessel can supply it.
+   *
+   * @return rate in kg/s, zero when no gas goes back
+   * @throws IllegalStateException if the rate is negative or not finite, or if the vessel holds no gas
+   */
+  final double requestedReturnGasRate() {
+    if (returnGasSource == null) {
+      return 0.0;
+    }
+    double rate = returnGasSource.getReturnGasRate();
+    if (!Double.isFinite(rate) || rate < 0.0) {
+      throw new IllegalStateException(getName() + ": return gas rate must be finite and not negative, but is " + rate);
+    }
+    if (rate > 0.0 && (thermoSystem.getTotalNumberOfMoles() < 1e-10 || !thermoSystem.hasPhaseType("gas"))) {
+      throw new IllegalStateException(getName() + ": gas went back through the inlet, but the vessel holds no gas");
+    }
+    return rate;
+  }
+
+  /**
+   * Divides the returned gas on the components with the composition of the vessel gas.
+   *
+   * @param rate returned gas in kg/s
+   * @return rate of each component in mol/s
+   */
+  final double[] returnGasMolarRates(double rate) {
+    double[] rates = new double[thermoSystem.getPhase(0).getNumberOfComponents()];
+    if (rate > 0.0) {
+      PhaseInterface gas = thermoSystem.getPhase("gas");
+      double molarRate = rate / gas.getMolarMass();
+      for (int i = 0; i < rates.length; i++) {
+        rates[i] = molarRate * gas.getComponent(i).getx();
+      }
+    }
+    return rates;
+  }
+
+  /**
+   * Gives the enthalpy of the returned gas. The vessel fluid must be initialized with init(2).
+   *
+   * @param molarRate returned gas in mol/s
+   * @return enthalpy rate in W, exactly zero without return flow
+   */
+  final double returnGasEnthalpyRate(double molarRate) {
+    if (molarRate == 0.0) {
+      return 0.0;
+    }
+    PhaseInterface gas = thermoSystem.getPhase("gas");
+    return molarRate * gas.getEnthalpy() / gas.getNumberOfMolesInPhase();
+  }
+
+  /**
+   * Adds the returned gas of one step to the ledger, while the vessel still has the composition it was taken with.
+   *
+   * @param mass returned gas in kg
+   */
+  final void recordReturnGas(double mass) {
+    if (mass > 0.0) {
+      ReturnGasLedger before = returnGasLedger == null
+          ? new ReturnGasLedger(thermoSystem.getPhase(0).getNumberOfComponents())
+          : returnGasLedger;
+      returnGasLedger = before.plus(thermoSystem.getPhase("gas"), mass, returnGasSource);
+    }
+  }
+
+  /** Forgets the returned gas of an earlier dynamic run. */
+  final void clearReturnGasLedger() {
+    returnGasLedger = null;
   }
 
   /**
@@ -2207,14 +2333,15 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    * @param gasRate consumed gas outlet enthalpy flux, W
    * @param liquidRate applied liquid outlet enthalpy flux, W
    * @param heatRate applied external heat, W
+   * @param returnMolarRate gas that left through the inlet, mol/s; its enthalpy is part of gasRate
    * @param liquidApplied whether the vessel phase condition included the liquid outlet
    */
   private void recordConsumedEnergyEquation(double before, double target, double netRate, double inletRate,
-      double gasRate, double liquidRate, double heatRate, boolean liquidApplied) {
+      double gasRate, double liquidRate, double heatRate, double returnMolarRate, boolean liquidApplied) {
     try {
       transientEnergyBalanceTracker.recordEquation(before, target, netRate, inletRate, gasRate, liquidRate, heatRate,
           inletStreamMixer.getOutletStream().getThermoSystem().getTotalNumberOfMoles(),
-          gasOutStream.getThermoSystem().getTotalNumberOfMoles(),
+          gasOutStream.getThermoSystem().getTotalNumberOfMoles() + returnMolarRate,
           liquidOutStream.getThermoSystem().getTotalNumberOfMoles(), liquidApplied);
     } catch (RuntimeException ex) {
       transientEnergyBalanceTracker.noteIssue(CoverageIssue.NONFINITE_DIAGNOSTIC);

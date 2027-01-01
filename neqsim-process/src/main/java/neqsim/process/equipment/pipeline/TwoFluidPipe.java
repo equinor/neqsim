@@ -45,6 +45,8 @@ import neqsim.process.equipment.pipeline.twophasepipe.numerics.TwoFluidUnsplitMo
 import neqsim.process.equipment.pipeline.twophasepipe.numerics.TwoFluidUnsplitModelAdapter.PreparedStep;
 import neqsim.process.equipment.pipeline.twophasepipe.numerics.TwoFluidUnsplitPublication;
 import neqsim.process.equipment.pipeline.twophasepipe.numerics.UnsplitTransientSolver;
+import neqsim.process.equipment.separator.ReturnGasSource;
+import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.util.monitor.TwoFluidPipeResponse;
 import neqsim.process.util.report.ReportConfig;
@@ -132,7 +134,7 @@ import neqsim.util.unit.PressureUnit;
  * @see neqsim.process.equipment.pipeline.twophasepipe.TransientPipe
  * @see TwoFluidConservationEquations
  */
-public class TwoFluidPipe extends Pipeline {
+public class TwoFluidPipe extends Pipeline implements ReturnGasSource {
 
   private static final long serialVersionUID = 1001;
   private static final Logger logger = LogManager.getLogger(TwoFluidPipe.class);
@@ -292,6 +294,10 @@ public class TwoFluidPipe extends Pipeline {
   private boolean staggeredMomentum;
   private double additionalGasVolumeM3;
   private StaggeredPipeStep staggeredStep;
+  /** Separator at the outlet that gives the outlet pressure and the returned gas, or null. */
+  private Separator receivingSeparator;
+  /** True after the warning about returned gas without a connected separator is logged. */
+  private boolean returnGasWarningLogged;
   /** Whether successive transient calls extend one severe-slugging history. */
   private boolean accumulateSevereSluggingHistory;
   /** Whether the loads on the pipe are stored at accepted substeps of the staggered transient. */
@@ -6064,6 +6070,7 @@ public class TwoFluidPipe extends Pipeline {
   @Override
   public synchronized void runTransient(double dt, UUID id) {
     validateOutletTakeoffCompatibility();
+    useReceivingSeparatorPressure();
     if (staggeredMomentum) {
       validateStaggeredConfiguration();
     }
@@ -10111,6 +10118,12 @@ public class TwoFluidPipe extends Pipeline {
     if (lastMassBalanceReport != null && lastMassBalanceReport.getElapsedTimeSeconds() > 0.0) {
       massFlowOut = lastMassBalanceReport.getOutletMassKg(TwoFluidMassBalanceReport.Phase.TOTAL)
           / lastMassBalanceReport.getElapsedTimeSeconds();
+      if (receivingSeparator != null && !steadyPublication) {
+        // The separator accounts for the returned gas itself, so the stream must not subtract it from the liquid.
+        massFlowOut = outwardPhaseMassKg() / lastMassBalanceReport.getElapsedTimeSeconds();
+      } else {
+        warnIfReturnGasIsLost();
+      }
     }
 
     if (massFlowFromState > 0.0 && massFlowOut > 0.0 && Math.abs(massFlowFromState - massFlowOut) / massFlowOut > 0.1) {
@@ -10141,6 +10154,133 @@ public class TwoFluidPipe extends Pipeline {
     }
 
     getOutletStream().setFluid(outFluid);
+  }
+
+  /**
+   * Connect the separator that receives the flow of a severe-slugging riser, so that gas can go both ways.
+   *
+   * <p>
+   * During the liquid build-up of a cycle, gas can flow from the separator back into the riser. A process stream has no
+   * negative flow, so without this connection that gas enters the riser without leaving the separator. With the
+   * connection:
+   * </p>
+   * <ul>
+   * <li>each transient step of the pipe uses the pressure that the separator had at the start of the step;</li>
+   * <li>the outlet stream has only the phases that flowed out, also when gas came back at the same time;</li>
+   * <li>the separator takes {@link #getReturnGasRate()} out of its gas phase in the same step.</li>
+   * </ul>
+   * <p>
+   * Run the separator after the pipe with the same time step, as a process system does. The pipe keeps the gas
+   * composition of its feed, so the returned mass is exact, and the small difference per component is given by
+   * {@link Separator#getReturnGasLedger()}.
+   * </p>
+   *
+   * @param separator separator with the outlet stream of this pipe as a direct inlet, or null to disconnect
+   * @throws IllegalStateException if severe slugging is not configured
+   * @throws IllegalArgumentException if the outlet stream of this pipe is not an inlet of the separator, or if the
+   * separator already has another source of returned gas
+   */
+  public synchronized void connectReceivingSeparator(Separator separator) {
+    if (separator != null) {
+      if (!staggeredMomentum) {
+        throw new IllegalStateException("Call configureSevereSlugging(...) before connecting the receiving separator");
+      }
+      if (!hasDirectInlet(separator)) {
+        throw new IllegalArgumentException(
+            separator.getName() + " must have the outlet stream of " + getName() + " as a direct inlet");
+      }
+      if (separator.getReturnGasSource() != null && separator.getReturnGasSource() != this) {
+        throw new IllegalArgumentException(separator.getName() + " is already connected to another riser");
+      }
+    }
+    if (receivingSeparator != null && receivingSeparator.getReturnGasSource() == this) {
+      receivingSeparator.setReturnGasSource(null);
+    }
+    receivingSeparator = separator;
+    if (separator != null) {
+      separator.setReturnGasSource(this);
+    }
+  }
+
+  /**
+   * Check that the separator is fed by this pipe without equipment between them.
+   *
+   * @param separator separator to check
+   * @return true when the outlet stream object of this pipe is one of its inlets
+   */
+  private boolean hasDirectInlet(Separator separator) {
+    for (StreamInterface inlet : separator.getInletStreams()) {
+      if (inlet == getOutletStream()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Use the present pressure of the connected separator as the outlet pressure of the next step. */
+  private void useReceivingSeparatorPressure() {
+    if (receivingSeparator == null) {
+      return;
+    }
+    if (!staggeredMomentum || receivingSeparator.getReturnGasSource() != this) {
+      throw new IllegalStateException("The receiving separator needs severe slugging and a two-way connection. Call "
+          + "configureSevereSlugging(...) and connectReceivingSeparator(...) again, or disconnect the separator");
+    }
+    if (receivingSeparator.getCalculateSteadyState()) {
+      throw new IllegalStateException(receivingSeparator.getName()
+          + " must be dynamic to supply returned gas; call setCalculateSteadyState(false) on it");
+    }
+    setOutletPressure(receivingSeparator.getPressure(), "bara");
+  }
+
+  /**
+   * Get the average rate of gas that flowed back through the outlet in the last transient call of a severe-slugging
+   * pipe. It is the net gas flow of the call, so gas that went out and back within the same call is not counted.
+   *
+   * @return rate in kg/s, zero when the net gas flow was outward or there is no accepted transient call
+   */
+  @Override
+  public double getReturnGasRate() {
+    if (!staggeredMomentum || lastMassBalanceReport == null || !(lastMassBalanceReport.getElapsedTimeSeconds() > 0.0)) {
+      return 0.0;
+    }
+    double gasOut = lastMassBalanceReport.getOutletMassKg(TwoFluidMassBalanceReport.Phase.GAS);
+    return Math.max(0.0, -gasOut / lastMassBalanceReport.getElapsedTimeSeconds());
+  }
+
+  /** {@inheritDoc} The pipe stores returned gas with the gas composition of its feed. */
+  @Override
+  public double getReturnGasMassFraction(String componentName) {
+    if (referenceFluid == null || !referenceFluid.hasPhaseType("gas")
+        || !referenceFluid.getPhase("gas").hasComponent(componentName)) {
+      return 0.0;
+    }
+    var gas = referenceFluid.getPhase("gas");
+    var component = gas.getComponent(componentName);
+    return component.getx() * component.getMolarMass() / gas.getMolarMass();
+  }
+
+  /**
+   * Add the phases that flowed out in the last transient call. Gas that came back does not reduce the sum.
+   *
+   * @return outward mass in kg, exactly zero when no phase flowed out
+   */
+  private double outwardPhaseMassKg() {
+    double mass = 0.0;
+    for (TwoFluidMassBalanceReport.Phase phase : Arrays.asList(TwoFluidMassBalanceReport.Phase.GAS,
+        TwoFluidMassBalanceReport.Phase.OIL, TwoFluidMassBalanceReport.Phase.WATER)) {
+      mass += Math.max(0.0, lastMassBalanceReport.getOutletMassKg(phase));
+    }
+    return mass;
+  }
+
+  /** Tell once that the outlet stream does not show gas coming back, which matters when a vessel follows the pipe. */
+  private void warnIfReturnGasIsLost() {
+    if (!returnGasWarningLogged && getReturnGasRate() > 0.0) {
+      returnGasWarningLogged = true;
+      logger.warn("{}: gas flows back through the outlet, and the outlet stream cannot carry it. If a separator "
+          + "follows, call connectReceivingSeparator(...) to keep its mass balance", getName());
+    }
   }
 
   /**
