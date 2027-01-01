@@ -231,6 +231,7 @@ The `Riser` class provides specialized modeling for subsea risers with support f
 | `HYBRID_RISER`               | Jumper + tower riser            | Deep water applications                    |
 | `FREE_STANDING`              | Tower riser                     | Ultra-deep water                           |
 | `VERTICAL`                   | Vertical tensioned              | TLP applications                           |
+| `LAZY_S`, `STEEP_S`          | Flexible pipe over a mid-water arch | `RiserConfiguration` only, see [Riser shape and S-risers](#riser-shape-and-s-risers) |
 
 ### Factory Methods
 
@@ -279,6 +280,51 @@ riser.setBuoyancyModuleLength(150.0);  // Length of buoyancy section
 
 riser.run();
 ```
+
+### Riser shape and S-risers
+
+`Riser` and `RiserConfiguration.create(...)` give a `PipeBeggsAndBrills` with the right length and height, but one
+average inclination. Such a pipe has no crest and no low point. `RiserConfiguration.getCentreline()` gives the shape,
+and `createTwoFluidPipe(...)` puts a flowline and the riser in one `TwoFluidPipe` mesh, for example for severe
+slugging. `RiserConfiguration` also has the types `LAZY_S` and `STEEP_S`, where the riser lies over a mid-water arch:
+
+```java
+RiserConfiguration config = new RiserConfiguration(RiserConfiguration.RiserType.LAZY_S);
+config.setWaterDepth(12.6);      // height from the lower end to the hang-off (m)
+config.setArchDepth(6.2);        // crest of the arch below the hang-off (m)
+config.setArchRadius(0.5);       // radius of the pipe centreline over the arch (m)
+config.setSagDepth(7.9);         // low point between arch and hang-off, below the hang-off (m)
+config.setTopAngle(10.0);        // from vertical (degrees)
+config.setDepartureAngle(15.0);  // from horizontal at the lower end (degrees)
+config.setInnerDiameter(0.0762);
+
+// Flowline of 19.81 m that descends 3 degrees, with cells of at most 1 m in flowline and riser
+TwoFluidPipe pipe = config.createTwoFluidPipe("Flowline and S-riser", feed, 19.81, -3.0, 1.0, 1.0);
+
+// The same geometry for a structural or 3D model
+RiserCentreline line = config.getCentreline().withFlowline(19.81, -3.0);
+RiserCentreline.Mesh mesh = line.mesh(1.0);
+double[] x = mesh.getFaceHorizontalPositions();
+double[] z = mesh.getFaceElevations();
+double[] arcLength = mesh.getFaceArcLengths();
+```
+
+- **Shape:** a pipe hanging in still water without bending stiffness or current. Catenary and flexible risers are one
+  catenary. S and wave risers are a catenary up to the arch, a circular arch, and a catenary through the low point to
+  the hang-off, without a kink. Both catenaries have the same horizontal tension.
+- **Wave risers:** the buoyancy module depth is the depth of the crest, and the buoyancy module length is the length
+  of the arch.
+- **Mesh:** there is a cell face at the riser base, at both ends and the crest of the arch, and at the low point. A
+  short arch gives short cells, which set the time step of a transient run.
+- **Defaults:** arch at half the water depth, sag 10 % of the water depth lower, and arch radius 2 % of the water
+  depth. The steep types leave the base at 80 degrees when no departure angle is set. Use them as a first shape only.
+- **Own shape:** `RiserCentreline.fromPoints(x, z)` takes points from a drawing or a structural analysis. Hybrid and
+  free-standing risers need this, because they have no dimensions for buoy and jumpers.
+- **Existing `Riser`:** `RiserConfiguration.fromRiser(riser).getCentreline()`. The `Riser` class has no S types,
+  because its mechanical design has no method for a riser that is carried by an arch.
+
+The centreline length can differ from `calculateRiserLength()`, which is a rough factor on water depth for the types
+other than S. For the default lazy wave in 500 m water the two are 788 m and 900 m.
 
 ### Riser Mechanical Design
 

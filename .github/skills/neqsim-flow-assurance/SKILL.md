@@ -1,7 +1,7 @@
 ---
 name: neqsim-flow-assurance
 description: "Flow assurance patterns for NeqSim. USE WHEN: predicting hydrate, wax, asphaltene, CO2/H2S corrosion (NORSOK M-506), mineral scale and brine mixing, valve scale drift and remediation, sulfur S8 deposition, metal-loss screening, pipeline hydraulics, DNV-RP-F109/F105/F104/F110/F114 screening, water hammer, slug flow, thermal analysis or inhibitor dosing. Code patterns plus the governing standards for every threat."
-last_verified: "2026-12-31"
+last_verified: "2027-01-01"
 ---
 
 # Flow Assurance Analysis with NeqSim
@@ -1219,6 +1219,14 @@ for (double qgMSm3d : gasRates) {
 > `getFirstLimbPressureBuildUpRatio()`; it can be below one where the whole-riser values
 > look stable. Run `configureSevereSlugging(...)` with `runTransient(...)` to see whether
 > it cycles, on more than one mesh. See `docs/process/severe-slug-analyser.md`.
+>
+> **Geometry of a shaped riser.** Do not type the elevations of an S, wave or catenary riser by hand, and do not
+> replace it by one average inclination. Use `RiserConfiguration` (`LAZY_S`, `STEEP_S`, `LAZY_WAVE`, ...) with
+> `createTwoFluidPipe(name, feed, flowlineLength, flowlineInclination, flowlineCell, riserCell)`. It puts a cell face
+> at the riser base, arch crest and sag low point. In a synthetic 12.6 m lazy-S riser with 1 m cells the cycle period
+> was 72 s, against 78 s for a straight riser of the same length and height (2027-01-01). `getCentreline()` gives
+> x, z and arc length to structural models, and `RiserCentreline.fromPoints(x, z)` takes a surveyed shape. See
+> `docs/process/equipment/pipelines.md#riser-shape-and-s-risers`.
 >
 > **The coupled route is an opt-in four-part configuration.** For a pressure
 > outlet that physically permits phase fallback, use
