@@ -224,6 +224,31 @@ rank solvent kinetics or predict a column's stage count. Heat estimates use the 
 shortcut correlations. The model does not solve the water vapour balance in the reboiler,
 hydrocarbon solubility, an adiabatic temperature profile or a closed energy recycle.
 
+### Countercurrent absorber
+
+Use the same flashed dry gas and apparent solvent streams at equal pressure. For example,
+
+```java
+SimpleAmineAbsorber column = new SimpleAmineAbsorber("Contactor", sourGas);
+column.setAmineType("MDEA");
+column.setLeanAmineInStream(leanAmine);
+column.setPitzerEquilibriumStages(4);
+column.run();
+double capture = column.getCO2RemovalEfficiency();
+```
+
+The setter enables Pitzer and selects 1 to 500 ideal contacts independently of sizing trays.
+The original boolean switch alone defaults to one. Gas enters the bottom and liquid enters
+the top. Each stage matches EOS gas and Pitzer solvent CO2 fugacities at the lean temperature.
+The solver updates the liquid profile until both the largest stage change and the overall
+CO2 imbalance are within 1e-10 times the combined inlet CO2 flow. It throws after 500
+unsuccessful sweeps. A single contact is solved directly.
+
+For the 100 mol/s gas above and 12 mol/s amine at a lean loading of 0.15 mol/mol, four
+ideal stages predict 98.88% capture with 40 wt% MDEA. This is a numerical example.
+The single-contact exclusions also apply here. Only the outlet gas is checked for phase
+stability. Use independent measurements before drawing conclusions about real packing.
+
 ### Checks and limits
 
 The numerical domain is 293.15–393.15 K and 0.1–100 bara. MEA accepts 10–35 wt% and

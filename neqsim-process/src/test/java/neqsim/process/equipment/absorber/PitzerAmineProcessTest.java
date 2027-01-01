@@ -231,4 +231,53 @@ class PitzerAmineProcessTest {
     stripper.run();
     assertTrue(stripper.getLeanLoading() < 0.01);
   }
+
+  /**
+   * Checks countercurrent enrichment and repeatability with the same feeds as a single contact.
+   *
+   * @param type amine identity
+   * @param fraction CO2-free mass fraction
+   */
+  @ParameterizedTest
+  @CsvSource({"MEA, 0.30", "MDEA, 0.40"})
+  void countercurrentContact(AmineType type, double fraction) {
+    Stream sour = gas(6.0, 0.0);
+    Stream lean = solvent(type, fraction, 0.15);
+    SimpleAmineAbsorber absorber = new SimpleAmineAbsorber("Column", sour);
+    absorber.setLeanAmineInStream(lean);
+    absorber.setAmineType(type.name());
+    absorber.setUsePitzerEquilibrium(true);
+    absorber.run();
+    double single = absorber.getCO2RemovalEfficiency();
+    double previous = single;
+    assertThrows(IllegalArgumentException.class, () -> absorber.setPitzerEquilibriumStages(0));
+    for (int stages : new int[] {1, 2, 4}) {
+      absorber.setPitzerEquilibriumStages(stages);
+      absorber.run();
+      double removal = absorber.getCO2RemovalEfficiency();
+      if (stages == 1) {
+        assertEquals(single, removal, 1.0e-10);
+      } else {
+        assertTrue(removal > single);
+        assertTrue(removal >= previous - 1.0e-10);
+      }
+      absorber.run();
+      assertEquals(removal, absorber.getCO2RemovalEfficiency(), 1.0e-10);
+      previous = removal;
+      assertEquals(7.8, moles(absorber.getSweetGasOutStream(), "CO2") + moles(absorber.getRichAmineOutStream(), "CO2"),
+          1.0e-9);
+      assertEquals(0.15 + removal * 0.5, absorber.getRichAmineLoading(), 1.0e-9);
+    }
+  }
+
+  /** Equal outgoing inventories give an exact linear profile for absorption and stripping. */
+  @Test
+  void independentStageBalances() {
+    ReactiveAmineContact equalSplit = (gas, liquid) -> 0.5 * (gas - liquid);
+    assertEquals(4.0, equalSplit.countercurrent(4, 6.0, 1.0), 1.0e-9);
+    assertEquals(-4.0, equalSplit.countercurrent(4, 1.0, 6.0), 1.0e-9);
+    ReactiveAmineContact invalid = (gas, liquid) -> Double.NaN;
+    assertThrows(IllegalStateException.class, () -> invalid.countercurrent(2, 1.0, 0.0));
+    assertThrows(IllegalStateException.class, () -> equalSplit.countercurrent(100, 1.0, 0.0));
+  }
 }

@@ -59,19 +59,23 @@ record PitzerAmineFeed(AmineType type, double amineMoles, double fraction, doubl
    *
    * @param gas dry, flashed gas inlet
    * @param temperatureK common contact temperature in kelvin
+   * @param stages ideal countercurrent contacts
    * @return signed mol/s of CO2 transferred to the liquid
    * @throws IllegalArgumentException for unsupported gas or a root outside the loading range
    * @throws IllegalStateException for non-finite or unconverged fugacities
    */
-  double uptake(SystemInterface gas, double temperatureK) {
+  double uptake(SystemInterface gas, double temperatureK, int stages) {
     checkGas(gas);
     SystemInterface trial = gas.clone();
     trial.setTemperature(temperatureK);
     trial.setForceSinglePhase(PhaseType.GAS);
     double incoming = AmineSolvent.componentMoles(gas, "CO2");
-    double outlet = PitzerAmineEquilibrium.equilibriumLoading(type, temperatureK, gas.getPressure(), fraction,
-        loading + incoming / amineMoles, candidate -> gasFugacity(trial, incoming, candidate));
-    return Math.min(incoming, amineMoles * (outlet - loading));
+    ReactiveAmineContact contact = (gasCO2, liquidCO2) -> {
+      double outlet = PitzerAmineEquilibrium.equilibriumLoading(type, temperatureK, gas.getPressure(), fraction,
+          (liquidCO2 + gasCO2) / amineMoles, candidate -> gasFugacity(trial, gasCO2 + liquidCO2, candidate));
+      return Math.min(gasCO2, amineMoles * outlet - liquidCO2);
+    };
+    return contact.countercurrent(stages, incoming, amineMoles * loading);
   }
 
   /**
@@ -98,13 +102,13 @@ record PitzerAmineFeed(AmineType type, double amineMoles, double fraction, doubl
    * Updates the private gas trial to the inventory at the proposed loading and evaluates gas fugacity.
    *
    * @param trial single-phase gas work fluid
-   * @param incoming gas inlet CO2 in mol/s
+   * @param incoming total stage CO2 in mol/s
    * @param candidate proposed liquid loading in mol/mol
    * @return gas CO2 fugacity in bar
    * @throws IllegalStateException if the fugacity calculation fails
    */
   private double gasFugacity(SystemInterface trial, double incoming, double candidate) {
-    double remaining = Math.max(0.0, incoming - amineMoles * (candidate - loading));
+    double remaining = Math.max(0.0, incoming - amineMoles * candidate);
     trial.addComponent("CO2", remaining - AmineSolvent.componentMoles(trial, "CO2"));
     trial.init(0);
     trial.init(1);
