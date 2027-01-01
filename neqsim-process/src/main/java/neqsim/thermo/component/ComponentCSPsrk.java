@@ -13,8 +13,11 @@ public class ComponentCSPsrk extends ComponentSrk {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Component F scaling parameter for the CSP-SRK mixing calculation. */
   double f_scale_mix_i = 0;
+  /** Component H scaling parameter for the CSP-SRK mixing calculation. */
   double h_scale_mix_i = 0;
+  /** Reference CSP-SRK phase used in the corresponding BWRS calculations. */
   PhaseCSPsrkEos refPhaseBWRS = null;
 
   /**

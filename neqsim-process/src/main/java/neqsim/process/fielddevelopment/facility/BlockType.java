@@ -108,9 +108,17 @@ public enum BlockType {
    */
   POWER_GENERATION("Power Generation", "Power generation system");
 
+  /** Human-readable block type name for display. */
   private final String displayName;
+  /** Description of the block type and its process role. */
   private final String description;
 
+  /**
+   * Creates a block type with display text and a description.
+   *
+   * @param displayName human-readable block type name
+   * @param description description of the block type
+   */
   BlockType(String displayName, String description) {
     this.displayName = displayName;
     this.description = description;

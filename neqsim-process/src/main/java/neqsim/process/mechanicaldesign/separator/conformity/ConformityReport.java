@@ -20,8 +20,11 @@ public class ConformityReport implements Serializable {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
+  /** Name of the equipment assessed by this report. */
   private final String equipmentName;
+  /** Design standard used for the conformity checks. */
   private final String standard;
+  /** Individual conformity results accumulated for the equipment. */
   private final List<ConformityResult> results = new ArrayList<ConformityResult>();
 
   /**

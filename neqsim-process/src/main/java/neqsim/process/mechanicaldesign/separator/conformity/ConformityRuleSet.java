@@ -31,6 +31,7 @@ public abstract class ConformityRuleSet implements Serializable {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
+  /** Name of the design standard represented by this rule set. */
   private final String name;
 
   /**
@@ -135,6 +136,7 @@ public abstract class ConformityRuleSet implements Serializable {
    * </ul>
    */
   private static class TR3500RuleSet extends ConformityRuleSet {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1L;
 
     /** Maximum K-factor for scrubbers [m/s]. */
@@ -275,6 +277,7 @@ public abstract class ConformityRuleSet implements Serializable {
    * </p>
    */
   private static class TR1965RuleSet extends ConformityRuleSet {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
 
     /** Maximum K-factor for conventional mesh scrubbers [m/s]. */

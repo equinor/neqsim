@@ -38,17 +38,29 @@ public final class ContactorCapacityComparison implements Serializable {
         : Double.NaN;
   }
 
-  /** @return baseline capacity result */
+  /**
+   * Returns the baseline contactor capacity result.
+   *
+   * @return baseline capacity result
+   */
   public ContactorCapacityResult getBaseline() {
     return baseline;
   }
 
-  /** @return candidate capacity result */
+  /**
+   * Returns the candidate contactor capacity result.
+   *
+   * @return candidate capacity result
+   */
   public ContactorCapacityResult getCandidate() {
     return candidate;
   }
 
-  /** @return estimated candidate capacity increase relative to baseline [%] */
+  /**
+   * Returns the estimated candidate capacity increase relative to the baseline.
+   *
+   * @return estimated capacity increase in percent
+   */
   public double getEstimatedCapacityIncreasePercent() {
     return estimatedCapacityIncreasePercent;
   }

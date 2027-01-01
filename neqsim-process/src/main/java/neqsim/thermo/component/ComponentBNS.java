@@ -12,8 +12,11 @@ import neqsim.thermo.phase.PhaseInterface;
  * @version 1.0
  */
 public class ComponentBNS extends ComponentPR {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1L;
+  /** Peng-Robinson equation-of-state OmegaA constant. */
   double omegaA = 0.45724;
+  /** Peng-Robinson equation-of-state OmegaB constant. */
   double omegaB = 0.07780;
 
   /**

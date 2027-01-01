@@ -52,6 +52,7 @@ import org.apache.logging.log4j.Logger;
  * @version 1.0
  */
 public class BasketTestRegression {
+  /** Logger for basket-test regression diagnostics. */
   private static final Logger logger = LogManager.getLogger(BasketTestRegression.class);
 
   /** Universal gas constant [J/(mol K)]. */
@@ -60,7 +61,9 @@ public class BasketTestRegression {
   /** Minimum number of distinct sample sizes recommended for a defensible fit. */
   private static final int RECOMMENDED_POINT_COUNT = 3;
 
+  /** Basket-test observations included in the regression. */
   private final List<BasketTestPoint> points = new ArrayList<BasketTestPoint>();
+  /** Effective thermal conductivity fitted from the observations, in W/(m K). */
   private double effectiveConductivityWPerMK = Double.NaN;
 
   /**

@@ -9,7 +9,18 @@ import neqsim.process.fielddevelopment.lifecycle.AreaDevelopmentResult.OptionRes
 /** Executes and ranks greenfield and multi-host routing alternatives on a common basis. */
 public final class AreaDevelopmentEvaluator {
 
-  /** Evaluates every independent option and ranks eligible options by descending after-tax NPV. */
+  /**
+   * Creates an evaluator for area-development alternatives.
+   */
+  public AreaDevelopmentEvaluator() {
+  }
+
+  /**
+   * Evaluates every independent option and ranks eligible options by descending after-tax NPV.
+   *
+   * @param portfolio area-development portfolio to evaluate
+   * @return evaluation results ranked by eligibility and after-tax NPV
+   */
   public AreaDevelopmentResult evaluate(AreaDevelopmentPortfolio portfolio) {
     if (portfolio == null || portfolio.getOptions().isEmpty()) {
       throw new IllegalArgumentException("area-development portfolio must contain at least one option");
