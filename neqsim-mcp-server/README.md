@@ -404,7 +404,7 @@ Interfaces may change between minor versions.
 | `streamSimulation`           | Async simulation with incremental polling                           |
 | `composeMultiServerWorkflow` | Bounded metadata-only multi-server planning                         |
 | `manageSecurity`             | API key management, rate limiting, audit logging                    |
-| `manageState`                | Persist/restore simulation states                                   |
+| `manageState`                | Save and load session reports                                   |
 | `manageValidationProfile`    | Jurisdiction-specific validation profiles                           |
 | `runPlugin`                  | Run or list registered MCP runner plugins                           |
 | `runCapability`              | Discover runtime methods and invoke bounded JSON-safe static calculations |
@@ -727,7 +727,7 @@ calculation was judged.
 
 ## Session Management
 
-The `manageSession` tool enables persistent, incremental simulation workflows:
+The `manageSession` tool supports incremental workflows in the running server:
 
 ```
 "Create a session" → "Add a compressor" → "Change the pressure" → "Compare states"
@@ -739,10 +739,13 @@ The `manageSession` tool enables persistent, incremental simulation workflows:
 | `addEquipment` | Add equipment to the current process                    |
 | `modify`       | Change a parameter and re-run                           |
 | `run`          | Re-run the current process                              |
-| `snapshot`     | Save the current state with a label                     |
-| `restore`      | Restore a previous snapshot                             |
-| `status`       | Get current session state                               |
+| `getState`     | Get current session state                               |
+| `list`         | List the caller's live sessions                         |
 | `close`        | End the session                                         |
+
+Live sessions expire when the server restarts. Use [saved projects](MCP_CONTRACT.md#saved-projects)
+to reopen a model definition in a fresh working model. Runtime checkpoints for resuming
+transient trajectories are currently unsupported.
 
 ---
 
@@ -818,12 +821,12 @@ factor = 1.1, NCS pipeline design factor = 0.77).
 
 ## State Persistence
 
-The `manageState` tool saves and restores simulation states across server restarts:
+The `manageState` tool saves session reports as JSON and can read them after a server restart:
 
 | Action      | Description                                           |
 | ----------- | ----------------------------------------------------- |
 | `save`    | Save current session state to a versioned JSON file   |
-| `load`    | Load a previously saved state and restore the session |
+| `load`    | Read a saved report, or initialize a fresh session if the file includes a process definition |
 | `list`    | List all saved simulation files                       |
 | `compare` | Diff two saved states                                 |
 | `delete`  | Remove a saved state file                             |

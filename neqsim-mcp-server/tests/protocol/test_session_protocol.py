@@ -264,13 +264,19 @@ def test_list_and_state(client, session_id):
 
 
 def test_invalid_action_fails_closed(client):
-    invalid = payload(client.manage_session({"action": "not-a-session-action"}))
-    require(
-        invalid.get("status") == "error", "unknown session action was accepted", invalid
-    )
-    require(
-        error_code(invalid) == "UNKNOWN_ACTION", "unknown-action code drifted", invalid
-    )
+    """Reject nonexistent checkpoint actions previously advertised in the guide."""
+    for action in ("not-a-session-action", "snapshot", "restore", "status"):
+        invalid = payload(client.manage_session({"action": action}))
+        require(
+            invalid.get("status") == "error",
+            f"unsupported session action {action!r} was accepted",
+            invalid,
+        )
+        require(
+            error_code(invalid) == "UNKNOWN_ACTION",
+            f"unknown-action code drifted for {action!r}",
+            invalid,
+        )
 
 
 def test_close_invalidates_session(client, session_id):

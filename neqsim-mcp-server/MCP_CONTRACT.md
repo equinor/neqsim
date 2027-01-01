@@ -207,7 +207,7 @@ domain-specific runners with limited qualification evidence.
 |------|----------|-------|-------------|
 | `solveTask` | EXECUTION | v1.1 | Autonomous task solver — results require independent engineer review |
 | `composeWorkflow` | EXECUTION | v1.1 | Chain simulation steps into multi-domain workflows |
-| `manageSession` | EXECUTION | v1.1 | Persistent simulation sessions (create, modify, run, snapshot, restore). Since v1.7 also supports closed-loop automation on the cached live process without rebuilding: `evaluate` (apply setpoints, run to convergence, read back objectives), `getValues`, `setValues`, `adjustables` |
+| `manageSession` | EXECUTION | v1.1 | In-process simulation sessions (`create`, `addEquipment`, `modify`, `run`, `getState`, `list`, `close`). Also supports closed-loop automation on the cached live process without rebuilding: `evaluate` (apply setpoints, run to convergence, read back objectives), `getValues`, `setValues`, `adjustables` |
 | `runReservoir` | CALCULATION | v1.1 | Material balance reservoir simulation |
 | `runFieldEconomics` | CALCULATION | v1.1 | NPV/IRR/cash flow with fiscal regimes + decline curves |
 | `runDynamic` | CALCULATION | v1.1 | Dynamic transient simulation from inline process JSON or a principal-scoped registered `modelId`. Single-area runs retain auto-instrumented controllers; multi-area `ProcessModel` runs use native transactional stepping |
@@ -215,7 +215,7 @@ domain-specific runners with limited qualification evidence.
 | `streamSimulation` | PLATFORM | v1.2 | Async simulation with incremental polling |
 | `composeMultiServerWorkflow` | PLATFORM | v1.2 | Bounded metadata-only planning across MCP servers |
 | `manageSecurity` | PLATFORM | v1.2 | API key management, rate limiting, audit logging |
-| `manageState` | PLATFORM | v1.2 | Persist/restore simulation states across server restarts |
+| `manageState` | PLATFORM | v1.2 | Save and load session reports. A file containing a process definition can initialize a fresh session. |
 | `manageValidationProfile` | PLATFORM | v1.2 | Jurisdiction-specific validation profiles (NCS, UKCS, GoM, Brazil) |
 | `runPlugin` | PLATFORM | v1.1 | Run or list registered MCP runner plugins |
 | `bridgeTaskWorkflow` | ADVISORY | v1.2 | Convert MCP tool output to task_solve results.json format |
