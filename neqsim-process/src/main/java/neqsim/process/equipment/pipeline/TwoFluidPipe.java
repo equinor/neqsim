@@ -11934,6 +11934,11 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
    * {@link #analyzeSevereSlugging(double)} to find out whether such a riser cycles.
    * </p>
    *
+   * <p>
+   * Level or slightly descending pipe after the riser top is topside piping and is left out of the riser. The result
+   * tells how many sections and how much length that is.
+   * </p>
+   *
    * @return Taitel stability and pressure build-up diagnostics or an explicit inapplicability status
    * @throws IllegalStateException if the pipe has not been initialized
    */
