@@ -391,8 +391,21 @@ final class EOSCGSaturationVUFlash {
     }
   }
 
+  /**
+   * Initialize the saturation state at a specified pressure, retaining the direct model roots when available.
+   *
+   * @param targetSystem fluid used for the trial saturation state
+   * @param pressureBar trial absolute pressure in bar
+   * @throws Exception if the saturation state cannot be resolved
+   */
   private static void saturateAtPressure(SystemInterface targetSystem, double pressureBar) throws Exception {
     targetSystem.setPressure(pressureBar);
+    // A direct model saturation relation already selected its two roots. Generic
+    // fugacity polishing can move it off that relation and collapse the roots.
+    if (targetSystem.tryDirectBubblePoint(false)) {
+      targetSystem.init(3);
+      return;
+    }
     new ThermodynamicOperations(targetSystem).bubblePointTemperatureFlash();
     targetSystem.init(3);
     polishSaturationTemperature(targetSystem);

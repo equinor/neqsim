@@ -155,7 +155,8 @@ class ReferenceBubblePressureTest {
   }
 
   /**
-   * A pure-fluid solve must not consume inverse, mixture or variant requests.
+   * GERG must still delegate unsupported requests; the supported Span-Wagner inverse must reject a pressure outside its
+   * domain without mutating state.
    *
    * @throws Exception if delegation fails
    */
@@ -171,6 +172,9 @@ class ReferenceBubblePressureTest {
     mixture.addComponent("propane", 0.5);
     assertFalse(mixture.tryDirectBubblePoint(true));
     assertEquals(5.0, mixture.getPressure(), 1e-12);
-    assertFalse(new SystemSpanWagnerEos(270.0, 5.0).tryDirectBubblePoint(false));
+    SystemSpanWagnerEos spanWagner = new SystemSpanWagnerEos(270.0, 5.0);
+    assertThrows(IsNaNException.class, () -> spanWagner.tryDirectBubblePoint(false));
+    assertEquals(270.0, spanWagner.getTemperature(), 0.0);
+    assertEquals(5.0, spanWagner.getPressure(), 0.0);
   }
 }

@@ -726,6 +726,12 @@ and the gas fraction from the volumes of saturated liquid and gas:
 
 $$\beta = \frac{v - v^{liq}}{v^{gas} - v^{liq}}$$
 
+For a pure fluid with a model-provided saturation relation, the TV flash first uses that
+relation to obtain both density roots. In particular, Span–Wagner pure CO2 uses the same
+vapor-pressure ancillary as its phase selector, not a separate equal-fugacity calculation.
+This allows the volume to determine the phase fraction even when the model selects a single
+root immediately above or below saturation.
+
 **The volume is always checked.** The flash returns a state only when its volume is within a relative
 error of $10^{-6}$. Otherwise it throws `IllegalStateException`. This happens when more than 5000 bara is
 needed, and it can happen for a boiling fluid that is almost pure, with an impurity of about
@@ -980,6 +986,9 @@ the saturation line. There the energy gives the vapour fraction at each pressure
 decides the pressure. A state is returned only when it is stable and has the specified volume and
 energy. Otherwise the flash throws an `IllegalStateException` and resets pressure and temperature.
 There is no solid phase in this flash: an energy that needs dry ice or ice gives the exception.
+The reference-EOS saturation recovery uses the direct fixed-pressure saturation solution when
+one is available. For pure CO2 with Span–Wagner, this inverts the same vapor-pressure ancillary
+as the TV flash; volume and energy still have to satisfy their original acceptance tolerances.
 
 **Example - Dynamic depressurization:**
 ```java
@@ -1301,7 +1310,9 @@ but excluding, 304.1282 K. The reported pressure follows the correlation, so the
 two EOS fugacities agree to the accuracy of that correlation. At saturation both
 roots are retained, with an incipient gas mole fraction of 1e-10. Very near the
 critical point, a reference model can raise `IsNaNException` when it cannot resolve
-separate roots. Temperature flashes and mixture pressure flashes keep their existing routes.
+separate roots. The Span–Wagner fixed-pressure temperature flash inverts this same ancillary
+within the liquid-vapor range; other temperature flashes and mixture pressure flashes retain
+their existing routes.
 
 For pure CO2 in `SystemEOSCGEos`, the same ancillary supplies the initial pressure.
 The solver then corrects the pressure with EOS-CG fugacities using the log-pressure

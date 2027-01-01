@@ -46,6 +46,12 @@ static column that is 14 bar too low with SRK and 23 bar with CPA, so a fracture
 - With water, keep CPA for the water content and the phases, and take the density from GERG-2008.
 - GERG-2008 does not have SO2, NO2 or glycols. Above 1 mol% of such components there is no check and no warning.
 
+For a pure CO2 tank, fixed-volume TV and subsequent VU calculations can use Span–Wagner once the
+model's direct-saturation TV/VU fix is present. The source regression checks a 1000 m³ tank at
+245.15 K and 1,013,650 kg, with successive 1 kW, five-day heat inputs as well as a GERG-2008
+control. The Span–Wagner solution follows the vapor-pressure ancillary; this does not qualify
+impure CO2, solid formation, or a field operating envelope. Check the actual installed version.
+
 ### CO2 Critical Point and Phase Envelope
 
 The pure-CO2 critical point is useful for model verification, but it is not a transport acceptance

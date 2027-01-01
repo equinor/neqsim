@@ -7,6 +7,7 @@ import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.util.exception.IsNaNException;
 
 /**
  * Finds the state of a boiling pure fluid at given temperature and volume.
@@ -78,13 +79,33 @@ final class PureComponentBoilingTVFlash {
     try {
       SystemInterface trial = system.clone();
       prepareTwoPhases(trial);
-      if (!findVapourPressure(trial, component)) {
+      // Some reference EOS expose both saturated roots only at their own
+      // direct saturation relation, not on either side of that pressure.
+      // Use the same model contract as a bubble-point flash before attempting
+      // the model-independent fugacity iteration.
+      boolean direct = false;
+      try {
+        direct = trial.tryDirectBubblePoint(true);
+      } catch (IsNaNException ex) {
+        // Do not transfer a partially initialized state from a failed direct solve.
+        trial = system.clone();
+        prepareTwoPhases(trial);
+      }
+      if (direct && trial.getNumberOfPhases() != 2) {
+        // Not all direct bubble-point hooks publish both roots (e.g. saturated-liquid-only methods).
+        direct = false;
+        trial = system.clone();
+        prepareTwoPhases(trial);
+      }
+      if (!direct && !findVapourPressure(trial, component)) {
         return false;
       }
       double molarVolume = targetVolume / system.getTotalNumberOfMoles();
       double gasVolume = trial.getPhase(GAS).getMolarVolume();
       double liquidVolume = trial.getPhase(LIQUID).getMolarVolume();
-      if (molarVolume <= liquidVolume || molarVolume >= gasVolume) {
+      if (!(Double.isFinite(gasVolume) && Double.isFinite(liquidVolume) && liquidVolume > 0.0
+          && gasVolume - liquidVolume > SAME_ROOT_TOLERANCE * gasVolume && molarVolume > liquidVolume
+          && molarVolume < gasVolume)) {
         return false;
       }
       apply(trial.getPressure(), (molarVolume - liquidVolume) / (gasVolume - liquidVolume));
