@@ -48,6 +48,24 @@ public interface ComponentGEInterface extends ComponentInterface {
   public double getLnGamma();
 
   /**
+   * Gives the logarithm of an activity coefficient, also where the coefficient itself is outside the range of a double.
+   *
+   * <p>
+   * The models calculate ln(gamma) and store gamma = exp(ln(gamma)). An ion in a Huron-Vidal rule can have a ln(gamma)
+   * above 709 or below -745, and gamma is then infinite or zero. Only in that case is the stored logarithm used.
+   * Everywhere else the logarithm of gamma is used, because some models correct gamma after the calculation.
+   * </p>
+   *
+   * @param gamma activity coefficient, which may have overflowed to infinity or underflowed to zero
+   * @param lnGamma logarithm of the same activity coefficient before the exponential
+   * @return natural logarithm of the activity coefficient
+   */
+  static double logActivityCoefficient(double gamma, double lnGamma) {
+    boolean representable = gamma >= Double.MIN_NORMAL && gamma <= Double.MAX_VALUE;
+    return representable ? Math.log(gamma) : lnGamma;
+  }
+
+  /**
    * getGammaRefCor.
    *
    * @return a double

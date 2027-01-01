@@ -221,8 +221,9 @@ at 25 to 30 °C, both electrolyte CPA models and Pitzer are within 3 %.
 - The increments are measured in water. With MEG or methanol in the brine they are an approximation.
 - A value set with `setParachorParameter` on an ion is not used by this model.
 - The Firozabadi-Ramley model for oil and brine, and the gradient-theory models, do not have this treatment of ions.
-- The salt-free density is that of the selected model. `SystemFurstElectrolyteEos` with mixing rule 4 gives a density of
-  about 1,160 kg/m3 for water with a trace of Ca++ or Mg++, and then the surface tension is about twice too high.
+- The salt-free density is that of the selected model. With `SystemFurstElectrolyteEos` and mixing rule 4, the density of
+  water with more than a trace of Ca++ or Mg++ is too high (see [Electrolyte CPA](../thermo/ElectrolyteCPAModel.md)), and
+  the surface tension follows it.
 
 ### Gradient-theory models
 

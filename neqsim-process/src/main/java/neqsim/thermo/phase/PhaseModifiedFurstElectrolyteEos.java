@@ -886,6 +886,10 @@ public class PhaseModifiedFurstElectrolyteEos extends PhaseSrkEos {
       Z = pressure * getMolarVolume() / (R * temperature);
     } while (Math.abs((BonV - BonVold) / BonV) > 1.0e-10 && iterations < maxIterations);
     this.volInit();
+    if (Double.isNaN(d1)) {
+      // A non-finite energy term stops the loop at once, so the volume is still the start value and not a root.
+      throw new neqsim.util.exception.IsNaNException(this, "molarVolume", "Volume correction");
+    }
     if (iterations >= maxIterations || Math.abs(d1 / BonV) > ROOT_STEP_TOLERANCE) {
       // The damped steps can stop or cycle where the requested root does not exist.
       return findBracketedVolume(pressure, temperature, Btemp, pt);

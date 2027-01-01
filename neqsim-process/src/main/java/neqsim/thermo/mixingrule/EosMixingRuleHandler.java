@@ -9,6 +9,8 @@ package neqsim.thermo.mixingrule;
 import java.awt.BorderLayout;
 import java.awt.Container;
 import java.sql.PreparedStatement;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import javax.swing.JFrame;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
@@ -46,6 +48,15 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
   private static final long serialVersionUID = 1000;
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(EosMixingRuleHandler.class);
+
+  /** Components already reported with an activity coefficient outside the range of a double. */
+  static final Set<String> REPORTED_EXTREME_ACTIVITIES = ConcurrentHashMap.newKeySet();
+
+  /**
+   * Logger that is visible with the default settings, for parameters that give an activity without physical meaning.
+   */
+  private static final Logger EXTREME_ACTIVITY_LOGGER = LogManager
+      .getLogger(EosMixingRuleHandler.class.getName() + ".extremeActivity");
 
   /** Excess-Gibbs-energy model selected for the mixing rule. */
   public String mixingRuleGEModel = "NRTL";
@@ -214,6 +225,36 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
           + "After finalizing the components and chemicalReactionInit(), re-run createDatabase(true) and "
           + "setMixingRule(...) before init(...) or a flash; reapply any custom interaction parameters afterwards.");
     }
+  }
+
+  /**
+   * Gives ln(gamma) of a component for the mixture attraction term of a Huron-Vidal or Wong-Sandler rule.
+   *
+   * <p>
+   * The attraction term needs ln(gamma), but the activity models also store gamma = exp(ln(gamma)). That value is zero
+   * or infinite when ln(gamma) is below -745 or above 709, as for Ca++ and Mg++ in water. Its logarithm would make the
+   * attraction term of the whole phase infinite, even for a trace of the ion, so the stored ln(gamma) is used instead.
+   * No measured activity coefficient is that extreme. The interaction parameters are then outside their valid range,
+   * and a warning is logged once per component.
+   * </p>
+   *
+   * @param gePhase activity-coefficient phase, calculated at the current composition and temperature
+   * @param componentNumber index of the component
+   * @return natural logarithm of the activity coefficient
+   */
+  private static double logActivityCoefficient(PhaseGE gePhase, int componentNumber) {
+    ComponentGEInterface component = (ComponentGEInterface) gePhase.getComponent(componentNumber);
+    double gamma = component.getGamma();
+    double lnGamma = component.getLnGamma();
+    if ((gamma == 0.0 || Double.isInfinite(gamma)) && Double.isFinite(lnGamma)
+        && REPORTED_EXTREME_ACTIVITIES.add(component.getComponentName())) {
+      EXTREME_ACTIVITY_LOGGER.warn(
+          "The Huron-Vidal parameters of {} give ln(gamma) = {}, which is not physical. Density and phase equilibrium "
+              + "are uncertain when more than a trace of it is present. Check the parameters or use the classic mixing "
+              + "rule (2).",
+          component.getComponentName(), lnGamma);
+    }
+    return ComponentGEInterface.logActivityCoefficient(gamma, lnGamma);
   }
 
   /**
@@ -3493,8 +3534,7 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
       double aij = 0;
       ComponentEosInterface[] compArray = (ComponentEosInterface[]) phase.getcomponentArray();
       aij = compArray[compNumb].getaT() / compArray[compNumb].getb();
-      A = getB() * (aij
-          - R * temperature * Math.log(((ComponentGEInterface) gePhase.getComponent(compNumb)).getGamma()) / hwfc);
+      A = getB() * (aij - R * temperature * logActivityCoefficient(gePhase, compNumb) / hwfc);
 
       A += getA() * calcBi(compNumb, phase, temperature, pressure, numbcomp) / getB();
       // System.out.println("Ai HV : " + A);
@@ -3510,7 +3550,7 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
 
       A = getB()
           * (compArray[compNumb].getaDiffT() / compArray[compNumb].getb()
-              - R * Math.log(((ComponentGEInterface) gePhase.getComponent(compNumb)).getGamma()) / hwfc
+              - R * logActivityCoefficient(gePhase, compNumb) / hwfc
               - R * temperature * ((ComponentGEInterface) gePhase.getComponent(compNumb)).getLnGammadt() / hwfc)
           + compArray[compNumb].getb() * calcAT(phase, temperature, pressure, numbcomp) / getB();
       // 0.5/Math.sqrt(compArray[compNumb].getaT()*compArray[j].getaT())*(compArray[compNumb].getaT()
@@ -3528,9 +3568,9 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
       double A = 0;
       ComponentEosInterface[] compArray = (ComponentEosInterface[]) phase.getcomponentArray();
       for (int i = 0; i < numbcomp; i++) {
-        A += compArray[i].getNumberOfMolesInPhase() * (compArray[i].getaDiffT() / compArray[i].getb()
-            - R * Math.log(((ComponentGEInterface) gePhase.getComponent(i)).getGamma()) / hwfc
-            - R * temperature * ((ComponentGEInterface) gePhase.getComponent(i)).getLnGammadt() / Math.log(2.0));
+        A += compArray[i].getNumberOfMolesInPhase()
+            * (compArray[i].getaDiffT() / compArray[i].getb() - R * logActivityCoefficient(gePhase, i) / hwfc
+                - R * temperature * ((ComponentGEInterface) gePhase.getComponent(i)).getLnGammadt() / Math.log(2.0));
         // ....);
         // 0.5/Math.sqrt(compArray[compNumb].getaT()*compArray[j].getaT())*(compArray[compNumb].getaT()
         // * compArray[j].getaDiffT() +compArray[j].getaT() *
@@ -3549,11 +3589,11 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
       ComponentEosInterface[] compArray = (ComponentEosInterface[]) phase.getcomponentArray();
       double aij = compArray[compNumbj].getb()
           * (compArray[compNumb].getaT() / compArray[compNumb].getb()
-              - R * temperature * Math.log(((ComponentGEInterface) gePhase.getComponent(compNumb)).getGamma()) / hwfc)
+              - R * temperature * logActivityCoefficient(gePhase, compNumb) / hwfc)
           - getB() * R * temperature / hwfc
               * ((ComponentGEInterface) gePhase.getComponent(compNumb)).getLnGammadn(compNumbj)
-          + compArray[compNumb].getb() * (compArray[compNumbj].getaT() / compArray[compNumbj].getb() - R * temperature
-              * Math.log(((ComponentGEInterface) gePhase.getComponents()[compNumbj]).getGamma()) / hwfc);
+          + compArray[compNumb].getb() * (compArray[compNumbj].getaT() / compArray[compNumbj].getb()
+              - R * temperature * logActivityCoefficient(gePhase, compNumbj) / hwfc);
       return aij;
     }
 
@@ -3808,7 +3848,7 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
       double term = 0.0;
       double dubdert = 0.0;
       for (int i = 0; i < numbcomp; i++) {
-        term = qPure[i] + hwfc * Math.log(((ComponentGEInterface) gePhase.getComponent(i)).getGamma());
+        term = qPure[i] + hwfc * logActivityCoefficient(gePhase, i);
         alpha_mix += phase.getComponent(i).getNumberOfMolesInPhase() / phase.getNumberOfMolesInPhase() * term;
         ader[i] = term;
         compArray[i].setAder(ader[i]);
@@ -4123,7 +4163,7 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
       alpha_mix = 0.0;
       dadt = 0.0;
       for (int i = 0; i < numbcomp; i++) {
-        double term = qPure[i] + hwfc * Math.log(((ComponentGEInterface) gePhase.getComponent(i)).getGamma());
+        double term = qPure[i] + hwfc * logActivityCoefficient(gePhase, i);
         alpha_mix += phase.getComponent(i).getNumberOfMolesInPhase() / phase.getNumberOfMolesInPhase() * term;
         ader[i] = term;
         compArray[i].setAder(ader[i]);
