@@ -108,14 +108,20 @@ Without risers or jumpers,
 the register omits DWG-07 or DWG-09 respectively. The remaining drawings keep their original numbers.
 
 Larger layouts share the sheet instead of running off it. DWG-07 divides its width between all risers (two
-keep the original panels), DWG-08 does the same for PLEMs and PLETs and names the structures it does not draw in plan,
-DWG-10 spaces any number of umbilical terminations, DWG-11 reduces the common scale for a second row of sections and
+keep the original panels), DWG-08 does the same for PLEMs and PLETs, and DWG-10 spaces any number of umbilical terminations, DWG-11 reduces the common scale for a second row of sections and
 DWG-15 moves the count tables beside a long line register. Labels that would print on top of each other (two riser
 bases at one position on the plan, a crowded column of wells on the schematics) are moved, merged or placed beside the
 symbol, and a KP tick without a clear position has no label. The node table on DWG-03 and DWG-04 lists up to 21
 nodes and states how many are left out. Checked on a synthetic field with four templates, eight producers, four
 injectors and three risers (23 lines): nine sheets failed the layout check before and none after; the
 four-well example is unchanged. Long titles are fitted in the title-block cell at no less than 2.2 mm; overflow is indicated by an ellipsis. The full document and sheet titles are retained in the layout specification. The separate flow-diagram structure gate still requires qualification.
+
+Every structure has a detailed plan on DWG-08 or a numbered continuation (DWG-08.2,
+DWG-08.3, etc.), with no more than two full-size panels per sheet. DWG-01 references
+the corresponding plan and the drawing register includes each continuation. The first
+two panels, representative isometric and PLEM/PLET schematic remain on DWG-08;
+all base drawing codes remain stable. The arrangement-coverage gate checks that each
+structure appears in exactly one detail plan, independently of the overall field symbols.
 
 The DWG-03/04 node table reads the native accepted mixing temperature rather than the
 network node's configured temperature guess. Each result node records `temperature_source`:

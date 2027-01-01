@@ -641,6 +641,7 @@ def test_e2e_drawing_set_report_and_validation(mini_run):
     checks = s["validation_checks"]
     assert (
         checks["V-DWG-ASSETS"] == "PASS"
+        and checks["V-DWG-ARRANGEMENTS"] == "PASS"
         and checks["V-DOC-TOKENS"] == "PASS"
         and checks["V-DOC-SECTIONS"] == "PASS"
         and checks["V-RECONCILE"] == "PASS"
@@ -1893,3 +1894,99 @@ def test_functional_sheet_rejects_legacy_node_guess(monkeypatch, domain, kind):
     assert "n/a" in texts
     assert "15.0" not in texts
     assert sh.qa()["status"] == "PASS", sh.qa()
+
+
+@pytest.mark.parametrize("count", [1, 2, 3, 4, 5, 8])
+def test_arrangement_pages_cover_all_structures_at_original_panel_size(count, tmp_path):
+    """No template plan is dropped beyond the first page; continuation IDs stay stable."""
+    import fa_draw
+    import surf_diagrams
+
+    spec = mini_spec()
+    findings, model = surf_spec.check_spec(spec)
+    assert not codes(findings), findings
+    equipment = surf_quantities.equipment_register(spec, model, "A")
+    lines = surf_quantities.line_register(spec, model, "A")
+    structures, all_equipment, all_lines = [], [], []
+    for i in range(count):
+        # Clone a real demo template and its connected internal lines on an
+        # independent translated datum. The panels use world coordinates.
+        original = spec["structures"][i % len(spec["structures"])]
+        st = dict(original, id=f"T-{i + 1}", name=f"Template {i + 1}",
+                  x_m=original["x_m"] + i * 2000)
+        structures.append(st)
+        members = {}
+        for n in equipment:
+            if n.get("structure") == original["id"]:
+                new = dict(n, id=f"{n['id']}-{i + 1}", tag=f"{n['tag']}-{i + 1}",
+                           structure=st["id"], x_m=n["x_m"] + i * 2000)
+                members[n["id"]] = new["id"]
+                all_equipment.append(new)
+        for line in lines:
+            if line["from"] in members and line["to"] in members:
+                all_lines.append(dict(line, id=f"{line['id']}-{i + 1}",
+                                      tag=f"{line['tag']}-{i + 1}",
+                                      **{"from": members[line["from"]], "to": members[line["to"]]}))
+    ds = {
+        "reference_concept": "A",
+        "registers": {"A": {"equipment": all_equipment, "lines": all_lines}},
+        "structures": structures,
+        "umbilical": {"spec": {}},
+        "document": spec["document"],
+        "results": {"A": {}},
+    }
+    plan = surf_diagrams.sheet_plan(ds)
+    pages = [entry for entry in plan if entry[0].startswith("DWG-08")]
+    expected = ["DWG-08", *[f"DWG-08.{i}" for i in range(2, (count + 1) // 2 + 1)]]
+    assert [page[0] for page in pages] == expected
+    all_codes = [code for code, _, _ in plan]
+    assert len(all_codes) == len(set(all_codes))
+    assert all_codes.index("DWG-08") < all_codes.index("DWG-09")
+    ds["drawings_plan"] = [{"code": code, "title": title} for code, title, _ in plan]
+    drawn, sheets = [], []
+    for code, title, builder in pages:
+        sheet = fa_draw.Sheet(code, all_codes.index(code) + 1, len(plan), title,
+                             spec["document"], "", "", min_text=2.2)
+        builder(sheet, ds, None, {})
+        qa = sheet.qa()
+        assert qa["status"] == "PASS", qa
+        structure_items = [it["id"] for it in sheet.items if it.get("view") == "plan"]
+        assert 1 <= len(structure_items) <= 2
+        for stid in structure_items:
+            assert any(a.get("text") == f"{stid}: plan" for a in sheet.annotations)
+        drawn.extend(structure_items)
+        sheets.append({"code": code, "drawing_number": sheet.drawing_number,
+                       "items": sheet.items, "qa": qa["status"],
+                       "png": str(tmp_path / f"{code}.png"), "svg": str(tmp_path / f"{code}.svg")})
+    assert drawn == [st["id"] for st in structures]
+    manifest = {"sheets": sheets, "pdf": str(tmp_path / "drawings.pdf")}
+    def gate():
+        return next(check for check in surf_validate.check_drawings(ds, manifest)
+                    if check["id"] == "V-DWG-ARRANGEMENTS")
+    assert gate()["status"] == "PASS"
+    # Simulate a loss or duplicate of a plan item; overall field symbols
+    # cannot satisfy the detailed arrangement gate.
+    last = sheets[-1]
+    item = next(it for it in last["items"] if it.get("view") == "plan")
+    last["items"].remove(item)
+    assert gate()["status"] == "FAIL" and item["id"] in gate()["detail"]
+    last["items"].extend([item, item])
+    assert gate()["status"] == "FAIL" and item["id"] in gate()["detail"]
+
+
+@pytest.mark.parametrize("count", [4, 8, 12])
+def test_arrangement_continuations_fit_long_drawing_register(count):
+    import fa_draw
+    import surf_sheets_b
+
+    ds = _three_riser_dataset(n_lines=20)
+    continuation = [
+        {"code": f"DWG-08.{i}", "title": f"Template arrangement (continued {i})"}
+        for i in range(2, (count + 1) // 2 + 1)
+    ]
+    ds["drawings_plan"][8:8] = continuation
+    sheet = fa_draw.Sheet("DWG-15", len(ds["drawings_plan"]), len(ds["drawings_plan"]),
+                         "Quantities", {"document_number": "S"}, "", "", min_text=2.2)
+    surf_sheets_b.quantities_sheet(sheet, ds, None, {})
+    assert sheet.qa()["status"] == "PASS"
+    assert {row["code"] for row in continuation} <= {a["text"] for a in sheet.annotations}
