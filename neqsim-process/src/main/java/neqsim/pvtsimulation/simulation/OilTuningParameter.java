@@ -1,8 +1,13 @@
 package neqsim.pvtsimulation.simulation;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.OptionalDouble;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import neqsim.physicalproperties.methods.commonphasephysicalproperties.viscosity.LBCViscosityMethod;
 import neqsim.physicalproperties.system.PhysicalProperties;
+import neqsim.thermo.component.Component;
 import neqsim.thermo.component.ComponentEosInterface;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.phase.PhaseInterface;
@@ -52,6 +57,14 @@ abstract class OilTuningParameter {
    * @param value parameter value
    */
   abstract void applyTo(SystemInterface fluid, double value);
+
+  /**
+   * Captures the state of every parameter that applying a fit can change.
+   *
+   * @param fluid caller's fluid immediately before applying a fit
+   * @return action that restores the individual parameter values
+   */
+  abstract Runnable captureRestoration(SystemInterface fluid);
 
   /**
    * Returns the name of the parameter.
@@ -125,6 +138,17 @@ abstract class OilTuningParameter {
         }
 
         @Override
+        Runnable captureRestoration(SystemInterface target) {
+          return captureOilModels(target, model -> {
+            if (!model.isPFCTViscosityModel()) {
+              return null;
+            }
+            double previous = model.getCspViscosityCorrectionFactors()[CSP_MOLAR_MASS_FACTOR];
+            return () -> model.setCspViscosityCorrectionFactor(CSP_MOLAR_MASS_FACTOR, previous);
+          });
+        }
+
+        @Override
         String getInsensitivityAdvice() {
           return "The default model uses a fixed heavy-oil formula for heavy or cold oil. Select PFCT or LBC with "
               + "setViscosityModel for the oil.";
@@ -145,6 +169,17 @@ abstract class OilTuningParameter {
             if (model.isLBCViscosityModel()) {
               model.setLbcParameters(scaled);
             }
+          });
+        }
+
+        @Override
+        Runnable captureRestoration(SystemInterface target) {
+          return captureOilModels(target, model -> {
+            if (!model.isLBCViscosityModel()) {
+              return null;
+            }
+            double[] previous = model.getLbcParameters().clone();
+            return () -> model.setLbcParameters(previous);
           });
         }
 
@@ -203,6 +238,31 @@ abstract class OilTuningParameter {
       }
 
       @Override
+      Runnable captureRestoration(SystemInterface target) {
+        List<Runnable> restorations = new ArrayList<>();
+        for (PhaseInterface slot : target.getPhases()) {
+          for (int i = 0; slot != null && i < numberOfComponents; i++) {
+            if (covolume[i] > 0.0) {
+              if (!(slot.getComponent(i) instanceof Component component)) {
+                throw new UnsupportedOperationException(
+                    "Cannot capture the original volume correction of " + slot.getComponent(i).getName());
+              }
+              OptionalDouble previous = component.getExplicitVolumeCorrection();
+              double previousConstant = component.getVolumeCorrectionConst();
+              restorations.add(() -> {
+                if (previous.isPresent()) {
+                  component.setVolumeCorrection(previous.getAsDouble());
+                } else {
+                  component.setVolumeCorrectionConst(previousConstant);
+                }
+              });
+            }
+          }
+        }
+        return () -> restorations.forEach(Runnable::run);
+      }
+
+      @Override
       String getInsensitivityAdvice() {
         return "The density model does not use the volume shift of the components. Use a cubic or CPA equation of state "
             + "with useVolumeCorrection(true).";
@@ -218,6 +278,24 @@ abstract class OilTuningParameter {
    */
   private static boolean isHydrocarbon(ComponentInterface component) {
     return component.isHydrocarbon() || component.isIsTBPfraction() || component.isIsPlusFraction();
+  }
+
+  /**
+   * Captures the individual oil model parameters in all phase slots.
+   *
+   * @param fluid fluid to capture
+   * @param capture returns a restore action or null for a model this fit does not change
+   * @return action that restores all captured model parameters
+   */
+  private static Runnable captureOilModels(SystemInterface fluid, Function<PhysicalProperties, Runnable> capture) {
+    List<Runnable> restorations = new ArrayList<>();
+    forEachOilModel(fluid, model -> {
+      Runnable restore = capture.apply(model);
+      if (restore != null) {
+        restorations.add(restore);
+      }
+    });
+    return () -> restorations.forEach(Runnable::run);
   }
 
   /**

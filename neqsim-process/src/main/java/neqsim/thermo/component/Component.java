@@ -2961,6 +2961,15 @@ public abstract class Component implements ComponentInterface {
   }
 
   /**
+   * Returns the explicitly configured volume correction, independently of the model default.
+   *
+   * @return configured correction, or an empty value if the equation of state supplies it
+   */
+  public java.util.OptionalDouble getExplicitVolumeCorrection() {
+    return volumeCorrection == null ? java.util.OptionalDouble.empty() : java.util.OptionalDouble.of(volumeCorrection);
+  }
+
+  /**
    * Check if a volume correction has been explicitly specified.
    *
    * @return {@code true} if an explicit correction value has been provided.
