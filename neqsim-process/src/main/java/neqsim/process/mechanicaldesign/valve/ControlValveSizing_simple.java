@@ -30,6 +30,7 @@ import neqsim.thermo.system.SystemInterface;
  */
 public class ControlValveSizing_simple extends ControlValveSizing {
 
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1L;
   /** Discharge coefficient for production chokes (typical value). */
   private double Cd = 0.85;

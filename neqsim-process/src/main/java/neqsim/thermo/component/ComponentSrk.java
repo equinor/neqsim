@@ -13,6 +13,7 @@ public class ComponentSrk extends ComponentEos {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Cube-root-of-two constant used to calculate SRK critical-property parameters. */
   private double factTemp = Math.pow(2.0, 1.0 / 3.0);
 
   /**

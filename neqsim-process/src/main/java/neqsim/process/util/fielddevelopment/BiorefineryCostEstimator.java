@@ -84,6 +84,7 @@ import com.google.gson.GsonBuilder;
  * @version 1.0
  */
 public class BiorefineryCostEstimator implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1001L;
 
   /**

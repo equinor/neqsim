@@ -10,6 +10,12 @@ import neqsim.util.ExcludeFromJacocoGeneratedReport;
  * @version $Id: $Id
  */
 public class BukacekWaterInGas {
+  /**
+   * Creates the calculator.
+   */
+  public BukacekWaterInGas() {
+  }
+
   /*
    * Calculates the ppm(mol) water content of a gas at its water dew point
    */

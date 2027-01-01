@@ -13,6 +13,9 @@ import org.w3c.dom.Element;
  * @version 1.0
  */
 public final class Dexpi201SizingWriter {
+  /**
+   * Prevents instantiation of this utility class.
+   */
   private Dexpi201SizingWriter() {
   }
 

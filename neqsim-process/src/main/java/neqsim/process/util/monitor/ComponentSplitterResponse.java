@@ -8,6 +8,7 @@ import neqsim.thermo.util.readwrite.Value;
  * ComponentSplitterResponse class provides basic reporting for a component splitter unit.
  */
 public class ComponentSplitterResponse extends BaseResponse {
+  /** Splitter measurements keyed by response field name. */
   public HashMap<String, Value> data = new HashMap<String, Value>();
 
   /**

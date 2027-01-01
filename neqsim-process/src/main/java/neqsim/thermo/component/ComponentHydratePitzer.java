@@ -16,6 +16,7 @@ import neqsim.thermo.phase.PhaseInterface;
  * @author NeqSim
  */
 public class ComponentHydratePitzer extends ComponentHydratePVTsim {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
   /** Requested structure: 0 selects the stable structure, 1 or 2 fixes it. */

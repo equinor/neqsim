@@ -24,6 +24,7 @@ public class ChemicalEquilibrium extends BaseOperation {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(ChemicalEquilibrium.class);
 
+  /** Thermodynamic system whose chemical equilibrium is calculated. */
   SystemInterface system;
 
   /**

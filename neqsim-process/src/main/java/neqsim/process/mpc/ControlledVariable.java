@@ -49,6 +49,7 @@ import neqsim.process.equipment.stream.StreamInterface;
  * @since 3.0
  */
 public class ControlledVariable extends MPCVariable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
   /** Target setpoint for this CV. */

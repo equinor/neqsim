@@ -37,6 +37,13 @@ import neqsim.process.mechanicaldesign.valve.ValveCharacteristic;
 public class ChokeOperatingEnvelope implements Serializable {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+
+  /**
+   * Creates an operating envelope with the default screening limits.
+   */
+  public ChokeOperatingEnvelope() {
+  }
+
   /** Recommended minimum fraction of maximum Cv for plug-and-cage trims. */
   public static final double PLUG_AND_CAGE_MIN_CV_FRACTION = 0.20;
   /** Recommended minimum fraction of maximum Cv for rotating-disc trims. */

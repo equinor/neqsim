@@ -40,6 +40,7 @@ import neqsim.process.processmodel.graph.ProcessNode;
  * @version 1.0
  */
 public final class AutoRecycleBuilder {
+  /** Logger for this class. */
   private static final Logger logger = LogManager.getLogger(AutoRecycleBuilder.class);
 
   /** Default relative tear tolerance used when none is given. */

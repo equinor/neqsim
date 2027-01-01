@@ -40,6 +40,9 @@ public final class BlackOilCorrelations {
   /** Default unit system for new calculations. */
   private static volatile BlackOilUnits defaultUnits = BlackOilUnits.FIELD;
 
+  /**
+   * Prevents instantiation of this utility class.
+   */
   private BlackOilCorrelations() {
     // Utility class
   }
