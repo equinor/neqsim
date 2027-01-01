@@ -346,6 +346,7 @@ example previously shown on this page.
 
 ## Related documentation
 
+- [OpenFOAM fluid property tables](../integration/openfoam_property_tables)
 - [Dilute-water recovery benchmark](dilute_water_recovery_benchmark)
 - [Thermodynamics overview](../thermo/README)
 - [Reading fluid properties](../thermo/reading_fluid_properties)

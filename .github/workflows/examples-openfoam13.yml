@@ -1,0 +1,41 @@
+name: "[Examples] OpenFOAM 13 solver regression"
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/examples-openfoam13.yml'
+      - 'examples/openfoam/**'
+      - 'neqsim-process/src/**/OpenFoamPropertyTable*.java'
+permissions:
+  contents: read
+jobs:
+  native-cfd:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Install Foundation 13 from the signed Ubuntu repository
+        run: |
+          curl --retry 3 -fsSL https://dl.openfoam.org/gpg.key | sudo tee /etc/apt/keyrings/openfoam.asc > /dev/null
+          echo 'deb [signed-by=/etc/apt/keyrings/openfoam.asc] http://dl.openfoam.org/ubuntu noble main' | sudo tee /etc/apt/sources.list.d/openfoam.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends openfoam13
+      - name: Generate tables and run fluid and multiphaseEuler
+        run: |
+          source /opt/openfoam13/etc/bashrc
+          bash examples/openfoam/run.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: openfoam13-cases
+          path: |
+            target/openfoam13/cavity
+            target/openfoam13/column
+          if-no-files-found: warn
