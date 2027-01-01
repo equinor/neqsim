@@ -51,7 +51,7 @@ public final class PitzerAmineEquilibrium {
     throw new IllegalArgumentException("Pitzer CO2 equilibrium requires MEA or MDEA without promoters");
   }
 
-  private final PitzerAmineActivities activities;
+  private final AmineActivities activities;
   private final double totalAmine;
   private final double totalCarbon;
   private final double logWaterK;
@@ -104,6 +104,22 @@ public final class PitzerAmineEquilibrium {
    */
   public static Result calculate(AmineType type, double temperatureK, double pressureBar, double amineMassFraction,
       double loading) {
+    return speciate(type, temperatureK, pressureBar, amineMassFraction, loading, false);
+  }
+
+  /**
+   * Solves the same molal reaction balances with either liquid model.
+   *
+   * @param type amine identity
+   * @param temperatureK temperature in K
+   * @param pressureBar pressure in bara
+   * @param amineMassFraction unloaded mass fraction
+   * @param loading total CO2 per mole of amine
+   * @param useCpa true for experimental CPA-MM activities
+   * @return equilibrium species and fugacity
+   */
+  static Result speciate(AmineType type, double temperatureK, double pressureBar, double amineMassFraction,
+      double loading, boolean useCpa) {
     double limit = maximumLoading(type);
     double maxFraction = type == AmineType.MEA ? 0.35 : 0.50;
     if (!(temperatureK >= 293.15 && temperatureK <= 393.15 && pressureBar >= 0.1 && pressureBar <= 100.0
@@ -111,7 +127,7 @@ public final class PitzerAmineEquilibrium {
       throw new IllegalArgumentException("Expected 293.15-393.15 K, 0.1-100 bara, amine mass fraction 0.10 to "
           + maxFraction + " and CO2 loading 0 to " + limit);
     }
-    return new PitzerAmineEquilibrium(type, temperatureK, pressureBar, amineMassFraction, loading).solve();
+    return new PitzerAmineEquilibrium(type, temperatureK, pressureBar, amineMassFraction, loading, useCpa).solve();
   }
 
   /**
@@ -195,14 +211,17 @@ public final class PitzerAmineEquilibrium {
    * @param pressure total pressure in bara
    * @param fraction unloaded amine mass fraction
    * @param loading CO2/amine molar ratio
+   * @param useCpa use CPA-MM activities
    */
-  private PitzerAmineEquilibrium(AmineType type, double t, double pressure, double fraction, double loading) {
+  private PitzerAmineEquilibrium(AmineType type, double t, double pressure, double fraction, double loading,
+      boolean useCpa) {
     boolean mea = type == AmineType.MEA;
-    activities = new PitzerAmineActivities(type, t);
+
     // Molar masses in kg/mol from NeqSim COMP.csv, matching the process feed.
     totalAmine = fraction / ((1.0 - fraction) * (mea ? 0.0610831 : 0.1191632));
     totalCarbon = loading * totalAmine;
     size = loading == 0.0 ? 4 : (mea ? 8 : 7);
+    activities = useCpa ? new CpaAmineActivities(type, t, pressure, size) : new PitzerAmineActivities(type, t);
     double logT = Math.log(t);
     // Wagner Table 9, I-V. K_IV is for protonated amine dissociation. For MDEA use Kamps and Maurer (1996),
     // https://doi.org/10.1021/je960141+ as tabulated by Dicko et al. (2010),
@@ -272,7 +291,7 @@ public final class PitzerAmineEquilibrium {
     double[] state = initialEstimate();
     double error = refine(state);
     if (!(error < 1e-10)) {
-      throw new IllegalStateException("Pitzer amine speciation failed, maximum log residual " + error);
+      throw new IllegalStateException("Amine speciation failed, maximum log residual " + error);
     }
     double fugacity = henryBar * activities.molality(CO2) * Math.exp(activities.logGamma(CO2));
     double ph = -(state[HYDROGEN] + activities.logGamma(HYDROGEN)) / Math.log(10.0);
