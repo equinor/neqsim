@@ -86,6 +86,14 @@ import com.google.gson.GsonBuilder;
  * uses the carbon steel curve for C-0.5Mo and never recommends it as a better steel.
  * </p>
  *
+ * <h2>Low temperature</h2>
+ *
+ * <p>
+ * Attack is often called irrelevant below about 200°C. That holds while the limit of the steel is above 200°C, but the
+ * carbon steel curve falls below 200°C from about 46 bar hydrogen and reaches 166°C at 690 bar. The result therefore
+ * always follows the curve, and there is no separate temperature floor.
+ * </p>
+ *
  * <h2>Steel names</h2>
  *
  * <p>
@@ -190,6 +198,14 @@ public class NelsonCurveAssessment implements Serializable {
 
   /** Material type of a steel without a curve in this class. */
   private static final String UNKNOWN_MATERIAL = "unknown";
+
+  /**
+   * Temperature from which attack is always considered [°C]. Below it, {@link #isAttackRelevant()} looks at the curve.
+   */
+  private static final double USUAL_LOWEST_TEMPERATURE_C = 200.0;
+
+  /** Distance below the curve from which the risk is low [°C]. */
+  private static final double LOW_RISK_DISTANCE_C = 50.0;
 
   /** Risk level when there is no curve for the material. */
   private static final String NOT_ASSESSED = "Not assessed";
@@ -311,6 +327,11 @@ public class NelsonCurveAssessment implements Serializable {
    * temperature margin and maximum allowable conditions. For a material without a curve the limits are NaN, the risk
    * level is "Not assessed" and {@link #isBelowNelsonCurve()} is false, so that it is never taken as approved.
    * </p>
+   *
+   * <p>
+   * The flag, the margin, the risk level and the allowable pressure all come from the same curve, so they never
+   * contradict each other.
+   * </p>
    */
   public void evaluate() {
     notes.clear();
@@ -339,15 +360,13 @@ public class NelsonCurveAssessment implements Serializable {
     temperatureMarginC = temperatureC - maxAllowableTempC;
     belowNelsonCurve = temperatureMarginC <= 0.0;
 
-    // Risk classification
-    if (temperatureC < 200.0) {
-      riskLevel = "Low";
-      belowNelsonCurve = true;
-    } else if (temperatureMarginC < -50.0) {
+    // The risk depends only on the distance to the curve, also below 200°C, where the carbon steel limit is at high
+    // hydrogen pressure.
+    if (temperatureMarginC < -LOW_RISK_DISTANCE_C) {
       riskLevel = "Low";
     } else if (temperatureMarginC < -20.0) {
       riskLevel = "Medium";
-    } else if (temperatureMarginC < 0.0) {
+    } else if (belowNelsonCurve) {
       riskLevel = "High";
     } else {
       riskLevel = "Very High";
@@ -429,7 +448,8 @@ public class NelsonCurveAssessment implements Serializable {
   }
 
   /**
-   * Interpolates the maximum allowable H2 partial pressure at a given temperature.
+   * Interpolates the maximum allowable H2 partial pressure at a given temperature. This is the exact inverse of
+   * {@link #interpolateMaxTemp(double[][], double)}: the temperature is linear in log(pressure + 1) between two points.
    *
    * @param curve Nelson curve data
    * @param tempF temperature [°F]
@@ -455,7 +475,9 @@ public class NelsonCurveAssessment implements Serializable {
         } else {
           fraction = (curve[i][1] - tempF) / (curve[i][1] - curve[i + 1][1]);
         }
-        return curve[i][0] + fraction * (curve[i + 1][0] - curve[i][0]);
+        double logP1 = Math.log(curve[i][0] + 1.0);
+        double logP2 = Math.log(curve[i + 1][0] + 1.0);
+        return Math.exp(logP1 + fraction * (logP2 - logP1)) - 1.0;
       }
     }
     return 0.0;
@@ -491,6 +513,17 @@ public class NelsonCurveAssessment implements Serializable {
    */
   public boolean isAssessed() {
     return !UNKNOWN_MATERIAL.equals(materialType);
+  }
+
+  /**
+   * Checks whether attack has to be considered after {@link #evaluate()}. That is always so from 200°C. At a lower
+   * temperature it depends on the distance to the curve, because the limit of carbon steel is below 200°C at high
+   * hydrogen pressure. Callers use this instead of a temperature limit of their own.
+   *
+   * @return false when the temperature is below 200°C and the steel has no curve or is more than 50°C below it
+   */
+  public boolean isAttackRelevant() {
+    return temperatureC >= USUAL_LOWEST_TEMPERATURE_C || isAssessed() && temperatureMarginC >= -LOW_RISK_DISTANCE_C;
   }
 
   /**
@@ -567,7 +600,9 @@ public class NelsonCurveAssessment implements Serializable {
   }
 
   /**
-   * Gets the risk level.
+   * Gets the risk level, which depends only on {@link #getTemperatureMarginC()}: "Low" when the temperature is more
+   * than 50°C below the curve, "Medium" from 50 to 20°C below, "High" from 20°C below up to the curve and "Very High"
+   * above it.
    *
    * @return risk level: "Low", "Medium", "High", "Very High", or "Not assessed" if the material has no curve
    */

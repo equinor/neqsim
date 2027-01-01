@@ -609,24 +609,17 @@ public class HydrogenMaterialAssessment implements Serializable {
    *
    * <p>
    * Uses Nelson curve boundaries to assess whether operating conditions (temperature, H2 partial pressure) are within
-   * safe limits for the selected material.
+   * safe limits for the selected material. Below 200°C the check is left out only when the steel is well below its
+   * curve, because the carbon steel limit falls below 200°C at high hydrogen pressure.
    * </p>
    */
   private void evaluateHTHA() {
     standardsApplied.add("API 941 — Steels for Hydrogen Service at Elevated Temperatures");
 
-    // API 941 HTHA only relevant at elevated temperatures
     double maxTemp = Math.max(designTemperatureC, maxOperatingTemperatureC);
 
-    if (maxTemp < 200.0) {
-      hthaRisk = "Not applicable (T < 200°C)";
-      hthaAcceptable = true;
-      hthaAssessed = true;
-      return;
-    }
-
     if (h2PartialPressureBar <= 0.0) {
-      hthaRisk = "Not applicable (no H2)";
+      hthaRisk = maxTemp < 200.0 ? "Not applicable (T < 200°C)" : "Not applicable (no H2)";
       hthaAcceptable = true;
       hthaAssessed = true;
       return;
@@ -640,6 +633,13 @@ public class HydrogenMaterialAssessment implements Serializable {
     nelsonCurve.setH2PartialPressurePsia(h2PartialPressureBar * 14.5038);
     nelsonCurve.setMaterialType(materialGrade);
     nelsonCurve.evaluate();
+
+    if (!nelsonCurve.isAttackRelevant()) {
+      hthaRisk = "Not applicable (T < 200°C)";
+      hthaAcceptable = true;
+      hthaAssessed = true;
+      return;
+    }
 
     hthaAcceptable = nelsonCurve.isBelowNelsonCurve();
     hthaRisk = nelsonCurve.getRiskLevel();
@@ -796,7 +796,8 @@ public class HydrogenMaterialAssessment implements Serializable {
 
     // HTHA recommendation
     double maxTemp = Math.max(designTemperatureC, maxOperatingTemperatureC);
-    if (!austenitic && maxTemp > 200.0 && h2PartialPressureBar > 0.5) {
+    boolean aboveNelsonCurve = hthaAssessed && !hthaAcceptable;
+    if (!austenitic && (maxTemp > 200.0 || aboveNelsonCurve) && h2PartialPressureBar > 0.5) {
       recommendations.add("Temperature " + maxTemp + "°C with H2 — verify against "
           + "API 941 Nelson curves. Consider Cr-Mo steel (1.25Cr-0.5Mo or 2.25Cr-1Mo) " + "for HTHA resistance");
     }

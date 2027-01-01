@@ -900,7 +900,8 @@ public class MaterialsReviewEngine {
   }
 
   /**
-   * Runs API 941 Nelson curve screening when hydrogen and high temperature are relevant.
+   * Runs API 941 Nelson curve screening when hydrogen and high temperature are relevant. Below 200°C that depends on
+   * the curve of the steel, see {@link NelsonCurveAssessment#isAttackRelevant()}.
    *
    * @param result item result
    * @param material material grade/type
@@ -909,7 +910,7 @@ public class MaterialsReviewEngine {
    */
   private void runNelsonCurve(MaterialReviewResult result, String material, double temperatureC,
       double h2PartialPressure) {
-    if (h2PartialPressure <= H2_SCREENING_PRESSURE || temperatureC < 200.0) {
+    if (h2PartialPressure <= H2_SCREENING_PRESSURE) {
       return;
     }
     NelsonCurveAssessment nelson = new NelsonCurveAssessment();
@@ -917,6 +918,9 @@ public class MaterialsReviewEngine {
     nelson.setH2PartialPressureBar(h2PartialPressure);
     nelson.setMaterialType(material);
     nelson.evaluate();
+    if (!nelson.isAttackRelevant()) {
+      return;
+    }
     if (!nelson.isAssessed()) {
       result.addAssessment(DamageMechanismAssessment
           .warning("High-temperature hydrogen attack", "API 941", "MEDIUM", String.join(" ", nelson.getNotes()),

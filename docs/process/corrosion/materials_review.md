@@ -107,8 +107,8 @@ data was used for 904L and 6Mo.
 
 ### Steel names for high-temperature hydrogen attack
 
-Above 200 °C with more than 0.1 bar hydrogen, the review compares the steel with its API 941 Nelson curve. The finding
-names the `curve` that was used. `NelsonCurveAssessment` and `HydrogenMaterialAssessment` use the same list of names:
+With more than 0.1 bar hydrogen, the review compares the steel with its API 941 Nelson curve from 200 °C, and at a lower
+temperature when the steel is less than 50 °C below its curve. The finding names the `curve` that was used. `NelsonCurveAssessment` and `HydrogenMaterialAssessment` use the same list of names:
 
 | Curve | Examples of understood names | Limit at 48 bar hydrogen |
 |---|---|---|
@@ -124,6 +124,10 @@ names the `curve` that was used. `NelsonCurveAssessment` and `HydrogenMaterialAs
 - A name with several steels, such as `Carbon steel clad with 316L`, gets the curve of the weakest steel.
 - API removed the curve for C-0.5Mo after damage in service. The carbon steel limit is used, and C-0.5Mo is never
   recommended as a better steel.
+
+There is no safe temperature floor at 200 °C: the limit of carbon steel in NeqSim is 188 °C at 100 bar hydrogen and
+166 °C at 690 bar. The risk level depends only on the distance to the curve: `Low` more than 50 °C below it, `Medium`
+from 50 to 20 °C below, `High` from 20 °C below up to the curve, and `Very High` above it.
 
 The curve points are NeqSim screening values. Check them against the current edition of API 941 before use in design.
 

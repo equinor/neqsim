@@ -372,7 +372,8 @@ class MaterialsReviewEngineTest {
   @ParameterizedTest
   @CsvSource({"Carbon steel, 380, FAIL, 199.1, 1.25Cr-0.5Mo", "1.25Cr-0.5Mo, 380, PASS, 399.1, ''",
       "2.25Cr-1Mo, 380, PASS, 476.9, ''", "2_25cr_1mo, 380, PASS, 476.9, ''", "316L, 380, PASS, 588.0, ''",
-      "1.25Cr-0.5Mo, 450, FAIL, 399.1, 2.25Cr-1Mo", "C-0.5Mo, 230, FAIL, 199.1, 1Cr-0.5Mo"})
+      "1.25Cr-0.5Mo, 450, FAIL, 399.1, 2.25Cr-1Mo", "C-0.5Mo, 230, FAIL, 199.1, 1Cr-0.5Mo",
+      "Carbon steel, 199.5, FAIL, 199.1, 1Cr-0.5Mo", "Carbon steel, 170, PASS, 199.1, ''"})
   void testHotHydrogenSteelNames(String steel, double temperatureC, String status, double limitC, String upgrade) {
     JsonObject attack = reactorFinding(steel, temperatureC, "High-temperature hydrogen attack");
     assertEquals(status, attack.get("status").getAsString());
