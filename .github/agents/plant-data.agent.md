@@ -220,6 +220,11 @@ c.read(tags, start, end, 60, get_status=True)
 # Status: 0=Good, 1=Suspect, 2=Bad, 4=Good/Modified
 ```
 
+Clean with limits per tag, never with one `<= 0` filter for all tags: temperatures below 0 °C
+and the zero readings of a stopped machine are valid. Use `clean_plant_data` in the
+`neqsim-plant-data` skill ("Cleaning Function"). It marks stops and frozen signals instead of
+deleting them. Compare the model with `running == 1` samples only.
+
 ### Time Format
 
 ```

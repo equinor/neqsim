@@ -31,6 +31,7 @@ on:
       - "devtools/agent_capability_routes.json"
       - "neqsim-process/src/main/java/neqsim/**"
       - "devtools/tests/test_agent_eval.py"
+      - "devtools/tests/test_plant_data_cleaning_skill.py"
       - "neqsim-mcp-server/src/**"
       - ".github/workflows/ai-skills-and-agents-lint.yml"
   push:
@@ -82,6 +83,9 @@ jobs:
 
       - name: Agent evaluation (routing golden cases + results.json contracts)
         run: uv run --project devtools --locked --group test python -m pytest devtools/tests/test_agent_eval.py -q
+
+      - name: Run the printed plant-data cleaning recipe
+        run: uv run --project devtools --locked --group test python -m pytest devtools/tests/test_plant_data_cleaning_skill.py -q
 
       - name: Verify source capability discovery and complete package routing
         run: |

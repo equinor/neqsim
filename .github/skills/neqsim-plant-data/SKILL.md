@@ -1,7 +1,7 @@
 ---
 name: neqsim-plant-data
 description: "Connecting NeqSim simulations to plant historian data via tagreader. USE WHEN: reading OSIsoft PI or Aspen IP.21 data, building equipment tag maps, comparing simulated vs measured values, running digital-twin loops, or extracting event windows for water-hammer screening. Covers tagreader API, tag mapping, data quality, mock data, model-vs-plant comparison and valve/pump transient snapshots."
-last_verified: "2026-11-26"
+last_verified: "2027-01-01"
 ---
 
 # Plant Data Integration with Tagreader
@@ -234,7 +234,7 @@ print(f"Loaded {len(df_plant)} rows, tags: {list(TAG_MAP.keys())}")
 | `plant_data_raw.csv` | Raw historian data (all tags, full period) |
 | `plant_data_20250601_20250615.csv` | Date-scoped raw data |
 | `plant_data_hourly_avg.csv` | Aggregated hourly averages |
-| `plant_data_cleaned.csv` | After quality filtering (NaN removed, outliers clipped) |
+| `plant_data_cleaned.csv` | After quality filtering (values outside the tag limits set to NaN, stopped periods kept, `running` column added) |
 | `tag_mapping.json` | Logical name → historian tag mapping |
 | `digital_twin_results.csv` | Simulated vs plant comparison output |
 
@@ -683,23 +683,14 @@ print(f"RMSE:                {((df_results['sim_power_MW'] - df_results['plant_p
 
 ## Data Quality Best Practices
 
-1. **Filter bad data** before feeding to NeqSim:
-   ```python
-   # Remove physically impossible values
-   df_clean = df_plant.copy()
-   df_clean.loc[df_clean[TAG_MAP['comp_suction_P']] <= 0] = np.nan
-   df_clean.loc[df_clean[TAG_MAP['comp_suction_T']] < -50] = np.nan
-   df_clean.loc[df_clean[TAG_MAP['comp_suction_T']] > 300] = np.nan
-   ```
+1. **Filter bad data with limits per tag** before feeding to NeqSim. Never use one rule
+   for all tags: zero power, flow or speed is a stopped machine, and a Celsius temperature
+   below zero is ordinary. Zero is impossible only for an absolute pressure (`bara`).
+   Use `clean_plant_data` below.
 
-2. **Check for frozen signals** (stuck transmitter):
-   ```python
-   for param, tag in TAG_MAP.items():
-       if tag in df_plant.columns:
-           std = df_plant[tag].std()
-           if std < 1e-6:
-               print(f"WARNING: {param} ({tag}) appears frozen (std={std:.8f})")
-   ```
+2. **Mark machine states and frozen signals, do not delete them.** `clean_plant_data` adds a
+   `running` column and returns suspect frozen samples separately. Take performance averages
+   over `running == 1`, and report the stopped time beside them.
 
 3. **Use `get_status=True`** to get data quality flags and filter out bad/suspect data:
    ```python
@@ -716,6 +707,105 @@ print(f"RMSE:                {((df_results['sim_power_MW'] - df_results['plant_p
    if math.isnan(p_in) or p_in <= 0:
        p_in = DESIGN_INLET_P  # fallback to design value
    ```
+
+### Cleaning Function
+
+Set `TAG_LIMITS` and `RUNNING_ABOVE` from the instrument ranges, in the unit of each tag. The
+numbers below are examples for the compressor tag map.
+
+```python
+import numpy as np
+import pandas as pd
+
+# Lowest and highest credible reading of each tag, both included.
+TAG_LIMITS = {
+    'comp_suction_P':   (0.01, 150.0),     # bara: zero absolute pressure is impossible
+    'comp_discharge_P': (0.01, 300.0),     # bara
+    'comp_suction_T':   (-50.0, 300.0),    # degC: below zero is ordinary
+    'comp_discharge_T': (-50.0, 300.0),    # degC
+    'comp_flow':        (-500.0, 200000.0),  # kg/hr: zero is a stop, and a meter
+    'comp_power':       (-0.1, 20.0),        # MW     at standstill can read a
+    'comp_speed':       (-20.0, 15000.0),    # RPM    little below zero
+}
+# The machine runs when these readings are above the value, and is stopped otherwise.
+RUNNING_ABOVE = {'comp_power': 0.1, 'comp_speed': 500.0}
+
+
+def clean_plant_data(df_raw, tag_map, limits, running_above, frozen_samples=12):
+    """Remove impossible readings, and mark (not remove) stops and frozen signals.
+
+    Args:
+        df_raw: DataFrame from tagreader, one column per historian tag
+        tag_map: Dictionary mapping logical names to historian tags
+        limits: Logical name -> (lowest, highest) credible reading
+        running_above: Logical name -> reading above which the machine runs
+        frozen_samples: Equal readings in a row that make a signal suspect
+
+    Returns:
+        (df_clean, frozen): the cleaned data with a 'running' column (1 running,
+        0 stopped, NaN unknown), and a True/False table of suspect frozen samples
+    """
+    tags = {name: tag for name, tag in tag_map.items() if tag in df_raw.columns}
+    missing = sorted(set(tags) - set(limits))
+    if missing:
+        raise ValueError(f"No limits given for: {missing}")
+    if frozen_samples < 2:
+        raise ValueError("frozen_samples must be at least 2")
+
+    # Historians can return text such as "Bad Input"; it becomes NaN here.
+    df_clean = df_raw.copy()
+    for name, tag in tags.items():
+        values = pd.to_numeric(df_raw[tag], errors='coerce')
+        df_clean[tag] = values.where(values.between(*limits[name]))
+
+    # Every indicator with a reading votes 1 (running) or 0 (stopped). If they disagree,
+    # the mean lies between 0 and 1 and the state is unknown.
+    votes = pd.DataFrame({
+        name: (df_clean[tags[name]] > threshold).astype(float).where(df_clean[tags[name]].notna())
+        for name, threshold in running_above.items() if name in tags
+    }, index=df_clean.index, dtype=float)
+    running = votes.mean(axis=1)
+    running = running.where(running.isin([0.0, 1.0]))
+
+    # A new run starts where the reading changes. Counting the samples in a whole run tests
+    # the first samples too, which a rolling window leaves untested. A run is suspect only
+    # if the machine was not stopped all the time: a stopped machine reads constant values.
+    frozen = pd.DataFrame(False, index=df_clean.index, columns=list(tags.values()))
+    for tag in tags.values():
+        values = df_clean[tag]
+        held = values.ffill()
+        run_id = (held.diff().abs() > 1e-9 * held.abs()).cumsum().to_numpy()
+        long_run = values.groupby(run_id).transform('count') >= frozen_samples
+        in_service = (values.notna() & (running != 0)).groupby(run_id).transform('any')
+        frozen[tag] = values.notna() & long_run & in_service
+
+    df_clean['running'] = running
+    return df_clean, frozen
+
+
+def print_cleaning_report(df_raw, df_clean, frozen, tag_map):
+    """Show what the cleaning did to each tag, so that a wrong limit is seen."""
+    for name, tag in tag_map.items():
+        if tag not in df_raw.columns:
+            print(f"{name} ({tag}): NOT IN THE DATA")
+            continue
+        raw, kept = df_raw[tag].notna().sum(), df_clean[tag].notna().sum()
+        print(f"{name} ({tag}): {raw} readings, {raw - kept} outside the limits, "
+              f"{frozen[tag].sum()} suspect frozen")
+        if kept < 0.5 * raw:
+            print("  WARNING: more than half removed. Check the limits and the unit.")
+    state = df_clean['running']
+    print(f"Running {(state == 1).sum()}, stopped {(state == 0).sum()}, "
+          f"unknown {state.isna().sum()} of {len(state)} samples")
+```
+
+- **Frozen is a suspicion.** Historian compression also repeats a steady value. Compare with a
+  second instrument before removing it with `df_clean.mask(frozen)`. Mark the tag as
+  unqualified if you cannot decide.
+- **Unknown state:** the indicators disagree, or none has a reading. Do not count it as stopped.
+- **Averages:** use `df_clean[df_clean['running'] == 1]` for performance, for example in
+  `get_plant_value`. The mean over all samples includes the stops.
+- **Gauge pressure** (`barg`) needs its own limits: 0 barg is an ordinary reading.
 
 ## Deployment Workflow (NeqSimLive)
 
@@ -810,14 +900,10 @@ df_raw.to_csv(str(csv_raw))
 print(f"Raw data: {len(df_raw)} rows → {csv_raw}")
 
 # ── 5. CLEAN: filter bad data, save cleaned CSV ──
-df_clean = df_raw.copy()
-for tag in tags:
-    if tag in df_clean.columns:
-        # Remove physically impossible values
-        df_clean.loc[df_clean[tag] <= 0, tag] = np.nan
-        # Remove frozen signals
-        rolling_std = df_clean[tag].rolling(12).std()
-        df_clean.loc[rolling_std < 1e-6, tag] = np.nan
+# Copy TAG_LIMITS, RUNNING_ABOVE, clean_plant_data and print_cleaning_report from
+# "Cleaning Function" above into the notebook first, and set the limits for your tags.
+df_clean, frozen = clean_plant_data(df_raw, TAG_MAP, TAG_LIMITS, RUNNING_ABOVE)
+print_cleaning_report(df_raw, df_clean, frozen, TAG_MAP)
 
 df_clean = df_clean.dropna(how='all')
 csv_clean = REFS_DIR / "plant_data_cleaned.csv"
@@ -848,6 +934,8 @@ process.add(comp)
 results = []
 for i in range(0, len(df_clean), 6):  # every 30 min
     row = df_clean.iloc[i]
+    if row['running'] != 1:
+        continue  # a stopped machine has no performance to compare
     p_in = float(row.get(TAG_MAP['comp_suction_P'], np.nan))
     t_in = float(row.get(TAG_MAP['comp_suction_T'], np.nan))
     if np.isnan(p_in) or np.isnan(t_in) or p_in <= 0:
@@ -881,7 +969,7 @@ print(f"Digital twin results: {len(df_results)} points → {csv_results}")
 | `document_retrieval_manifest.json` | `references/` | Document retrieval traceability | Provenance |
 | `tag_mapping.json` | `references/` | Logical name → PI/IP.21 tag | Reproducibility |
 | `plant_data_raw.csv` | `references/` | Raw historian snapshot | Offline rerun |
-| `plant_data_cleaned.csv` | `references/` | Quality-filtered data | Analysis input |
+| `plant_data_cleaned.csv` | `references/` | Quality-filtered data with a `running` column | Analysis input |
 | `digital_twin_results.csv` | `references/` | Simulated vs measured | Model validation |
 | `*.png` | `figures/` | Converted PDF pages + plots | Report figures |
 
@@ -913,6 +1001,7 @@ folder and anyone can reproduce the analysis.
 | Auth failures | Ensure Kerberos ticket is valid (`klist`), or supply custom auth |
 | Timezone confusion | Specify `tz` parameter in `IMSClient` constructor |
 | Java type errors when passing plant values to NeqSim | Always use `float(value)` — Python numpy types don't auto-convert |
+| Cold temperatures or stops missing after cleaning | A `<= 0` filter was used on every tag. Use `clean_plant_data` with limits per tag and compare the number of readings before and after |
 | Model diverges with noisy plant data | Filter outliers and validate inputs before each `process.run()` |
 | Long read (hundreds of days of hourly data, several tags) returns an empty frame or `n=0` for some tags | The request timed out silently. Read in 60-90 day chunks per tag group, concat, and assert per-tag `n > 0` before using the column; do not treat `n=0` as "no data" |
 | A tag looks valid but never moves (`series.nunique() == 1`, e.g. a pressure stuck at one value) | Exclude constant tags from the basis and say so in the assumptions; a frozen instrument gives a false process "constant" |
