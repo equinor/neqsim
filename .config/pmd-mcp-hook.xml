@@ -8,7 +8,6 @@
     <version>1</version>
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <maven.compiler.source>21</maven.compiler.source>
     </properties>
     <build>
         <directory>${project.basedir}/../neqsim-mcp-server/target/pmd-hook</directory>
@@ -21,6 +20,7 @@
                 <!-- Keep in sync with neqsim-mcp-server/pom.xml. -->
                 <version>3.28.0</version>
                 <configuration>
+                    <targetJdk>21</targetJdk>
                     <rulesets>
                         <ruleset>${project.basedir}/pmd-unused-locals.xml</ruleset>
                     </rulesets>

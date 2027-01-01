@@ -16,8 +16,7 @@
         <!-- Keep in sync with ../pom.xml <revision> property until a parent/module build is used. -->
         <revision>4.0.0-alpha.2</revision>
         <neqsim.version>${revision}</neqsim.version>
-        <maven.compiler.source>21</maven.compiler.source>
-        <maven.compiler.target>21</maven.compiler.target>
+        <maven.compiler.release>21</maven.compiler.release>
         <argLine></argLine>
         <excludedTestGroups>slow,benchmark</excludedTestGroups>
         <surefire.forkCount>1</surefire.forkCount>
@@ -220,9 +219,6 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.16.0</version>
-                <configuration>
-                    <release>21</release>
-                </configuration>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -295,6 +291,7 @@
                 <artifactId>maven-pmd-plugin</artifactId>
                 <version>3.28.0</version>
                 <configuration>
+                    <targetJdk>${maven.compiler.release}</targetJdk>
                     <failOnViolation>false</failOnViolation>
                 </configuration>
             </plugin>

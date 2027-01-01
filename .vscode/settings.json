@@ -41,17 +41,16 @@
     "editor.insertSpaces": true
   },
   // ─── Copilot Agent Configuration ───
-  // Auto-approve agent actions (file edits, terminal commands, etc.)
-  "github.copilot.chat.agent.autoApprove": true,
-  "github.copilot.chat.autoCommit.enabled": false,
-  "github.copilot.chat.confirmEditGeneration": false,
   "chat.agent.maxRequests": 2500,
   // ─── Python / Jupyter ───
   // No workspace-wide interpreter: select one per machine (Python: Select Interpreter) or set
   // NEQSIM_PYTHON; see "Running calculations" in AGENTS.md.
   "python.terminal.activateEnvironment": true,
+  // Setting this replaces Pylance's default exclusions, so those are repeated here.
   "python.analysis.exclude": [
     "devtools/.venv",
+    "**/node_modules",
+    "**/__pycache__",
     "**/target",
     "devtools/build"
   ],
