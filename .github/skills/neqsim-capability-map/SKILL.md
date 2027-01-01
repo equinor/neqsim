@@ -363,6 +363,7 @@ transport properties (viscosity, thermal conductivity, density).
 |-------|---------|---------|
 | `BaseTuningClass`, `TuneToSaturation` | EOS parameter fitting to saturation data | `pvtsimulation.modeltuning` |
 | `PVTRegression`, `PVTRegressionFunction` | Multi-experiment PVT regression (CCE/CVD/DLE/separator/viscosity) with `UncertaintyAnalysis` | `pvtsimulation.regression` |
+| `ViscositySim`, `DensitySim`, `ViscosityWaxOilSim` `.runTuning()` | One-parameter fit of oil viscosity or density to laboratory data; read `getTuningResult()` for the deviation before and after | `pvtsimulation.simulation` |
 
 ---
 

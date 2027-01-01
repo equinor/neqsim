@@ -176,13 +176,16 @@ public class ComponentSrkCPA extends ComponentSrk implements ComponentCPAInterfa
   /** {@inheritDoc} */
   @Override
   public double getVolumeCorrection() {
-    if ((getRacketZCPA() < 1.0e-10) && cpaon == 1) {
+    boolean hasCpaRackettValue = getRacketZCPA() >= 1.0e-10 || cpaon != 1;
+    if (!hasCpaRackettValue && !hasVolumeCorrection()) {
       return 0.0;
-    } else {
+    }
+    if (hasCpaRackettValue) {
       setVolumeCorrectionT(getVolumeCorrectionT_CPA());
       setRacketZ(getRacketZCPA());
-      return super.getVolumeCorrection();
     }
+    // An explicit volume shift is returned also for a component without a CPA Rackett value.
+    return super.getVolumeCorrection();
   }
 
   /** {@inheritDoc} */

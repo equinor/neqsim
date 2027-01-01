@@ -431,6 +431,42 @@ paired state. The Boolean arrays are captured from the actual flash within
 [PVT study adapter and report](pvt_fluid_study_report.md) retain these masks in
 the canonical dataset and encode absent-phase viscosities as JSON `null`.
 
+### Fit oil viscosity or density to laboratory data
+
+`runTuning()` in `ViscositySim`, `DensitySim` and `ViscosityWaxOilSim` fits one parameter of the
+oil to the data and leaves the tuned model in the fluid. Give one row with one value for each
+temperature and pressure, in Pa·s or kg/m³:
+
+```java
+ViscositySim sim = new ViscositySim(fluid);
+sim.setTemperaturesAndPressures(temperaturesK, pressuresBara);
+sim.setExperimentalData(new double[][] {measuredOilViscosity});
+sim.runTuning();
+
+PvtTuningResult result = sim.getTuningResult();
+double before = result.deviationBefore(); // root mean square relative deviation, as a fraction
+double after = result.deviationAfter();
+```
+
+| Class | Fitted parameter | What else changes |
+|---|---|---|
+| `ViscositySim`, `ViscosityWaxOilSim` with a PFCT model (the default) | Third CSP correction factor, which scales the exponent of the molar mass ratio | Nothing |
+| The same classes with the LBC model | One multiplier for the five LBC coefficients | Nothing |
+| `DensitySim` | One volume shift added to all hydrocarbons, as a fraction of their covolume | The gas density a little. The phase equilibrium stays the same |
+
+Check these points before the tuned model is used:
+
+- Read `deviationAfter()`, `isImproved()` and `atBound()`. One parameter moves the level of the
+  curve. It cannot correct a wrong trend with pressure or temperature.
+- `runTuning()` stops with an exception when the data do not fit the points, when a point has no
+  oil phase, or when the viscosity model has no parameter to fit, such as friction theory.
+- The default viscosity model uses a fixed heavy-oil formula for heavy or cold oil. Select `PFCT`
+  or `LBC` with `setViscosityModel` for such an oil.
+- `setMixingRule(...)` and `setViscosityModel(...)` after the tuning reset the viscosity parameter.
+
+Up to NeqSim 3.32.0, `runTuning()` in these classes returned without a message and did not
+change the model. Use `PVTRegression` to fit several parameters or several experiments together.
+
 ## Calibration workflow
 
 Calibrate a fluid only against traceable measurements and keep a separate validation set.
