@@ -77,6 +77,9 @@ public class FlowAssuranceRunner {
   /** Liquid water per mole of gas in the corrosion model. */
   private static final double CORROSION_LIQUID_WATER = 0.05;
 
+  /** Largest total dose that hydrateDose accepts, in kg pure inhibitor per kg total feed water. */
+  private static final double MAX_TOTAL_DOSE = 2.0;
+
   /** Input that has a default value in the models. */
   private static final Map<String, String[][]> ASSUMED_INPUT = createAssumedInput();
 
@@ -289,6 +292,8 @@ public class FlowAssuranceRunner {
 
       return "waterPhaseBoundaries".equals(analysis) || "waxAppearance".equals(analysis) ? BOUNDARY_GSON.toJson(result)
           : GSON.toJson(result);
+    } catch (DoseLimitException e) {
+      return errorJson("DOSE_LIMIT_TOO_LOW", e.getMessage(), e.remediation, e.shortfall);
     } catch (Exception e) {
       return errorJson("FLOW_ASSURANCE_ERROR", "Analysis failed: " + e.getMessage(),
           "Check input parameters for " + analysis);
@@ -1797,6 +1802,7 @@ public class FlowAssuranceRunner {
    * @param input wet feed at one minimum-temperature station
    * @param warnings list to extend with model limitations
    * @return bounded dose and phase partition
+   * @throws DoseLimitException if the largest allowed dose does not give the required margin
    */
   private static JsonObject hydrateDose(JsonObject input, List<String> warnings) {
     String inhibitor = doseString(input, "inhibitor");
@@ -1818,7 +1824,7 @@ public class FlowAssuranceRunner {
     if (flow <= 0)
       throw new IllegalArgumentException("waterKgPerHour must be positive");
     double totalCap = doseNumber(input, "maxKgPerKgWater");
-    if (totalCap <= 0 || totalCap > 2)
+    if (totalCap <= 0 || totalCap > MAX_TOTAL_DOSE)
       throw new IllegalArgumentException(
           "maxKgPerKgWater must be greater than 0 and at most 2 kg per kg total feed water");
     if (!Double.isFinite(totalCap * flow))
@@ -1858,7 +1864,7 @@ public class FlowAssuranceRunner {
     else {
       achieved = hydrateAt(dosed(feed, inhibitor, upper * waterMass), pressure, temperature);
       if (achieved > target)
-        throw new IllegalArgumentException("Requested margin not bracketed by dose bound");
+        throw doseLimitTooLow(inhibitor, temperature, margin, zero, achieved, initial, totalCap);
       for (int step = 0; step < 16; step++) {
         double mid = (lower + upper) * 0.5;
         double t = hydrateAt(dosed(feed, inhibitor, mid * waterMass), pressure, temperature);
@@ -1902,6 +1908,76 @@ public class FlowAssuranceRunner {
     result.addProperty("aqueousInhibitorKgPerHour", retained * flow);
     result.addProperty("nonAqueousKgPerHour", Math.max(0, total - retained) * flow);
     return result;
+  }
+
+  /**
+   * Describes how far the largest allowed dose is from the required margin.
+   *
+   * <p>
+   * The search for a dose starts with the largest allowed dose, because more inhibitor gives a lower hydrate
+   * temperature. When that dose is not enough there is no dose to report, but the temperatures show whether the limit
+   * is a little too low or far too low. The names differ from those of a calculated dose, so that the limit cannot be
+   * read as a dose that meets the margin.
+   * </p>
+   *
+   * @param inhibitor inhibitor name
+   * @param temperature local temperature in Celsius
+   * @param margin required margin in Celsius
+   * @param initialTemperature hydrate temperature of the feed as given, in Celsius
+   * @param temperatureAtLimit hydrate temperature at the largest allowed dose, in Celsius
+   * @param initial inhibitor already in the feed, in kg per kg total feed water
+   * @param limit largest allowed total dose, in kg per kg total feed water
+   * @return exception with the numbers in the message and, for a study of many stations, as data
+   */
+  private static DoseLimitException doseLimitTooLow(String inhibitor, double temperature, double margin,
+      double initialTemperature, double temperatureAtLimit, double initial, double limit) {
+    double target = temperature - margin;
+    double missing = temperatureAtLimit - target;
+    JsonObject shortfall = new JsonObject();
+    shortfall.addProperty("marginMet", false);
+    shortfall.addProperty("inhibitor", inhibitor);
+    shortfall.addProperty("requiredMargin_C", margin);
+    shortfall.addProperty("marginAtMaxDose_C", temperature - temperatureAtLimit);
+    shortfall.addProperty("targetHydrateTemperature_C", target);
+    shortfall.addProperty("hydrateTemperatureAtMaxDose_C", temperatureAtLimit);
+    shortfall.addProperty("shortfall_C", missing);
+    shortfall.addProperty("initialHydrateTemperature_C", initialTemperature);
+    shortfall.addProperty("maxKgPerKgWater", limit);
+    shortfall.addProperty("initialKgPerKgWater", initial);
+    shortfall.addProperty("maxAddedKgPerKgWater", limit - initial);
+    String message = String.format(Locale.ROOT,
+        "The required margin is not bracketed by the dose limit: at the maximum total dose of %.4g kg %s per kg water "
+            + "the hydrate temperature is %.2f C, %.3g C above the target of %.2f C. "
+            + "The total dose is %.4g kg/kg already in the feed plus %.4g kg/kg added.",
+        limit, inhibitor, temperatureAtLimit, missing, target, initial, limit - initial);
+    String remediation = limit < MAX_TOTAL_DOSE
+        ? "Raise maxKgPerKgWater (total dose, at most 2 kg/kg) if the shortfall is small. Otherwise reduce the margin, "
+            + "the pressure or the cooling, or use another inhibitor."
+        : "maxKgPerKgWater is already at its upper limit of 2 kg/kg. Reduce the margin, the pressure or the cooling, "
+            + "or use another inhibitor.";
+    return new DoseLimitException(message, remediation, shortfall);
+  }
+
+  /** Reports that the largest allowed inhibitor dose does not give the required hydrate margin. */
+  private static final class DoseLimitException extends IllegalArgumentException {
+    private static final long serialVersionUID = 1L;
+    /** Advice for the caller. */
+    private final String remediation;
+    /** The limit, the temperatures and the missing temperature difference. */
+    private final transient JsonObject shortfall;
+
+    /**
+     * Creates the exception.
+     *
+     * @param message what was reached and what is needed
+     * @param remediation advice for the caller
+     * @param shortfall the same numbers as data
+     */
+    DoseLimitException(String message, String remediation, JsonObject shortfall) {
+      super(message);
+      this.remediation = remediation;
+      this.shortfall = shortfall;
+    }
   }
 
   /**

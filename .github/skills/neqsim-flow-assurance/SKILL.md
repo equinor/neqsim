@@ -203,6 +203,9 @@ Call `setHydrateCheck(true)`. Since 21 Nov 2026 `hydrateFormationTemperature()` 
 contain `water`. `HydrateRiskMapper` (and MCP `runFlowAssurance` `hydrateRiskMap`) now sets the
 flag itself and returns `RiskLevel.UNKNOWN` / `RESULT_NOT_AVAILABLE` with `failureReasons` when
 no equilibrium temperature exists — never treat an unavailable hydrate temperature as safe.
+MCP `hydrateDose`: `maxKgPerKgWater` is the total dose, including inhibitor already in the feed, and at most 2 kg/kg.
+When it does not give the margin, the error `DOSE_LIMIT_TOO_LOW` has the hydrate temperature reached and `shortfall_C` in
+`partialData`; `maxKgPerKgWater` there is the limit, not a dose that works. Older servers say only `not bracketed`.
 
 MCP `runFlowAssurance` `CO2Corrosion` uses CO2 and H2S of the gas phase of `components` and needs
 `flowVelocity_m_s`. `CO2MoleFraction` and `H2SMoleFraction` replace the values of the gas phase.

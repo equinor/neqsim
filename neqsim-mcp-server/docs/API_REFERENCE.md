@@ -836,6 +836,28 @@ default to K and bara. Unsupported explicit units and nonfinite values in
 these alternative condition fields return an analysis error. Other analyses
 retain their own condition-field contracts.
 
+## `runFlowAssurance` — Hydrate inhibitor dose limit
+
+`maxKgPerKgWater` of `hydrateDose` is the limit of the total dose: pure inhibitor already in `components` plus
+inhibitor added, per kg total feed water. It must be above 0 and at most 2.
+
+When the required margin is not met at this limit, the answer is the error `DOSE_LIMIT_TOO_LOW` and no dose. The message
+and `partialData` tell how far away the limit is. A study of many stations can collect these fields:
+
+| Field in `partialData` | Meaning |
+| --- | --- |
+| `marginMet` | Always `false` |
+| `targetHydrateTemperature_C` | `temperature_C` minus `requiredMargin_C` |
+| `hydrateTemperatureAtMaxDose_C` | Hydrate temperature at the limit |
+| `shortfall_C` | How much the hydrate temperature at the limit is above the target |
+| `marginAtMaxDose_C`, `requiredMargin_C` | Margin at the limit, and the margin asked for |
+| `initialHydrateTemperature_C` | Hydrate temperature of the feed as given |
+| `maxKgPerKgWater` | The limit of the total dose |
+| `initialKgPerKgWater`, `maxAddedKgPerKgWater` | The part of the limit that is in the feed, and the part that can be added |
+
+A small `shortfall_C` can be solved with a higher limit. A large one needs a lower margin, a lower pressure, less cooling
+or another inhibitor.
+
 ## `runPipeline` — Pipeline heat transfer, profiles and warnings
 
 For the inlet condition objects, both solvers use the same conversions as

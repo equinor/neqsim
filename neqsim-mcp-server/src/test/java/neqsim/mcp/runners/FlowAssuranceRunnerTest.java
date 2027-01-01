@@ -1,6 +1,7 @@
 package neqsim.mcp.runners;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Nested;
@@ -386,6 +387,67 @@ class FlowAssuranceRunnerTest {
     assertDoseError(input, "only one inhibitor");
   }
 
+  /** Colab 1122: a dose limit that is too low gives the temperature reached, the target and the difference. */
+  @Test
+  void hydrateDoseLimitTooLowReportsShortfall() {
+    JsonObject input = hydrateDoseReportInput();
+    JsonObject solved = doseData(input);
+    double needed = solved.get("totalKgPerKgWater").getAsDouble();
+    double limit = 0.9 * needed;
+    input.addProperty("maxKgPerKgWater", limit);
+    JsonObject error = doseLimitError(input);
+    JsonObject partial = error.getAsJsonObject("partialData");
+    double reached = partial.get("hydrateTemperatureAtMaxDose_C").getAsDouble();
+    assertFalse(partial.get("marginMet").getAsBoolean());
+    assertFalse(partial.has("kgPerKgWater"), "the limit must not look like a calculated dose");
+    assertEquals(-1.0, partial.get("targetHydrateTemperature_C").getAsDouble(), 1e-12);
+    assertTrue(reached > -1.0 && reached < solved.get("uninhibited_C").getAsDouble(), partial.toString());
+    assertEquals(reached + 1.0, partial.get("shortfall_C").getAsDouble(), 1e-12);
+    assertEquals(2.0 - reached, partial.get("marginAtMaxDose_C").getAsDouble(), 1e-12);
+    assertEquals(3.0, partial.get("requiredMargin_C").getAsDouble(), 0.0);
+    assertEquals(solved.get("uninhibited_C").getAsDouble(), partial.get("initialHydrateTemperature_C").getAsDouble(),
+        1e-9);
+    assertEquals(limit, partial.get("maxKgPerKgWater").getAsDouble(), 0.0);
+    String message = error.getAsJsonArray("errors").get(0).getAsJsonObject().get("message").getAsString();
+    assertTrue(message.contains(String.format(java.util.Locale.ROOT, "is %.2f C", reached)), message);
+    assertTrue(message.contains(String.format(java.util.Locale.ROOT, "%.4g kg MEG", limit)), message);
+    assertTrue(message.contains("target of -1.00 C"), message);
+
+    // The reported temperature belongs to the limit: a margin just inside it is solved with a dose close to the limit.
+    input.addProperty("requiredMargin_C", partial.get("marginAtMaxDose_C").getAsDouble() - 0.01);
+    assertEquals(limit, doseData(input).get("totalKgPerKgWater").getAsDouble(), 0.002);
+  }
+
+  /** The limit is the total dose, so inhibitor in the feed leaves less to add but gives the same temperature. */
+  @Test
+  void hydrateDoseLimitCountsInhibitorInFeed() {
+    JsonObject input = hydrateDoseReportInput();
+    input.addProperty("maxKgPerKgWater", 0.5);
+    JsonObject fresh = doseLimitError(input).getAsJsonObject("partialData");
+    assertEquals(0.0, fresh.get("initialKgPerKgWater").getAsDouble(), 0.0);
+    assertEquals(0.5, fresh.get("maxAddedKgPerKgWater").getAsDouble(), 0.0);
+    input.getAsJsonObject("components").addProperty("MEG", 0.0025);
+    JsonObject lean = doseLimitError(input).getAsJsonObject("partialData");
+    double initial = lean.get("initialKgPerKgWater").getAsDouble();
+    assertEquals(0.0025 * 62.07 / (0.025 * 18.015), initial, 0.0002);
+    assertEquals(0.5 - initial, lean.get("maxAddedKgPerKgWater").getAsDouble(), 1e-12);
+    assertEquals(fresh.get("hydrateTemperatureAtMaxDose_C").getAsDouble(),
+        lean.get("hydrateTemperatureAtMaxDose_C").getAsDouble(), 0.02);
+    assertTrue(
+        lean.get("initialHydrateTemperature_C").getAsDouble() < fresh.get("initialHydrateTemperature_C").getAsDouble());
+  }
+
+  /** The advice is to raise the limit only when the tool accepts a higher one. */
+  @Test
+  void hydrateDoseLimitAdviceDependsOnLimit() {
+    JsonObject input = hydrateDoseReportInput();
+    input.addProperty("maxKgPerKgWater", 0.5);
+    assertTrue(remediation(doseLimitError(input)).startsWith("Raise maxKgPerKgWater"));
+    input.addProperty("temperature_C", -15);
+    input.addProperty("maxKgPerKgWater", 2);
+    assertTrue(remediation(doseLimitError(input)).startsWith("maxKgPerKgWater is already at its upper limit"));
+  }
+
   /** Methanol and ethanol behavior is preserved rather than treating all alcohols as equivalent. */
   @Test
   void hydrateDoseOtherAlcoholReferences() {
@@ -427,6 +489,31 @@ class FlowAssuranceRunnerTest {
     JsonObject response = JsonParser.parseString(FlowAssuranceRunner.run(input.toString())).getAsJsonObject();
     assertEquals("success", response.get("status").getAsString(), response.toString());
     return response.getAsJsonObject("data");
+  }
+
+  /**
+   * Runs a dose analysis whose limit is too low.
+   *
+   * @param input dose specification
+   * @return the error response
+   */
+  private static JsonObject doseLimitError(JsonObject input) {
+    JsonObject response = JsonParser.parseString(FlowAssuranceRunner.run(input.toString())).getAsJsonObject();
+    assertEquals("error", response.get("status").getAsString(), response.toString());
+    assertFalse(response.has("data"), response.toString());
+    assertEquals("DOSE_LIMIT_TOO_LOW",
+        response.getAsJsonArray("errors").get(0).getAsJsonObject().get("code").getAsString(), response.toString());
+    return response;
+  }
+
+  /**
+   * Reads the advice of the first error.
+   *
+   * @param response error response
+   * @return remediation text
+   */
+  private static String remediation(JsonObject response) {
+    return response.getAsJsonArray("errors").get(0).getAsJsonObject().get("remediation").getAsString();
   }
 
   private static void assertDoseError(JsonObject input, String message) {
