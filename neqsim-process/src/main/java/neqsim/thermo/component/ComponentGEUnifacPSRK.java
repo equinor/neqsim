@@ -14,7 +14,9 @@ public class ComponentGEUnifacPSRK extends ComponentGEUnifac {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** B coefficients for component-pair PSRK interaction parameters. */
   double[][] bij = new double[1][1];
+  /** C coefficients for component-pair PSRK interaction parameters. */
   double[][] cij = new double[1][1];
 
   /**

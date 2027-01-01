@@ -19,7 +19,9 @@ public class ComponentHydrateGF extends ComponentHydrate {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(ComponentHydrateGF.class);
 
+  /** GF hydrate A parameters by structure and cavity type. */
   double[][] Ak = new double[2][2]; // [structure][cavitytype]
+  /** GF hydrate B parameters by structure and cavity type. */
   double[][] Bk = new double[2][2]; // [structure][cavitytype]
 
   /**

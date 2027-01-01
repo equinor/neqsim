@@ -11,7 +11,9 @@ import neqsim.process.util.report.ReportConfig.DetailLevel;
  * @author esol
  */
 public class BaseResponse {
+  /** Equipment or measurement-device tag associated with this response. */
   public String tagName = "";
+  /** Name of the equipment or measurement device associated with this response. */
   public String name = "";
 
   /**

@@ -20,7 +20,9 @@ public class ComponentHydratePVTsim extends ComponentHydrate {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(ComponentHydratePVTsim.class);
 
+  /** PVTsim hydrate A parameters by structure and cavity type. */
   double[][] Ak = new double[2][2]; // [structure][cavitytype]
+  /** PVTsim hydrate B parameters by structure and cavity type. */
   double[][] Bk = new double[2][2]; // [structure][cavitytype]
 
   /**

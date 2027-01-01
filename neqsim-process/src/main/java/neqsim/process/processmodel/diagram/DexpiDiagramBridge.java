@@ -45,8 +45,12 @@ import neqsim.thermo.system.SystemSrkEos;
  * @see ProcessDiagramExporter
  */
 public final class DexpiDiagramBridge implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
+  /**
+   * Prevents instantiation of this utility class.
+   */
   private DexpiDiagramBridge() {
     // Utility class
   }

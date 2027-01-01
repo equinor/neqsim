@@ -17,7 +17,9 @@ import neqsim.thermo.phase.PhaseSolidHelmholtzEos;
  * @version 1.0
  */
 public class ComponentSolidHelmholtzEos extends ComponentEos {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+  /** Logarithm of the Helmholtz-solid fugacity coefficient. */
   private double logFugacityCoefficient = Double.NaN;
 
   /**

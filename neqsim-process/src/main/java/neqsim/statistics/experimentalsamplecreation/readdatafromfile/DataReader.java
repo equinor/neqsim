@@ -23,7 +23,9 @@ public class DataReader implements DataReaderInterface {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(DataReader.class);
 
+  /** Base name of the experimental sample data file. */
   protected String fileName;
+  /** Experimental data objects read from the file. */
   protected ArrayList<DataObject> sampleObjectList = new ArrayList<DataObject>();
 
   /**

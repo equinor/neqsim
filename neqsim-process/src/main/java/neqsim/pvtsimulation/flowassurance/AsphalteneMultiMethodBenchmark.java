@@ -114,6 +114,12 @@ public class AsphalteneMultiMethodBenchmark {
    * Container for results from a single method.
    */
   public static class MethodResult {
+    /**
+     * Creates an empty result for one asphaltene prediction method.
+     */
+    public MethodResult() {
+    }
+
     /** Method name. */
     public String methodName;
 
@@ -1114,6 +1120,12 @@ public class AsphalteneMultiMethodBenchmark {
    * </p>
    */
   public static class LiteratureCase {
+    /**
+     * Creates an empty literature case for asphaltene-onset validation.
+     */
+    public LiteratureCase() {
+    }
+
     /** Case label for display. */
     public String label;
 

@@ -2,7 +2,9 @@ package neqsim.fluidmechanics.flowsolver;
 
 /** User-specified constant physical axial-dispersion coefficient. */
 public final class ConstantAxialDispersion implements AxialDispersionModel {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+  /** Configured constant physical axial-dispersion coefficient, in m2/s. */
   private final double coefficientM2PerSecond;
 
   /**
@@ -25,7 +27,11 @@ public final class ConstantAxialDispersion implements AxialDispersionModel {
     return coefficientM2PerSecond;
   }
 
-  /** @return configured constant physical coefficient in m2/s */
+  /**
+   * Returns the configured constant physical-dispersion coefficient.
+   *
+   * @return coefficient in m2/s
+   */
   public double getConstantCoefficientM2PerSecond() {
     return coefficientM2PerSecond;
   }

@@ -24,11 +24,13 @@ final class BlowdownWallZone {
   /** Number of nodes. Eleven nodes keep the surface temperature within about 1 % of the analytical slab solution. */
   private static final int NODES = 11;
 
+  /** Wall temperature profile from the inner to the outer surface, in K. */
   private final double[] temperature = new double[NODES];
   /** Conductance between two neighbouring nodes in W/(m²·K). */
   private final double nodeConductance;
   /** Heat capacity of a full cell in J/(m²·K). */
   private final double cellHeatCapacity;
+  /** Area of this wall zone in m². */
   private double area;
 
   /**
