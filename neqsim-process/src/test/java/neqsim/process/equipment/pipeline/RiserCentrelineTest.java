@@ -243,6 +243,30 @@ class RiserCentrelineTest {
     assertTrue(laboratoryRiser().getDescription().contains("Arch radius: 0.5 m"));
   }
 
+  /**
+   * The liquid rate of one solver step grows by over 30 % from 1 m to 0.5 m cells, and the average over 10 s by under
+   * 10 %. Only the average is suitable for sizing a receiver or a valve.
+   */
+  @Test
+  void averagedPeakLiquidRateDependsLessOnTheMesh() {
+    double[] stepPeak = new double[2];
+    double[] averagedPeak = new double[2];
+    double[] cellLengths = {1.0, 0.5};
+    for (int i = 0; i < cellLengths.length; i++) {
+      TwoFluidPipe pipe = laboratoryRiser().createTwoFluidPipe("S-riser", feed(), 19.81, -3.0, cellLengths[i],
+          cellLengths[i]);
+      pipe.setRoughness(1.5e-6);
+      pipe.setOutletPressure(1.01325, "bara");
+      pipe.configureSevereSlugging(0.0784);
+      pipe.run();
+      pipe.runTransient(600.0, UUID.randomUUID());
+      stepPeak[i] = pipe.analyzeSevereSlugging(100.0).maximumLiquidRateKgPerS();
+      averagedPeak[i] = pipe.getSevereSluggingPeakLiquidRate(100.0, 10.0);
+    }
+    assertTrue(stepPeak[1] > 1.3 * stepPeak[0], stepPeak[0] + " " + stepPeak[1]);
+    assertEquals(averagedPeak[0], averagedPeak[1], 0.10 * averagedPeak[0]);
+  }
+
   /** A flowline and S-riser from the configuration runs in the severe-slugging mode, where it cycles. */
   @Test
   void sRiserCyclesInTheTwoFluidPipe() {

@@ -85,6 +85,9 @@ final class PipelineSevereSlugging implements PipelineStudy {
   /** Relative change of the gas mass flow between feed and line pressure that gives a warning. */
   private static final double PHASE_SPLIT_WARNING = 0.10;
 
+  /** Averaging times of the outlet liquid in s, from the response of a control valve to that of a small vessel. */
+  private static final double[] PEAK_WINDOWS_S = {1.0, 5.0, 10.0, 20.0};
+
   private static final String MESH_CHECK = "The cycle depends on the mesh, and the largest liquid rate most of all. "
       + "Repeat the run with about 1.5 times as many sections, with a section end at each bend, before using the values.";
 
@@ -439,6 +442,11 @@ final class PipelineSevereSlugging implements PipelineStudy {
     add(result, "relativeSwingSpread", unloads ? pressure.getRelativeCycleAmplitudeSpread() : Double.NaN);
     add(result, "minimumOutletLiquid_kg_h", cycles.minimumLiquidRateKgPerS() * SECONDS_PER_HOUR);
     add(result, "maximumOutletLiquid_kg_h", cycles.maximumLiquidRateKgPerS() * SECONDS_PER_HOUR);
+    result.add("peakOutletLiquidAverages", peakLiquidAverages(pipe));
+    result.addProperty("peakOutletLiquidAveragesBasis",
+        "Highest outlet liquid rate averaged over window_s. maximumOutletLiquid_kg_h is the rate of one solver step; it "
+            + "grows with a finer mesh and is not a sizing value. Use a window that fits the response of the equipment, "
+            + "and check that its value does not change with the mesh.");
     add(result, "peakLiquidSurge_kg", cycles.peakLiquidSurgeKg());
     result.addProperty("peakLiquidSurgeBasis",
         "Largest liquid mass in a receiver that starts empty and drains at the liquid feed rate");
@@ -446,6 +454,26 @@ final class PipelineSevereSlugging implements PipelineStudy {
     result.addProperty("windowEnd_s", pressure.getWindowEndSeconds());
     result.addProperty("meshCheck", MESH_CHECK);
     return result;
+  }
+
+  /**
+   * Collects the highest outlet liquid rates over the standard averaging times.
+   *
+   * @param pipe pipe at the end of the run
+   * @return one entry for each averaging time that fits in the history after the warm-up
+   */
+  private JsonArray peakLiquidAverages(TwoFluidPipe pipe) {
+    JsonArray averages = new JsonArray();
+    for (double window : PEAK_WINDOWS_S) {
+      if (window > reachedTime - warmUp) {
+        break;
+      }
+      JsonObject average = new JsonObject();
+      average.addProperty("window_s", window);
+      add(average, "massFlow_kg_h", pipe.getSevereSluggingPeakLiquidRate(warmUp, window) * SECONDS_PER_HOUR);
+      averages.add(average);
+    }
+    return averages;
   }
 
   /**

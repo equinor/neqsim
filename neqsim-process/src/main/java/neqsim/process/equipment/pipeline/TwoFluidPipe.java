@@ -11442,10 +11442,37 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource {
    * @throws IllegalArgumentException if warm-up is invalid or fewer than three accepted samples remain
    */
   public synchronized SluggingCycleReport analyzeSevereSlugging(double warmUpSeconds) {
+    requireCompleteStaggeredInterval();
+    return staggeredStep.analyze(warmUpSeconds);
+  }
+
+  /**
+   * Get the highest outlet liquid rate of the analyzed history, averaged over a chosen time.
+   *
+   * <p>
+   * {@link SluggingCycleReport#maximumLiquidRateKgPerS()} is the rate of one accepted step. The liquid front that
+   * reaches the outlet gets steeper with a finer mesh, so that value keeps growing and is not suitable for sizing. An
+   * average over some seconds follows the liquid mass that arrives, which depends much less on the mesh. Choose the
+   * time from the equipment, for example the response time of a level valve, and still compare at least two meshes.
+   * </p>
+   *
+   * @param warmUpSeconds elapsed seconds to discard from the start of the interval or of the accumulated history
+   * @param windowSeconds averaging time in seconds, at most the history after the warm-up
+   * @return highest window average in kg/s, negative if liquid flows back in every window
+   * @throws IllegalStateException if no complete staggered interval is available, or if the feed rate or outlet
+   * pressure changed within an accumulated history
+   * @throws IllegalArgumentException if the warm-up or the averaging time is invalid
+   */
+  public synchronized double getSevereSluggingPeakLiquidRate(double warmUpSeconds, double windowSeconds) {
+    requireCompleteStaggeredInterval();
+    return staggeredStep.peakLiquidRate(warmUpSeconds, windowSeconds);
+  }
+
+  /** Refuse statistics before a staggered interval has been completed. */
+  private void requireCompleteStaggeredInterval() {
     if (staggeredStep == null || transientIntervalIncomplete || lastMassBalanceReport == null) {
       throw new IllegalStateException("Complete a staggered transient interval before analyzing cycles");
     }
-    return staggeredStep.analyze(warmUpSeconds);
   }
 
   /**
