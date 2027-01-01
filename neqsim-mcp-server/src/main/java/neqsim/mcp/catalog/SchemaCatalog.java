@@ -2755,7 +2755,9 @@ public final class SchemaCatalog {
 
     Map<String, Object> processJson = new LinkedHashMap<String, Object>();
     processJson.put("type", "object");
-    processJson.put("description", "Standard process JSON (same as run_process) used as steady-state starting point");
+    processJson.put("description", "Standard process JSON (same as run_process) used as steady-state starting point. "
+        + "For a coupled severe-slugging TwoFluidPipe, use the ordered feed, riser, choke, separator and two outlet "
+        + "valves, with explicit mesh and severeSlugging properties. See the coupled-riser dynamic guide.");
     properties.put("processJson", processJson);
 
     properties.put("dynamicPreparation", objectProp(

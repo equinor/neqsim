@@ -1075,6 +1075,77 @@ cycles measured on a 15 m laboratory riser, with a fitted gas space; see the
 [model guide](../../docs/process/TWOFLUIDPIPE_MODEL.md#staggered-step-benchmark-and-limits). It is not qualified for
 field scale.
 
+
+### Coupled severe-slugging riser, choke and receiver in runDynamic
+
+The native receiving-choke coupling is available from `runDynamic` for one
+ordered six-unit `processJson`: a rate-fed Stream, TwoFluidPipe, ThrottlingValve,
+two-phase Separator, and its gas and liquid outlet valves. All material connections
+must be direct. The following short synthetic example uses SRK/classic and mole
+fractions, not field data. It closes the choke at 1 s and reports the transient;
+two seconds are **not** enough to establish a slug cycle or a choke setting.
+
+```json
+{
+  "duration_seconds": 2,
+  "timeStep_seconds": 0.25,
+  "processJson": {
+    "fluid": {"model": "SRK", "temperature": 303.15, "pressure": 15,
+      "mixingRule": "classic", "components": {"methane": 0.47, "nC10": 0.53}},
+    "process": [
+      {"type": "Stream", "name": "feed", "properties": {"flowRate": [17000, "kg/hr"]}},
+      {"type": "TwoFluidPipe", "name": "riser", "inlet": "feed", "properties": {
+        "diameter_m": 0.2, "roughness_m": 1.5e-6, "outletPressure_bara": 10.05,
+        "sectionLengths_m": [500,500,500,500,15,15,15,15,15,15,15,15,15,20],
+        "cellFaceElevationProfile_m": [0,-8.75,-17.5,-26.25,-35,-20,-5,10,25,10,25,40,55,70,70],
+        "severeSlugging": {"upstreamGasVolume_m3": 10}}},
+      {"type": "ThrottlingValve", "name": "choke", "inlet": "riser.outlet",
+        "properties": {"outletPressure": 10, "kv": 290.5, "percentValveOpening": 100}},
+      {"type": "Separator", "name": "receiver", "inlet": "choke.outlet",
+        "properties": {"internalDiameter": 2.5, "separatorLength": 8, "liquidLevel": 0.5}},
+      {"type": "ThrottlingValve", "name": "PV", "inlet": "receiver.gasOut",
+        "properties": {"outletPressure": 9, "percentValveOpening": 50}},
+      {"type": "ThrottlingValve", "name": "LV", "inlet": "receiver.liquidOut",
+        "properties": {"outletPressure": 9, "percentValveOpening": 50}}
+    ],
+    "controlPhilosophy": {"loops": [
+      {"tag": "PC", "measurement": "pressure_bara", "source": "receiver.gasOut", "actuator": "PV",
+        "setpoint": 10, "kp": 1, "ti_seconds": 20, "reverseActing": false},
+      {"tag": "LC", "measurement": "levelFraction", "source": "receiver", "actuator": "LV",
+        "setpoint": 0.5, "kp": 1.5, "ti_seconds": 70, "reverseActing": false}
+    ]}
+  },
+  "events": [{"time_seconds": 1, "unit": "choke", "action": "close"}]
+}
+```
+
+`diameter_m`, initial `outletPressure_bara`, 2–1000 positive cell lengths in m,
+and N+1 face elevations in m are required. The native geometry checks arc length
+and elevation differences. Optional `roughness_m` is in metres.
+`upstreamGasVolume_m3` is actual gas-space volume (nonnegative); no separate
+fixed outlet-pressure boundary is used after coupling. The choke needs explicit
+positive `kv` and `percentValveOpening` in [0, 100]. The initial separator pressure comes from
+the choke's steady outlet pressure. The usual control philosophy and valve events
+are reused; the event command affects the following interval.
+
+`data.coupledRiser.history` follows `data.time_seconds`, with inlet and pre-choke
+pressures in bara, separator pressure and level, all valve openings, interval mean
+signed gas and liquid discharge (kg/s), gas returned to the pipe (kg per interval),
+pipe step residual and total inventory (kg). The first interval values are null
+because no transient step has occurred. `massBalance` reports the sum of native
+outer-step pipe residuals, external gas-space/feed residual, receiver residual and
+their combined local residual. `independentBoundaryResidual_kg` and exported mass
+are provided only when every outer step used one process step; the smaller
+internal pipe steps remain integrated by its native ledger. With automatic
+process subdivision the export integral is not independently sampled, the
+availability flag is false and a warning is returned. No last-substep rate is
+used as if it were the whole process interval.
+
+This is a bounded constant-feed train, not an arbitrary connected plant;
+multi-area, automatic dynamic preparation and boundary schedules are refused.
+The native frozen-phase coupling is unchanged: component/energy conservation,
+long-duration mesh convergence and physical validation are separate gates.
+
 ## Pipeline control replay evidence
 
 For `runPipeline` with `analysis="wellToTopsideSlugControl"`, the runner returns
