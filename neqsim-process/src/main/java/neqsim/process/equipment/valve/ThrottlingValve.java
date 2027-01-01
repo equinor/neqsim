@@ -54,6 +54,8 @@ public class ThrottlingValve extends TwoPortEquipment
   private boolean transientInletZeroFlowPublished = false;
   /** Whether the equipment before this valve decides its flow in dynamic steps. */
   private boolean flowGivenByInlet = false;
+  /** Whether the equipment after this valve decides its flow in dynamic steps. */
+  private boolean flowGivenByOutlet = false;
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(ThrottlingValve.class);
   SystemInterface thermoSystem;
@@ -657,6 +659,11 @@ public class ThrottlingValve extends TwoPortEquipment
       passInletFlow(id);
       return;
     }
+    if (flowGivenByOutlet) {
+      // The equipment after the valve runs later in this step, and then calls passFlowFromOutlet.
+      setCalculationIdentifier(id);
+      return;
+    }
 
     double inletMolarFlow = inStream.getThermoSystem().getFlowRate("mole/sec");
     boolean pressureBoundaryZero = isZeroFlowPressureBoundaryEnabled() && Double.isFinite(inletMolarFlow)
@@ -783,8 +790,12 @@ public class ThrottlingValve extends TwoPortEquipment
    * </p>
    *
    * @param given true to pass the flow of the inlet stream on, false for the normal calculation
+   * @throws IllegalStateException if the equipment after the valve already decides the flow
    */
   public void setFlowGivenByInlet(boolean given) {
+    if (given && flowGivenByOutlet) {
+      throw new IllegalStateException(getName() + " already gets its flow from the equipment after it");
+    }
     flowGivenByInlet = given;
   }
 
@@ -795,6 +806,67 @@ public class ThrottlingValve extends TwoPortEquipment
    */
   public boolean isFlowGivenByInlet() {
     return flowGivenByInlet;
+  }
+
+  /**
+   * Lets the equipment after this valve decide the flow in dynamic steps.
+   *
+   * <p>
+   * This is for equipment that solves the flow through the valve together with its own pressure. With this setting, the
+   * valve only moves its actuator when it runs. The equipment after it uses {@link #getKvAtPresentOpening()} in its own
+   * pressure balance, and then gives the flow with {@link #passFlowFromOutlet(SystemInterface, double, double, UUID)}.
+   * {@code TwoFluidPipe.connectInletChoke(choke)} does that, and calls this method.
+   * </p>
+   *
+   * @param given true when the equipment after the valve gives the flow, false for the normal calculation
+   * @throws IllegalStateException if the equipment before the valve already decides the flow
+   */
+  public void setFlowGivenByOutlet(boolean given) {
+    if (given && flowGivenByInlet) {
+      throw new IllegalStateException(getName() + " already gets its flow from the equipment before it");
+    }
+    flowGivenByOutlet = given;
+  }
+
+  /**
+   * Tells whether the equipment after this valve decides the flow in dynamic steps.
+   *
+   * @return true when the valve waits for a flow from the equipment after it
+   */
+  public boolean isFlowGivenByOutlet() {
+    return flowGivenByOutlet;
+  }
+
+  /**
+   * Publishes a flow that the equipment after this valve has calculated. Both streams get the same flow, composition
+   * and enthalpy.
+   *
+   * @param inletState flashed fluid before the valve; only its composition, temperature, pressure and phases are used
+   * @param massRate flow through the valve in kg/s, zero or positive
+   * @param outletPressure pressure after the valve in bara
+   * @param id calculation identifier of the timestep
+   * @throws IllegalStateException if {@link #setFlowGivenByOutlet(boolean)} is not selected
+   * @throws IllegalArgumentException if the flow is negative or the pressure is not positive
+   */
+  public void passFlowFromOutlet(SystemInterface inletState, double massRate, double outletPressure, UUID id) {
+    if (!flowGivenByOutlet) {
+      throw new IllegalStateException(getName() + " calculates its own flow; call setFlowGivenByOutlet(true) first");
+    }
+    if (!Double.isFinite(massRate) || massRate < 0.0 || !Double.isFinite(outletPressure) || !(outletPressure > 0.0)) {
+      throw new IllegalArgumentException(getName() + " needs a flow of zero or more and a positive outlet pressure, "
+          + "but got " + massRate + " kg/s and " + outletPressure + " bara");
+    }
+    outStream.setPressure(outletPressure, "bara");
+    double inletMolarFlow = ensureValidMolarFlow(massRate / inletState.getMolarMass());
+    if (inletMolarFlow == 0.0) {
+      inStream.getThermoSystem().setTotalNumberOfMoles(0.0);
+    } else {
+      SystemInterface inletFluid = inletState.clone();
+      inletFluid.setTotalNumberOfMoles(inletMolarFlow);
+      inletFluid.initProperties();
+      inStream.setThermoSystem(inletFluid);
+    }
+    passInletFlow(id);
   }
 
   /**

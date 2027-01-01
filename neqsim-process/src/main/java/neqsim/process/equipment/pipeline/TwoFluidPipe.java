@@ -55,6 +55,7 @@ import neqsim.process.mechanicaldesign.valve.ControlValveSizing;
 import neqsim.process.util.monitor.TwoFluidPipeResponse;
 import neqsim.process.util.report.ReportConfig;
 import neqsim.process.util.report.ReportConfig.DetailLevel;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.unit.PressureUnit;
@@ -310,6 +311,10 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
   private ThrottlingValve receivingChoke;
   /** Pressure drop of that valve in the present transient call, or null without a valve. */
   private OutletChoke outletChoke;
+  /** Dynamic valve before the inlet whose flow this pipe solves, or null. */
+  private ThrottlingValve feedChoke;
+  /** Flow law of that valve in the present transient call, or null without a valve. */
+  private InletChoke inletChoke;
   /** Flow in kg/s that the last transient call of a severe-slugging pipe gave to the outlet stream, or NaN. */
   private double publishedOutletFlow = Double.NaN;
   /** True after the warning about an outlet flow that other equipment has changed is logged. */
@@ -6096,6 +6101,7 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
   public synchronized void runTransient(double dt, UUID id) {
     validateOutletTakeoffCompatibility();
     useReceivingSeparatorPressure();
+    SystemInterface chokedFeed = readFeedChoke();
     if (staggeredMomentum) {
       warnIfOutletFlowWasChanged();
       validateStaggeredConfiguration();
@@ -6106,6 +6112,7 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
     }
     if (transactionalTransientEnabled || useConservativeEnergyRecovery || unsplitTransientSolver != null) {
       runTransactionalTransient(dt, id);
+      publishFeedChokeFlow(chokedFeed, id);
       return;
     }
     TwoFluidMassBalanceReport previousReport = lastMassBalanceReport;
@@ -6117,6 +6124,7 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
         addToProcessStepBalance(lastMassBalanceReport);
       }
     }
+    publishFeedChokeFlow(chokedFeed, id);
   }
 
   /**
@@ -7584,9 +7592,13 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
     double[] staggeredFeed = null;
     int rejectedSteps = 0;
     if (staggeredMomentum) {
-      staggeredFeed = calculateInletPhaseMassFractions(getInletStream().getFluid());
+      // Behind a choke, the flow depends on the pipe pressure, and the phases of the pipe stay those of its first feed.
+      staggeredFeed = calculateInletPhaseMassFractions(
+          inletChoke == null ? getInletStream().getFluid() : referenceFluid);
+      double feedRate = inletChoke == null ? boundaryMassFlow
+          : inletChoke.massRate(inletChoke.upstreamPressure() - sections[0].getPressure());
       for (int phase = 0; phase < staggeredFeed.length; phase++) {
-        staggeredFeed[phase] *= boundaryMassFlow;
+        staggeredFeed[phase] *= feedRate;
       }
       if (intervalOffset == 0.0) {
         staggeredStep.beginInterval(accumulateSevereSluggingHistory, staggeredFeed,
@@ -7636,8 +7648,8 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
           clockStopped = true;
           break;
         }
-        if (!staggeredStep.advance(sections, staggeredFeed, outletPressure, outletChoke, adaptiveMaxPressure, dtActual,
-            integratedInletMassKg, integratedOutletMassKg)) {
+        if (!staggeredStep.advance(sections, staggeredFeed, inletChoke, outletPressure, outletChoke,
+            adaptiveMaxPressure, dtActual, integratedInletMassKg, integratedOutletMassKg)) {
           rejectedSteps++;
           lastStepRejection = "inadmissible staggered phase transport";
           continue;
@@ -10394,7 +10406,7 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
     }
     if (choke.isCalcOutPressure()) {
       throw new IllegalArgumentException(
-          choke.getName() + " calculates its outlet pressure, but the separator gives that pressure");
+          choke.getName() + " calculates its outlet pressure, but the connected equipment gives that pressure");
     }
     double flowCoefficient = choke.getKvAtPresentOpening();
     double gamma = referenceFluid != null && referenceFluid.hasPhaseType("gas")
@@ -10408,6 +10420,137 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
     }
     return new OutletChoke(downstreamPressureBara * 1.0e5, OutletChoke.conductanceOf(flowCoefficient), criticalRatio,
         sizing.isAllowChoked());
+  }
+
+  /**
+   * Connect a choke valve at the inlet, so that the flow into the pipe follows the pressure in the pipe.
+   *
+   * <p>
+   * A dynamic valve normally calculates its flow from the pressure of its outlet stream. A severe-slugging pipe takes
+   * that flow as given and does not change that pressure, so the valve does not feel the slugging. With this
+   * connection:
+   * </p>
+   * <ul>
+   * <li>each internal step of the pipe solves the pressure of its first cell together with the flow that the choke
+   * passes at that pressure. An additional gas space has the same pressure;</li>
+   * <li>after the step, the streams before and after the choke get the average flow of the step, and the outlet of the
+   * choke gets the pressure of the first cell at the end of the step, with the enthalpy before the choke;</li>
+   * <li>the choke moves its actuator when it runs. Run the choke before the pipe with the same time step, as a process
+   * system does;</li>
+   * <li>the choke does not pass flow back. The flow is zero while the pipe has the higher pressure.</li>
+   * </ul>
+   * <p>
+   * The flow law is that of {@link #connectReceivingSeparator(ThrottlingValve, Separator)}. For gas alone and for
+   * liquid alone it is the default valve sizing method of NeqSim. For a mixture it also counts the expansion of the
+   * gas, so a connected valve can pass less than the same valve without the connection. The pressure before the choke
+   * is that of its inlet stream at the start of the step. The pipe keeps the phases of the feed that it was initialized
+   * with, and the flow enters with those phase fractions. The feed composition must therefore stay the same.
+   * </p>
+   *
+   * @param choke dynamic valve whose outlet stream is the inlet of this pipe, with its Kv set, or null to disconnect
+   * @throws IllegalStateException if severe slugging is not configured, or if another unit decides the flow of the
+   * valve
+   * @throws IllegalArgumentException if the valve is not directly before the pipe, or if its type, its sizing method or
+   * its Kv cannot be used
+   */
+  public synchronized void connectInletChoke(ThrottlingValve choke) {
+    if (choke != null) {
+      if (!staggeredMomentum) {
+        throw new IllegalStateException("Call configureSevereSlugging(...) before connecting the inlet choke");
+      }
+      if (choke.getOutletStream() != getInletStream()) {
+        throw new IllegalArgumentException(
+            getName() + " must have the outlet stream of " + choke.getName() + " as inlet");
+      }
+      createOutletChoke(choke, choke.getOutletStream().getPressure("bara"));
+      if (choke != feedChoke) {
+        if (choke.isFlowGivenByOutlet()) {
+          throw new IllegalStateException(choke.getName() + " is already connected to other equipment");
+        }
+        choke.setFlowGivenByOutlet(true);
+      }
+    }
+    if (feedChoke != null && feedChoke != choke) {
+      feedChoke.setFlowGivenByOutlet(false);
+    }
+    feedChoke = choke;
+    inletChoke = null;
+  }
+
+  /**
+   * Read the opening of the inlet choke and the fluid before it, for one transient call.
+   *
+   * @return fluid before the choke with its phases and a flow above zero, or null without a connected choke
+   * @throws IllegalStateException if the choke or the feed cannot be used in this step
+   */
+  private SystemInterface readFeedChoke() {
+    if (feedChoke == null) {
+      return null;
+    }
+    if (!staggeredMomentum || inletBCType != BoundaryCondition.STREAM_CONNECTED || referenceFluid == null) {
+      throw new IllegalStateException("The inlet choke needs severe slugging, a stream-connected inlet and a pipe that "
+          + "is initialized with run(); otherwise disconnect it with connectInletChoke(null)");
+    }
+    if (feedChoke.getCalculateSteadyState() || !feedChoke.isFlowGivenByOutlet()) {
+      throw new IllegalStateException(feedChoke.getName()
+          + " must be dynamic and connected; call setCalculateSteadyState(false) on it and connect it again");
+    }
+    SystemInterface feed = feedChoke.getInletStream().getFluid().clone();
+    if (!(feed.getTotalNumberOfMoles() > 0.0)) {
+      // The choke stood still, so the stream has a composition and a state but no amount to calculate volumes from.
+      feed.setTotalNumberOfMoles(1.0);
+      new ThermodynamicOperations(feed).TPflash();
+    }
+    feed.initProperties();
+    requireFeedComposition(feed);
+    OutletChoke valveData = createOutletChoke(feedChoke, feed.getPressure("bara"));
+    double mass = feed.getTotalNumberOfMoles() * feed.getMolarMass();
+    double gasVolume = 0.0;
+    double liquidVolume = 0.0;
+    for (int phase = 0; phase < feed.getNumberOfPhases(); phase++) {
+      double volume = feed.getPhase(phase).getMass() / feed.getPhase(phase).getDensity("kg/m3") / mass;
+      if (feed.getPhase(phase).getType() == PhaseType.GAS) {
+        gasVolume += volume;
+      } else {
+        liquidVolume += volume;
+      }
+    }
+    if (!(gasVolume + liquidVolume > 0.0) || !Double.isFinite(gasVolume + liquidVolume)) {
+      throw new IllegalStateException(feedChoke.getName() + " has no valid density of the fluid before it");
+    }
+    double[] fractions = calculateInletPhaseMassFractions(referenceFluid);
+    inletChoke = new InletChoke(feed.getPressure("bara") * 1.0e5, valveData.conductance(), valveData.criticalRatio(),
+        valveData.limited(), gasVolume, liquidVolume, fractions[0], fractions[1], fractions[2]);
+    return feed;
+  }
+
+  /**
+   * Check that the fluid before the inlet choke still has the composition that initialized the pipe.
+   *
+   * @param feed fluid before the choke
+   * @throws IllegalStateException if the components or their fractions have changed
+   */
+  private void requireFeedComposition(SystemInterface feed) {
+    boolean same = Arrays.equals(referenceFluid.getComponentNames(), feed.getComponentNames());
+    for (int i = 0; same && i < feed.getNumberOfComponents(); i++) {
+      same = Math.abs(feed.getComponent(i).getz() - referenceFluid.getComponent(i).getz()) <= 1.0e-8;
+    }
+    if (!same) {
+      throw new IllegalStateException("Reinitialize " + getName() + " with run() after a change of the composition "
+          + "before " + feedChoke.getName());
+    }
+  }
+
+  /**
+   * Give the streams of the inlet choke the flow that the pipe took in the completed transient call.
+   *
+   * @param feed fluid before the choke, or null without a connected choke
+   * @param id calculation identifier
+   */
+  private void publishFeedChokeFlow(SystemInterface feed, UUID id) {
+    if (feed != null) {
+      feedChoke.passFlowFromOutlet(feed, staggeredStep.meanFeedRate(), sections[0].getPressure() / 1.0e5, id);
+    }
   }
 
   /** Use the present pressure of the connected separator as the outlet pressure of the next step. */
@@ -11913,7 +12056,9 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
         || !equations.isOutletPhaseBackflowAllowed() || upstreamCompressibleVolume != null) {
       throw new IllegalStateException("Severe slugging requires a rate inlet and a fixed-pressure gas outlet");
     }
-    if (referenceFluid != null) {
+    // Behind a connected choke, the phases of the inlet stream follow the pressure, so its total composition is
+    // checked.
+    if (referenceFluid != null && feedChoke == null) {
       validateFrozenFeed(getInletStream().getFluid());
     }
     if (includeMassTransfer || !useStreamPhaseSplit || enableSlugTracking || includeEnergyEquation
