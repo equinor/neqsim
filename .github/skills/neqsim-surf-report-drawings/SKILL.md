@@ -28,7 +28,7 @@ The node record identifies the provenance as `temperature_source`; unknown or le
 without provenance are shown as n/a. Regenerate pre-1.1 cached runs/datasets for this evidence.
 Do not infer a multi-inlet mixture temperature from arithmetic averages or node guesses.
 
-Omit DWG-10 without renumbering when no umbilical is specified. Check the bypass lanes on DWG-02/03/04 for parallel lines that cross intermediate columns; verify every tag and flow label remains readable.
+Omit DWG-10 without renumbering when no umbilical is specified. On DWG-01, verify that dotted umbilical links connect the host to each distinct termination location. Those links show functional reach only because the specification does not define a route or branch topology. Check the bypass lanes on DWG-02/03/04 for parallel lines that cross intermediate columns; verify every tag and flow label remains readable.
 
 Rules: every number is bound to the dataset or a registered input; every sheet states scale or NOT TO SCALE; checker/approver stay
 `not assigned`; schematic envelopes are never vendor GAs; absent geometry is labelled synthetic or schematic, never invented (no surveyed accuracy, clearances, ROV access, bends, tolerances).

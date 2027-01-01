@@ -90,7 +90,9 @@ and are not compared. Closed-in pressure in the injection system is not checked.
 When the umbilical is outside scope, omit `umbilical` and the associated margin criterion.
 The input warning remains visible. Chemical distribution is not assessed, the estimate excludes
 the umbilical package (including terminations), and the register skips DWG-10. A retained margin
-criterion has no result and cannot pass. For a specified umbilical, `spare` is optional descriptive
+criterion has no result and cannot pass. DWG-01 uses dotted links from the host to each
+distinct termination location, independent of input order. The links show functional connectivity.
+Physical routing and branch topology are unspecified. For a specified umbilical, `spare` is optional descriptive
 text and defaults to “not specified”.
 
 DWG-02 and the functional sheets order branches by their upstream connections and use separate
