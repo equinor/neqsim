@@ -767,14 +767,15 @@ def clean_plant_data(df_raw, tag_map, limits, running_above, frozen_samples=12):
     running = votes.mean(axis=1)
     running = running.where(running.isin([0.0, 1.0]))
 
-    # A new run starts where the reading changes. Counting the samples in a whole run tests
-    # the first samples too, which a rolling window leaves untested. A run is suspect only
-    # if the machine was not stopped all the time: a stopped machine reads constant values.
+    # A new run starts where the reading changes or valid readings are interrupted.
+    # Counting each contiguous run tests its first samples too, which a rolling window
+    # leaves untested. A run is suspect only if the machine was not stopped all the time.
     frozen = pd.DataFrame(False, index=df_clean.index, columns=list(tags.values()))
     for tag in tags.values():
         values = df_clean[tag]
-        held = values.ffill()
-        run_id = (held.diff().abs() > 1e-9 * held.abs()).cumsum().to_numpy()
+        changed = values.diff().abs() > 1e-9 * values.abs()
+        interrupted = values.isna() | values.shift().isna()
+        run_id = (changed | interrupted).cumsum().to_numpy()
         long_run = values.groupby(run_id).transform('count') >= frozen_samples
         in_service = (values.notna() & (running != 0)).groupby(run_id).transform('any')
         frozen[tag] = values.notna() & long_run & in_service
@@ -799,7 +800,8 @@ def print_cleaning_report(df_raw, df_clean, frozen, tag_map):
           f"unknown {state.isna().sum()} of {len(state)} samples")
 ```
 
-- **Frozen is a suspicion.** Historian compression also repeats a steady value. Compare with a
+- **Frozen is a suspicion.** Historian compression also repeats a steady value. A missing or invalid
+  sample interrupts the run; separated readings are not evidence of a continuous freeze. Compare with a
   second instrument before removing it with `df_clean.mask(frozen)`. Mark the tag as
   unqualified if you cannot decide.
 - **Unknown state:** the indicators disagree, or none has a reading. Do not count it as stopped.
@@ -1004,7 +1006,7 @@ folder and anyone can reproduce the analysis.
 | Cold temperatures or stops missing after cleaning | A `<= 0` filter was used on every tag. Use `clean_plant_data` with limits per tag and compare the number of readings before and after |
 | Model diverges with noisy plant data | Filter outliers and validate inputs before each `process.run()` |
 | Long read (hundreds of days of hourly data, several tags) returns an empty frame or `n=0` for some tags | The request timed out silently. Read in 60-90 day chunks per tag group, concat, and assert per-tag `n > 0` before using the column; do not treat `n=0` as "no data" |
-| A tag looks valid but never moves (`series.nunique() == 1`, e.g. a pressure stuck at one value) | Exclude constant tags from the basis and say so in the assumptions; a frozen instrument gives a false process "constant" |
+| A tag looks valid but never moves (`series.nunique() == 1`, e.g. a pressure stuck at one value) | Flag as suspect; corroborate with independent instrumentation or historian status before exclusion. If unresolved, mark the tag unqualified and record the data gap. |
 | Historian flow tag disagrees with the allocated/fiscal rate by a constant factor (e.g. 1/3.6) | Unit/basis difference (Sm3/h vs m3/h, per-train, uncorrected). Use the tag only for shares/ratios and take absolute rates from allocation (PDM); record the factor as a data gap |
 | A tag number looks like a process temperature but the value does not match the process (e.g. TT-592A/B/C read as heating-medium supply, actually motor winding temperature) | Read what the tag measures from the instrument documents first (SAS signal list or instrument index, package P&ID); never infer meaning from a value range or a tag-number pattern. Check any old P&ID design table against the current datasheet and the historian (a 60/70 C hot-side table was from the replaced R22 plant; the loop is at 30-40 C) and close a model-vs-plant comparison on at least two independent sides before calling the mapping verified |
 

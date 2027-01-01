@@ -111,6 +111,20 @@ def test_gaps_do_not_count_as_frozen_samples(clean):
     assert not frozen["P"].any()
 
 
+@pytest.mark.parametrize("second_run, flagged", [(6, 0), (12, 12)])
+def test_a_gap_breaks_a_run_of_equal_readings(clean, second_run, flagged):
+    raw = winter_day(stopped=0)
+    column = raw.columns.get_loc("P")
+    raw.iloc[:6, column] = 35.0
+    raw.iloc[6:16, column] = np.nan
+    raw.iloc[16 : 16 + second_run, column] = 35.0
+    data, frozen = clean(raw)
+    assert data["P"].isna().sum() == 10
+    assert frozen["P"].sum() == flagged
+    assert not frozen["P"].iloc[:16].any()
+    assert frozen["P"].iloc[16 : 16 + second_run].all() == bool(flagged)
+
+
 def test_state_is_unknown_when_indicators_disagree_or_are_missing(clean):
     raw = winter_day(stopped=0)
     raw.iloc[10:40, raw.columns.get_loc("W")] = 0.0
