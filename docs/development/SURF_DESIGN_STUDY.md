@@ -115,7 +115,7 @@ bases at one position on the plan, a crowded column of wells on the schematics) 
 symbol, and a KP tick without a clear position has no label. The node table on DWG-03 and DWG-04 lists up to 21
 nodes and states how many are left out. Checked on a synthetic field with four templates, eight producers, four
 injectors and three risers (23 lines): nine sheets failed the layout check before and none after; the
-four-well example is unchanged. Long document titles can still overrun the title block: keep the title short.
+four-well example is unchanged. Long titles are fitted in the title-block cell at no less than 2.2 mm; overflow is indicated by an ellipsis. The full document and sheet titles are retained in the layout specification. The separate flow-diagram structure gate still requires qualification.
 
 Route profiles follow the longest directed path without repeating a node. Parallel lines remain distinct.
 When the specified edge directions prevent an end-to-end profile, the drawing and report identify the longest

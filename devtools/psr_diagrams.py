@@ -2905,14 +2905,23 @@ def _frame_els():
     ]
 
 
-def _fit_text(s, max_w, size, bold=False, min_size=1.8):
+def _fit_text(s, max_w, size, bold=False, min_size=1.8, conservative=False):
     s = _ascii(s)
-    while size > min_size and text_w(s, size, bold) > max_w:
-        size -= 0.1
-    if text_w(s, size, bold) > max_w:
-        while len(s) > 4 and text_w(s + "...", size, bold) > max_w:
+
+    def width(value, font_size):
+        measured = text_w(value, font_size, bold)
+        # The SVG layout checker estimates widths from character count. For the
+        # long title row, bound both its estimate and our glyph-width estimate.
+        if conservative:
+            return max(measured, len(value) * font_size * (0.55 if bold else 0.50))
+        return measured
+
+    while size > min_size and width(s, size) > max_w:
+        size = max(min_size, round(size - 0.1, 2))
+    if width(s, size) > max_w:
+        while len(s) > 4 and width(s + "...", size) > max_w:
             s = s[:-1]
-        s += "..."
+        s = s.rstrip() + "..."
     return s, size
 
 
@@ -2923,10 +2932,17 @@ def _title_block_els(tb, drawing_number, sheet_i, sheet_n, title):
     els = []
     rh = 7.0
 
-    def cell(x, y, cw, label, value, size=2.8, bold=False):
+    def cell(x, y, cw, label, value, size=2.8, bold=False, is_title=False):
         els.append(_rect(x, y, cw, rh, fill="#fff"))
         els.append(_text(x + 1.0, y + 2.5, label, 1.8, fill=GREY))
-        v, sz = _fit_text(value, cw - 2.0, size, bold)
+        v, sz = _fit_text(
+            value,
+            cw - 2.0,
+            size,
+            bold,
+            min_size=2.2 if is_title else 1.8,
+            conservative=is_title,
+        )
         els.append(_text(x + 1.0, y + 5.9, v, sz, bold=bold))
 
     x0, y0 = TB_X, TB_Y
@@ -2940,6 +2956,7 @@ def _title_block_els(tb, drawing_number, sheet_i, sheet_n, title):
         "%s - %s" % (tb["title"], title) if title else tb["title"],
         3.4,
         True,
+        is_title=True,
     )
     cell(x0, y0 + 2 * rh, 74, "Drawing number", drawing_number, 3.0, True)
     cell(x0 + 74, y0 + 2 * rh, 24, "Revision", tb["revision"])
