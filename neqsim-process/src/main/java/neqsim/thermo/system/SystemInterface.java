@@ -2314,6 +2314,17 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
   public void init(int initType);
 
   /**
+   * Initializes the fluid to the requested thermodynamic level using the model's existing initialization behavior. This
+   * does not initialize physical-property models.
+   *
+   * @param level thermodynamic level or legacy whole-fluid numerical derivative mode
+   * @throws NullPointerException if the level is null
+   */
+  public default void init(ThermodynamicInitLevel level) {
+    init(level.legacyCode());
+  }
+
+  /**
    * method to calculate thermodynamic properties of the selected phase. The temperature, pressure, number of phases and
    * composition of the phase will be used as basis for calculation.
    *
@@ -2323,6 +2334,21 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
    * @param phaseNum a int
    */
   public void init(int initType, int phaseNum);
+
+  /**
+   * Initializes the selected phase using the model's existing phase-specific initialization behavior.
+   *
+   * @param level thermodynamic level, excluding the whole-fluid numerical derivative mode
+   * @param phaseNum phase index as used by {@link #init(int, int)}
+   * @throws IllegalArgumentException if the whole-fluid numerical derivative mode is requested
+   * @throws NullPointerException if the level is null
+   */
+  public default void init(ThermodynamicInitLevel level, int phaseNum) {
+    if (level == ThermodynamicInitLevel.NUMERICAL_TP_DERIVATIVES) {
+      throw new IllegalArgumentException("NUMERICAL_TP_DERIVATIVES requires whole-fluid initialization");
+    }
+    init(level.legacyCode(), phaseNum);
+  }
 
   /**
    * init_x_y.

@@ -126,7 +126,23 @@ for flowsheet override and reset behavior.
 
 ## Property Initialization Levels
 
-NeqSim uses the `init(int type)` method to calculate properties at different levels of detail. **This tiered approach is designed to optimize computational speed** - calculating all possible properties for every flash would be wasteful when you only need basic results.
+Use `ThermodynamicInitLevel` from `neqsim.thermo.system` with `SystemInterface.init` to name the
+thermodynamic work you need. The integer overloads remain supported and unchanged.
+
+| Named level | Legacy code | Use |
+| --- | ---: | --- |
+| `COMPOSITION` | 0 | Feed composition and phase bookkeeping; whole-fluid initialization can reset the phase map. |
+| `EOS` | 1 | Molar volume, compressibility and fugacity coefficients. |
+| `CALORIC` | 2 | EOS state plus caloric properties and temperature and pressure derivatives. |
+| `COMPOSITION_DERIVATIVES` | 3 | Also include composition derivatives of fugacity coefficients. |
+| `NUMERICAL_TP_DERIVATIVES` | 4 | Legacy whole-fluid mode for numerical temperature and pressure derivatives of log fugacity coefficients; not an additional derivative tier. |
+
+For example, `fluid.init(ThermodynamicInitLevel.CALORIC)` replaces `fluid.init(2)`.
+The first four named levels also work with the selected-phase overload. The named numerical mode
+is whole-fluid only: the legacy selected-phase overload does not define the same numerical behavior
+across model configurations.
+Named levels do not change EOS or derivative settings and do not replace `initProperties()`
+or `initPhysicalProperties()` when physical properties are needed.
 
 ### Key Principles
 

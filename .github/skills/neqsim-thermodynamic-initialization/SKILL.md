@@ -1,7 +1,7 @@
 ---
 name: neqsim-thermodynamic-initialization
 description: "Select and audit NeqSim thermodynamic initialization levels for correctness and performance. USE WHEN: implementing or reviewing flashes, phase stability, EOS root selection, process-equipment thermodynamics, property access, or performance changes involving init(...) or initProperties()."
-last_verified: "2026-12-16"
+last_verified: "2027-01-01"
 ---
 
 # NeqSim thermodynamic initialization
@@ -17,12 +17,16 @@ Relabeling a vapor-like root as aqueous leaves its properties unchanged.
 
 Always use the lowest initialization level required by the quantities actually consumed:
 
-| Level | Use for |
+Prefer `ThermodynamicInitLevel` on `SystemInterface`. The integer forms remain supported;
+phase and component internals still use integers.
+
+| Named level (legacy code) | Use for |
 |---|---|
-| `init(0)` | Composition, phase amounts, and basic bookkeeping without EOS properties |
-| `init(1)` | Fixed-T/P EOS state, cubic roots, molar volume, Z, fugacity coefficients, chemical potentials, phase-equilibrium Gibbs comparisons, TPD/stability calculations, and TP-flash iterations |
-| `init(2)` | Caloric properties and first temperature derivatives: enthalpy, entropy, Cp/Cv, Joule-Thomson coefficient, and related temperature derivatives |
-| `init(3)` | Second composition derivatives, derivative matrices, and other explicitly verified level-3 quantities |
+| `COMPOSITION` (0) | Composition, phase amounts, and basic bookkeeping without EOS properties |
+| `EOS` (1) | Fixed-T/P EOS state, cubic roots, molar volume, Z, fugacity coefficients, chemical potentials, phase-equilibrium Gibbs comparisons, TPD/stability calculations, and TP-flash iterations |
+| `CALORIC` (2) | Caloric properties and first temperature derivatives: enthalpy, entropy, Cp/Cv, Joule-Thomson coefficient, and related temperature derivatives |
+| `COMPOSITION_DERIVATIVES` (3) | Second composition derivatives, derivative matrices, and other explicitly verified level-3 quantities |
+| `NUMERICAL_TP_DERIVATIVES` (4) | Legacy numerical T/P fugacity-derivative mode for whole-fluid `init` only, not a higher general-purpose level |
 | `initProperties()` | Density models and transport/interfacial properties when those properties are requested |
 
 Do not call `init(2)` or `init(3)` merely to be safe. Before increasing a level, trace the exact downstream getter and confirm its dependency in `Phase`, `PhaseEos`, the component implementation, or the relevant property model.
