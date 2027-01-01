@@ -478,8 +478,10 @@ fraction in either phase is at least 0.001. Set a value with `setParachorParamet
 The parachor is only as good as the density. SRK gives too high surface tension for the normal alkanes from nC25 to
 nC39 as pure liquids at 25 °C (44 to 122 mN/m, where about 28 is right), because the acentric factor makes
 their volume shift too large. SRK is 47 to 73 % high for ethanol and the propanols; SRK-CPA is within 4 % for these three.
-Ions still hold placeholders in both columns, so do not use the calculated surface tension of brines or loaded amines
-without a check.
+
+**Ions have no parachor.** Their rows hold placeholders in both columns, and the gas-liquid surface tension does not read
+them. It is calculated for the liquid without its ions, and the measured increase per mol/kg of each ion is added. See
+[interfacial properties](../physical_properties/interfacial_properties.md#brines).
 
 **Branched, cyclic and unsaturated hydrocarbons.** Up to 3.32.0, 130 of them, from
 1-pentene to biphenyl, had the parachor of water (52.9), and their surface tension was 80 to
