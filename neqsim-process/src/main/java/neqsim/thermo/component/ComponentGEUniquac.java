@@ -19,7 +19,9 @@ import neqsim.thermo.phase.PhaseType;
 public class ComponentGEUniquac extends ComponentGE {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
+  /** UNIQUAC relative molecular volume parameter. */
   double r = 0;
+  /** UNIQUAC relative molecular surface-area parameter. */
   double q = 0;
 
   /**

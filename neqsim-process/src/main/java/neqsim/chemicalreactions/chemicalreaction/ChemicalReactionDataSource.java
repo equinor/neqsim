@@ -34,8 +34,11 @@ public enum ChemicalReactionDataSource {
   /** Apparent-equilibrium-constant data used by the Kent-Eisenberg model. */
   KENT_EISENBERG("kent-eisenberg", "reactiondatakenteisenberg", false);
 
+  /** Stable identifier used in diagnostics and serialized output. */
   private final String identifier;
+  /** Database table containing the reaction set. */
   private final String databaseTableName;
+  /** Whether initialization rejects relevant unvalidated reaction rows. */
   private final boolean requireValidatedActiveReactions;
 
   /**

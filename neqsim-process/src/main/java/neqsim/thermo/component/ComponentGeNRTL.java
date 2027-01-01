@@ -17,8 +17,10 @@ public class ComponentGeNRTL extends ComponentGE {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Component volume parameter used by the NRTL activity model. */
   double r = 0;
 
+  /** Component surface-area parameter used by the NRTL activity model. */
   double q = 0;
 
   /**

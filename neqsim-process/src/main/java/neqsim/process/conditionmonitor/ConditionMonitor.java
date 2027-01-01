@@ -12,8 +12,11 @@ import neqsim.process.processmodel.ProcessSystem;
 public class ConditionMonitor implements java.io.Serializable, Runnable {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
+  /** Reference process used as the condition-analysis baseline. */
   ProcessSystem refprocess = null;
+  /** Process copy whose equipment condition is analyzed. */
   ProcessSystem process = null;
+  /** Latest condition-analysis report. */
   String report;
 
   /**

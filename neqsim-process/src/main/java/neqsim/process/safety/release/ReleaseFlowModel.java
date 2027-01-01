@@ -7,10 +7,18 @@ import java.io.Serializable;
  * failures instead of substituted properties, and declare their assumptions.
  */
 public interface ReleaseFlowModel extends Serializable {
-  /** @return stable model identifier */
+  /**
+   * Returns the stable identifier for this release-flow model.
+   *
+   * @return model identifier
+   */
   String getModelId();
 
-  /** @return semantic version of the equations and numerical algorithm */
+  /**
+   * Returns the semantic version of the equations and numerical algorithm.
+   *
+   * @return model version
+   */
   default String getModelVersion() {
     return "1.0.0";
   }

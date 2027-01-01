@@ -23,7 +23,14 @@ import com.google.gson.GsonBuilder;
  * @version 1.0
  */
 public class CfdSourceTermExporter implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+
+  /**
+   * Creates a CFD source-term exporter.
+   */
+  public CfdSourceTermExporter() {
+  }
 
   /**
    * Serializes a case to neutral JSON.

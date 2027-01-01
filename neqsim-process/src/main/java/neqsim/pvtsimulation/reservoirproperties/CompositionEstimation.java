@@ -7,7 +7,9 @@ package neqsim.pvtsimulation.reservoirproperties;
  * @version $Id: $Id
  */
 public class CompositionEstimation {
+  /** Reservoir temperature used by the concentration correlations, in K. */
   double reservoirTemperature;
+  /** Reservoir pressure supplied with the estimate inputs, in bara. */
   double reservoirPressure;
 
   /**

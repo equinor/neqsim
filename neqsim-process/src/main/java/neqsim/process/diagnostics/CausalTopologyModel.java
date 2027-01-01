@@ -44,7 +44,9 @@ import neqsim.process.processmodel.ProcessSystem;
  */
 public class CausalTopologyModel implements Serializable {
 
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+  /** Logger for topology classification diagnostics. */
   private static final Logger logger = LogManager.getLogger(CausalTopologyModel.class);
 
   /** Directed adjacency: equipment name to the set of directly downstream equipment names. */
@@ -246,6 +248,7 @@ public class CausalTopologyModel implements Serializable {
    */
   public static final class CausalEdge implements Serializable {
 
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
 
     /** Underlying statistical relationship. */
