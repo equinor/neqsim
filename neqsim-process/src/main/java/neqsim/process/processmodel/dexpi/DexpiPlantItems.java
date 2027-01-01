@@ -43,6 +43,7 @@ public final class DexpiPlantItems {
           "Position", "Extent", "Presentation", "PersistentID", "Text", "Association", "ConnectionPoints", "Node",
           "Shape", "Line", "PolyLine", "Circle", "Ellipse", "CenterLine", "Description", "History")));
 
+  /** Prevents instantiation of this utility class. */
   private DexpiPlantItems() {
   }
 
@@ -110,11 +111,24 @@ public final class DexpiPlantItems {
     return NON_ITEM_CHILD_TAGS.contains(localName(element));
   }
 
+  /**
+   * Checks whether an element declares a component class.
+   *
+   * @param element plant-item element to inspect
+   * @return true if the element has a nonblank {@code ComponentClass} attribute
+   */
   private static boolean hasComponentClass(Element element) {
     String componentClass = element.getAttribute("ComponentClass");
     return componentClass != null && !componentClass.trim().isEmpty();
   }
 
+  /**
+   * Checks whether an element is nested beneath a plant item of the requested tag.
+   *
+   * @param element element whose ancestors are inspected
+   * @param tagName plant-item tag to find
+   * @return true if a matching plant-item ancestor exists
+   */
   private static boolean hasPlantItemAncestor(Element element, String tagName) {
     Node parent = element.getParentNode();
     while (parent != null && parent.getNodeType() == Node.ELEMENT_NODE) {
@@ -127,6 +141,12 @@ public final class DexpiPlantItems {
     return false;
   }
 
+  /**
+   * Checks whether an element is nested inside a shape catalogue.
+   *
+   * @param element element whose ancestors are inspected
+   * @return true if a shape-catalogue ancestor exists
+   */
   private static boolean isInShapeCatalogue(Element element) {
     Node parent = element.getParentNode();
     while (parent != null && parent.getNodeType() == Node.ELEMENT_NODE) {
@@ -138,6 +158,12 @@ public final class DexpiPlantItems {
     return false;
   }
 
+  /**
+   * Returns an element's local name, removing a namespace prefix when needed.
+   *
+   * @param element element whose name is read
+   * @return local element name
+   */
   private static String localName(Element element) {
     String name = element.getLocalName();
     if (name == null) {

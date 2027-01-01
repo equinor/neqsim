@@ -27,11 +27,19 @@ import java.io.Serializable;
  * @version 1.0
  */
 public class BLEVECalculator implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1L;
 
+  /** Vaporizing fuel mass in kilograms. */
   private final double fuelMassKg;
+
+  /** Fuel lower heating value in joules per kilogram. */
   private final double heatOfCombustionJPerKg;
+
+  /** Fraction of combustion energy radiated by the fireball. */
   private final double radiativeFraction;
+
+  /** Ambient relative humidity as a fraction. */
   private double humidityRH = 0.5;
 
   /**

@@ -311,22 +311,47 @@ public class AsphalteneMethodComparison {
 
   // Getters
 
+  /**
+   * Returns the fluid bubble-point pressure used in the comparison.
+   *
+   * @return bubble-point pressure
+   */
   public double getBubblePointPressure() {
     return bubblePointPressure;
   }
 
+  /**
+   * Returns the in-situ fluid density used in the comparison.
+   *
+   * @return in-situ density
+   */
   public double getInSituDensity() {
     return inSituDensity;
   }
 
+  /**
+   * Returns the CPA asphaltene-onset pressure.
+   *
+   * @return CPA onset pressure
+   */
   public double getCpaOnsetPressure() {
     return cpaOnsetPressure;
   }
 
+  /**
+   * Returns the De Boer screening result.
+   *
+   * @return De Boer screening result
+   */
   public DeBoerAsphalteneScreening getDeBoerScreening() {
     return deBoerScreening;
   }
 
+  /**
+   * Returns the CPA asphaltene stability analyzer.
+   *
+   * @return CPA analyzer
+   */
   public AsphalteneStabilityAnalyzer getCpaAnalyzer() {
     return cpaAnalyzer;
   }

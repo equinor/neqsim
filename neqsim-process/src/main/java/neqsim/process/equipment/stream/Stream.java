@@ -392,7 +392,12 @@ public class Stream extends ProcessEquipmentBaseClass
     cachedRvpReferenceTemperatureUnit = null;
   }
 
-  /** Immutable serializable checkpoint for a concrete local stream. */
+  /**
+   * Immutable serializable checkpoint for a concrete local stream.
+   *
+   * @author NeqSim
+   * @version 1.0
+   */
   public static final class TransientState implements Serializable {
     private static final long serialVersionUID = 1000L;
     private final String stateIdentity;
@@ -1411,6 +1416,12 @@ public class Stream extends ProcessEquipmentBaseClass
   /**
    * ISO 6976 returns kJ per selected basis. Keep the historical basis names in joules and apply an explicit energy
    * conversion only after the standard has calculated the requested basis.
+   *
+   * @param property ISO 6976 property key to calculate
+   * @param unit requested energy basis
+   * @param refTVolume reference temperature for volume properties
+   * @param refTCombustion reference temperature for combustion properties
+   * @return property value in joules on the selected basis
    */
   private double iso6976Energy(String property, String unit, double refTVolume, double refTCombustion) {
     String requested = unit == null ? "" : unit.trim().replace('³', '3');

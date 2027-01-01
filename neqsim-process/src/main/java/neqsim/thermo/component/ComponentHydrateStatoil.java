@@ -16,9 +16,16 @@ public class ComponentHydrateStatoil extends ComponentHydrate {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(ComponentHydrateStatoil.class);
 
+  /** Coordination numbers for hydrate cage types in each structure. */
   double[][] coordNumb = new double[2][2];
+
+  /** Hydrate cage radii in angstroms, indexed by structure and cage type. */
   double[][] cavRadius = new double[2][2];
+
+  /** Number of hydrate cages per unit cell, indexed by structure and cage type. */
   double[][] cavNumb = new double[2][2];
+
+  /** Water fractions associated with hydrate cage types in each structure. */
   double[][] cavprwat = new double[2][2];
 
   /**

@@ -19,13 +19,22 @@ import neqsim.process.equipment.splitter.Splitter;
 public class Calculator extends ProcessEquipmentBaseClass {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
-  /** Logger object for class. */
+  /** Logger for calculator diagnostics. */
   static Logger logger = LogManager.getLogger(Calculator.class);
 
+  /** Equipment supplied to the calculation method. */
   ArrayList<ProcessEquipmentInterface> inputVariable = new ArrayList<ProcessEquipmentInterface>();
+
+  /** Equipment that receives the calculation result. */
   private ProcessEquipmentInterface outputVariable;
+
+  /** Callback that performs the configured calculation. */
   private transient BiConsumer<ArrayList<ProcessEquipmentInterface>, ProcessEquipmentInterface> calculationMethod;
+
+  /** Optional no-argument calculation callback. */
   private Runnable simpleCalculationMethod;
+
+  /** Identifier describing the calculator's configured operation. */
   String type = "sumTEG";
 
   /** Anti-surge: emit a warning if compressor stays below this fraction of surge after update. */

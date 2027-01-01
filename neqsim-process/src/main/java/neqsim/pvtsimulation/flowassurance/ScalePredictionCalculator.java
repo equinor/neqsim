@@ -971,17 +971,29 @@ public class ScalePredictionCalculator implements Serializable {
     return temperatureC + 273.15;
   }
 
-  /** @return absolute brine pressure in bar */
+  /**
+   * Returns the absolute brine pressure.
+   *
+   * @return pressure in bar absolute
+   */
   public double getPressureBara() {
     return pressureBara;
   }
 
-  /** @return analytical calcium in mol/L before ion pairing */
+  /**
+   * Returns total analytical calcium before ion pairing.
+   *
+   * @return calcium concentration in moles per liter
+   */
   public double getTotalCalciumMolPerL() {
     return calciumMgL / 40078.0;
   }
 
-  /** @return analytical magnesium in mol per litre of brine, before speciation */
+  /**
+   * Returns total analytical magnesium before speciation.
+   *
+   * @return magnesium concentration in moles per liter
+   */
   public double getTotalMagnesiumMolPerL() {
     return magnesiumMgL / 24305.0;
   }
@@ -999,12 +1011,20 @@ public class ScalePredictionCalculator implements Serializable {
     return pH;
   }
 
-  /** @return analytical sulfate in mol/L before ion pairing */
+  /**
+   * Returns total analytical sulfate before ion pairing.
+   *
+   * @return sulfate concentration in moles per liter
+   */
   public double getTotalSulphateMolPerL() {
     return sulphateMgL / 96060.0;
   }
 
-  /** @return whether the analytical brine contains species outside the chloride-sulfate screen */
+  /**
+   * Checks whether the analytical brine contains species outside the chloride-sulfate screen.
+   *
+   * @return true if the brine contains magnesium, iron, bicarbonate, or dissolved carbon dioxide
+   */
   boolean hasNonSulfateBrineSolutes() {
     return magnesiumMgL != 0.0 || ironMgL != 0.0 || bicarbonateMgL != 0.0 || co2PartialPressure != 0.0;
   }

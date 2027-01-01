@@ -12,10 +12,20 @@ import java.util.Objects;
 public class CompressorCurve implements java.io.Serializable {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
+
+  /** Flow coordinates for the compressor curve. */
   public double[] flow;
+
+  /** Flow coordinates for the polytropic-efficiency curve. */
   public double[] flowPolytropicEfficiency;
+
+  /** Head coordinates for the compressor curve. */
   public double[] head;
+
+  /** Polytropic-efficiency values corresponding to the curve coordinates. */
   public double[] polytropicEfficiency;
+
+  /** Compressor speed associated with the curve. */
   public double speed = 1000.0;
 
   /**

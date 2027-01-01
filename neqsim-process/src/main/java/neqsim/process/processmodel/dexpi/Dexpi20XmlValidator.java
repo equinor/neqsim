@@ -11,10 +11,17 @@ import javax.xml.validation.SchemaFactory;
 import javax.xml.validation.Validator;
 import org.xml.sax.SAXException;
 
-/** Validates native DEXPI XML documents against the published DEXPI XML schema. */
+/**
+ * Validates native DEXPI XML documents against the published DEXPI XML schema.
+ *
+ * @author NeqSim
+ * @version 1.0
+ */
 public final class Dexpi20XmlValidator {
+  /** Classpath location of the default DEXPI 2.0 schema resource. */
   private static final String SCHEMA_RESOURCE = "/dexpi/2.0/DEXPI_XML_Schema.xsd";
 
+  /** Prevents instantiation of this utility class. */
   private Dexpi20XmlValidator() {
   }
 
@@ -62,7 +69,13 @@ public final class Dexpi20XmlValidator {
     }
   }
 
-  /** Returns whether a document is schema-valid without hiding I/O failures. */
+  /**
+   * Returns whether a document is schema-valid without hiding I/O failures.
+   *
+   * @param file document to validate
+   * @return true if the document is schema-valid, false if it fails schema validation
+   * @throws IOException if the document or bundled schema cannot be read
+   */
   public static boolean isValid(File file) throws IOException {
     if (file == null) {
       throw new IllegalArgumentException("file must not be null");

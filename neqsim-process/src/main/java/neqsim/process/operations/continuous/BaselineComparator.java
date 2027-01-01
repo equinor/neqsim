@@ -19,11 +19,19 @@ import com.google.gson.JsonObject;
  * @version 1.0
  */
 public class BaselineComparator implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1L;
 
+  /** Promoted KPI values used as the comparison baseline. */
   private final Map<String, Double> baseline = new LinkedHashMap<String, Double>();
+
+  /** Absolute change thresholds for KPI step triggers. */
   private final Map<String, Double> stepThresholds = new LinkedHashMap<String, Double>();
+
+  /** Criterion expressions configured for KPI triggers. */
   private final Map<String, String> criteria = new LinkedHashMap<String, String>();
+
+  /** KPI values from the preceding comparison cycle. */
   private Map<String, Double> previous = new LinkedHashMap<String, Double>();
 
   /**
