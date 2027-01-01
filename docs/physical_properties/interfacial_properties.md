@@ -187,8 +187,42 @@ electrolyte CPA subclasses, read the `PARACHOR_CPA` database column; other
 components read `PARACHOR`. A parachor of zero means that the value is not known. Omitting a signed
 contribution can make the result too high or too low. NeqSim writes a warning once per component
 name when its mole fraction in either phase is at least 0.001.
-Ions still hold placeholder values. See the
-[component database guide](../thermo/component_database_guide.md) for the sources of the values.
+See the [component database guide](../thermo/component_database_guide.md) for the sources of the values.
+
+#### Brines
+
+Ions have no parachor, so `ParachorSurfaceTension` treats them separately:
+
+1. It copies the liquid, removes the ions, and calculates the density and the parachor sum of this salt-free liquid.
+2. For an interface with gas, it adds molality (mol ion per kg solvent) times an increment for each ion.
+
+Density errors of the brine therefore do not enter the result with their fourth power. The increments, in mN/m per mol/kg, are:
+
+| Ion | Increment | Ion | Increment |
+|---|---:|---|---:|
+| Na+ | 0.92 | Cl- | 0.81 |
+| K+ | 0.85 | Br- | 0.55 |
+| Li+ | 0.76 | I- | 0.18 |
+| H+, H3O+ | -1.08 | NO3- | 0.32 |
+| Ca++ | 1.28 | OH- | 0.95 |
+| Mg++, Sr++, Ba++ (estimate: value of Ca++) | 1.28 | SO4-- | 0.92 |
+
+They are a least-squares fit to the slopes of 19 salts in Table 1 of
+[Pegram and Record (2006)](https://pmc.ncbi.nlm.nih.gov/articles/PMC1599954/), and for Ca++ to the CaCl2 solutions of
+[Sadeghi et al. (2010)](https://trc.nist.gov/ThermoML/10.1007/s10765-010-0725-9.html). Only the sum for a neutral salt is
+physical; the split uses the convention that Na+ and SO4-- have the same value.
+
+Against measured NaCl (up to 5.7 mol/kg) and NaI from
+[Chen et al. (2017)](https://trc.nist.gov/ThermoML/10.1021/acs.jced.7b00503.html), and CaCl2 and Na2SO4 from Sadeghi et al.,
+at 25 to 30 °C, both electrolyte CPA models and Pitzer are within 3 %.
+
+- Other ions, for example HCO3-, CO3-- and the ions of loaded amines, have no increment. NeqSim logs a warning once per
+  ion when its mole fraction is at least 0.001, and leaves its effect out.
+- The increments are measured in water. With MEG or methanol in the brine they are an approximation.
+- A value set with `setParachorParameter` on an ion is not used by this model.
+- The Firozabadi-Ramley model for oil and brine, and the gradient-theory models, do not have this treatment of ions.
+- The salt-free density is that of the selected model. `SystemFurstElectrolyteEos` with mixing rule 4 gives a density of
+  about 1,160 kg/m3 for water with a trace of Ca++ or Mg++, and then the surface tension is about twice too high.
 
 ### Gradient-theory models
 

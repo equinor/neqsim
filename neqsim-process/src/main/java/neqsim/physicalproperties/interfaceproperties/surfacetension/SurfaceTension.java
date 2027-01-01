@@ -70,7 +70,18 @@ public class SurfaceTension extends InterfaceProperties implements SurfaceTensio
    * @throws IllegalStateException if the density model returns a non-finite or nonpositive value
    */
   protected double physicalDensity(int index) {
-    PhaseInterface phase = system.getPhase(index);
+    return physicalDensity(system.getPhase(index), index);
+  }
+
+  /**
+   * Calculates the physical mass density of a phase object, which can be a changed copy of an active phase.
+   *
+   * @param phase phase to calculate
+   * @param index active phase index, for the error message
+   * @return finite positive density in kg/m3 from the configured physical-property model
+   * @throws IllegalStateException if the density model returns a non-finite or nonpositive value
+   */
+  protected static double physicalDensity(PhaseInterface phase, int index) {
     phase.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
     double density = phase.getPhysicalProperties().getDensity();
     if (!Double.isFinite(density) || density <= 0.0) {
