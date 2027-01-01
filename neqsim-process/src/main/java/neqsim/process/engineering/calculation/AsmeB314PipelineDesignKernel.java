@@ -9,6 +9,7 @@ import neqsim.process.mechanicaldesign.designstandards.StandardType;
  * @version 1.0
  */
 public final class AsmeB314PipelineDesignKernel extends AsmePipelineDesignKernel {
+  /** Serialization version identifier. */
   private static final long serialVersionUID = 1000L;
 
   /** Creates the liquid-pipeline equation adapter. */

@@ -30,6 +30,7 @@ public final class ApacheCommonsMathLinearAlgebra implements LinearAlgebraOperat
   /** Backend name reported by {@link #getName()}. */
   public static final String NAME = "Apache Commons Math";
 
+  /** Machine epsilon used to detect values at floating-point precision limits. */
   private static final double MACHINE_EPSILON = Math.ulp(1.0);
 
   /**

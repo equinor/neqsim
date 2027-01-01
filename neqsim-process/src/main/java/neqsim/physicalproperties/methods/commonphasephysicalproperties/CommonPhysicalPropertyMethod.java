@@ -13,6 +13,7 @@ public abstract class CommonPhysicalPropertyMethod extends PhysicalPropertyMetho
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Physical properties associated with the phase handled by this method. */
   protected PhysicalProperties phase;
 
   /**

@@ -26,6 +26,9 @@ import neqsim.process.equipment.valve.ThrottlingValve;
  */
 public final class DefaultWriteValidators {
 
+  /**
+   * Prevents instantiation of this utility class.
+   */
   private DefaultWriteValidators() {
     // utility container
   }

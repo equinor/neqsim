@@ -1470,6 +1470,12 @@ public class CompressorAntiSurgeApplication implements Serializable {
 
   /** Scan input for all stages. */
   public static class ScanInput implements Serializable {
+    /**
+     * Creates an empty scan input with no stage-specific overrides.
+     */
+    public ScanInput() {
+    }
+
     /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
     /** Stage input map. */

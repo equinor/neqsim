@@ -48,6 +48,7 @@ import java.util.Map;
  */
 public class CompressorDeposit implements Serializable {
 
+  /** Serialization version identifier. */
   private static final long serialVersionUID = 1L;
 
   /** Accumulated deposit mass per mechanism [kg]. */

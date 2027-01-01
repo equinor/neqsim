@@ -374,6 +374,12 @@ final class ColumnMeshResidualEvaluator {
 
   /** Builder for residual vectors and metadata. */
   private static final class ResidualBuilder {
+    /**
+     * Creates an empty residual builder.
+     */
+    private ResidualBuilder() {
+    }
+
     /** Residual values. */
     private final List<Double> values = new ArrayList<>();
     /** Equation types. */

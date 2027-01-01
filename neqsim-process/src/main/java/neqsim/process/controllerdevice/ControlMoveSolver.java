@@ -65,6 +65,12 @@ final class ControlMoveSolver {
     private final List<Double> bounds = new ArrayList<>();
 
     /**
+     * Creates an empty set of linear limits.
+     */
+    private Limits() {
+    }
+
+    /**
      * Add a limit after scaling the coefficients to length one. A limit without coefficients can not be changed by the
      * controls and is left out.
      *

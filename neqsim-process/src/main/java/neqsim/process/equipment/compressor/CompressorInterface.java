@@ -37,6 +37,11 @@ public interface CompressorInterface extends ProcessEquipmentInterface, TwoPortI
    */
   public void setIsentropicEfficiency(double isentropicEfficiency);
 
+  /**
+   * Returns the compressor surge flow corrected to standard conditions.
+   *
+   * @return surge flow rate at standard conditions, in the compressor chart flow units
+   */
   public double getSurgeFlowRateStd();
 
   /**

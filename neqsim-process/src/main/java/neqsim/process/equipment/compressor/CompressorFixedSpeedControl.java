@@ -40,6 +40,7 @@ import neqsim.process.equipment.stream.StreamInterface;
  * @version 1.0
  */
 public final class CompressorFixedSpeedControl {
+  /** Logger for fixed-speed compressor operating-envelope calculations. */
   private static final Logger logger = LogManager.getLogger(CompressorFixedSpeedControl.class);
 
   /** Relative pressure tolerance for "equal" discharge pressures. */
