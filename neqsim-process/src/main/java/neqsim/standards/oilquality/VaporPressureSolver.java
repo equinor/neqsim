@@ -25,6 +25,18 @@ public final class VaporPressureSolver {
   /** Relative width of the pressure interval at the end of the search. */
   private static final double PRESSURE_TOLERANCE = 1.0e-8;
 
+  /**
+   * Relative distance above and below a bubble point pressure where the gas is checked. It limits the error of an
+   * accepted bubble point, and is wide enough for the TP flash to see the gas that forms below it.
+   */
+  private static final double BUBBLE_POINT_CHECK = 1.0e-4;
+
+  /**
+   * Density of a gas divided by the density of the liquid that replaces it, above which the two are the same dense
+   * phase with another name. A real gas is far lighter than the liquid at a bubble point.
+   */
+  private static final double SAME_PHASE_DENSITY_RATIO = 0.95;
+
   /** Smallest gas volume fraction that counts as gas. */
   private static final double FIRST_GAS = 1.0e-9;
 
@@ -62,16 +74,36 @@ public final class VaporPressureSolver {
       return hasWater(fluid) ? bubblePressureBesideWater(fluid, temperature) : Double.NaN;
     }
     // The bubble point flash sees one liquid. Free water must not be counted as dissolved in the oil.
-    if (hasWater(fluid)) {
-      double share = gasVolumeFraction(fluid, temperature, 0.99 * pressure);
-      if (!Double.isFinite(share)) {
-        return Double.NaN;
-      }
-      if (share < FIRST_GAS) {
-        return pressureAtGasVolumeFraction(fluid, temperature, pressure, FIRST_GAS);
-      }
+    if (hasWater(fluid) && !isGasLimit(fluid, temperature, pressure)) {
+      return firstGasPressure(fluid, temperature, pressure);
     }
     return pressure;
+  }
+
+  /**
+   * Checks that a pressure is the highest pressure with gas, when free water is a phase of its own.
+   *
+   * <p>
+   * Water that is counted as dissolved in the oil can move the bubble point both ways. A little water in a live oil
+   * makes it too low: there is gas below it, but also above it. Therefore both sides are flashed. Near the critical
+   * point the single dense phase above the bubble point can be named gas. That is no second phase, and it is accepted
+   * when the fluid splits below.
+   * </p>
+   *
+   * @param fluid fluid with water, which is not changed
+   * @param temperature temperature in Kelvin
+   * @param pressure bubble point pressure with one liquid in bara
+   * @return true if gas forms just below the pressure and no gas is left beside a liquid just above it; false also when
+   * a flash fails
+   */
+  private static boolean isGasLimit(SystemInterface fluid, double temperature, double pressure) {
+    double below = gasVolumeFraction(fluid, temperature, (1.0 - BUBBLE_POINT_CHECK) * pressure);
+    if (!(below >= FIRST_GAS)) {
+      return false;
+    }
+    double above = gasVolumeFraction(fluid, temperature, (1.0 + BUBBLE_POINT_CHECK) * pressure);
+    boolean singleDensePhase = above == 1.0 && below < 1.0;
+    return above < FIRST_GAS || singleDensePhase;
   }
 
   /**
@@ -84,7 +116,114 @@ public final class VaporPressureSolver {
    */
   private static double bubblePressureBesideWater(SystemInterface fluid, double temperature) {
     double dry = bubblePressure(Standard_ASTM_D6377.createWaterFreeFluid(fluid), temperature);
-    return Double.isNaN(dry) ? Double.NaN : pressureAtGasVolumeFraction(fluid, temperature, dry, FIRST_GAS);
+    return Double.isNaN(dry) ? Double.NaN : firstGasPressure(fluid, temperature, dry);
+  }
+
+  /**
+   * Finds the highest pressure with gas of a fluid with free water.
+   *
+   * @param fluid fluid with water, which is not changed
+   * @param temperature temperature in Kelvin
+   * @param estimate pressure in bara where the search starts
+   * @return pressure in bara, NaN when it is not found
+   */
+  private static double firstGasPressure(SystemInterface fluid, double temperature, double estimate) {
+    double pressure = pressureAtGasVolumeFraction(fluid, temperature, estimate, FIRST_GAS);
+    if (Double.isNaN(pressure) || !isOnlyRenamed(fluid, temperature, pressure)) {
+      return pressure;
+    }
+    logger.debug("dense phase changes name from gas to oil at {} bara and {} K", pressure, temperature);
+    return firstGasBesideOil(fluid, temperature);
+  }
+
+  /**
+   * Checks if the gas below a pressure and the oil above it are one dense phase that only changes name.
+   *
+   * <p>
+   * Beside free water a dense phase, such as liquid CO2, can be named gas far above its bubble point. The name then
+   * changes at some higher pressure without a phase change. The density tells the difference: it jumps at a bubble
+   * point and is continuous when only the name changes.
+   * </p>
+   *
+   * @param fluid fluid, which is not changed
+   * @param temperature temperature in Kelvin
+   * @param pressure pressure in bara where the gas ends
+   * @return true if there is no phase change at the pressure
+   */
+  private static boolean isOnlyRenamed(SystemInterface fluid, double temperature, double pressure) {
+    SystemInterface below = flash(fluid, temperature, (1.0 - BUBBLE_POINT_CHECK) * pressure);
+    SystemInterface above = flash(fluid, temperature, (1.0 + BUBBLE_POINT_CHECK) * pressure);
+    if (below == null || above == null || !below.hasPhaseType("gas") || below.hasPhaseType("oil")
+        || !above.hasPhaseType("oil")) {
+      return false;
+    }
+    return density(below, "gas") > SAME_PHASE_DENSITY_RATIO * density(above, "oil");
+  }
+
+  /**
+   * Finds the bubble point as the pressure where gas beside oil disappears. It does not depend on the name of a single
+   * dense phase. The search starts just below the bubble point of the fluid without water, where gas and oil are found
+   * together.
+   *
+   * @param fluid fluid with water, which is not changed
+   * @param temperature temperature in Kelvin
+   * @return pressure in bara, NaN when the fluid has no bubble point
+   */
+  private static double firstGasBesideOil(SystemInterface fluid, double temperature) {
+    double dry = bubblePressure(Standard_ASTM_D6377.createWaterFreeFluid(fluid), temperature);
+    double lower = Double.NaN;
+    for (double part : new double[] {0.99, 0.97, 0.95}) {
+      if (hasGasAndOil(flash(fluid, temperature, part * dry))) {
+        lower = part * dry;
+        break;
+      }
+    }
+    if (Double.isNaN(lower)) {
+      return Double.NaN;
+    }
+    double upper = 1.02 * lower;
+    for (int i = 0; hasGasAndOil(flash(fluid, temperature, upper)); i++) {
+      if (i == 20) {
+        return Double.NaN;
+      }
+      lower = upper;
+      upper *= 1.02;
+    }
+    while (upper - lower > PRESSURE_TOLERANCE * upper) {
+      double middle = 0.5 * (lower + upper);
+      if (hasGasAndOil(flash(fluid, temperature, middle))) {
+        lower = middle;
+      } else {
+        upper = middle;
+      }
+    }
+    // At a dew point it is the oil that disappears. Such a fluid has no bubble point at this temperature.
+    SystemInterface last = flash(fluid, temperature, lower);
+    if (last == null || last.getPhase("gas").getCorrectedVolume() >= last.getPhase("oil").getCorrectedVolume()) {
+      return Double.NaN;
+    }
+    return 0.5 * (lower + upper);
+  }
+
+  /**
+   * Checks for gas and a hydrocarbon or CO2 liquid at the same time.
+   *
+   * @param flashed flashed fluid, or null when the flash failed
+   * @return true if both phases are there
+   */
+  private static boolean hasGasAndOil(SystemInterface flashed) {
+    return flashed != null && flashed.hasPhaseType("gas") && flashed.hasPhaseType("oil");
+  }
+
+  /**
+   * Calculates the density of a phase with the same volume correction as the gas volume fraction.
+   *
+   * @param flashed flashed fluid with corrected volumes
+   * @param phase name of a phase in the fluid
+   * @return mass divided by corrected volume, in a unit that is the same for all phases
+   */
+  private static double density(SystemInterface flashed, String phase) {
+    return flashed.getPhase(phase).getMass() / flashed.getPhase(phase).getCorrectedVolume();
   }
 
   /**
@@ -165,8 +304,31 @@ public final class VaporPressureSolver {
    * @return gas volume divided by total volume, NaN when the flash fails
    */
   public static double gasVolumeFraction(SystemInterface fluid, double temperature, double pressure) {
-    if (!(pressure > 0.0) || !Double.isFinite(pressure) || !(temperature > 0.0) || !Double.isFinite(temperature)) {
+    SystemInterface flashed = flash(fluid, temperature, pressure);
+    if (flashed == null) {
       return Double.NaN;
+    }
+    if (!flashed.hasPhaseType("gas")) {
+      return 0.0;
+    }
+    if (flashed.getNumberOfPhases() == 1) {
+      return 1.0;
+    }
+    double share = flashed.getPhase("gas").getCorrectedVolume() / flashed.getCorrectedVolume();
+    return share >= 0.0 && share <= 1.0 ? share : Double.NaN;
+  }
+
+  /**
+   * Flashes a copy of a fluid. Free water is a phase of its own. The corrected volumes of all phases are ready.
+   *
+   * @param fluid fluid, which is not changed
+   * @param temperature temperature in Kelvin
+   * @param pressure pressure in bara
+   * @return flashed copy, null when the input is not valid or the flash fails
+   */
+  private static SystemInterface flash(SystemInterface fluid, double temperature, double pressure) {
+    if (!(pressure > 0.0) || !Double.isFinite(pressure) || !(temperature > 0.0) || !Double.isFinite(temperature)) {
+      return null;
     }
     try {
       SystemInterface copy = fluid.clone();
@@ -177,18 +339,11 @@ public final class VaporPressureSolver {
       }
       copy.init(0);
       new ThermodynamicOperations(copy).TPflash();
-      if (!copy.hasPhaseType("gas")) {
-        return 0.0;
-      }
-      if (copy.getNumberOfPhases() == 1) {
-        return 1.0;
-      }
       copy.initPhysicalProperties("density");
-      double share = copy.getPhase("gas").getCorrectedVolume() / copy.getCorrectedVolume();
-      return share >= 0.0 && share <= 1.0 ? share : Double.NaN;
+      return copy;
     } catch (Exception ex) {
       logger.debug("flash failed at {} K and {} bara: {}", temperature, pressure, ex.getMessage());
-      return Double.NaN;
+      return null;
     }
   }
 

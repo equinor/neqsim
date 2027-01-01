@@ -61,6 +61,13 @@ the oil, which gives a far too high pressure (6.6 instead of 0.47 bara for a con
 at an impossible pressure, such as 3e12 bara. Pressures above 10000 bara are not used. The search then
 starts from the bubble point of the oil without water.
 
+A bubble point from that flash is used only when TP flashes 0.01 % below and above it show that the gas ends there.
+Otherwise the pressure is found with TP flashes. Without the check above, 0.07 mol water in 0.668 mol of a live oil
+gives 172.29 instead of 177.50 bara at 37.8 °C with CPA. Beside free water, the model can also call a dense liquid
+gas. The change of that name is not a bubble point: the density does not jump there. A gas condensate with free water
+has no bubble point and gives `NaN`. For nearly pure CO2 with free water, the TP flash can miss the last gas up
+to about 2 % below the bubble point, and the result is then that much too low, or `NaN`.
+
 To set the pressure interval yourself, call `calculateFreeWaterTVP(lowerBara, upperBara)` at the selected
 reference temperature. First locate a narrow pressure interval with one gas
 transition. At the lower pressure expect gas, oil and aqueous phases. At the
