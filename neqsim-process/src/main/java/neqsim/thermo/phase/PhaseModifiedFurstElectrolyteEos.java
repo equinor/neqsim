@@ -8,6 +8,7 @@ package neqsim.thermo.phase;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.thermo.mixingrule.EosMixingRuleHandler;
 import neqsim.thermo.component.ComponentModifiedFurstElectrolyteEos;
 import neqsim.thermo.mixingrule.MixingRuleTypeInterface;
 
@@ -128,6 +129,18 @@ public class PhaseModifiedFurstElectrolyteEos extends PhaseSrkEos {
   @Override
   public boolean needsReactiveFlashInitialization() {
     return initializedSpeciesCount != numberOfComponents;
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * The ion mixing rule of this phase is bound to its handler, so the same handler is loaded again.
+   * </p>
+   */
+  @Override
+  EosMixingRuleHandler handlerForNewRule() {
+    return mixSelect;
   }
 
   /** {@inheritDoc} */

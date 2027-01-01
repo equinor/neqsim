@@ -209,6 +209,8 @@ fluid.addComponent("propane", 0.05);
 
 // 3. MANDATORY: set mixing rule — NEVER skip
 fluid.setMixingRule("classic");
+// A component added later: releases up to 3.32.0 need setMixingRule again (this resets fitted kij).
+// Newer source reads only the new pairs at the next flash; electrolyte models still need setMixingRule.
 
 // 4. Optional: multi-phase check for water/heavy systems
 fluid.setMultiPhaseCheck(true);
@@ -1723,11 +1725,11 @@ When writing code examples for documentation (markdown guides, cookbook recipes,
      `characterisePlusFraction()` can SPLIT a plus/TBP fraction into several
      lumped pseudo-components (confirmed: 9 components in, 15 out on a real
      test fluid), and a mixing rule set beforehand leaves the EOS's kij
-     matrix sized for the PRE-split component count. The first flash that
-     actually needs the matrix then throws
-     `ArrayIndexOutOfBoundsException: Index N out of bounds for length N`
-     inside `EosMixingRuleHandler$ClassicSRK.getkij` -- confirmed against a
-     real NeqSim 3.24.0 build (2026-10-12). This reverses the ordering
+     matrix sized for the PRE-split component count. Releases up to 3.32.0
+     then throw `ArrayIndexOutOfBoundsException` inside
+     `EosMixingRuleHandler$ClassicSRK.getkij`. Newer source adds the missing
+     pairs for SRK and PR with `classic` (same result in both orders), but
+     CPA still stops with `IllegalStateException` (tested 2027-01-01). This reverses the ordering
      previously stated here; `neqsim-flow-assurance` and
      `neqsim-wax-calculations` already documented the correct order.
    - `getUnit("name")` not `getUnitOperation("name")`

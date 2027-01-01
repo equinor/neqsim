@@ -89,8 +89,35 @@ fluid.setMixingRule("WS", "NRTL");
 
 ### 2.5 Component changes after configuration
 
-Configure interaction-based mixing rules after the final component set is known.
-In reactive systems, `chemicalReactionInit()` can add species, so call it before
+Configure interaction-based mixing rules after the final component set is known when
+you can. A component can also be added later to a cubic, CPA or PC-SAFT fluid, or to a
+clone of it, without a new call to `setMixingRule(...)`:
+
+```java
+SystemInterface fluid = new SystemSrkEos(298.15, 20.0);
+fluid.addComponent("nitrogen", 0.2);
+fluid.addComponent("methane", 0.8);
+fluid.setMixingRule("classic");
+fluid.setBinaryInteractionParameter("nitrogen", "methane", 0.04);
+new ThermodynamicOperations(fluid).TPflash();
+
+SystemInterface richer = fluid.clone();
+richer.addComponent("ethane", 0.1);
+new ThermodynamicOperations(richer).TPflash();
+richer.initProperties();
+```
+
+- The next flash or `init(1)` reads the parameters of the pairs with the new component
+  from the database. All other pairs keep their values, so the fitted value 0.04 is still
+  in use. The new pairs can be changed after that flash or `init(1)`, not before.
+- Calling `setMixingRule(...)` again also works, but it loads all pairs from the database
+  and replaces fitted values. On a clone it does not change the source fluid.
+- If a component was removed first, a standard SRK or PR fluid with the `CLASSIC` rule
+  keeps its parameters in the right order. Other models then stop with an
+  `IllegalStateException` when their parameter tables are too small, and need
+  `setMixingRule(...)`.
+
+Electrolyte models always need the rule to be set again. In reactive systems, `chemicalReactionInit()` can add species, so call it before
 `createDatabase(true)` and `setMixingRule(...)`. For Fürst/electrolyte-CPA phases,
 adding or removing components after configuration makes the ionic interaction
 matrices stale. Initialization rejects this state with an `IllegalStateException`
@@ -100,11 +127,8 @@ parameters and call `init(0)` before further calculations. Same-count replacemen
 or renaming also require rebuilding, although the count check cannot detect them.
 
 Changing only the amounts of existing components does not require a rebuild.
-This diagnostic is local to the electrolyte phase family and direct ionic
-interaction recalculation. Ordinary cubic-EOS initialization retains its existing
-behavior, including component preparation with `init(0)` before rebuilding the
-rule. The ordinary zero-interaction `NO` rule is also unchanged. These paths do
-not acquire automatic parameter repair or a new general topology guarantee. See the
+For other fluids, `init(0)` only prepares the component data and does not read
+interaction parameters. CPA-MM makes the check at `init(1)`. See the
 [electrolyte CPA initialization guidance](ElectrolyteCPAModel.md#reaction-species-and-mixing-rule-initialization-order)
 for the reaction-specific ordering and regression coverage.
 

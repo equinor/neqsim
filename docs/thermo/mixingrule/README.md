@@ -125,7 +125,9 @@ Use the system-wide setters so the selected pair value is propagated consistentl
 EOS phases:
 
 Use the name overload `fluid.setBinaryInteractionParameter("methane", "CO2", 0.12)` or the equivalent index overload `fluid.setBinaryInteractionParameter(0, 1, 0.12)`. The name and index overloads represent the same operation. Apply them only after components and
-the intended mixing rule are present. Re-selecting a mixing rule reloads its parameter family, so
+the intended mixing rule are present. A component that is added later gets its parameters at the next
+flash, and the other pairs keep theirs ([details](../mixing_rules_guide#25-component-changes-after-configuration)).
+Re-selecting a mixing rule reloads its parameter family, so
 reapply custom values afterward.
 
 ## Related documentation

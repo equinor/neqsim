@@ -134,6 +134,8 @@ public class PhasePCSAFT extends PhaseSrkEos {
   public void init(double totalNumberOfMoles, int numberOfComponents, int initType, PhaseType pt, double beta) {
     if (initType > 0) {
       SaftSegmentParameterCheck.requireParameters(this, numberOfComponents, "PC-SAFT");
+      // The component terms read the binary parameters before the parent class initializes the phase.
+      includeAddedComponents();
       for (int i = 0; i < numberOfComponents; i++) {
         componentArray[i].Finit(this, temperature, pressure, totalNumberOfMoles, beta, numberOfComponents, initType);
       }

@@ -10,6 +10,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.component.ComponentCPAInterface;
 import neqsim.thermo.component.ComponentEosInterface;
+import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.component.ComponentSrkCPA;
 import neqsim.thermo.component.ComponentUMRCPA;
 import neqsim.thermo.phase.PhaseCPAInterface;
@@ -129,6 +130,53 @@ public class CPAMixingRuleHandler extends MixingRuleHandler {
    * @return a {@link neqsim.thermo.mixingrule.CPAMixingRulesInterface} object
    */
   public CPAMixingRulesInterface getMixingRule(int mr, PhaseInterface phase) {
+    loadCrossAssociationParameters(phase, 0, NeqSimDataBase.createTemporaryTables());
+    return getMixingRule(mr);
+  }
+
+  /**
+   * Copy the cross-association data for a phase that has new components at the end of its component list. Only the
+   * pairs with a new component are read from the database. The other pairs keep their values, including values from
+   * {@link #setCrossAssociationParameters(int, int, double, double)}. A separate handler prevents a working clone from
+   * modifying the data of the fluid that it was cloned from.
+   *
+   * @param phase phase with the configured components first, in unchanged order, and the new components after them
+   * @return independent handler for all components of the phase
+   */
+  public CPAMixingRuleHandler withAddedComponents(PhaseInterface phase) {
+    CPAMixingRuleHandler result = new CPAMixingRuleHandler();
+    int configuredCount = assosSchemeType == null ? 0 : assosSchemeType.length;
+    // Temporary tables hold only the components that existed when they were created, so they lack the new pairs.
+    result.loadCrossAssociationParameters(phase, configuredCount, false);
+    int size = phase.getNumberOfComponents();
+    result.assosSchemeType = EosMixingRuleHandler.keepConfiguredPairs(assosSchemeType, result.assosSchemeType, size,
+        int[]::new);
+    result.cpaBetaCross = EosMixingRuleHandler.keepConfiguredPairs(cpaBetaCross, result.cpaBetaCross, size,
+        double[]::new);
+    result.cpaEpsCross = EosMixingRuleHandler.keepConfiguredPairs(cpaEpsCross, result.cpaEpsCross, size, double[]::new);
+    return result;
+  }
+
+  /**
+   * Tells whether a component can associate. An initialized phase sets the number of active sites to zero for a
+   * component with no moles, but its parameters are needed when it gets an amount later.
+   *
+   * @param component component to check
+   * @return true if the component has active sites or sites in its original parameter set
+   */
+  private static boolean canAssociate(ComponentInterface component) {
+    return component.getNumberOfAssociationSites() != 0 || component.getOrginalNumberOfAssociationSites() != 0;
+  }
+
+  /**
+   * Allocates the cross-association matrices for all components of a phase and reads the parameters of the pairs that
+   * are not configured yet.
+   *
+   * @param phase phase with the components
+   * @param configuredCount number of components at the start of the list whose mutual pairs are skipped; 0 reads all
+   * @param useTemporaryTable true to read the temporary interaction table of the fluid, false to read the main table
+   */
+  private void loadCrossAssociationParameters(PhaseInterface phase, int configuredCount, boolean useTemporaryTable) {
     assosSchemeType = new int[phase.getNumberOfComponents()][phase.getNumberOfComponents()];
     cpaBetaCross = new double[phase.getNumberOfComponents()][phase.getNumberOfComponents()];
     cpaEpsCross = new double[phase.getNumberOfComponents()][phase.getNumberOfComponents()];
@@ -137,13 +185,12 @@ public class CPAMixingRuleHandler extends MixingRuleHandler {
       String component_name = phase.getComponent(k).getComponentName();
       java.sql.ResultSet dataSet = null;
 
-      for (int l = k; l < phase.getNumberOfComponents(); l++) {
-        if (k == l || phase.getComponent(l).getNumberOfAssociationSites() == 0
-            || phase.getComponent(k).getNumberOfAssociationSites() == 0) {
+      for (int l = Math.max(k, configuredCount); l < phase.getNumberOfComponents(); l++) {
+        if (k == l || !canAssociate(phase.getComponent(l)) || !canAssociate(phase.getComponent(k))) {
         } else {
           try (neqsim.util.database.NeqSimDataBase database = new neqsim.util.database.NeqSimDataBase()) {
             // database = new util.database.NeqSimDataBase();
-            if (NeqSimDataBase.createTemporaryTables()) {
+            if (useTemporaryTable) {
               dataSet = database.getResultSet("SELECT * FROM intertemp WHERE (comp1='" + component_name
                   + "' AND comp2='" + phase.getComponent(l).getComponentName() + "') OR (comp1='"
                   + phase.getComponent(l).getComponentName() + "' AND comp2='" + component_name + "')");
@@ -170,8 +217,6 @@ public class CPAMixingRuleHandler extends MixingRuleHandler {
         }
       }
     }
-
-    return getMixingRule(mr);
   }
 
   /**

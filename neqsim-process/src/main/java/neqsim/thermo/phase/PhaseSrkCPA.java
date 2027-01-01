@@ -363,6 +363,7 @@ public class PhaseSrkCPA extends PhaseSrkEos implements PhaseCPAInterface {
       cpamix = cpaSelect.getMixingRule(1, this);
     }
     if (initType > 0) {
+      includeAddedComponents();
       calcDelta();
     }
 
@@ -1042,8 +1043,18 @@ public class PhaseSrkCPA extends PhaseSrkEos implements PhaseCPAInterface {
   public void setMixingRule(MixingRuleTypeInterface mr) {
     // NB! Sets EOS mixing rule in parent class
     super.setMixingRule(mr);
+    // Clones share the handler, so a clone must not load its parameters into the handler of its source.
+    cpaSelect = new CPAMixingRuleHandler();
     // NB! Ignores input mr, uses CPA
     cpamix = cpaSelect.getMixingRule(1, this);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  void extendMixingRule() {
+    super.extendMixingRule();
+    cpaSelect = cpaSelect.withAddedComponents(this);
+    cpamix = cpaSelect.getMixingRule(1);
   }
 
   /**
