@@ -50,6 +50,7 @@ import neqsim.process.controllerdevice.structure.ControlStructureInterface;
 import neqsim.process.dynamics.EventScheduler;
 import neqsim.process.dynamics.ExplicitEulerIntegrator;
 import neqsim.process.dynamics.IntegratorStrategy;
+import neqsim.process.dynamics.ProcessStepListener;
 import neqsim.process.dynamics.TransientStateParticipant;
 import neqsim.process.dynamics.TransientStepTransaction;
 import neqsim.process.dynamics.TransientTransactionCoverage;
@@ -5690,6 +5691,18 @@ public class ProcessSystem extends SimulationBaseClass {
    * setter once and advance its clock by exactly {@code dt}.
    * </p>
    *
+   * <p>
+   * After the equipment calculation of each accepted step, the clock of every unit ({@code unit.getTime()}) has
+   * advanced by the same {@code dt} as the process clock. This includes units that are algebraic, without flow, locked
+   * inactive or evaluated twice. When a unit fails, this method does not restore clocks: units before the failure have
+   * advanced and later ones have not. {@link #runTransientTransactional(double, UUID)} restores all of them.
+   * </p>
+   *
+   * <p>
+   * Use a new identifier for each step. A call that repeats the identifier of the step before it is a new evaluation of
+   * that step: algebraic units then keep their clocks, and dynamic units and the process advance again.
+   * </p>
+   *
    * @param dt timestep in seconds
    * @param id calculation identifier shared by the timestep
    * @throws IllegalArgumentException if {@code dt} is non-finite or not greater than zero
@@ -5697,6 +5710,41 @@ public class ProcessSystem extends SimulationBaseClass {
   @Override
   public synchronized void runTransient(double dt, UUID id) {
     validateTransientTimestep(dt);
+    List<ProcessStepListener> listeners = getProcessStepListeners();
+    for (ProcessStepListener listener : listeners) {
+      listener.processStepStarted();
+    }
+    try {
+      runTransientInSubsteps(dt, id);
+    } finally {
+      for (ProcessStepListener listener : listeners) {
+        listener.processStepEnded();
+      }
+    }
+  }
+
+  /**
+   * Finds the units that report over the whole outer step.
+   *
+   * @return listeners in calculation order, empty for most process systems
+   */
+  private List<ProcessStepListener> getProcessStepListeners() {
+    List<ProcessStepListener> listeners = new ArrayList<ProcessStepListener>(0);
+    for (ProcessEquipmentInterface unit : unitOperations) {
+      if (unit instanceof ProcessStepListener) {
+        listeners.add((ProcessStepListener) unit);
+      }
+    }
+    return listeners;
+  }
+
+  /**
+   * Divides one outer step into sub-steps that the units can take, and advances the process through them.
+   *
+   * @param dt outer timestep in seconds
+   * @param id calculation identifier of the outer step, given to its last sub-step
+   */
+  private void runTransientInSubsteps(double dt, UUID id) {
     double limit = transientSubstepLimit();
     if (limit == Double.POSITIVE_INFINITY) {
       // No unit constrains the step: one plain integration step, no checkpointing overhead.
@@ -5924,6 +5972,15 @@ public class ProcessSystem extends SimulationBaseClass {
           ProcessEvent.Severity.DEBUG));
     }
 
+    // A repeated identifier is a new evaluation of the same physical step. Each unit then decides if its time moves.
+    boolean repeatedStep = id != null && id.equals(getCalculationIdentifier());
+    // Captured before the setters, because they advance their own clocks.
+    List<ProcessEquipmentInterface> steppedUnits = new ArrayList<ProcessEquipmentInterface>(unitOperations);
+    double[] startClocks = new double[steppedUnits.size()];
+    for (int i = 0; i < startClocks.length; i++) {
+      startClocks[i] = steppedUnits.get(i).getTime();
+    }
+
     for (int i = 0; i < unitOperations.size(); i++) {
       ProcessEquipmentInterface unit = unitOperations.get(i);
       if (unit instanceof Setter) {
@@ -6003,6 +6060,10 @@ public class ProcessSystem extends SimulationBaseClass {
       }
     }
 
+    if (!repeatedStep) {
+      advanceEquipmentClocks(steppedUnits, startClocks, dt);
+    }
+
     // Process-level control structures run after equipment and before standalone controllers. One Java object is
     // scheduled at most once, while each qualified structure owns UUID idempotence across repeated process calls.
     java.util.Set<ControlStructureInterface> scheduledStructures = java.util.Collections
@@ -6063,6 +6124,26 @@ public class ProcessSystem extends SimulationBaseClass {
       measurementHistory.add(row);
     }
     setCalculationIdentifier(id);
+  }
+
+  /**
+   * Gives every unit clock one advance of exactly {@code dt} for an accepted step.
+   *
+   * <p>
+   * The units also advance their own clocks, which matters when they are run without a process. Inside a process that
+   * is not enough: some models have no clock update, a locked unit is not calculated, and a semi-implicit step
+   * calculates algebraic units twice. The clock is therefore set from its value at the start of the step, which cannot
+   * count a step twice. An offset that the user gave a unit clock is kept.
+   * </p>
+   *
+   * @param units units that were in the process at the start of the step
+   * @param startClocks clock of each unit at the start of the step in seconds
+   * @param dt accepted timestep in seconds
+   */
+  private static void advanceEquipmentClocks(List<ProcessEquipmentInterface> units, double[] startClocks, double dt) {
+    for (int i = 0; i < startClocks.length; i++) {
+      units.get(i).setTime(startClocks[i] + dt);
+    }
   }
 
   /**

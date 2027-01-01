@@ -1883,6 +1883,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
 
         // Skip VU flash if system has too few moles (essentially empty separator)
         if (thermoSystem.getTotalNumberOfMoles() < 1e-10) {
+          increaseTime(dt);
           setCalculationIdentifier(id);
           if (transientEnergyBalanceTracker != null) {
             recordSkippedEnergyUpdate(CoverageIssue.SKIPPED_DEPLETED_INVENTORY);
@@ -1995,7 +1996,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
         liquidVolume = calcLiquidVolume();
         enforceHeadspace();
 
-        // System.out.printf("vol original: %.2f mine %f \n", liquidVolume, liqVol);
+        increaseTime(dt);
         setCalculationIdentifier(id);
         if (conservativeTransientEnergyIntegrationEnabled) {
           conservativeTransientEnergyTargetJ = newEnergy;

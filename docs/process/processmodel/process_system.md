@@ -468,6 +468,35 @@ step and 10-20 afterwards, and after 2000 s matched a fixed 1 s step reference w
 the pressure loop drift to 4.2 bara against the 5.0 bara reference, because the closed pressure-control
 loop is faster than the open-loop gas cap. Covered by `TransientSubsteppingTest`.
 
+### Equipment clocks and balances over a divided step
+
+After each accepted step, `unit.getTime()` has advanced by the same `dt` as `process.getTime()` for every unit. This is
+also so for algebraic units, units without flow, units locked with `setLockedInactive(true)`, and algebraic units that a
+semi-implicit step calculates twice. A time that you gave a unit with `setTime(...)` is kept as an offset. Use a new
+identifier for each step: a call that repeats the last identifier evaluates the same step again, and algebraic units then
+keep their clocks.
+
+| Call | Clocks when a unit fails |
+|---|---|
+| `runTransient()` and `runTransient(dt, id)` | The process clock and the units before the failure have advanced, later units have not |
+| `runTransientTransactional(dt, id)` | All clocks are restored with the rest of the state |
+
+One outer step can be many sub-steps, so a report from the last equipment call can cover only a small part of it. Do not
+multiply such a report to get the whole step. For a `TwoFluidPipe`, `getLastMassBalanceReport()` is the last sub-step and
+`getProcessStepMassBalanceReport()` is the sum over all sub-steps of the outer step:
+
+```java
+process.runTransient(0.5, UUID.randomUUID());
+TwoFluidMassBalanceReport balance = pipe.getProcessStepMassBalanceReport();
+double coveredSeconds = balance.getElapsedTimeSeconds();                                  // 0.5
+double errorKg = balance.getResidualKg(TwoFluidMassBalanceReport.Phase.TOTAL);
+boolean sameClock = Math.abs(pipe.getTime() - process.getTime()) < 1.0e-9;                // true
+```
+
+The component and energy reports of the pipe still cover only the last sub-step. To have them for the whole step, call
+`process.setAutomaticTransientSubstepping(false)` and choose a step that the other units can take. Covered by
+`ProcessSystemEquipmentClockTest` and `TwoFluidPipeReceivingSeparatorTest`.
+
 ### Returning to the initial state
 
 `storeInitialState()` snapshots the process (automatic capture on the first transient step is enabled

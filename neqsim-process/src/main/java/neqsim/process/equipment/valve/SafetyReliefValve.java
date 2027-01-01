@@ -872,7 +872,7 @@ public class SafetyReliefValve extends ThrottlingValve {
     boolean advance = dt > 0.0 && (id == null || !id.equals(lastResponseStepId));
     if (!advance) {
       applyOpeningToCv(openFraction, kb);
-      super.runTransient(dt, id);
+      runDynamicStep(dt, id);
       return;
     }
     boolean demand = pressureDemand(upstream);
@@ -900,7 +900,7 @@ public class SafetyReliefValve extends ThrottlingValve {
       proposed = openFraction;
     }
     applyOpeningToCv(proposed, kb);
-    super.runTransient(dt, id);
+    runDynamicStep(dt, id);
     boolean nowOpen = proposed > 0.0;
     if (nowOpen) {
       timeSinceOpenSec = previousOpen ? timeSinceOpenSec + dt : 0.0;

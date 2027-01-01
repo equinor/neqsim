@@ -553,7 +553,18 @@ public class ThrottlingValve extends TwoPortEquipment
     return thermoSystem.getResultTable();
   }
 
-  /** {@inheritDoc} */
+  /**
+   * Advances the valve one timestep.
+   *
+   * <p>
+   * The valve clock advances by {@code dt} for each completed call, also when no fluid flows. With
+   * {@link #setPhysicalStepIdempotencyEnabled(boolean)}, a dynamic valve advances its clock once for each identifier,
+   * in the same way as its actuator.
+   * </p>
+   *
+   * @param dt timestep in seconds
+   * @param id calculation identifier of the timestep
+   */
   @Override
   public void runTransient(double dt, UUID id) {
     if (getCalculateSteadyState()) {
@@ -561,7 +572,35 @@ public class ThrottlingValve extends TwoPortEquipment
       increaseTime(dt);
       return;
     }
+    // Read before the calculation, because the actuator step stores the identifier.
+    boolean repeatedStep = isRepeatedPhysicalStep(id);
+    runDynamicStep(dt, id);
+    if (!repeatedStep) {
+      increaseTime(dt);
+    }
+  }
 
+  /**
+   * Tells whether the actuator has already advanced for this physical step.
+   *
+   * @param id calculation identifier of the timestep
+   * @return true only with physical-step idempotency enabled and an identifier that was used before
+   */
+  private boolean isRepeatedPhysicalStep(UUID id) {
+    return physicalStepIdempotencyEnabled && id != null && id.equals(lastActuatorStepId);
+  }
+
+  /**
+   * Moves the actuator and calculates the flow of one dynamic timestep, without advancing the valve clock.
+   *
+   * <p>
+   * A subclass that owns its clock calls this method instead of {@link #runTransient(double, UUID)}.
+   * </p>
+   *
+   * @param dt timestep in seconds
+   * @param id calculation identifier of the timestep
+   */
+  protected final void runDynamicStep(double dt, UUID id) {
     runController(dt, id);
 
     double inletMolarFlow = inStream.getThermoSystem().getFlowRate("mole/sec");
