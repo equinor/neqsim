@@ -828,7 +828,19 @@ def process_sheet(sh, ds, rs, ctx, domain):
             rec = ds["results"][ref][c["id"]][rec_key]
             node = rec["nodes"].get(n["id"], {})
             p = node.get("pressure_bara")
-            t = node.get("temperature_c")
+            # Old result files contain the configured node temperature (often
+            # 15 C), without evidence that it is the physical mixed state.
+            t = (
+                node.get("temperature_c")
+                if node.get("temperature_source")
+                in (
+                    "mixed_node",
+                    "assigned_node_fluid",
+                    "single_incoming_pipe",
+                    "specified_source",
+                )
+                else None
+            )
             row += [
                 "%.1f" % p if p is not None else "n/a",
                 "%.1f" % t if t is not None else "n/a",
@@ -847,7 +859,7 @@ def process_sheet(sh, ds, rs, ctx, domain):
         shown,
         size=2.3,
         row_h=row_h,
-        title="Operating conditions at the modelled nodes: p in bara, T in degC (solved values, all cases)",
+        title="Operating conditions at modelled nodes: p (bara), T (degC); n/a when unverified",
     )
     if len(shown) < len(rows):
         sh.text(

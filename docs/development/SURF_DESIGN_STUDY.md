@@ -117,6 +117,16 @@ nodes and states how many are left out. Checked on a synthetic field with four t
 injectors and three risers (23 lines): nine sheets failed the layout check before and none after; the
 four-well example is unchanged. Long titles are fitted in the title-block cell at no less than 2.2 mm; overflow is indicated by an ellipsis. The full document and sheet titles are retained in the layout specification. The separate flow-diagram structure gate still requires qualification.
 
+The DWG-03/04 node table reads the native accepted mixing temperature rather than the
+network node's configured temperature guess. Each result node records `temperature_source`:
+`mixed_node` (native enthalpy mixing), `assigned_node_fluid` (owned well boundary),
+`single_incoming_pipe` (direction-matched physical outlet state), `specified_source` (input
+source boundary), or `unavailable`. A missing, unresolved, stagnant or multiply fed node without
+mixing evidence is printed as n/a; there is no temperature averaging or template-fluid substitution.
+This is result extraction, not an additional thermal solve or independent heat-transfer qualification.
+Run-cache version 1.1 invalidates previous domain results; regenerate the dataset and report
+rather than relying on old node temperatures.
+
 Route profiles follow the longest directed path without repeating a node. Parallel lines remain distinct.
 When the specified edge directions prevent an end-to-end profile, the drawing and report identify the longest
 individual line instead. Arrows show the positive flow convention. Negative rates indicate reverse flow.

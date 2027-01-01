@@ -16,7 +16,7 @@ import surf_model
 import surf_spec
 from fa_units import FlowAssuranceError
 
-RUN_VERSION = "1.0"
+RUN_VERSION = "1.1"
 
 
 class RunError(FlowAssuranceError):
@@ -121,6 +121,84 @@ def extract_edge(C, domain, eid, e):
     return rec
 
 
+def _node_temperature_c(kelvin):
+    """Convert a physically valid native temperature; never substitute a node guess."""
+    value = float(kelvin)
+    return _f(value - 273.15, 3) if math.isfinite(value) and value > 0.0 else None
+
+
+def _node_records(net, plan, edges, solved):
+    """Extract native temperatures and their provenance without another flash or solve."""
+    nodes = {
+        str(name): {
+            "pressure_bara": _f(net.getNodePressure(str(name)), 4),
+            "temperature_c": None,
+            "temperature_source": "unavailable",
+        }
+        for name in net.getNodeNames()
+    }
+    if not solved or not net.isConverged():
+        return nodes
+
+    report = net.getCompositionConvergenceReport()
+    # A mixing report is the authority for enthalpy-mixed junction temperatures.
+    # getNodeFluid alone can return the network template for an unowned node.
+    if report is not None and not report.isConverged():
+        return nodes
+    mixed = report.getNodeResults() if report is not None else {}
+    assigned = {str(name) for name in net.getAssignedNodeFluidNames()}
+    sources = {
+        op["id"]: op["temperature_c"]
+        for op in plan
+        if op["op"] == "node" and op["type"] == "source"
+    }
+
+    # A single physical incoming pipe also provides a valid outlet state at
+    # the receiving node. Do not average several temperatures: a mixed state
+    # needs the native enthalpy balance. Pumps are counted but do not supply
+    # a thermal pipe outlet here. Match the stored state to actual flow direction.
+    inflows = {name: [] for name in nodes}
+    for op in plan:
+        if op["op"] not in ("pipe", "pump"):
+            continue
+        edge = edges[op["id"]]
+        pipe = net.getPipe(op["id"])
+        rate = float(pipe.getFlowRate())
+        if not math.isfinite(rate):
+            for name in (edge["from"], edge["to"]):
+                inflows[name].append((None, None))
+        elif abs(rate) > 1.0e-10:
+            forward = rate > 0.0
+            target = edge["to"] if forward else edge["from"]
+            inflows[target].append((pipe if op["op"] == "pipe" else None, forward))
+
+    for name, record in nodes.items():
+        temperature, source = None, "unavailable"
+        mix = mixed.get(name)
+        if mix is not None:
+            temperature = _node_temperature_c(mix.getTemperatureK())
+            source = "mixed_node"
+        elif name in assigned:
+            fluid = net.getNodeFluid(name)
+            if fluid is not None:
+                temperature = _node_temperature_c(fluid.getTemperature())
+                source = "assigned_node_fluid"
+        elif name in sources:
+            temperature = _f(sources[name], 3)
+            source = "specified_source"
+        elif len(inflows[name]) == 1:
+            pipe, forward = inflows[name][0]
+            if pipe is not None and bool(pipe.isThermodynamicStateForward()) == forward:
+                outlet = pipe.getOutletFluid()
+                if outlet is not None:
+                    temperature = _node_temperature_c(outlet.getTemperature())
+                    source = "single_incoming_pipe"
+        if temperature is not None:
+            record["temperature_c"] = temperature
+            record["temperature_source"] = source
+    return nodes
+
+
 def extract_domain(C, domain, edges, wells_meta):
     """Everything downstream needs from one solved domain (no further solver calls)."""
     net = domain.topology.getHydraulicNetwork()
@@ -149,13 +227,9 @@ def extract_domain(C, domain, edges, wells_meta):
         }
         for w in res.getWellResults()
     ]
-    out["nodes"] = {
-        str(n): {
-            "pressure_bara": _f(net.getNodePressure(str(n)), 4),
-            "temperature_c": _f(net.getNode(str(n)).getTemperature() - 273.15, 3),
-        }
-        for n in net.getNodeNames()
-    }
+    out["nodes"] = _node_records(
+        net, domain.plan, edges, out["coupling"]["converged"] and out["unit_solved"]
+    )
     out["edges"] = {}
     for p in domain.plan[1:]:
         if p["op"] in ("pipe", "pump"):

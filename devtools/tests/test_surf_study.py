@@ -1678,3 +1678,218 @@ def test_labels_avoid_text_already_on_the_sheet_and_lists_stay_readable():
     assert sheet.qa()["status"] == "PASS", sheet.qa()
     text = [a for a in sheet.annotations if a["type"] == "text"][-1]
     assert text["size"] >= 2.2 and "more)" in text["text"]
+
+
+def _extraction_network(monkeypatch, *, solved=True, mixing_converged=True):
+    """Native-result shaped fixture with a stale 15 C node input and distinct solved states."""
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    net = MagicMock()
+    net.isConverged.return_value = solved
+    net.getNodeNames.return_value = ["W", "M", "P", "I", "OFF", "MULTI", "S"]
+    net.getNodePressure.return_value = 60.0
+    net.getNode.return_value.getTemperature.return_value = 288.15
+    net.getAssignedNodeFluidNames.return_value = {"W"}
+    net.getNodeFluid.return_value.getTemperature.return_value = 353.15
+    report = net.getCompositionConvergenceReport.return_value
+    report.isConverged.return_value = mixing_converged
+    report.getNodeResults.return_value = {
+        "M": SimpleNamespace(getTemperatureK=lambda: 349.15)
+    }
+
+    # The unowned template fluid returns 80 C for any unknown node. It is not evidence.
+    def pipe(rate, forward, temperature):
+        p = MagicMock()
+        p.getFlowRate.return_value = rate
+        p.isThermodynamicStateForward.return_value = forward
+        p.getOutletFluid.return_value = (
+            None
+            if temperature is None
+            else SimpleNamespace(getTemperature=lambda: temperature)
+        )
+        return p
+
+    pipes = {
+        "R": pipe(-2.0, False, 342.15),  # physical outlet P (declared from P)
+        "F": pipe(3.0, True, 311.15),  # physical outlet I
+        "Z": pipe(0.0, True, 333.15),  # stagnant, no evidence for OFF
+        "A": pipe(1.0, True, 310.15),
+        "B": pipe(1.0, True, 320.15),
+    }
+    net.getPipe.side_effect = pipes.__getitem__
+    unit = MagicMock()
+    unit.solved.return_value = solved
+    unit.getLastCouplingResult.return_value.isConverged.return_value = solved
+    unit.getLastCouplingResult.return_value.getWellResults.return_value = []
+    edges = {
+        "R": {"from": "P", "to": "M"},
+        "F": {"from": "P", "to": "I"},
+        "Z": {"from": "I", "to": "OFF"},
+        "A": {"from": "I", "to": "MULTI"},
+        "B": {"from": "S", "to": "MULTI"},
+    }
+    plan = [{"op": "network"}]
+    plan += [
+        {"op": "node", "id": n, "type": "junction"}
+        for n in net.getNodeNames()
+        if n != "S"
+    ]
+    plan += [{"op": "node", "id": "S", "type": "source", "temperature_c": 30.0}]
+    plan += [{"op": "pipe", "id": eid} for eid in edges]
+    domain = SimpleNamespace(
+        topology=SimpleNamespace(getHydraulicNetwork=lambda: net), unit=unit, plan=plan
+    )
+    monkeypatch.setattr(surf_run, "extract_edge", lambda *args: {})
+    monkeypatch.setattr(surf_run, "node_balance", lambda *args: {})
+    return domain, edges, net
+
+
+def test_extract_domain_uses_native_node_temperature_not_the_15c_network_input(
+    monkeypatch,
+):
+    domain, edges, net = _extraction_network(monkeypatch)
+    nodes = surf_run.extract_domain(None, domain, edges, None)["nodes"]
+    assert nodes["M"]["temperature_c"] == pytest.approx(76.0)
+    assert nodes["M"]["temperature_source"] == "mixed_node"
+    assert nodes["W"]["temperature_c"] == pytest.approx(80.0)
+    assert nodes["W"]["temperature_source"] == "assigned_node_fluid"
+    assert nodes["P"]["temperature_c"] == pytest.approx(69.0)
+    assert nodes["P"]["temperature_source"] == "single_incoming_pipe"
+    assert nodes["I"]["temperature_c"] == pytest.approx(38.0)
+    assert nodes["S"]["temperature_c"] == pytest.approx(30.0)
+    assert nodes["S"]["temperature_source"] == "specified_source"
+    assert nodes["MULTI"]["temperature_c"] is None
+    assert nodes["OFF"]["temperature_c"] is None
+    assert nodes["OFF"]["temperature_source"] == "unavailable"
+    net.getNodeFluid.assert_called_once_with("W")
+
+
+@pytest.mark.parametrize("solved,mixing_converged", [(False, True), (True, False)])
+def test_unqualified_mix_never_reports_a_solved_junction_temperature(
+    monkeypatch, solved, mixing_converged
+):
+    domain, edges, _ = _extraction_network(
+        monkeypatch, solved=solved, mixing_converged=mixing_converged
+    )
+    nodes = surf_run.extract_domain(None, domain, edges, None)["nodes"]
+    assert nodes["M"]["temperature_c"] is None
+    assert nodes["M"]["temperature_source"] == "unavailable"
+
+
+def test_stale_reversed_or_missing_pipe_state_is_not_a_node_temperature(monkeypatch):
+    domain, edges, net = _extraction_network(monkeypatch)
+    net.getPipe("R").isThermodynamicStateForward.return_value = True
+    net.getPipe("F").getOutletFluid.return_value = None
+    nodes = surf_run.extract_domain(None, domain, edges, None)["nodes"]
+    assert nodes["P"]["temperature_c"] is None
+    assert nodes["I"]["temperature_c"] is None
+
+
+def test_e2e_node_temperature_matches_native_enthalpy_mixing():
+    """Two hot methane feeders, one reversed declaration, and a cold default node input."""
+    pytest.importorskip("jpype")
+    try:
+        jp = surf_model.start_jvm()
+    except surf_model.ModelError as exc:
+        pytest.skip(str(exc))
+    C = surf_model.Classes(jp)
+    net = C("LoopedPipeNetwork")("node temperature extraction")
+    net.setSolverType(C.enum("LoopedPipeNetwork", "SolverType", "NEWTON_RAPHSON"))
+    net.setThermalHydraulicsEnabled(True)
+
+    def feed(temp_c):
+        fluid = jp.JClass("neqsim.thermo.system.SystemSrkEos")(temp_c + 273.15, 80.0)
+        fluid.addComponent("methane", 1.0)
+        fluid.setMixingRule(2)
+        fluid.setTotalFlowRate(2.0, "kg/sec")
+        jp.JClass("neqsim.thermodynamicoperations.ThermodynamicOperations")(
+            fluid
+        ).TPflash()
+        fluid.initProperties()
+        return fluid
+
+    cold, hot = feed(65.0), feed(80.0)
+    net.setFluidTemplate(cold)
+    net.addSourceNode("cold", 80.0, 7200.0)
+    net.addSourceNode("hot", 80.0, 7200.0)
+    net.addJunctionNode("manifold", 0.0)
+    net.addSinkNode("host", 14400.0, 0.0)
+    net.setNodeFluid("cold", cold)
+    net.setNodeFluid("hot", hot)
+    edges = {
+        "cold-jumper": {"from": "cold", "to": "manifold"},
+        "hot-jumper": {"from": "manifold", "to": "hot"},
+        "export": {"from": "manifold", "to": "host"},
+    }
+    for name, edge in edges.items():
+        pipe = net.addPipe(edge["from"], edge["to"], name, 20.0, 0.075)
+        pipe.setOverallHeatTransferCoeff(0.0)
+        pipe.setHydraulicModelType(
+            C.enum("LoopedPipeNetwork", "PipeModelType", "DARCY_WEISBACH")
+        )
+    plan = [{"op": "pipe", "id": name} for name in edges]
+    net.run(jp.JClass("java.util.UUID").randomUUID())
+    assert net.isConverged()
+    assert net.getPipe("hot-jumper").getFlowRate() < 0.0
+    assert net.getNode("manifold").getTemperature() == pytest.approx(288.15)
+    node = surf_run._node_records(net, plan, edges, solved=True)["manifold"]
+    assert node["temperature_source"] == "mixed_node"
+    actual = net.getNodeFluid("manifold").getTemperature() - 273.15
+    assert node["temperature_c"] == pytest.approx(actual, abs=0.0005)
+    assert 65.0 < actual < 80.0
+
+
+@pytest.mark.parametrize(
+    "domain,kind", [("production", "manifold"), ("injection", "injection_manifold")]
+)
+def test_functional_sheet_rejects_legacy_node_guess(monkeypatch, domain, kind):
+    import fa_draw
+    import surf_sheets_a as sheets
+
+    monkeypatch.setattr(sheets, "draw_graph", lambda *args: {})
+    ds = {
+        "reference_concept": "A",
+        "cases": [{"id": "BASE", "role": "design", "label": "Base"}],
+        "registers": {
+            "A": {
+                "equipment": [
+                    {"id": "M", "tag": "M", "kind": kind, "service": domain},
+                    {"id": "OLD", "tag": "OLD", "kind": kind, "service": domain},
+                ]
+            }
+        },
+        "results": {
+            "A": {
+                "BASE": {
+                    domain: {
+                        "nodes": {
+                            "M": {
+                                "pressure_bara": 60.0,
+                                "temperature_c": 76.0,
+                                "temperature_source": "mixed_node",
+                            },
+                            "OLD": {"pressure_bara": 60.0, "temperature_c": 15.0},
+                        }
+                    }
+                }
+            }
+        },
+        "umbilical": {"spec": {}},
+    }
+    sh = fa_draw.Sheet(
+        "DWG-03" if domain == "production" else "DWG-04",
+        3,
+        15,
+        "Functional",
+        {"document_number": "S"},
+        "",
+        "",
+        min_text=2.2,
+    )
+    sheets.process_sheet(sh, ds, None, {}, domain)
+    texts = [a["text"] for a in sh.annotations if a["type"] == "text"]
+    assert "76.0" in texts
+    assert "n/a" in texts
+    assert "15.0" not in texts
+    assert sh.qa()["status"] == "PASS", sh.qa()
