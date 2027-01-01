@@ -4,12 +4,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.processmodel.ProcessSystem;
+import neqsim.process.util.report.ProcessValidator;
+import neqsim.process.util.report.ProcessValidator.ValidationIssue;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermo.util.amines.AmineHeatOfAbsorption;
@@ -254,6 +258,29 @@ class SimpleAmineBalanceTest {
     absorber.run();
     assertTrue(absorber.getLoadingWarnings().isEmpty(), absorber.getLoadingWarnings().toString());
     assertTrue(absorber.validateDesign().get("solvent_loading").isPassed());
+  }
+
+  /**
+   * NeqSim-Colab issue 1141: the loading warnings of the absorber, one for each end, are findings of the solved
+   * process.
+   *
+   * @param solventKgPerHour amine flow
+   * @param findings expected number of findings
+   */
+  @ParameterizedTest
+  @CsvSource({"60000.0,2", "250000.0,0"})
+  void loadingWarningIsAFindingOfTheProcess(double solventKgPerHour, int findings) {
+    SimpleAmineAbsorber absorber = absorb(0.06, 0.0, solventKgPerHour);
+    ProcessSystem process = new ProcessSystem();
+    process.add(absorber);
+    List<ValidationIssue> issues = ProcessValidator.amineLoadingIssues(process);
+    assertEquals(findings, issues.size(), issues.toString());
+    if (findings > 0) {
+      assertEquals(ProcessValidator.AMINE_LOADING, issues.get(0).code);
+      assertEquals(absorber.getName(), issues.get(0).location);
+      assertEquals(absorber.getRichAmineLoading(), issues.get(0).value, 0.0);
+      assertEquals(absorber.getName() + ": " + absorber.getLoadingWarnings().get(0), issues.get(0).message);
+    }
   }
 
   /** H2S has no equilibrium model here, so the reaction limit is used. */

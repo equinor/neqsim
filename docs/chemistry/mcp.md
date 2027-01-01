@@ -1,6 +1,6 @@
 ---
 title: "MCP Chemistry Tool Reference"
-description: "JSON schema reference for the runChemistry MCP tool exposed by the NeqSim MCP server. Covers Pitzer qualification, activity-consistent electrolyte scale equilibrium, screening-scale prediction, corrosion, inhibitor dosing, and H2S scavenger breakthrough."
+description: "JSON schema reference for the runChemistry MCP tool exposed by the NeqSim MCP server. Covers Pitzer qualification, activity-consistent electrolyte scale equilibrium, screening-scale prediction, corrosion, inhibitor dosing, H2S scavenger breakthrough, and CO2 equilibrium over amine solvents."
 ---
 
 # `runChemistry` MCP Tool Reference
@@ -380,6 +380,45 @@ breakthrough are `null` and `breakthroughTimeS` is the text `Infinity`.
 
 Zero, negative or non-finite input, and a voidage or breakthrough fraction outside 0 to 1, gives an error. A bed that
 is too short to hold the limit from the start gives a warning.
+
+### `amineCO2Solubility`
+
+CO2 equilibrium over an aqueous MEA, DEA or MDEA solvent. Give the loading to get the CO2 pressure, or the CO2 pressure
+to get the loading.
+
+| Field | Unit | Required / values |
+|-------|------|-------------------|
+| `amine` | – | required: `MEA`, `DEA` or `MDEA` |
+| `amine_wtPct` | wt% | required, on a CO2-free basis, from 10 |
+| `temperature_C` or `temperature_K` | °C or K | one is required, from 20 °C |
+| `pressure_bara` | bara | required, total pressure |
+| `co2Loading_molPerMol` or `pCO2_bar` | mol/mol or bar | exactly one is required. The other one is calculated |
+| `amineModel` | – | `pitzer` (default for MEA and MDEA) or `kent-eisenberg` (the only model for DEA) |
+
+| Model | Highest concentration | Highest temperature | Highest loading | `pCO2_bar` is |
+|---|---|---|---|---|
+| `pitzer` | MEA 35, MDEA 50 wt% | 120 °C | MEA 0.80, MDEA 1.20 | the CO2 fugacity |
+| `kent-eisenberg` | MEA 44, DEA and MDEA 50 wt% | 170 °C | MEA 1.3, DEA and MDEA 1.0 | the CO2 partial pressure |
+
+```json
+{
+  "analysis": "amineCO2Solubility",
+  "amine": "MEA",
+  "amine_wtPct": 30,
+  "temperature_C": 120,
+  "pressure_bara": 1.992,
+  "pCO2_bar": 0.232
+}
+```
+
+The reply has a loading of 0.261 mol/mol, where 0.272 is measured. With the Pitzer model, `liquid` gives the pH, the water
+activity and the species. A state outside the range of the model is refused, and the model is never changed without a
+request. The gate is `warning` where the model is not compared with data, and above 10 bara, where the fugacity
+coefficient of CO2 in the gas matters. The [solubility guide](../thermo/amine_co2_solubility.md) has the comparisons.
+
+This analysis has no gas flow, so it gives no CO2 removal and no reboiler duty. For these, run a flowsheet with
+`SimpleAmineAbsorber` and `SimpleAmineRegenerator` in `runProcess`, with `includeOperatingReport: true`. See
+[CO2 removal and reboiler duty in MCP](../thermo/amine_co2_solubility.md#co2-removal-and-reboiler-duty-in-mcp).
 
 ## See also
 

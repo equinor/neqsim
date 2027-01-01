@@ -1,7 +1,7 @@
 ---
 name: neqsim-acid-gas-treating
 description: "Guides NeqSim agents through acid-gas and contaminant removal with SimpleAmineAbsorber, SimpleAmineRegenerator, SystemKentEisenberg, SystemDesmukhMather, RateBasedAbsorber, MembraneSeparator, and PressureSwingAdsorptionBed. USE WHEN: screening CO2/H2S sweetening, setting up amine absorption and regeneration, comparing reactive amine thermodynamics, estimating H2S scavenger demand, or comparing membrane, adsorption, and staged-column alternatives."
-last_verified: "2026-12-31"
+last_verified: "2027-01-01"
 ---
 
 # Acid-Gas Treating with NeqSim
@@ -31,6 +31,13 @@ By default the simple units apply specified removal efficiencies and simplified 
 credible packing, fluid, and calibration inputs. `MembraneSeparator` and `PressureSwingAdsorptionBed`
 are simplified separation models. Use `AbsorptionColumn`/`StrippingColumn` or reactive thermo systems
 when their different physical basis fits the question, and state remaining validation gaps.
+
+Through MCP, use `runChemistry` with `analysis: "amineCO2Solubility"` for the CO2 pressure or the loading of a solvent.
+For CO2 removal, loadings and MJ/kg CO2, use `runProcess` with the two `SimpleAmine*` units and
+`includeOperatingReport: true`, and read `operatingReport.equipment`. Examples:
+[amine solubility guide](../../../docs/thermo/amine_co2_solubility.md#co2-removal-and-reboiler-duty-in-mcp).
+`RateBasedAbsorber` does not work in process JSON (the solvent inlet is not connected), and it uses the fugacities of the
+fluid and not the amine equilibrium.
 
 ## Class map
 
@@ -192,10 +199,10 @@ psa.run();
   exists in the solvent system. Include the acid-gas components (trace if needed) in the lean solvent
   or the absorber-side material balance will not include those captured moles. The absorber now logs
   a warning when removed CO2/H2S has no matching component in the lean solvent.
-- In fixed-removal mode read `SimpleAmineAbsorber.getLoadingWarnings()` after each run. The removal is an input, so a solvent
-  rate that is far too low still gives the requested sweet gas. The warnings compare the CO2 pressure
-  over the rich and lean amine (Kent-Eisenberg, within about a factor of two) with the gas. H2S is
-  only checked against 1 mol acid gas per mol amine.
+- In fixed-removal mode read `SimpleAmineAbsorber.getLoadingWarnings()` after each run (MCP: gate code
+  `AMINE_LOADING`). The removal is an input, so a solvent rate that is far too low still gives the requested sweet
+  gas. The warnings compare the CO2 pressure over the rich and lean amine (Kent-Eisenberg, within about a factor of
+  two) with the gas. H2S is only checked against 1 mol acid gas per mol amine.
 - `SystemElectrolyteCPAstatoil` has no reactions for MEA and piperazine and no carbamate for DEA. Its CO2 pressure over
   MEA is 1,000 to 100,000 times too high. `chemicalReactionInit()` logs a warning, and
   `getChemicalReactionOperations().getMissingAmineReactions()` lists what is missing. For MEA use

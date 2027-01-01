@@ -1344,6 +1344,10 @@ public class Validator {
       issues.add(Issue.warning(issue.code, issue.message,
           "Lower the reboiler temperature, for example with a lower pressure or more stripping gas"));
     }
+    for (ProcessValidator.ValidationIssue issue : ProcessValidator.amineLoadingIssues(process)) {
+      issues.add(Issue.warning(issue.code, issue.message,
+          "Use more amine, a lower lean loading or less removal, or let usePitzerEquilibrium calculate the removal"));
+    }
     for (ProcessValidator.ValidationIssue issue : ProcessValidator.electrolyzerVoltageIssues(process)) {
       issues.add(Issue.warning(issue.code, issue.message,
           "Set cellVoltage to the operating voltage of the stack, or supply the heat outside the model"));

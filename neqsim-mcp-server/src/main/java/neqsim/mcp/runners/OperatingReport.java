@@ -8,6 +8,8 @@ import org.apache.logging.log4j.Logger;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import neqsim.process.equipment.ProcessEquipmentInterface;
+import neqsim.process.equipment.absorber.SimpleAmineAbsorber;
+import neqsim.process.equipment.absorber.SimpleAmineRegenerator;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.distillation.DistillationColumn;
 import neqsim.process.equipment.electrolyzer.Electrolyzer;
@@ -319,6 +321,10 @@ final class OperatingReport {
       row.addProperty("outletTemperature_K", heater.getOutletStream().getTemperature("K"));
     } else if (unit instanceof DistillationColumn) {
       columnState(row, (DistillationColumn) unit);
+    } else if (unit instanceof SimpleAmineAbsorber) {
+      amineAbsorberState(row, (SimpleAmineAbsorber) unit);
+    } else if (unit instanceof SimpleAmineRegenerator) {
+      amineRegeneratorState(row, (SimpleAmineRegenerator) unit);
     } else if (unit instanceof Separator) {
       Separator separator = (Separator) unit;
       row.addProperty("diameter_m", separator.getInternalDiameter());
@@ -328,6 +334,94 @@ final class OperatingReport {
       row.addProperty("wettedArea_m2", separator.getWettedArea());
     }
     return row;
+  }
+
+  /**
+   * Adds the removal, the loadings and the heat of an amine absorber. The size of this shortcut unit is not reported,
+   * because it is not calculated.
+   *
+   * @param row equipment result to extend
+   * @param absorber absorber after the final run
+   */
+  private static void amineAbsorberState(JsonObject row, SimpleAmineAbsorber absorber) {
+    row.addProperty("amineType", absorber.getAmineType());
+    row.addProperty("co2RemovalBasis",
+        absorber.isUsePitzerEquilibrium() ? "calculated from the CO2 equilibrium" : "specified by the user");
+    addFinite(row, "co2RemovalEfficiency", absorber.getCO2RemovalEfficiency());
+    StreamInterface lean = absorber.getLeanAmineInStream();
+    if (lean == null) {
+      return;
+    }
+    addFinite(row, "leanLoading_molPerMol", solventLoading(absorber.getAmineType(), lean));
+    addFinite(row, "richLoading_molPerMol", absorber.getRichAmineLoading());
+    addFinite(row, "heatOfAbsorption_kW", absorber.getHeatOfAbsorptionKW());
+    JsonArray loadingWarnings = new JsonArray();
+    absorber.getLoadingWarnings().forEach(loadingWarnings::add);
+    row.add("loadingWarnings", loadingWarnings);
+  }
+
+  /**
+   * Calculates the acid gas loading of a solvent stream. The lean loading in the absorber is a design input in the
+   * default mode, and can differ from the stream that is really connected.
+   *
+   * @param amineType amine name of the absorber
+   * @param solvent solvent stream
+   * @return CO2 and H2S in mol per mol amine, or NaN when the stream has no such amine
+   */
+  private static double solventLoading(String amineType, StreamInterface solvent) {
+    SystemInterface fluid = solvent.getFluid();
+    String[] amines = "AMDEA".equalsIgnoreCase(amineType) ? new String[] {"MDEA", "Piperazine"}
+        : new String[] {amineType.toUpperCase(Locale.ROOT)};
+    return componentMoles(fluid, "CO2", "H2S") / positiveOrNaN(componentMoles(fluid, amines));
+  }
+
+  /**
+   * Sums the amounts of some components in all phases.
+   *
+   * @param fluid solved fluid
+   * @param names component names. Names that the fluid does not have count as zero
+   * @return amount in mol
+   */
+  private static double componentMoles(SystemInterface fluid, String... names) {
+    double moles = 0.0;
+    for (String name : names) {
+      if (fluid.hasComponent(name)) {
+        moles += fluid.getComponent(name).getNumberOfmoles();
+      }
+    }
+    return moles;
+  }
+
+  /**
+   * Protects a divisor.
+   *
+   * @param value divisor
+   * @return the value, or NaN when it is not above zero
+   */
+  private static double positiveOrNaN(double value) {
+    return value > 0.0 ? value : Double.NaN;
+  }
+
+  /**
+   * Adds the loadings and the reboiler duty of an amine regenerator. The specific duty is left out when no CO2 is
+   * stripped.
+   *
+   * @param row equipment result to extend
+   * @param regenerator regenerator after the final run
+   */
+  private static void amineRegeneratorState(JsonObject row, SimpleAmineRegenerator regenerator) {
+    row.addProperty("amineType", regenerator.getAmineType());
+    addFinite(row, "reboilerTemperature_C", regenerator.getReboilerTemperatureC());
+    if (regenerator.getRichAmineInStream() == null) {
+      return;
+    }
+    addFinite(row, "richLoading_molPerMol", regenerator.getRichLoading());
+    addFinite(row, "leanLoading_molPerMol", regenerator.getLeanLoading());
+    addFinite(row, "reboilerDuty_kW", regenerator.getReboilerDutyKW());
+    addFinite(row, "desorptionDuty_kW", regenerator.getDesorptionDutyKW());
+    addFinite(row, "sensibleDuty_kW", regenerator.getSensibleDutyKW());
+    addFinite(row, "strippingDuty_kW", regenerator.getStrippingDutyKW());
+    addFinite(row, "specificReboilerDuty_MJPerKgCO2", regenerator.getSpecificReboilerDutyMJperKgCO2());
   }
 
   /**

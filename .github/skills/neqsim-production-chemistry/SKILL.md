@@ -643,7 +643,7 @@ Feed `p10/p50/p90` and `tornado` straight into the `uncertainty` block of `resul
 
 | Tool | `analysis` values |
 |------|-------------------|
-| `runChemistry` | `electrolyteScale`, `multiMineralScale`, `electrolyteScaleEquilibrium`, `electrolyteMultiScaleEquilibrium`, `mechanisticCorrosion`, `langmuirInhibitor`, `packedBedScavenger`, `pitzerQualification` |
+| `runChemistry` | `electrolyteScale`, `multiMineralScale`, `electrolyteScaleEquilibrium`, `electrolyteMultiScaleEquilibrium`, `mechanisticCorrosion`, `langmuirInhibitor`, `packedBedScavenger`, `pitzerQualification`, `amineCO2Solubility` (see `neqsim-acid-gas-treating`) |
 | `runFlowAssurance` | `scalePrediction`, `erosion`, `pipelineCooldown`, `emulsionViscosity`, `demulsifierDoseOptimization`, hydrate analyses |
 
 ```json

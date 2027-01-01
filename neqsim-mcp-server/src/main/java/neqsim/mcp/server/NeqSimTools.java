@@ -1201,12 +1201,15 @@ public class NeqSimTools {
       + "multiMineralScale (all scale minerals of a produced water, from mg/L), "
       + "electrolyteScaleEquilibrium and electrolyteMultiScaleEquilibrium (scale from mg/L or mol: sulfate "
       + "minerals in a water with Na, K, Ca, Mg, Ba, Sr, Cl, SO4 and HCO3, or calcite, gypsum and anhydrite in a "
-      + "water without Ba and Sr), and pitzerQualification. "
+      + "water without Ba and Sr), pitzerQualification, and amineCO2Solubility (CO2 pressure or loading of MEA, DEA "
+      + "and MDEA solvents; for CO2 removal and reboiler duty use runProcess with SimpleAmineAbsorber and "
+      + "SimpleAmineRegenerator). "
       + "Designed for chemical-integrity digital twins and inhibitor selection.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Run chemistry", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runChemistry(@ToolArg(description = "JSON specification with 'analysis' field "
       + "(one of: electrolyteScale, multiMineralScale, electrolyteScaleEquilibrium, "
       + "electrolyteMultiScaleEquilibrium, pitzerQualification, mechanisticCorrosion, langmuirInhibitor, "
-      + "packedBedScavenger). The four scale analyses take the same water in mg/L, such as na_mgL and cl_mgL, with "
+      + "packedBedScavenger, amineCO2Solubility). The four scale analyses take the same water in mg/L, such as "
+      + "na_mgL and cl_mgL, with "
       + "temperature_C and pressure_bara; electrolyteScaleEquilibrium also needs 'mineral'. getSchema for "
       + "run_chemistry names the analyses that read each field.") String chemistryJson) {
     String policyBlocked = enforceToolAccess("runChemistry");
