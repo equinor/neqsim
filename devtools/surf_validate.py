@@ -8,6 +8,7 @@ never assigns ``REVIEWED``: that label needs a person and a recorded review (out
 import json
 import os
 import re
+from collections import Counter
 
 import surf_spec
 
@@ -409,6 +410,26 @@ def check_drawings(ds, manifest):
                 ", ".join(missing[:6]) or "none",
                 ", ".join(sorted(unknown)[:6]) or "none",
             ),
+        )
+    )
+    # Overall field symbols are not evidence of a complete detailed plan.
+    planned = Counter(
+        it["id"]
+        for sheet in manifest["sheets"]
+        if sheet["code"] == "DWG-08" or sheet["code"].startswith("DWG-08.")
+        for it in sheet["items"]
+        if it.get("kind") == "template" and it.get("view") == "plan"
+    )
+    expected_plans = Counter(st["id"] for st in ds["structures"])
+    missing_plans = sorted((expected_plans - planned).elements())
+    extra_plans = sorted((planned - expected_plans).elements())
+    out.append(
+        _check(
+            "V-DWG-ARRANGEMENTS",
+            "Every specified structure has exactly one detailed plan panel",
+            "FAIL" if missing_plans or extra_plans else "PASS",
+            "missing: %s; extra/repeated: %s"
+            % (", ".join(missing_plans) or "none", ", ".join(extra_plans) or "none"),
         )
     )
     tb = ds["document"]

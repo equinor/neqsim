@@ -1528,7 +1528,11 @@ class SurfReportBuilder(psr_report.ReportBuilder):
         self.P(
             "Datasheets are functional: they carry tags, services, counts, duties from the solved cases, interfaces and the design conditions inherited from the connected lines. Trees, manifolds, templates, PLEMs, PLETs "
             "and jumpers have no vendor dimensions, weights or ratings in the specification; these remain open (HO-08) and no ROV envelope or hub orientation is invented (%s)."
-            % self.sheet("DWG-08" if ds["structures"] else "DWG-01")
+            % (
+                ", ".join(self.sheet(s["code"]) for s in ds["drawings_plan"]
+                          if s["code"] == "DWG-08" or s["code"].startswith("DWG-08."))
+                if ds["structures"] else self.sheet("DWG-01")
+            )
         )
         self.P(
             "Safety functions, valve closure times, shutdown sequences and cause-and-effect are not defined and are not invented here (HO-06). The isolation and depressurisation philosophy, chemical injection points and "

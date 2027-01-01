@@ -237,6 +237,12 @@ def register_items(sh, ds, concept, kind_filter=None):
     return sh
 
 
+def arrangement_code(structure_index):
+    """Stable drawing code for the pair of structure plans containing this index."""
+    page = structure_index // 2 + 1
+    return "DWG-08" if page == 1 else f"DWG-08.{page}"
+
+
 def concept_edges(ds, concept):
     return {r["id"]: r for r in ds["registers"][concept]["lines"]}
 

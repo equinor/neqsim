@@ -272,7 +272,7 @@ def field_plan(sh, ds, rs, ctx):
                 {"type": "asset", "id": n["id"], "kind": n["kind"], "tag": n["tag"]}
             )
     single_well_structures = {}
-    for st in ds["structures"]:
+    for structure_index, st in enumerate(ds["structures"]):
         members = [n["id"] for n in nodes.values() if n.get("structure") == st["id"]]
         x, y = pm_a.pt(st["x_m"], st["y_m"])
         # At export-line scale several single-well structures can occupy less than
@@ -297,7 +297,9 @@ def field_plan(sh, ds, rs, ctx):
         sh.text(
             (a[0] + b[0]) / 2.0,
             a[1] - 2.2,
-            "%s %s (see DWG-08)" % (st["id"], st["name"]),
+            "%s %s (see %s)" % (
+                st["id"], st["name"], D.arrangement_code(structure_index)
+            ),
             2.6,
             "middle",
             bold=True,
