@@ -2,7 +2,7 @@
 name: neqsim-surf-report-drawings
 version: "1.0.0"
 description: "SURF drawing set, datasheets, registers and 20-chapter report contract: 15 deterministic A3 sheets (field plan, network schematic, functional process sheets, route profiles, riser, template/PLEM, jumper, umbilical, thermal cross-sections, installation, results, comparison, quantities), canonical dataset tokens, fail-closed validation and visual inspection. USE WHEN: SURF drawings or the SURF design report are requested, reviewed or extended."
-last_verified: "2026-12-19"
+last_verified: "2027-01-01"
 requires:
   python_packages: [python-docx, matplotlib, pymupdf, pyyaml]
 ---
@@ -19,6 +19,8 @@ DWG-01 field plan (overall + detail), 02 network schematic, 03/04 functional pro
 profiles (elevation, p, T, hydrate, erosion on one chainage), 07 riser configuration (**CONCEPT SCHEMATIC - GEOMETRY NOT ANALYZED**), 08 template/manifold/PLEM/PLET,
 09 jumper details, 10 umbilical architecture + conceptual section, 11 thermal cross-sections (to scale, U on the bore area), 12 installation sequence,
 13 design results, 14 concept comparison, 15 quantities/interfaces/drawing register.
+
+Sheets scale with the layout: DWG-07 shares its width between all risers, DWG-08 between all PLEMs/PLETs (plan panels show the first two structures and a note names the rest), DWG-10 spaces any number of terminations, DWG-11 reduces the section scale for a second row, DWG-15 moves the count tables beside a long line register, and crowded labels are moved or merged (`surf_draw.place_clear`, `fit_list`). Measured 2027-01-01 on a synthetic field with four templates, 12 wells and three risers: nine sheets failed layout QA before, none after; the four-well example still passes. Keep the document title short: the title block does not fit long titles.
 
 Omit DWG-10 without renumbering when no umbilical is specified. Check the bypass lanes on DWG-02/03/04 for parallel lines that cross intermediate columns; verify every tag and flow label remains readable.
 

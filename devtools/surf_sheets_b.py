@@ -18,8 +18,12 @@ def riser_sheet(sh, ds, rs, ctx):
     risers = [r for r in lines.values() if r["kind"] == "riser"]
     sh.scale_text = "NOT TO SCALE (concept schematic; polyline from the specification, geometry not analysed)"
     sh.tb["scale"] = sh.scale_text
+    # Two risers keep the original 200 mm panels; more risers share the sheet width so none is drawn off the sheet.
+    pitch = 200.0 if len(risers) <= 2 else 384.0 / len(risers)
+    k = pitch / 200.0
+    text_w = pitch - 10.0
     for i, r in enumerate(risers):
-        x0 = 20.0 + i * 200.0
+        x0 = 20.0 + i * pitch
         g = geom[r["id"]]["points"]
         pm = D.PlanMap(
             (
@@ -28,9 +32,10 @@ def riser_sheet(sh, ds, rs, ctx):
                 max(p[0] for p in g) + 40.0,
                 max(p[2] for p in g) + 50.0,
             ),
-            (x0 + 12.0, 56.0, x0 + 150.0, 150.0),
+            (x0 + 12.0 * k, 56.0, x0 + 150.0 * k, 150.0),
         )
-        sh.text(
+        D.fit(
+            sh,
             x0,
             33.0,
             "%s %s (%s, %s)"
@@ -40,13 +45,16 @@ def riser_sheet(sh, ds, rs, ctx):
                 "flexible" if r["construction"] == "flexible" else "steel",
                 r["service"],
             ),
+            text_w,
             3.0,
             bold=True,
         )
-        sh.text(
+        D.fit(
+            sh,
             x0,
             39.0,
             "CONCEPT SCHEMATIC - GEOMETRY NOT ANALYZED",
+            text_w,
             2.9,
             bold=True,
             fill=RED,
@@ -54,14 +62,18 @@ def riser_sheet(sh, ds, rs, ctx):
         pts = [pm.pt(p[0], p[2]) for p in g]
         D.polyline(sh, pts, D.COLORS[r["service"]], 1.0)
         sea_y = pm.pt(0.0, 0.0)[1]
-        D.polyline(sh, [(x0 + 4.0, sea_y), (x0 + 156.0, sea_y)], "#1f78b4", 0.5, "dash")
-        sh.text(x0 + 6.0, sea_y - 1.6, "sea surface (z = 0 m)", 2.4, fill="#1f78b4")
+        D.polyline(sh, [(x0 + 4.0, sea_y), (x0 + 156.0 * k, sea_y)], "#1f78b4", 0.5, "dash")
+        if len(risers) <= 2:
+            sh.text(x0 + 6.0, sea_y - 1.6, "sea surface (z = 0 m)", 2.4, fill="#1f78b4")
+        else:
+            # Narrow panel: the hang-off box sits over the left end of the line, so label the right end.
+            sh.text(x0 + 154.0 * k, sea_y - 1.6, "sea surface (z = 0 m)", 2.4, "end", fill="#1f78b4")
         z_sea = min(p[2] for p in g)
         D.polyline(
             sh,
             [
                 (x0 + 4.0, pm.pt(0.0, z_sea)[1] + 1.0),
-                (x0 + 156.0, pm.pt(0.0, z_sea)[1] + 1.0),
+                (x0 + 156.0 * k, pm.pt(0.0, z_sea)[1] + 1.0),
             ],
             "#8b6b3d",
             0.7,
@@ -96,20 +108,28 @@ def riser_sheet(sh, ds, rs, ctx):
             }
         )
         horiz = math.hypot(g[-1][0] - g[0][0], g[-1][1] - g[0][1])
-        sh.text(
-            x0 + 4.0,
-            156.0,
+        dims = [
             "Dimensions (from the specification): installed length %.0f m; horizontal offset %.0f m; vertical span %.0f m;"
             % (r["installed_length_m"], horiz, abs(g[-1][2] - g[0][2])),
-            2.5,
-        )
-        sh.text(
-            x0 + 4.0,
-            160.4,
             "bore %.0f mm; design %.0f bara / %.0f degC; touchdown, buoyancy and hang-off loads: not defined (analysis hand-off HO-01)."
             % (r["id_mm"], r["design_pressure_bara"], r["design_temperature_c"]),
-            2.5,
-        )
+        ]
+        if len(risers) > 2:
+            # Narrow panels: one short statement per line instead of two long ones.
+            dims = [
+                "Dimensions (from the specification):",
+                "installed length %.0f m; horizontal offset %.0f m;" % (r["installed_length_m"], horiz),
+                "vertical span %.0f m; bore %.0f mm;" % (abs(g[-1][2] - g[0][2]), r["id_mm"]),
+                "design %.0f bara / %.0f degC;" % (r["design_pressure_bara"], r["design_temperature_c"]),
+                "touchdown, buoyancy and hang-off loads: not defined",
+                "(analysis hand-off HO-01).",
+            ]
+        dim_y = 156.0
+        for line in dims:
+            D.fit(sh, x0 + 4.0, dim_y, line, text_w, 2.5)
+            dim_y += 4.4 if len(risers) <= 2 else 3.6
+        table_y = 168.0 if len(risers) <= 2 else dim_y + 1.0
+        table_w = [60.0, 26.0] if pitch >= 96.0 else [0.62 * text_w, 0.32 * text_w]
         rec = ds["results"][ref][d_case][r["service"]]["edges"][r["id"]]
         rows = [
             [label, "%.1f" % value if value is not None else "N/A"]
@@ -123,8 +143,8 @@ def riser_sheet(sh, ds, rs, ctx):
         D.table(
             sh,
             x0 + 4.0,
-            168.0,
-            [60.0, 26.0],
+            table_y,
+            table_w,
             ["Fluid state at the riser (interface load input)", "Value"],
             rows,
             size=2.4,
@@ -332,25 +352,29 @@ def arrangement_sheet(sh, ds, rs, ctx):
     )
     ds["results"][ref]
     py = 176.0
-    for j, n in enumerate(
-        [n for n in D.concept_nodes(ds, ref).values() if n["kind"] in ("plem", "plet")]
-    ):
-        px = 240.0 + j * 100.0
+    ends = [n for n in D.concept_nodes(ds, ref).values() if n["kind"] in ("plem", "plet")]
+    # Up to two end structures keep the original 100 mm spacing; more share the panel width (212 to 400 mm).
+    pitch = 100.0 if len(ends) <= 2 else 188.0 / len(ends)
+    for j, n in enumerate(ends):
+        px = (240.0 + j * 100.0) if len(ends) <= 2 else 212.0 + pitch * (j + 0.5)
+        col_w = pitch - 3.0
         D.symbol(sh, n["kind"], px, py, 5.0)
-        sh.text(px, py - 9.0, "%s (%s)" % (n["tag"], n["id"]), 2.6, "middle", bold=True)
-        sh.text(
-            px,
-            py + 14.0,
-            "z = %.0f m; elevation head, hubs and mud-mat not defined" % n["z_m"],
-            2.3,
-            "middle",
-            fill=GREY,
+        D.fit(sh, px, py - 9.0, "%s (%s)" % (n["tag"], n["id"]), col_w, 2.6, "middle", bold=True)
+        notes = (
+            ["z = %.0f m; elevation head, hubs and mud-mat not defined" % n["z_m"]]
+            if len(ends) <= 2
+            else ["z = %.0f m; elevation head, hubs" % n["z_m"], "and mud-mat not defined"]
         )
+        ny = py + 14.0
+        for note in notes:
+            D.fit(sh, px, ny, note, col_w, 2.3, "middle", fill=GREY)
+            ny += 3.6
         conn = [r for r in lines.values() if r["from"] == n["id"] or r["to"] == n["id"]]
         for q, r in enumerate(conn):
-            sh.text(
+            D.fit(
+                sh,
                 px,
-                py + 18.6 + q * 3.6,
+                ny + 1.0 + q * 3.6,
                 "%s %s %s"
                 % (
                     r["tag"],
@@ -358,6 +382,7 @@ def arrangement_sheet(sh, ds, rs, ctx):
                     "port '%s'"
                     % _port(ds, r["id"], "to" if r["to"] == n["id"] else "from"),
                 ),
+                col_w,
                 2.3,
                 "middle",
             )
@@ -375,6 +400,11 @@ def arrangement_sheet(sh, ds, rs, ctx):
         ("line", D.COLORS["injection"], "dash", "injection jumper"),
         ("line", GREY, "dash", "indicative ROV envelope"),
     ]
+    if len(sts) > 2:
+        sh.notes.append(
+            "Plan panels show the first two structures (%s); %s are not drawn here and are listed in the equipment register."
+            % (", ".join(st["id"] for st in sts[:2]), ", ".join(st["id"] for st in sts[2:]))
+        )
     sh.notes += [
         "Positions and jumper lengths are specification values; footprints and envelopes are schematic and distinct from vendor general arrangements and fabrication drawings.",
         "Hub orientation, slot geometry, maintenance and ROV envelopes are not defined; they remain vendor and installation inputs.",
@@ -536,21 +566,26 @@ def umbilical_sheet(sh, ds, rs, ctx):
     sh.add(K.rect(24.0, 50.0, 40.0, 24.0, fill="#e8e8e8", sw=0.7))
     sh.text(44.0, 60.0, "HOST", 2.8, "middle", bold=True)
     sh.text(44.0, 66.0, "HPU / MEG / chemical pumps", 2.3, "middle")
-    x = 130.0
+    terms = umb["terminations"]
+    # Up to three terminations keep the original 90 mm pitch; more share the width up to the 400 mm sheet edge.
+    step = 90.0 if len(terms) <= 3 else (396.0 - 36.0 - 100.0) / (len(terms) - 1)
+    x = 130.0 if len(terms) <= 3 else 100.0
     prev = (64.0, 62.0)
-    for t in umb["terminations"]:
+    for t in terms:
         sh.add(K.rect(x, 50.0, 36.0, 24.0, fill="#fff", sw=0.7))
-        sh.text(x + 18.0, 60.0, t["id"], 2.8, "middle", bold=True)
-        sh.text(
+        D.fit(sh, x + 18.0, 60.0, t["id"], 34.0, 2.8, "middle", bold=True)
+        D.fit(
+            sh,
             x + 18.0,
             66.0,
             "to %s, route %.1f km" % (t["node"], t["route_length_m"] / 1000.0),
+            34.0,
             2.3,
             "middle",
         )
         D.polyline(sh, [prev, (x, 62.0)], D.COLORS["umbilical"], 1.0)
         prev = (x + 36.0, 62.0)
-        x += 90.0
+        x += step
     sh.items.append(
         {"type": "asset", "id": umb["id"], "kind": "umbilical", "tag": umb["tag"]}
     )
@@ -660,12 +695,21 @@ def thermal_sheet(sh, ds, rs, ctx):
         else:
             seen[key].append(r)
     scale = 0.16
-    sh.scale_text = "cross-sections 0.16 mm per mm (about 1:6)"
+    two_rows = len(items[:8]) > 4
+    if two_rows:
+        # Two rows of sections: reduce the common scale until the largest section and its captions fit one 84 mm row.
+        def outer_radius(key):
+            od = key[1] or key[4] * 1.3
+            words = key[3].split()
+            return od / 2.0 + (float(words[1]) if words[0] not in ("none",) else 0.0)
+
+        scale = min(scale, 31.0 / max(outer_radius(key) for key in items[:8]))
+    sh.scale_text = "cross-sections %.2f mm per mm (about 1:%.0f)" % (scale, 1.0 / scale)
     sh.tb["scale"] = sh.scale_text
     for i, key in enumerate(items[:8]):
         r0 = seen[key][0]
         cx = 62.0 + (i % 4) * 98.0
-        cy = 84.0 + (i // 4) * 90.0
+        cy = 84.0 + (i // 4) * (84.0 if two_rows else 90.0)
         od = key[1] or key[4] * 1.3
         ins = (
             float(r0["insulation"].split()[1])
@@ -841,7 +885,7 @@ def installation_sheet(sh, ds, rs, ctx):
             fill=RED,
         )
         ids = assets or sets[code]
-        D.fit(sh, 25.0, y + 17.2, "Assets: %s" % ", ".join(ids), 124.0, 2.3)
+        D.fit_list(sh, 25.0, y + 17.2, "Assets: ", ids, 124.0, 2.3)
         D.fit(
             sh,
             25.0,
@@ -1032,12 +1076,14 @@ def comparison_sheet(sh, ds, rs, ctx):
                 x, yy = pm.pt(n["x_m"], n["y_m"])
                 D.symbol(sh, n["kind"], x, yy, 1.6)
                 anchor = {"host": "end", "plem": "start"}.get(n["kind"], "middle")
-                sh.text(
+                D.place_clear(
+                    sh,
                     x + {"end": -3.0, "start": 3.0}.get(anchor, 0.0),
                     yy - 3.6 if n["kind"] != "manifold" else yy + 6.4,
                     n["id"],
                     2.3,
                     anchor,
+                    step=(0.0, -3.0 if n["kind"] != "manifold" else 3.0),
                 )
                 sh.items.append(
                     {"type": "asset", "id": n["id"], "kind": n["kind"], "tag": n["tag"]}
@@ -1095,7 +1141,7 @@ def quantities_sheet(sh, ds, rs, ctx):
         ]
         for r in ds["registers"][ref]["lines"]
     ]
-    D.table(
+    line_bottom = D.table(
         sh,
         22.0,
         32.0,
@@ -1120,10 +1166,28 @@ def quantities_sheet(sh, ds, rs, ctx):
     erows = [[k.replace("_", " "), str(v)] for k, v in sorted(eq.items())] + [
         ["templates", str(ds["registers"][ref]["mto"]["structure_count"])]
     ]
-    D.table(
+    drows = [
+        [ds["drawings_plan"][i]["code"], ds["drawings_plan"][i]["title"]]
+        for i in range(len(ds["drawings_plan"]))
+    ]
+    register_bottom = D.table(
         sh,
-        22.0,
-        120.0,
+        218.0,
+        32.0,
+        [18.0, 120.0],
+        ["Sheet", "Title"],
+        drows,
+        size=2.2,
+        row_h=3.9,
+        title="Drawing register (this package)",
+    )
+    # A long line register runs past the fixed position of the count tables: move them under the drawing register.
+    moved = line_bottom > 116.0
+    side_x = 218.0 if moved else 22.0
+    eq_bottom = D.table(
+        sh,
+        side_x,
+        register_bottom + 6.0 if moved else 120.0,
         [50.0, 20.0],
         ["Equipment kind", "Count"],
         erows,
@@ -1144,8 +1208,8 @@ def quantities_sheet(sh, ds, rs, ctx):
     ]
     D.table(
         sh,
-        22.0,
-        170.0,
+        side_x,
+        eq_bottom + 6.0 if moved else 170.0,
         [50.0, 30.0],
         ["MTO item", "Quantity"],
         mrows,
@@ -1153,25 +1217,10 @@ def quantities_sheet(sh, ds, rs, ctx):
         row_h=4.0,
         title="Material take-off summary (geometry-derived)",
     )
-    drows = [
-        [ds["drawings_plan"][i]["code"], ds["drawings_plan"][i]["title"]]
-        for i in range(len(ds["drawings_plan"]))
-    ]
-    D.table(
-        sh,
-        218.0,
-        32.0,
-        [18.0, 120.0],
-        ["Sheet", "Title"],
-        drows,
-        size=2.2,
-        row_h=3.9,
-        title="Drawing register (this package)",
-    )
     rec = ds["reconciliation_summary"]
     sh.text(
         212.0,
-        205.0,
+        max(205.0, eq_bottom + 40.0) if moved else 205.0,
         "Reconciliation of model, register, design basis and cost: %d checks, %d PASS."
         % (rec["n"], rec["n_pass"]),
         2.6,
