@@ -24,7 +24,9 @@ public class Conductivity extends LiquidPhysicalPropertyMethod implements Conduc
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(Conductivity.class);
 
+  /** Calculated thermal conductivity of the liquid mixture. */
   double conductivity = 0;
+  /** Pure-component liquid conductivities used in the mixture calculation. */
   public double[] pureComponentConductivity;
 
   /**

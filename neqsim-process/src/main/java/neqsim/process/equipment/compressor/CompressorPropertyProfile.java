@@ -14,7 +14,9 @@ public class CompressorPropertyProfile implements Serializable {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Thermodynamic fluid samples used to build the compressor property profile. */
   private ArrayList<SystemInterface> fluid = new ArrayList<SystemInterface>();
+  /** Whether the profile is active. */
   private boolean isActive = false;
 
   /**

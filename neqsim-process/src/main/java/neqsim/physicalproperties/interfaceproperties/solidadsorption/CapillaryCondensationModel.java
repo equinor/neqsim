@@ -194,8 +194,14 @@ public class CapillaryCondensationModel implements ThermodynamicConstantsInterfa
     /** Ink-bottle pores with constricted openings. */
     INK_BOTTLE(2.0);
 
+    /** Pore-shape factor used in the Kelvin equation. */
     private final double geometryFactor;
 
+    /**
+     * Creates a pore type with the specified geometry factor.
+     *
+     * @param geometryFactor pore-shape factor used in the Kelvin equation
+     */
     PoreType(double geometryFactor) {
       this.geometryFactor = geometryFactor;
     }

@@ -34,8 +34,10 @@ import org.apache.logging.log4j.Logger;
  * @version 1.0
  */
 public class CompressorChartCalibrator {
+  /** Logger for this class. */
   private static final Logger logger = LogManager.getLogger(CompressorChartCalibrator.class);
 
+  /** Compressor whose performance chart is calibrated. */
   private final Compressor compressor;
 
   /**

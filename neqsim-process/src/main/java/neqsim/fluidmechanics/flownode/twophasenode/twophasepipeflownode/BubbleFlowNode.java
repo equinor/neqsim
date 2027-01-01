@@ -22,7 +22,9 @@ public class BubbleFlowNode extends TwoPhaseFlowNode {
   private static final long serialVersionUID = 1000;
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(BubbleFlowNode.class);
+  /** Average bubble diameter in the flow node, in m. */
   private double averageBubbleDiameter = 0.001;
+  /** Specified relative velocity of the dispersed phase. */
   private double specifiedDispersedPhaseRelativeVelocity = Double.NaN;
 
   /**

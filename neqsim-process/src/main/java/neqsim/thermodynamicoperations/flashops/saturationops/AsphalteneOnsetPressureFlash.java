@@ -362,7 +362,11 @@ public class AsphalteneOnsetPressureFlash extends ConstantDutyFlash {
     maximumPressureSteps = steps;
   }
 
-  /** @return maximum coarse pressure steps per crossing, default 1000 */
+  /**
+   * Returns the maximum number of coarse pressure steps per crossing.
+   *
+   * @return maximum coarse pressure steps per crossing, or 1000 when no override is set
+   */
   public int getMaximumPressureSteps() {
     int limit = maximumPressureSteps;
     return limit == 0 ? DEFAULT_MAXIMUM_PRESSURE_STEPS : limit;

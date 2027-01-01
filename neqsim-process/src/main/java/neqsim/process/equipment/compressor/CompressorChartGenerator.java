@@ -34,7 +34,9 @@ package neqsim.process.equipment.compressor;
  * @version 1.0
  */
 public class CompressorChartGenerator {
+  /** Compressor for which a performance chart is generated. */
   private final Compressor compressor;
+  /** Chart type selected for generation. */
   private String chartType = "interpolate and extrapolate";
 
   /** Enable Reynolds number correction for efficiency. */

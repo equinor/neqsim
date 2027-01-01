@@ -18,7 +18,9 @@ public class CostEstimateBaseClass implements java.io.Serializable {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(CostEstimateBaseClass.class);
 
+  /** Mechanical design model supplying equipment weights and design data. */
   private SystemMechanicalDesign processdesign;
+  /** Capital cost per unit weight in kNOK per tonne. */
   private double CAPEXperWeight = 1000.0; // KNOK/tones
 
   /**

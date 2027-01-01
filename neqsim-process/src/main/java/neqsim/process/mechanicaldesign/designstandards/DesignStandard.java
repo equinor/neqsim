@@ -18,7 +18,9 @@ public class DesignStandard implements java.io.Serializable {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Mechanical design equipment governed by this standard. */
   public MechanicalDesign equipment = null;
+  /** Name of the selected design standard. */
   public String standardName = "";
 
   /**

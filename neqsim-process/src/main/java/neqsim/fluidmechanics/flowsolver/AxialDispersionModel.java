@@ -23,9 +23,17 @@ public interface AxialDispersionModel extends Serializable {
    */
   double getCoefficientM2PerSecond(int cellIndex, double cellLengthM, double cellMassKg, double massFlowKgPerSecond);
 
-  /** @return stable human-readable model name for diagnostics */
+  /**
+   * Returns the stable human-readable model name used in diagnostics.
+   *
+   * @return model name
+   */
   String getName();
 
-  /** @return true when the model can contribute a non-zero physical dispersive flux */
+  /**
+   * Indicates whether the model can contribute non-zero physical dispersive flux.
+   *
+   * @return true when the model is enabled
+   */
   boolean isEnabled();
 }

@@ -11,7 +11,14 @@ import neqsim.process.equipment.compressor.Compressor;
 
 /** Proposes compressor operating and antisurge instrumentation. */
 public final class CompressorControlPidRule implements PidDesignRule {
+  /** Identifier used to report this PID design rule. */
   public static final String RULE_ID = "PID-CONTROL-COMPRESSOR";
+
+  /**
+   * Creates the compressor control instrumentation rule.
+   */
+  public CompressorControlPidRule() {
+  }
 
   @Override
   public String getId() {
