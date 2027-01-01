@@ -1,9 +1,19 @@
 package neqsim.physicalproperties.interfaceproperties.surfacetension;
 
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.system.SystemInterface;
 
 /**
- * ParachorSurfaceTension class.
+ * Surface tension from the parachors of the components (Macleod and Sugden, Weinaug and Katz for mixtures).
+ *
+ * <p>
+ * A parachor of zero in the component database means that the value is not known. Such a component adds nothing to the
+ * surface tension, so the result is too low. This is logged once for each component name.
+ * </p>
  *
  * @author esol
  * @version $Id: $Id
@@ -11,6 +21,12 @@ import neqsim.thermo.system.SystemInterface;
 public class ParachorSurfaceTension extends SurfaceTension {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
+  /** Logger object for class. */
+  private static final Logger logger = LogManager.getLogger(ParachorSurfaceTension.class);
+  /** Mole fraction below which a component without a parachor hardly changes the surface tension. */
+  private static final double NEGLIGIBLE_MOLE_FRACTION = 1.0e-3;
+  /** Components whose missing parachor has been logged, to write one warning and not one per calculation. */
+  private static final Set<String> REPORTED_MISSING_PARACHORS = ConcurrentHashMap.newKeySet();
 
   /**
    * Constructor for ParachorSurfaceTension.
@@ -39,6 +55,8 @@ public class ParachorSurfaceTension extends SurfaceTension {
     if (!validateInterface(0, 1)) {
       return 0.0;
     }
+    warnIfParachorIsMissing(system.getPhase(0).getComponent(componentNumber),
+        system.getPhase(1).getComponent(componentNumber).getx());
     double firstMolarDensity = physicalDensity(0) / system.getPhase(0).getMolarMass();
     double secondMolarDensity = physicalDensity(1) / system.getPhase(1).getMolarMass();
     return validateResult(1.0e-3 * Math.pow(system.getPhase(0).getComponent(componentNumber).getParachorParameter()
@@ -64,6 +82,8 @@ public class ParachorSurfaceTension extends SurfaceTension {
 
     double temp = 0.0;
     for (int i = 0; i < system.getPhase(interface1).getNumberOfComponents(); i++) {
+      warnIfParachorIsMissing(system.getPhase(interface1).getComponent(i),
+          system.getPhase(interface2).getComponent(i).getx());
       temp += system.getPhase(interface1).getComponent(i).getParachorParameter() * 1.0e-6
           * (secondMolarDensity * system.getPhase(interface2).getComponent(i).getx()
               - firstMolarDensity * system.getPhase(interface1).getComponent(i).getx());
@@ -71,4 +91,20 @@ public class ParachorSurfaceTension extends SurfaceTension {
     return validateResult(Math.pow(temp, 4.0) / 1000.0);
   }
 
+  /**
+   * Logs a warning the first time a component without a parachor takes part in a calculation.
+   *
+   * @param component component in the first phase
+   * @param otherMoleFraction mole fraction of the same component in the second phase
+   */
+  private static void warnIfParachorIsMissing(ComponentInterface component, double otherMoleFraction) {
+    if (component.getParachorParameter() > 0.0
+        || Math.max(component.getx(), otherMoleFraction) < NEGLIGIBLE_MOLE_FRACTION) {
+      return;
+    }
+    if (REPORTED_MISSING_PARACHORS.add(component.getComponentName())) {
+      logger.warn("No parachor is known for {}. It adds nothing to the surface tension, which is then too low. "
+          + "Set a value with setParachorParameter in all phases.", component.getComponentName());
+    }
+  }
 }

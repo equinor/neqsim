@@ -481,9 +481,9 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
       String saftColumns = "mSAFT,sigmaSAFT,epsikSAFT,associationboundingvolume_PCSAFT,associationenergy_PCSAFT";
       String emptySaftColumns = ", CAST('0' AS VARCHAR) AS " + saftColumns.replace(",", ", CAST('0' AS VARCHAR) AS ");
       database.execute("CREATE TABLE COMP AS SELECT * EXCEPT (" + saftColumns + "," + CPA_COLUMNS
-          + ",DIPOLEMOMENT,VISCFACT," + CUBIC_COLUMNS + ")" + emptySaftColumns + cpaColumnsWithoutWaterCopies()
-          + cubicColumnsWithoutWaterCopies() + transportColumnsWithoutWaterCopies() + extraColumns + " FROM "
-          + extendedSource);
+          + ",DIPOLEMOMENT,VISCFACT,PARACHOR,PARACHOR_CPA," + CUBIC_COLUMNS + ")" + emptySaftColumns
+          + cpaColumnsWithoutWaterCopies() + cubicColumnsWithoutWaterCopies() + transportColumnsWithoutWaterCopies()
+          + parachorColumnsWithoutWaterCopies() + extraColumns + " FROM " + extendedSource);
       // The merge and property updates probe NAME for every standard component. Names need not be unique.
       database.execute("CREATE INDEX COMP_NAME_IDX ON COMP(NAME)");
       database.execute("INSERT INTO COMP (" + names + ") SELECT " + values + " FROM " + source
@@ -635,6 +635,22 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
   private static String transportColumnsWithoutWaterCopies() {
     String copy = ", CASE WHEN DIPOLEMOMENT='1.8' AND VISCFACT='0.076' THEN '0' ELSE ";
     return copy + "DIPOLEMOMENT END AS DIPOLEMOMENT" + copy + "VISCFACT END AS VISCFACT";
+  }
+
+  /**
+   * Selects the parachors of the extended resource, with zero where they are a copy of the values of water.
+   *
+   * <p>
+   * About 76,000 rows hold the parachor of water. Zero means that the value is not known. The surface tension
+   * calculation then logs a warning instead of using the wrong value. Ions are left as they are, and water is restored
+   * from the standard table.
+   * </p>
+   *
+   * @return SQL select items that start with a comma
+   */
+  private static String parachorColumnsWithoutWaterCopies() {
+    String copy = ", CASE WHEN PARACHOR='52.8786226' AND COMPTYPE<>'ion' THEN '0' ELSE ";
+    return copy + "PARACHOR END AS PARACHOR" + copy + "PARACHOR_CPA END AS PARACHOR_CPA";
   }
 
   /**

@@ -184,7 +184,10 @@ component parachors. It is the default gas-liquid model and is computationally u
 for screening. The result is only as reliable as the equilibrium state, equation of
 state, mixing rule, and component parachor data. CPA components, including
 electrolyte CPA subclasses, read the `PARACHOR_CPA` database column; other
-components read `PARACHOR`.
+components read `PARACHOR`. A parachor of zero means that the value is not known. The component
+then adds nothing to the surface tension, and NeqSim writes a warning once per component name.
+Ions still hold placeholder values. See the
+[component database guide](../thermo/component_database_guide.md) for the sources of the values.
 
 ### Gradient-theory models
 
