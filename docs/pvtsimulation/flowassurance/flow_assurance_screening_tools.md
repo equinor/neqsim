@@ -43,8 +43,20 @@ input explicitly.
 
 ## MCP pipeline cooldown input
 
-Use `runFlowAssurance` with `analysis: pipelineCooldown`. Give the fluid (components, model,
-temperature and absolute pressure) and the thermal inputs as **top-level** fields:
+Use `runFlowAssurance` with `analysis: pipelineCooldown`. Choose how to supply the fluid properties:
+
+- **Flash a composition.** Supply top-level `components` and absolute pressure
+  (`pressure_bara` or unit-bearing `pressure`). Select the EOS with the optional
+  top-level `model`. The runner flashes the fluid at the initial temperature and
+  uses its density and heat capacity unless you override either property.
+- **Use known fluid properties.** Supply both `fluidDensity_kg_m3` (kg/m³) and
+  `fluidSpecificHeat_J_kgK` (J/(kg·K)), as finite positive numbers. This route
+  does not flash and does not require a composition or pressure. Supplying just
+  one override still requires the composition route for the missing property.
+
+Both routes need an initial temperature. The thermal field `initialFluidTemperature_C`
+takes precedence over the top-level `temperature_C` or unit-bearing `temperature`.
+The example below takes the composition route and supplies all inputs at the top level:
 
 ```json
 {
@@ -77,6 +89,13 @@ not an automatically calculated hydrate threshold. The five-minute time grid is 
 to at most 8760 hours and refuses cases whose time constant is shorter than the step.
 This is a constant-property lumped screening model, not a qualified no-touch time or
 shutdown/restart procedure.
+
+Inspect `data.fluidProperties` for the density and heat capacity actually used. A source
+of `input` means both values were supplied; the flashed-fluid source label means at least
+one value came from a flash, even if the other was supplied. The
+[runner tests](../../../neqsim-mcp-server/src/test/java/neqsim/mcp/runners/FlowAssuranceRunnerTest.java)
+cover composition-derived properties, supplied properties without a flash, and invalid
+or duplicate thermal inputs.
 
 ## Executable Java 17 screening example
 
