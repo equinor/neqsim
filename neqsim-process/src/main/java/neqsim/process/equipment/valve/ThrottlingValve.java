@@ -52,6 +52,8 @@ public class ThrottlingValve extends TwoPortEquipment
   private boolean physicalStepIdempotencyEnabled = false;
   /** Whether this hydraulic valve published its inlet demand as zero in the prior step. */
   private boolean transientInletZeroFlowPublished = false;
+  /** Whether the equipment before this valve decides its flow in dynamic steps. */
+  private boolean flowGivenByInlet = false;
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(ThrottlingValve.class);
   SystemInterface thermoSystem;
@@ -602,6 +604,10 @@ public class ThrottlingValve extends TwoPortEquipment
    */
   protected final void runDynamicStep(double dt, UUID id) {
     runController(dt, id);
+    if (flowGivenByInlet) {
+      passInletFlow(id);
+      return;
+    }
 
     double inletMolarFlow = inStream.getThermoSystem().getFlowRate("mole/sec");
     boolean pressureBoundaryZero = isZeroFlowPressureBoundaryEnabled() && Double.isFinite(inletMolarFlow)
@@ -713,6 +719,71 @@ public class ThrottlingValve extends TwoPortEquipment
         }
       }
     }
+  }
+
+  /**
+   * Lets the equipment before this valve decide the flow in dynamic steps.
+   *
+   * <p>
+   * Normally a dynamic valve calculates its own flow from the two pressures, and writes that flow to its inlet stream.
+   * This is wrong when the equipment before the valve has already moved a certain mass through the valve, because the
+   * difference then disappears from the plant. With this setting, the valve moves its actuator as usual and passes the
+   * inlet flow on unchanged, with an isenthalpic pressure drop to the pressure of the outlet stream. The equipment
+   * before the valve must then use {@link #getKvAtPresentOpening()} in its own pressure balance.
+   * {@code TwoFluidPipe.connectReceivingSeparator(choke, separator)} does that, and calls this method.
+   * </p>
+   *
+   * @param given true to pass the flow of the inlet stream on, false for the normal calculation
+   */
+  public void setFlowGivenByInlet(boolean given) {
+    flowGivenByInlet = given;
+  }
+
+  /**
+   * Tells whether the equipment before this valve decides the flow in dynamic steps.
+   *
+   * @return true when the valve passes the inlet flow on
+   */
+  public boolean isFlowGivenByInlet() {
+    return flowGivenByInlet;
+  }
+
+  /**
+   * Gets the flow coefficient at the present opening, with the valve characteristic and fouling included.
+   *
+   * @return flow coefficient Kv in m3/h at 1 bar with water, zero for a closed valve
+   */
+  public double getKvAtPresentOpening() {
+    return percentValveOpening > 0.0 ? Math.max(0.0, adjustKv(Kv, percentValveOpening)) : 0.0;
+  }
+
+  /**
+   * Publishes the inlet flow at the pressure of the outlet stream. The inlet stream is not changed.
+   *
+   * @param id calculation identifier of the timestep
+   */
+  private void passInletFlow(UUID id) {
+    double outletPressure = outStream.getPressure("bara");
+    pressure = outStream.getPressure(pressureUnit);
+    thermoSystem = inStream.getThermoSystem().clone();
+    molarFlow = ensureValidMolarFlow(thermoSystem.getFlowRate("mole/sec"));
+    isActive(true);
+    if (molarFlow == 0.0) {
+      applyZeroFlowState(id);
+      return;
+    }
+    thermoSystem.initThermoProperties();
+    double enthalpy = thermoSystem.getEnthalpy();
+    thermoSystem.setPressure(outletPressure, "bara");
+    ThermodynamicOperations thermoOps = new ThermodynamicOperations(thermoSystem);
+    if (isIsoThermal()) {
+      thermoOps.TPflashForModel();
+    } else {
+      runPHflashWithNaNRetry(thermoOps, enthalpy);
+    }
+    thermoSystem.initProperties();
+    outStream.setThermoSystem(thermoSystem);
+    finishRun(id);
   }
 
   /**

@@ -49,6 +49,9 @@ import neqsim.process.equipment.pipeline.twophasepipe.numerics.UnsplitTransientS
 import neqsim.process.equipment.separator.ReturnGasSource;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.equipment.valve.ControlValve;
+import neqsim.process.equipment.valve.ThrottlingValve;
+import neqsim.process.mechanicaldesign.valve.ControlValveSizing;
 import neqsim.process.util.monitor.TwoFluidPipeResponse;
 import neqsim.process.util.report.ReportConfig;
 import neqsim.process.util.report.ReportConfig.DetailLevel;
@@ -139,6 +142,8 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
 
   private static final long serialVersionUID = 1001;
   private static final Logger logger = LogManager.getLogger(TwoFluidPipe.class);
+  /** Logger for lost or added plant mass. It is on in the shipped configuration, unlike the logger of the class. */
+  private static final Logger plantMassLogger = LogManager.getLogger(TwoFluidPipe.class.getName() + ".plantMass");
 
   /**
    * Owner-bound result of advancing one complete transient interval on a detached pipe graph.
@@ -292,11 +297,23 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
   /** Optional phase-resolved compressible volume supplying the inlet pressure boundary. */
   private UpstreamCompressibleVolume upstreamCompressibleVolume = null;
 
+  /** Heat capacity ratio of the reference gas in the valve equation of IEC 60534-2-1. */
+  private static final double IEC_REFERENCE_GAMMA = 1.40;
+  /** Relative change of the outlet flow that is more than rounding. */
+  private static final double OUTLET_FLOW_TOLERANCE = 1.0e-6;
   private boolean staggeredMomentum;
   private double additionalGasVolumeM3;
   private StaggeredPipeStep staggeredStep;
   /** Separator at the outlet that gives the outlet pressure and the returned gas, or null. */
   private Separator receivingSeparator;
+  /** Dynamic valve between the outlet and the receiving separator, or null. */
+  private ThrottlingValve receivingChoke;
+  /** Pressure drop of that valve in the present transient call, or null without a valve. */
+  private OutletChoke outletChoke;
+  /** Flow in kg/s that the last transient call of a severe-slugging pipe gave to the outlet stream, or NaN. */
+  private double publishedOutletFlow = Double.NaN;
+  /** True after the warning about an outlet flow that other equipment has changed is logged. */
+  private boolean changedOutletWarningLogged;
   /** True after the warning about returned gas without a connected separator is logged. */
   private boolean returnGasWarningLogged;
   /** Whether successive transient calls extend one severe-slugging history. */
@@ -6080,6 +6097,7 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
     validateOutletTakeoffCompatibility();
     useReceivingSeparatorPressure();
     if (staggeredMomentum) {
+      warnIfOutletFlowWasChanged();
       validateStaggeredConfiguration();
     }
     warnIfClosedBoundaryWithoutCompressiblePressure();
@@ -7249,6 +7267,7 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
     staggeredMomentum = candidate.staggeredMomentum;
     additionalGasVolumeM3 = candidate.additionalGasVolumeM3;
     staggeredStep = candidate.staggeredStep;
+    publishedOutletFlow = candidate.publishedOutletFlow;
     accumulateSevereSluggingHistory = candidate.accumulateSevereSluggingHistory;
     flowLoadHistoryEnabled = candidate.flowLoadHistoryEnabled;
     flowLoadHistoryInterval = candidate.flowLoadHistoryInterval;
@@ -7570,7 +7589,9 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
         staggeredFeed[phase] *= boundaryMassFlow;
       }
       if (intervalOffset == 0.0) {
-        staggeredStep.beginInterval(accumulateSevereSluggingHistory, staggeredFeed, outletPressure);
+        staggeredStep.beginInterval(accumulateSevereSluggingHistory, staggeredFeed,
+            outletChoke == null ? outletPressure : outletChoke.downstreamPressure(),
+            outletChoke == null ? 0.0 : outletChoke.conductance());
       }
     }
     // Calculate initial stable time step from the current-velocity CFL limit
@@ -7615,7 +7636,7 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
           clockStopped = true;
           break;
         }
-        if (!staggeredStep.advance(sections, staggeredFeed, outletPressure, adaptiveMaxPressure, dtActual,
+        if (!staggeredStep.advance(sections, staggeredFeed, outletPressure, outletChoke, adaptiveMaxPressure, dtActual,
             integratedInletMassKg, integratedOutletMassKg)) {
           rejectedSteps++;
           lastStepRejection = "inadmissible staggered phase transport";
@@ -8275,6 +8296,10 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
 
     // An empty report is diagnostic only. Publishing it would fall back to the current inlet rate.
     if (acceptedSubsteps > 0) {
+      if (outletChoke != null) {
+        // The pipe ends before the choke, where the pressure follows from the flow.
+        outletPressure = staggeredStep.meanOutletPressure();
+      }
       updateOutletStream();
     }
     updateResultArrays();
@@ -10202,6 +10227,27 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
     }
 
     getOutletStream().setFluid(outFluid);
+    publishedOutletFlow = staggeredMomentum && !steadyPublication ? getOutletStream().getFlowRate("kg/sec")
+        : Double.NaN;
+  }
+
+  /**
+   * Tell once that the equipment after a severe-slugging pipe has replaced the flow that the pipe gave it. A dynamic
+   * valve does this, because it calculates a flow of its own. The difference disappears from the plant or is added to
+   * it.
+   */
+  private void warnIfOutletFlowWasChanged() {
+    if (changedOutletWarningLogged || Double.isNaN(publishedOutletFlow)) {
+      return;
+    }
+    double flow = getOutletStream().getFlowRate("kg/sec");
+    if (Math.abs(flow - publishedOutletFlow) > OUTLET_FLOW_TOLERANCE * Math.max(publishedOutletFlow, flow)) {
+      changedOutletWarningLogged = true;
+      plantMassLogger.warn(
+          "{}: the equipment after the pipe changed its outlet flow from {} to {} kg/s, so the plant does not "
+              + "keep its mass. For a choke before a separator, call connectReceivingSeparator(choke, separator)",
+          getName(), publishedOutletFlow, flow);
+    }
   }
 
   /**
@@ -10230,39 +10276,138 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
    */
   public synchronized void connectReceivingSeparator(Separator separator) {
     if (separator != null) {
-      if (!staggeredMomentum) {
-        throw new IllegalStateException("Call configureSevereSlugging(...) before connecting the receiving separator");
-      }
-      if (!hasDirectInlet(separator)) {
-        throw new IllegalArgumentException(
-            separator.getName() + " must have the outlet stream of " + getName() + " as a direct inlet");
-      }
-      if (separator.getReturnGasSource() != null && separator.getReturnGasSource() != this) {
-        throw new IllegalArgumentException(separator.getName() + " is already connected to another riser");
-      }
+      validateReceivingSeparator(separator, getOutletStream(), getName());
     }
+    replaceReceivingEquipment(null, separator);
+  }
+
+  /**
+   * Connect a choke valve and the separator after it, so that the three units share one flow and one pressure balance.
+   *
+   * <p>
+   * A dynamic valve normally calculates its own flow and writes it to its inlet stream. The pipe has then already moved
+   * another amount, and the difference disappears from the plant. With this connection:
+   * </p>
+   * <ul>
+   * <li>each internal step of the pipe solves the pressure before the choke together with its own pressures, so that
+   * the flow out of the pipe is the flow that the choke passes at its present opening;</li>
+   * <li>the choke moves its actuator and passes that flow on to the separator, with an isenthalpic pressure drop;</li>
+   * <li>the pressure after the choke is that of the separator at the start of the step;</li>
+   * <li>gas can return from the separator through the choke, and the separator gives it from its gas phase. Gas and
+   * liquid do not pass each other in the choke: the smaller volume flow is then stopped.</li>
+   * </ul>
+   * <p>
+   * The pressure drop follows the default valve sizing method of NeqSim for liquid and for gas, and adds the volumes of
+   * the two phases for a mixture. Other sizing methods are refused. Run pipe, choke and separator in this order with
+   * the same time step, as a process system does. An opening that changes in a step has effect on the pipe in the next
+   * step. {@link #getOutletPressure()} gives the average pressure before the choke after each step.
+   * </p>
+   *
+   * @param choke dynamic valve fed by the outlet stream of this pipe, with its Kv set
+   * @param separator separator with the outlet stream of the choke as a direct inlet
+   * @throws IllegalStateException if severe slugging is not configured
+   * @throws IllegalArgumentException if the units do not follow each other directly, if the separator already has
+   * another source of returned gas, or if the valve type, its sizing method or its Kv cannot be used
+   */
+  public synchronized void connectReceivingSeparator(ThrottlingValve choke, Separator separator) {
+    if (choke == null || separator == null) {
+      throw new IllegalArgumentException("Give both the choke and the separator, or use "
+          + "connectReceivingSeparator(Separator) for a separator without a choke");
+    }
+    validateReceivingSeparator(separator, choke.getOutletStream(), choke.getName());
+    if (choke.getInletStream() != getOutletStream()) {
+      throw new IllegalArgumentException(
+          choke.getName() + " must have the outlet stream of " + getName() + " as inlet");
+    }
+    createOutletChoke(choke, separator.getPressure());
+    replaceReceivingEquipment(choke, separator);
+  }
+
+  /**
+   * Remove the present two-way connection and make a new one.
+   *
+   * @param choke valve between pipe and separator, or null for none
+   * @param separator separator, or null to disconnect
+   */
+  private void replaceReceivingEquipment(ThrottlingValve choke, Separator separator) {
     if (receivingSeparator != null && receivingSeparator.getReturnGasSource() == this) {
       receivingSeparator.setReturnGasSource(null);
     }
+    if (receivingChoke != null) {
+      receivingChoke.setFlowGivenByInlet(false);
+    }
     receivingSeparator = separator;
+    receivingChoke = choke;
+    outletChoke = null;
     if (separator != null) {
       separator.setReturnGasSource(this);
+    }
+    if (choke != null) {
+      choke.setFlowGivenByInlet(true);
     }
   }
 
   /**
-   * Check that the separator is fed by this pipe without equipment between them.
+   * Check that a separator can be connected.
    *
    * @param separator separator to check
-   * @return true when the outlet stream object of this pipe is one of its inlets
+   * @param feed stream that must be one of its inlets
+   * @param feedName name of the equipment that gives the stream
+   * @throws IllegalStateException if severe slugging is not configured
+   * @throws IllegalArgumentException if the stream is not an inlet, or if another riser is connected
    */
-  private boolean hasDirectInlet(Separator separator) {
-    for (StreamInterface inlet : separator.getInletStreams()) {
-      if (inlet == getOutletStream()) {
-        return true;
-      }
+  private void validateReceivingSeparator(Separator separator, StreamInterface feed, String feedName) {
+    if (!staggeredMomentum) {
+      throw new IllegalStateException("Call configureSevereSlugging(...) before connecting the receiving separator");
     }
-    return false;
+    boolean direct = false;
+    for (StreamInterface inlet : separator.getInletStreams()) {
+      direct |= inlet == feed;
+    }
+    if (!direct) {
+      throw new IllegalArgumentException(
+          separator.getName() + " must have the outlet stream of " + feedName + " as a direct inlet");
+    }
+    if (separator.getReturnGasSource() != null && separator.getReturnGasSource() != this) {
+      throw new IllegalArgumentException(separator.getName() + " is already connected to another riser");
+    }
+  }
+
+  /**
+   * Read the present opening and sizing data of the choke.
+   *
+   * @param choke valve after the pipe
+   * @param downstreamPressureBara pressure after the valve in bara
+   * @return pressure-drop law for one transient call
+   * @throws IllegalArgumentException if the valve cannot be represented
+   */
+  private OutletChoke createOutletChoke(ThrottlingValve choke, double downstreamPressureBara) {
+    // Subclasses such as check and relief valves have rules of their own for when they pass flow.
+    if (choke.getClass() != ThrottlingValve.class && choke.getClass() != ControlValve.class) {
+      throw new IllegalArgumentException(choke.getName() + " must be a ThrottlingValve or a ControlValve, but is a "
+          + choke.getClass().getSimpleName());
+    }
+    var sizing = choke.getMechanicalDesign().getValveSizingMethod();
+    if (sizing.getClass() != ControlValveSizing.class) {
+      throw new IllegalArgumentException(
+          choke.getName() + " must use the default valve sizing method, but uses " + sizing.getClass().getSimpleName());
+    }
+    if (choke.isCalcOutPressure()) {
+      throw new IllegalArgumentException(
+          choke.getName() + " calculates its outlet pressure, but the separator gives that pressure");
+    }
+    double flowCoefficient = choke.getKvAtPresentOpening();
+    double gamma = referenceFluid != null && referenceFluid.hasPhaseType("gas")
+        ? referenceFluid.getPhase("gas").getGamma2()
+        : IEC_REFERENCE_GAMMA;
+    double criticalRatio = sizing.getxT() * gamma / IEC_REFERENCE_GAMMA;
+    if (!(choke.getKv() > 0.0) || !Double.isFinite(flowCoefficient) || !(criticalRatio > 0.0)
+        || !Double.isFinite(criticalRatio)) {
+      throw new IllegalArgumentException(
+          choke.getName() + " needs a positive Kv and xT, but has Kv=" + choke.getKv() + " and xT=" + sizing.getxT());
+    }
+    return new OutletChoke(downstreamPressureBara * 1.0e5, OutletChoke.conductanceOf(flowCoefficient), criticalRatio,
+        sizing.isAllowChoked());
   }
 
   /** Use the present pressure of the connected separator as the outlet pressure of the next step. */
@@ -10278,7 +10423,17 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
       throw new IllegalStateException(receivingSeparator.getName()
           + " must be dynamic to supply returned gas; call setCalculateSteadyState(false) on it");
     }
-    setOutletPressure(receivingSeparator.getPressure(), "bara");
+    if (receivingChoke == null) {
+      setOutletPressure(receivingSeparator.getPressure(), "bara");
+      return;
+    }
+    if (receivingChoke.getCalculateSteadyState() || !receivingChoke.isFlowGivenByInlet()) {
+      throw new IllegalStateException(receivingChoke.getName()
+          + " must be dynamic and connected; call setCalculateSteadyState(false) on it and connect it again");
+    }
+    outletChoke = createOutletChoke(receivingChoke, receivingSeparator.getPressure());
+    // The choke and the pipe must use the same pressure after the choke in this step.
+    receivingChoke.getOutletStream().setPressure(receivingSeparator.getPressure(), "bara");
   }
 
   /**
