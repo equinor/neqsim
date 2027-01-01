@@ -64,23 +64,25 @@ standard, operating range, or engineering decision.
 
 ## Legacy TP-flash solver migration
 
-`SysNewtonRhapsonTPflashNew` is deprecated following issue
-[#4212](https://github.com/equinor/neqsim/issues/4212). It is the legacy solver
-that originally used JAMA; the production `TPflash` implementation uses `SysNewtonRhapsonTPflash`.
-Application callers should migrate to `ThermodynamicOperations.TPflash()` so that
-the normal stability and equilibrium orchestration remains in control.
+`SysNewtonRhapsonTPflashNew` was deprecated in NeqSim 3.24.0 following issue
+[#4212](https://github.com/equinor/neqsim/issues/4212) and retained through the
+subsequent published 3.25.0 minor release. It is removed on the NeqSim 4.0
+major-version line under [NRC-6836](../rfcs/6836-legacy-tpflash-removal.md).
 
-The public class, constructor and methods remain available. The later EJML
-migration changed its internal matrix fields, so old JAMA-based serialized solver
-instances are incompatible even though the version identifier is unchanged;
-recreate those working solvers from their model inputs. Existing calls are not
-redirected and intermediate states are not equivalent: the legacy solver uses logarithmic K-value
-variables, whereas the current Newton solver uses Michelsen's u variables.
-Direct users must compare their fluid cases and convergence behavior when migrating.
+Direct callers must migrate to `ThermodynamicOperations.TPflash()`, which
+keeps the supported phase-stability and equilibrium orchestration in control.
+The production `TPflash` implementation continues to use
+`SysNewtonRhapsonTPflash`. Do not substitute that low-level class directly:
+the former solver uses logarithmic K-value variables and phase fraction,
+whereas the active Newton solver uses Michelsen's u variables. Compare
+equilibrium results and convergence for each representative fluid case after
+migration.
 
-Removal remains a separate change after the required release-cycle/LTS deprecation
-period and the breaking-change process above. Absence of in-repository callers
-alone does not establish absence of external users. No removal date is promised.
+Recompile applications against the new major release. A serialized object graph
+containing the removed solver cannot be deserialized with the 4.0 library;
+recreate the calculation from the original model inputs using the supported
+public API. Normal model graphs that do not reference the removed class are
+not affected by this removal. Keep historical distributions unchanged.
 
 ## Numerical backend migration
 

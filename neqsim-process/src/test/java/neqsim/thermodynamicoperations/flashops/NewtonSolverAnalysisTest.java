@@ -1,6 +1,5 @@
 package neqsim.thermodynamicoperations.flashops;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Random;
 import org.apache.logging.log4j.LogManager;
@@ -11,9 +10,6 @@ import org.ejml.interfaces.linsol.LinearSolverDense;
 import org.ejml.simple.SimpleMatrix;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import neqsim.thermo.system.SystemInterface;
-import neqsim.thermo.system.SystemSrkEos;
-import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * Analysis tests for Newton solver improvements.
@@ -145,69 +141,8 @@ class NewtonSolverAnalysisTest {
         solver2.solve(ejmlb, ejmlx);
       }
       long time = System.nanoTime() - start;
-      System.out.println(String.format("n=%d EJML pre-alloc copy: %.0f ns/call", n, (double) time / N));
+      logger.info(String.format("n=%d EJML pre-alloc copy: %.0f ns/call", n, (double) time / N));
     }
 
-  }
-
-  /**
-   * Compares the direct EJML step with raw Simple on the existing two-phase medium-gas fixture.
-   */
-  @SuppressWarnings("deprecation")
-  @Test
-  void deprecatedTpFlashNewtonStepMatchesSimpleOnMediumGas() {
-    SystemInterface system = createMediumGas();
-    new ThermodynamicOperations(system).TPflash();
-    SysNewtonRhapsonTPflashNew flash = new SysNewtonRhapsonTPflashNew(system, system.getNumberOfPhases(),
-        system.getPhase(0).getNumberOfComponents());
-    flash.init();
-    flash.setfvec();
-    flash.setJac();
-
-    SimpleMatrix expected = copyToSimple(flash.Jac).solve(copyToSimple(flash.fvec));
-    DMatrixRMaj actual = flash.solveJacobianStep();
-
-    for (int row = 0; row < actual.getNumRows(); row++) {
-      double expectedValue = expected.get(row, 0);
-      assertTrue(Double.isFinite(expectedValue), "Reference step must be finite at row " + row);
-      assertEquals(expectedValue, actual.get(row, 0), Math.max(1.0e-10, Math.abs(expectedValue) * 1.0e-8));
-    }
-  }
-
-  /**
-   * Copies an EJML matrix to Simple for a numerical reference check.
-   *
-   * @param matrix EJML matrix
-   * @return copied Simple matrix
-   */
-  private static SimpleMatrix copyToSimple(DMatrixRMaj matrix) {
-    double[][] values = new double[matrix.getNumRows()][matrix.getNumCols()];
-    for (int row = 0; row < matrix.getNumRows(); row++) {
-      for (int column = 0; column < matrix.getNumCols(); column++) {
-        values[row][column] = matrix.get(row, column);
-      }
-    }
-    return new SimpleMatrix(values);
-  }
-
-  /**
-   * Creates a 10-component natural gas at two-phase conditions.
-   *
-   * @return configured system
-   */
-  private SystemInterface createMediumGas() {
-    SystemInterface sys = new SystemSrkEos(273.15 + 25.0, 50.0);
-    sys.addComponent("nitrogen", 1.0);
-    sys.addComponent("CO2", 2.0);
-    sys.addComponent("methane", 80.0);
-    sys.addComponent("ethane", 6.0);
-    sys.addComponent("propane", 3.0);
-    sys.addComponent("i-butane", 1.5);
-    sys.addComponent("n-butane", 2.0);
-    sys.addComponent("i-pentane", 1.0);
-    sys.addComponent("n-pentane", 0.8);
-    sys.addComponent("n-hexane", 0.5);
-    sys.setMixingRule("classic");
-    return sys;
   }
 }

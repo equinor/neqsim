@@ -22,3 +22,4 @@ architectural agreement, not engineering-method qualification.
 | [NRC-4707: Safety Shutdown conservative acoustic inventory](4707-conservative-acoustic-inventory.md) | ACCEPTED | Cell characteristics, physical balance diagnostics and checkpoint migration |
 | [NRC-5372: Retire the legacy PropertyGenerator API](5372-property-generator-removal.md) | ACCEPTED | Major-version API removal, property mapping and migration gates |
 | [NRC-5953: NeqSim 4.0 Java 17 library and MCP distribution](5953-java-17-core-and-mcp.md) | PROPOSED | Runtime boundaries, published artifacts and migration from Java 8 |
+| [NRC-6836: Retire the legacy TP-flash Newton solver](6836-legacy-tpflash-removal.md) | ACCEPTED (on merge of implementing PR) | Major-version API retirement and migration to the public TP-flash entry point |
