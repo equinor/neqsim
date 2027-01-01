@@ -49,19 +49,32 @@ import com.google.gson.JsonObject;
  * @version 1.0
  */
 public final class SolutionRanker implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
   /** Schema version emitted in {@link #toJson()}. */
   public static final String SCHEMA_VERSION = "1.0";
 
+  /** Decision criteria keyed by criterion identifier. */
   private final Map<String, Criterion> criteria = new LinkedHashMap<String, Criterion>();
+  /** Candidate descriptions keyed by solution identifier. */
   private final Map<String, String> solutions = new LinkedHashMap<String, String>();
+  /** Raw criterion scores keyed by solution and criterion identifiers. */
   private final Map<String, Map<String, Double>> scores = new LinkedHashMap<String, Map<String, Double>>();
+
+  /**
+   * Creates an empty solution ranker.
+   */
+  public SolutionRanker() {
+  }
 
   /** A decision criterion with a weight and a direction. */
   private static final class Criterion implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1L;
+    /** Relative importance of the criterion. */
     private final double weight;
+    /** Whether higher raw values are preferred. */
     private final boolean benefit;
 
     /**
@@ -78,12 +91,19 @@ public final class SolutionRanker implements Serializable {
 
   /** Ranked result for one candidate solution. */
   public static final class RankedSolution implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1L;
+    /** Candidate solution identifier. */
     private final String id;
+    /** Human-readable candidate description. */
     private final String description;
+    /** Weighted overall score. */
     private final double overall;
+    /** One-based rank, with one being the best result. */
     private final int rank;
+    /** Normalized score for each criterion present in the result. */
     private final Map<String, Double> normalized;
+    /** Criteria for which the candidate has no raw score. */
     private final List<String> missingCriteria;
 
     /**

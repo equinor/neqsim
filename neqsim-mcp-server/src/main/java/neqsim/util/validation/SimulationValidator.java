@@ -39,6 +39,9 @@ import neqsim.util.validation.contracts.ThermodynamicSystemContract;
  * @version 1.0
  */
 public final class SimulationValidator {
+  /**
+   * Prevents instantiation of this utility class.
+   */
   private SimulationValidator() {
     // Utility class
   }

@@ -5,9 +5,17 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
-/** Builds the machine-readable #3153 campaign criterion and discipline maturity matrix. */
+/**
+ * Builds the machine-readable #3153 campaign criterion and discipline maturity matrix.
+ *
+ * @author Even Solbraa
+ * @version 1.0
+ */
 public final class McpCampaignMatrix {
 
+  /**
+   * Prevents instantiation of this utility class.
+   */
   private McpCampaignMatrix() {
   }
 
@@ -30,6 +38,11 @@ public final class McpCampaignMatrix {
     return result;
   }
 
+  /**
+   * Describes the evidence statuses used in the matrix.
+   *
+   * @return JSON definitions for each evidence status
+   */
   private static JsonObject statusDefinitions() {
     JsonObject definitions = new JsonObject();
     definitions.addProperty("MERGED_EVIDENCE",
@@ -41,6 +54,11 @@ public final class McpCampaignMatrix {
     return definitions;
   }
 
+  /**
+   * Builds the criterion rows for all campaign phases.
+   *
+   * @return criterion rows with evidence status and references
+   */
   private static JsonArray buildCriteria() {
     JsonArray rows = new JsonArray();
     add(rows, 0,
@@ -124,6 +142,11 @@ public final class McpCampaignMatrix {
     return rows;
   }
 
+  /**
+   * Builds the engineering-discipline maturity rows.
+   *
+   * @return discipline maturity data keyed by discipline identifier
+   */
   private static JsonObject buildDisciplines() {
     JsonObject disciplines = new JsonObject();
     addDiscipline(disciplines, "thermodynamics-pvt", "Thermodynamics and PVT",
@@ -156,6 +179,15 @@ public final class McpCampaignMatrix {
     return disciplines;
   }
 
+  /**
+   * Adds one discipline row with published-tool and trust coverage.
+   *
+   * @param root destination JSON object
+   * @param id stable discipline identifier
+   * @param name display name
+   * @param tools representative MCP tool names
+   * @param boundary scope or ownership limitation
+   */
   private static void addDiscipline(JsonObject root, String id, String name, String[] tools, String boundary) {
     JsonObject trust = JsonParser.parseString(BenchmarkTrust.getTrustReport()).getAsJsonObject()
         .getAsJsonObject("tools");
@@ -189,6 +221,15 @@ public final class McpCampaignMatrix {
     root.add(id, row);
   }
 
+  /**
+   * Adds one row per criterion in a campaign phase.
+   *
+   * @param rows destination array
+   * @param phase campaign phase number
+   * @param criteria criterion descriptions
+   * @param statuses evidence status for each criterion
+   * @param evidence evidence references corresponding to each criterion
+   */
   private static void add(JsonArray rows, int phase, String[] criteria, String[] statuses, String[] evidence) {
     for (int i = 0; i < criteria.length; i++) {
       JsonObject row = new JsonObject();
@@ -201,12 +242,25 @@ public final class McpCampaignMatrix {
     }
   }
 
+  /**
+   * Creates an array of partial-evidence statuses.
+   *
+   * @param count number of statuses
+   * @return array filled with {@code PARTIAL_EVIDENCE}
+   */
   private static String[] partial(int count) {
     String[] values = new String[count];
     Arrays.fill(values, "PARTIAL_EVIDENCE");
     return values;
   }
 
+  /**
+   * Repeats an evidence reference for a fixed number of criteria.
+   *
+   * @param text evidence reference
+   * @param count number of criteria
+   * @return array containing the reference for each criterion
+   */
   private static String[] evidence(String text, int count) {
     String[] values = new String[count];
     Arrays.fill(values, text);

@@ -67,42 +67,74 @@ public class AnaerobicDigestionInput implements Serializable {
     this.sulfurToGasFraction = sulfurToGasFraction;
   }
 
-  /** @return feedstock characterization */
+  /**
+   * Returns the feedstock characterization.
+   *
+   * @return feedstock characterization
+   */
   public BioFeedstock getFeedstock() {
     return feedstock;
   }
 
-  /** @return wet feed rate in kg/hr */
+  /**
+   * Returns the wet feed rate.
+   *
+   * @return wet feed rate in kg/hr
+   */
   public double getWetFeedRateKgPerHr() {
     return wetFeedRateKgPerHr;
   }
 
-  /** @return hydraulic retention time in days */
+  /**
+   * Returns the hydraulic retention time.
+   *
+   * @return hydraulic retention time in days
+   */
   public double getHydraulicRetentionTimeDays() {
     return hydraulicRetentionTimeDays;
   }
 
-  /** @return operating temperature in Kelvin */
+  /**
+   * Returns the operating temperature.
+   *
+   * @return operating temperature in Kelvin
+   */
   public double getTemperatureK() {
     return temperatureK;
   }
 
-  /** @return VS-destruction override or NaN */
+  /**
+   * Returns the volatile-solids destruction override.
+   *
+   * @return override fraction, or NaN when the model default applies
+   */
   public double getVsDestructionOverride() {
     return vsDestructionOverride;
   }
 
-  /** @return methane-yield override or NaN */
+  /**
+   * Returns the methane-yield override.
+   *
+   * @return override yield, or NaN when the model default applies
+   */
   public double getMethaneYieldOverride() {
     return methaneYieldOverride;
   }
 
-  /** @return dry-gas methane-fraction override or NaN */
+  /**
+   * Returns the dry-gas methane-fraction override.
+   *
+   * @return override fraction, or NaN when the model default applies
+   */
   public double getMethaneFractionOverride() {
     return methaneFractionOverride;
   }
 
-  /** @return fraction of feed sulfur released as H2S */
+  /**
+   * Returns the fraction of feed sulfur released as hydrogen sulfide.
+   *
+   * @return fraction of feed sulfur released as H2S
+   */
   public double getSulfurToGasFraction() {
     return sulfurToGasFraction;
   }

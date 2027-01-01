@@ -40,6 +40,9 @@ public class ThermodynamicSystemContract implements ModuleContract<SystemInterfa
   /** Minimum valid pressure in bar. */
   private static final double MIN_PRESSURE_BAR = 1e-10;
 
+  /**
+   * Prevents instantiation; use the shared contract instance.
+   */
   private ThermodynamicSystemContract() {
   }
 

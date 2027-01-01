@@ -34,6 +34,7 @@ public class FlashResult {
 
   /** Whether the multiphase check was enabled. */
   private final boolean multiPhaseCheck;
+  /** Whether each phase is dense like a liquid, in the order of {@link #phases}. */
   private final List<Boolean> denseFluid;
 
   /**

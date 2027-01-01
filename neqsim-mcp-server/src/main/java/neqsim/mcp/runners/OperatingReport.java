@@ -32,8 +32,12 @@ import neqsim.thermo.system.SystemInterface;
  * @version 1.0
  */
 final class OperatingReport {
+  /** Logger for operating-report diagnostics. */
   private static final Logger logger = LogManager.getLogger(OperatingReport.class);
 
+  /**
+   * Prevents instantiation of this utility class.
+   */
   private OperatingReport() {
   }
 

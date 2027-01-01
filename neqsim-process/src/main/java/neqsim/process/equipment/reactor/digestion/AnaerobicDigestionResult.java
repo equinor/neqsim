@@ -178,92 +178,164 @@ public class AnaerobicDigestionResult implements Serializable {
     return values;
   }
 
-  /** @return model identifier */
+  /**
+   * Returns the model identifier.
+   *
+   * @return model identifier
+   */
   public String getModelIdentifier() {
     return modelIdentifier;
   }
 
-  /** @return model fidelity */
+  /**
+   * Returns the model fidelity.
+   *
+   * @return model fidelity
+   */
   public ModelFidelity getFidelity() {
     return fidelity;
   }
 
-  /** @return calibration or model-evidence reference, or an empty string when unavailable */
+  /**
+   * Returns the calibration or model-evidence reference.
+   *
+   * @return evidence reference, or an empty string when unavailable
+   */
   public String getModelEvidenceReference() {
     return modelEvidenceReference;
   }
 
-  /** @return wet feed in kg/day */
+  /**
+   * Returns the wet feed rate.
+   *
+   * @return wet feed in kg/day
+   */
   public double getWetFeedKgPerDay() {
     return wetFeedKgPerDay;
   }
 
-  /** @return total solids in kg/day */
+  /**
+   * Returns the total solids feed rate.
+   *
+   * @return total solids in kg/day
+   */
   public double getTotalSolidsKgPerDay() {
     return totalSolidsKgPerDay;
   }
 
-  /** @return volatile solids in kg/day */
+  /**
+   * Returns the volatile solids feed rate.
+   *
+   * @return volatile solids in kg/day
+   */
   public double getVolatileSolidsKgPerDay() {
     return volatileSolidsKgPerDay;
   }
 
-  /** @return destroyed volatile solids in kg/day */
+  /**
+   * Returns the destroyed volatile-solids rate.
+   *
+   * @return destroyed volatile solids in kg/day
+   */
   public double getDestroyedVsKgPerDay() {
     return destroyedVsKgPerDay;
   }
 
-  /** @return actual VS-destruction fraction */
+  /**
+   * Returns the actual volatile-solids destruction fraction.
+   *
+   * @return actual VS-destruction fraction
+   */
   public double getVsDestruction() {
     return vsDestruction;
   }
 
-  /** @return methane production in Nm3/day */
+  /**
+   * Returns the methane production rate.
+   *
+   * @return methane production in Nm3/day
+   */
   public double getMethaneNm3PerDay() {
     return methaneNm3PerDay;
   }
 
-  /** @return carbon-dioxide production in Nm3/day */
+  /**
+   * Returns the carbon-dioxide production rate.
+   *
+   * @return carbon-dioxide production in Nm3/day
+   */
   public double getCarbonDioxideNm3PerDay() {
     return carbonDioxideNm3PerDay;
   }
 
-  /** @return hydrogen-sulfide production in Nm3/day */
+  /**
+   * Returns the hydrogen-sulfide production rate.
+   *
+   * @return hydrogen-sulfide production in Nm3/day
+   */
   public double getHydrogenSulfideNm3PerDay() {
     return hydrogenSulfideNm3PerDay;
   }
 
-  /** @return dry-gas methane fraction */
+  /**
+   * Returns the methane fraction in the dry gas.
+   *
+   * @return dry-gas methane fraction
+   */
   public double getMethaneFraction() {
     return methaneFraction;
   }
 
-  /** @return dry biogas in Nm3/day */
+  /**
+   * Returns the total dry biogas production rate.
+   *
+   * @return dry biogas in Nm3/day
+   */
   public double getDryBiogasNm3PerDay() {
     return methaneNm3PerDay + carbonDioxideNm3PerDay + hydrogenSulfideNm3PerDay;
   }
 
-  /** @return digestate in kg/day */
+  /**
+   * Returns the digestate mass rate.
+   *
+   * @return digestate in kg/day
+   */
   public double getDigestateKgPerDay() {
     return digestateKgPerDay;
   }
 
-  /** @return digestate solids in kg/day */
+  /**
+   * Returns the digestate-solids rate.
+   *
+   * @return digestate solids in kg/day
+   */
   public double getDigestateSolidsKgPerDay() {
     return digestateSolidsKgPerDay;
   }
 
-  /** @return biochemical mass closure fraction */
+  /**
+   * Returns the biochemical mass closure fraction.
+   *
+   * @return biochemical mass closure fraction
+   */
   public double getMassClosureFraction() {
     return massClosureFraction;
   }
 
-  /** @return carbon closure fraction */
+  /**
+   * Returns the carbon closure fraction.
+   *
+   * @return carbon closure fraction
+   */
   public double getCarbonClosureFraction() {
     return carbonClosureFraction;
   }
 
-  /** @return immutable calculation warnings */
+  /**
+   * Returns the calculation warnings.
+   *
+   * @return immutable calculation warnings
+   */
   public List<String> getWarnings() {
     return warnings;
   }

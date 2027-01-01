@@ -16,9 +16,18 @@ import neqsim.mcp.runners.ApiKnowledgeRunner;
  * Static resources provide full catalog listings. Resource templates allow clients to fetch individual items by URI
  * pattern. These are read-only data endpoints that agents can browse to discover available data before invoking tools.
  * </p>
+ *
+ * @author Even Solbraa
+ * @version 1.0
  */
 @ApplicationScoped
 public class NeqSimResources {
+
+  /**
+   * Creates the CDI resource provider.
+   */
+  public NeqSimResources() {
+  }
 
   /**
    * Full catalog of all available NeqSim examples.

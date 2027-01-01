@@ -52,8 +52,11 @@ public final class AmineReactionCoverage {
 
   /** One reaction of an amine, identified by the ion that it forms. */
   private static final class AmineReaction {
+    /** Neutral amine component name. */
     private final String amine;
+    /** Ion component name formed by the reaction. */
     private final String ion;
+    /** Whether the reaction forms a carbamate and consumes carbon dioxide. */
     private final boolean carbamate;
 
     /**

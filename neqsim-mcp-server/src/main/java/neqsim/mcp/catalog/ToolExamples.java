@@ -34,10 +34,15 @@ import neqsim.mcp.runners.ComponentQuery;
  * @version 1.0
  */
 final class ToolExamples {
+  /** Classpath location of the example-call catalog. */
   private static final String RESOURCE = "/neqsim/mcp/tool-examples.json";
+  /** JSON member used to refer to an example in {@link ExampleCatalog}. */
   private static final String REFERENCE = "$example";
+  /** Number of suggestions returned for an unknown tool. */
   private static final int SUGGESTIONS = 3;
+  /** JSON serializer used for example calls. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
+  /** Parsed example calls indexed by MCP tool name. */
   private static final JsonObject CALLS = load();
   /** MCP tool name by catalog name, for example runPVT by run_pvt. */
   private static final Map<String, String> TOOL_NAMES = toolNames();
