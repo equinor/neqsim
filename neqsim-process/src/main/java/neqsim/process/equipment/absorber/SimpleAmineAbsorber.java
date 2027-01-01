@@ -32,8 +32,8 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * <p>
  * By default removal is an input, so the unit itself cannot tell if the solvent is able to do it. After each run the
  * CO2 pressure over the rich and the lean amine is therefore compared with the CO2 pressure in the gas. See
- * {@link #getLoadingWarnings()}. The heat of absorption warms the rich amine. For one isothermal contact with
- * calculated CO2 transfer, see {@link #setUsePitzerEquilibrium(boolean)}.
+ * {@link #getLoadingWarnings()}. The heat of absorption warms the rich amine. For isothermal contacts with calculated
+ * CO2 transfer, see {@link #setUsePitzerEquilibrium(boolean)}.
  * </p>
  *
  * <h2>Design Parameters</h2>
@@ -96,8 +96,11 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
   /** Overall CO2 removal efficiency (0.0-1.0). */
   private double co2RemovalEfficiency = 0.90;
 
-  /** Select one isothermal EOS gas and Pitzer liquid equilibrium contact. */
+  /** Select isothermal EOS gas and Pitzer liquid equilibrium contacts. */
   private boolean usePitzerEquilibrium;
+
+  /** Zero in older serialized objects means a single contact. */
+  private int pitzerStages = 1;
 
   /** Fraction of feed CO2 transferred in the last equilibrium contact. */
   private double pitzerRemoval = Double.NaN;
@@ -307,17 +310,31 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
   }
 
   /**
-   * Enables one equilibrium contact at the lean solvent temperature and gas pressure. Both feeds must be connected and
-   * at the same pressure. Use a flashed dry natural gas (hydrocarbons, nitrogen and CO2), and a non-reactive water
-   * stream containing the selected MEA or MDEA and optionally CO2. The rich stream carries total absorbed CO2 as an
-   * apparent component and is held aqueous. Only CO2 transfers. The external cooling needed to maintain the contact
-   * temperature is outside the heat of absorption estimate. The removal, approach, concentration and lean loading
-   * settings do not prescribe the equilibrium result.
+   * Enables equilibrium contact at the lean solvent temperature and gas pressure. Both feeds must be connected and at
+   * the same pressure. Use a flashed dry natural gas (hydrocarbons, nitrogen and CO2), and a non-reactive water stream
+   * containing the selected MEA or MDEA and optionally CO2. The rich stream carries total absorbed CO2 as an apparent
+   * component and is held aqueous. Only CO2 transfers. The external cooling needed to maintain the contact temperature
+   * is outside the heat of absorption estimate. The removal, approach, concentration and lean loading settings do not
+   * prescribe the equilibrium result.
    *
    * @param enabled true for Pitzer equilibrium, false for the default fixed removal model
    */
   public void setUsePitzerEquilibrium(boolean enabled) {
     usePitzerEquilibrium = enabled;
+  }
+
+  /**
+   * Enables countercurrent Pitzer equilibrium at the lean feed temperature. The default remains one contact when only
+   * setUsePitzerEquilibrium is used. Independent of sizing tray counts.
+   *
+   * @param stages ideal contacts from 1 to 500
+   */
+  public void setPitzerEquilibriumStages(int stages) {
+    if (stages < 1 || stages > 500) {
+      throw new IllegalArgumentException("Expected 1 to 500 ideal Pitzer contacts");
+    }
+    pitzerStages = stages;
+    setUsePitzerEquilibrium(true);
   }
 
   /**
@@ -931,7 +948,7 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
       throw new IllegalArgumentException("Pitzer absorber gas and solvent pressures must match");
     }
     PitzerAmineFeed feed = PitzerAmineFeed.from(amineType, lean);
-    double transfer = feed.uptake(gas, lean.getTemperature());
+    double transfer = feed.uptake(gas, lean.getTemperature(), Math.max(1, pitzerStages));
     SystemInterface sweet = gas.clone();
     sweet.setForcePhaseTypes(false);
     sweet.setTemperature(lean.getTemperature());
@@ -1129,7 +1146,7 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
     sb.append(String.format("Amine type: %s at %.1f wt%%\n", amineType, getAmineConcentrationWtPct()));
     sb.append(String.format("CO2 removal efficiency: %.1f%%\n", getCO2RemovalEfficiency() * 100.0));
     if (usePitzerEquilibrium) {
-      sb.append("One isothermal Pitzer contact, CO2 transfer only\n");
+      sb.append(Math.max(1, pitzerStages)).append(" isothermal Pitzer contact(s), CO2 transfer only\n");
     } else {
       sb.append(String.format("H2S removal efficiency: %.1f%%\n", h2sRemovalEfficiency * 100.0));
     }
