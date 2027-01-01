@@ -78,6 +78,68 @@ class CompositionalLinePackPipeTest {
     return pipe;
   }
 
+  /** Changing the delivery rate must leave the stream flashed on its final mass basis, including after a stop. */
+  @Test
+  void deliveredStateMatchesIndependentFlashAfterRateChanges() {
+    CompositionalLinePackPipe line = pipe(4, 500.0, 1.0);
+    line.run();
+    for (double demand : new double[] {0.5, 0.0, 0.75, 1.0}) {
+      line.setOutletMassFlowRate(demand);
+      line.runTransient(0.5, UUID.randomUUID());
+      SystemInterface delivered = line.getOutletStream().getThermoSystem();
+      SystemInterface reference = delivered.clone();
+      new ThermodynamicOperations(reference).TPflash();
+      reference.initProperties();
+      assertEquals(demand, delivered.getFlowRate("kg/sec"), 1.0e-9);
+      assertEquals(reference.getEnthalpy(), delivered.getEnthalpy(), 1.0e-6);
+      assertEquals(reference.getNumberOfPhases(), delivered.getNumberOfPhases());
+    }
+  }
+
+  /** Integrated delivery and wall heat must be available independently of the endpoint flow or flash state. */
+  @Test
+  void snapshotSeparatesStoredEnergyHeatAndBoundaryTransfers() {
+    CompositionalLinePackPipe line = pipe(4, 500.0, 1.0);
+    assertThrows(IllegalStateException.class, line::getBalanceSnapshot);
+    line.run();
+    CompositionalLinePackPipe.BalanceSnapshot start = line.getBalanceSnapshot();
+    line.setMaxTimeStep(0.1);
+    line.setOutletMassFlowRate(0.5);
+    line.runTransient(1.0, UUID.randomUUID());
+    long flashes = line.getFlashCount();
+    CompositionalLinePackPipe.BalanceSnapshot end = line.getBalanceSnapshot();
+    assertEquals(flashes, line.getFlashCount());
+    assertEquals(1.0, end.timeSeconds(), 1.0e-9);
+    assertEquals(1.0, end.inletMassKg(), 1.0e-9);
+    assertEquals(0.5, end.outletMassKg(), 1.0e-9);
+    assertEquals(0.5, end.storedMassKg() - start.storedMassKg(), 1.0e-8);
+    assertTrue(end.heatJ() < 0.0);
+    assertEquals(end.inletEnergyJ() - end.outletEnergyJ() + end.heatJ(), end.storedEnergyJ() - start.storedEnergyJ(),
+        1.0e-4);
+    assertThrows(UnsupportedOperationException.class, () -> end.components().clear());
+    assertTrue(end.components().containsKey("methane"));
+    double componentTotal = 0.0;
+    for (String name : end.components().keySet()) {
+      CompositionalLinePackPipe.ComponentBalance part = end.components().get(name);
+      assertEquals(part.inletKg() - part.outletKg(), part.storedKg() - start.components().get(name).storedKg(), 1.0e-8,
+          name);
+      componentTotal += part.storedKg();
+    }
+    assertEquals(end.storedMassKg(), componentTotal, 1.0e-8);
+
+    line.setOutletMassFlowRate(0.0);
+    line.runTransient(0.5, UUID.randomUUID());
+    CompositionalLinePackPipe.BalanceSnapshot closed = line.getBalanceSnapshot();
+    assertEquals(end.outletEnergyJ(), closed.outletEnergyJ());
+    assertEquals(end.outletMassKg(), closed.outletMassKg());
+    assertEquals(1.0, end.timeSeconds(), 1.0e-9);
+    line.run();
+    assertEquals(0.0, line.getBalanceSnapshot().heatJ());
+    assertEquals(0.0, line.getBalanceSnapshot().inletMassKg());
+    line.setNumberOfSections(6);
+    assertThrows(IllegalStateException.class, line::getBalanceSnapshot);
+  }
+
   /** Automatic initialisation must honour both a specified outflow and an explicit shut-in. */
   @Test
   void firstTransientStepPreservesOutletBoundary() {
