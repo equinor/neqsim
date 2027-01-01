@@ -859,10 +859,20 @@ public final class EngineeringValidator {
       Set<String> checks) {
     Double inlet = findInletPressure(values);
     Double outlet = findOutletPressure(values);
-    if (inlet == null || outlet == null || inlet <= 0.0) {
+    if (inlet == null || outlet == null) {
       return;
     }
     checks.add("VALVE_PRESSURES");
+    // A negative outlet pressure is always below the inlet pressure, so the comparison further down can not find it.
+    if (outlet <= 0.0) {
+      findings.add(new ValidationFinding("VALVE_OUTLET_PRESSURE", Severity.ERROR,
+          label + " outlet pressure " + outlet + " bara is not above absolute zero",
+          "Give a positive absolute outlet pressure. Check whether the value is a gauge pressure."));
+      return;
+    }
+    if (inlet <= 0.0) {
+      return;
+    }
     if (outlet >= inlet) {
       findings.add(new ValidationFinding("VALVE_NO_DP", Severity.ERROR,
           label + " outlet pressure " + outlet + " bara is not below the inlet pressure " + inlet + " bara",

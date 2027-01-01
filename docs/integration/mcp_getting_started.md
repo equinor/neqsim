@@ -193,7 +193,10 @@ on one line, for example `'C1' 'C2' 'H2O' /`. Keep each keyword on its own
 line. The declared component count and required property arrays must agree.
 JSON imports require nonnegative ZI fractions summing to one within 0.00001.
 
-Check `qualityGate.verdict` after `runProcess`. A solved throttling valve
+Check `qualityGate.verdict` after `runProcess`. An `outletPressure` of absolute
+zero or less is refused before the run with `NON_POSITIVE_PRESSURE`, and a solved
+stream with such a pressure fails the gate with the same code. Give a pressure
+below the atmosphere in bara or as `[-0.5, "barg"]`. A solved throttling valve
 raising pressure from 60 to 80 bara fails the gate with `VALVE_PRESSURE_RISE`
 even if all mass balances close. The process study report flags the same
 pressure rise under `EQ-VALVE-DP`. A pipe of type `pipe`, `pipeline` or

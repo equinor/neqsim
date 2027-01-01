@@ -327,6 +327,67 @@ class SolvedProcessChecksTest {
     }
   }
 
+  /**
+   * Builds oil at 60 bara that is let down to a low-pressure separator (NeqSim-Colab issue 1131).
+   *
+   * @param outletPressure valve outlet pressure as JSON, a number in bara or a value with its unit
+   * @return process definition
+   */
+  private static String letdown(String outletPressure) {
+    return ("{'fluid':{'model':'SRK','temperature':323.15,'pressure':60.0,'mixingRule':'classic',"
+        + "'components':{'methane':0.3,'propane':0.1,'nC10':0.6}},'process':["
+        + "{'type':'Stream','name':'oil','properties':{'flowRate':[50000.0,'kg/hr']}},"
+        + "{'type':'ThrottlingValve','name':'LP valve','inlet':'oil','properties':{'outletPressure':" + outletPressure
+        + "}},{'type':'Separator','name':'LP separator','inlet':'LP valve.outlet'}]}").replace('\'', '"');
+  }
+
+  /**
+   * A valve pressure at or below absolute zero is refused before the run, with the valve and the value in the message.
+   *
+   * @param pressure valve outlet pressure as JSON
+   * @param shown value and unit in the message
+   */
+  @ParameterizedTest
+  @CsvSource(delimiter = '|', value = {"-5.0 | -5.0 bara", "0 | 0.0 bara", "[-5.0,\"bara\"] | -5.0 bara",
+      "[-2.0,\"barg\"] | -2.0 barg"})
+  void valveOutletAtOrBelowAbsoluteZeroIsRefused(String pressure, String shown) {
+    JsonObject validation = parse(Validator.validate(letdown(pressure)));
+    assertFalse(validation.get("valid").getAsBoolean());
+    JsonObject run = parse(ProcessRunner.run(letdown(pressure)));
+    JsonObject checkedRun = parse(ProcessRunner.validateAndRun(letdown(pressure)));
+    for (JsonObject response : new JsonObject[] {run, checkedRun}) {
+      assertEquals("error", response.get("status").getAsString());
+      assertEquals("failed", verdict(response));
+      assertTrue(response.toString().contains("LP valve"), response::toString);
+      assertTrue(response.toString().contains(shown), response::toString);
+    }
+  }
+
+  /** A pressure between absolute zero and the atmosphere is possible, also as a negative gauge pressure. */
+  @Test
+  void valveOutletBelowAtmosphereIsAccepted() {
+    for (String pressure : new String[] {"10.0", "[-0.5,\"barg\"]"}) {
+      JsonObject response = parse(ProcessRunner.validateAndRun(letdown(pressure)));
+      assertEquals("success", response.get("status").getAsString(), response::toString);
+      assertEquals("passed", verdict(response), response::toString);
+    }
+  }
+
+  /** Any other unit that leaves a stream without pressure fails the gate too. */
+  @Test
+  void pressureDropLargerThanTheInletPressureFailsTheGate() {
+    String model = letdown("10.0").replace("\"type\":\"ThrottlingValve\"", "\"type\":\"Heater\"")
+        .replace("\"outletPressure\":10.0", "\"pressureDrop\":65.0");
+    JsonObject response = parse(ProcessRunner.run(model));
+    assertEquals("failed", verdict(response), response::toString);
+    assertFalse(response.getAsJsonObject("validation").get("valid").getAsBoolean());
+    assertEquals("streamPressure", response.getAsJsonObject("validation").get("phase").getAsString());
+    assertTrue(response.toString().contains(ProcessValidator.NON_POSITIVE_PRESSURE));
+    SolvedProcessChecks checks = SolvedProcessChecks.of(ProcessSystem.fromJsonAndRun(model).getProcessSystem());
+    assertFalse(checks.isValid());
+    assertTrue(checks.getSummary().contains("LP valve"), checks.getSummary());
+  }
+
   /** An open mass balance makes a point invalid, and all units are named in a fixed order. */
   @Test
   void openMassBalanceIsInvalid() {

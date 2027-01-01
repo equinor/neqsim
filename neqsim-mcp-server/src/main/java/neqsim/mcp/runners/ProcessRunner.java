@@ -73,6 +73,7 @@ public class ProcessRunner {
    * reported for each.
    */
   private static final Map<String, String> SOLVED_PROCESS_PHASES = Map.ofEntries(
+      Map.entry(ProcessValidator.NON_POSITIVE_PRESSURE, "streamPressure"),
       Map.entry("VALVE_PRESSURE_RISE", "valvePressure"), Map.entry("EJECTOR_BREAKDOWN", "ejectorPressure"),
       Map.entry(Validator.SINGLE_PHASE_PIPE_MODEL, "pipePhases"),
       Map.entry(Validator.HX_TEMPERATURE_CROSS, "exchangerTemperatures"),

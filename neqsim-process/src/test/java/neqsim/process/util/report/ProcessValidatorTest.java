@@ -132,6 +132,32 @@ public class ProcessValidatorTest {
     assertEquals(0, errors.size(), "Empty process should have no errors");
   }
 
+  /** Zero, negative and undefined pressures are found in the solved streams, whatever unit wrote them. */
+  @Test
+  void streamsWithoutAnAbsolutePressureAreReported() {
+    SystemInterface water = new SystemSrkEos(298.15, 5.0);
+    water.addComponent("water", 1.0);
+    water.setMixingRule("classic");
+    Stream feed = new Stream("feed", water);
+    feed.setFlowRate(1000.0, "kg/hr");
+    Cooler cooler = new Cooler("cooler", feed);
+    cooler.setOutletTemperature(293.15);
+    ProcessSystem process = new ProcessSystem();
+    process.add(feed);
+    process.add(cooler);
+    process.run();
+    assertTrue(ProcessValidator.nonPositivePressureIssues(process).isEmpty());
+
+    for (double impossible : new double[] {-5.0, 0.0, Double.NaN}) {
+      cooler.getOutletStream().getThermoSystem().setPressure(impossible);
+      List<ProcessValidator.ValidationIssue> issues = ProcessValidator.nonPositivePressureIssues(process);
+      assertEquals(1, issues.size());
+      assertEquals(ProcessValidator.NON_POSITIVE_PRESSURE, issues.get(0).code);
+      assertEquals("cooler", issues.get(0).location);
+      assertTrue(issues.get(0).message.contains(impossible + " bara"), issues.get(0).message);
+    }
+  }
+
   /**
    * Builds a process with an open mass balance: the heater outlet is changed after the run.
    *
