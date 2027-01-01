@@ -99,6 +99,19 @@ reversed hot-gas feeder. Other outlet
 states retain TP publication. This does not add enthalpy-specified inlet
 boundaries or qualify the hydraulic correlations at saturation.
 
+For a thermal solve using a Darcy-Weisbach pipe downstream of a mixed junction,
+the pure gas/liquid donor is taken from the physical upstream node and transferred
+at the trial inlet pressure using its specific enthalpy. Mixed node restarts and
+direction-matched Darcy outlets retain their phase energy during mixing. The solver
+checks specific-enthalpy changes as well as composition and temperature so it
+cannot accept a different vapour fraction just because both states are at the
+same saturation temperature. The inner and inlet consistency checks use 0.1 J/kg
+as a numerical tolerance (0.4 W at 4 kg/s in the synthetic regression).
+The regression checks an adiabatic elevation change and reversed declarations on
+the same physical route. It does not qualify the lumped Darcy pressure-drop model
+for multiphase service, or change the inlet preparation in Beggs-Brill and the
+two-fluid model.
+
 ### Tested Java example
 
 This synthetic four-source template example is exercised by
