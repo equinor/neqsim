@@ -16,6 +16,8 @@ import java.util.stream.Collectors;
 import neqsim.process.equipment.reservoir.SimpleReservoir;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.util.optimizer.ProductionOptimizer;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 /**
  * Schedules well interventions, workovers, and tracks well availability.
@@ -51,7 +53,7 @@ import neqsim.process.util.optimizer.ProductionOptimizer;
  * <li>Deferred production during intervention</li>
  * <li>Expected production gain after intervention</li>
  * <li>Net present value of the intervention</li>
- * <li>Optimal timing considering rig availability</li>
+ * <li>The earliest dates that keep the limit on simultaneous interventions on every day of the job</li>
  * </ul>
  *
  * <h2>Integration with Facility Model</h2>
@@ -97,6 +99,9 @@ import neqsim.process.util.optimizer.ProductionOptimizer;
 public class WellScheduler implements Serializable {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+
+  /** Logger for jobs that cannot be placed. */
+  private static final Logger logger = LogManager.getLogger(WellScheduler.class);
 
   /** Days per year for calculations. */
   private static final double DAYS_PER_YEAR = 365.25;
@@ -660,20 +665,28 @@ public class WellScheduler implements Serializable {
      * @return status on that date
      */
     public WellStatus getStatusOn(LocalDate date) {
-      // The history is sorted by date. Find the most recent status on or before the date.
-      WellStatus status = WellStatus.PRODUCING;
-      for (Map.Entry<LocalDate, WellStatus> entry : statusHistory.entrySet()) {
-        if (!entry.getKey().isAfter(date)) {
-          status = entry.getValue();
-        } else {
-          break;
-        }
-      }
-      // Check if there's an intervention on this date
       for (Intervention intervention : scheduledInterventions) {
         if (intervention.isActiveOn(date)) {
           return WellStatus.WORKOVER;
         }
+      }
+      return getRecordedStatusOn(date);
+    }
+
+    /**
+     * Gets the recorded status on a date, without the requested interventions.
+     *
+     * @param date date to check
+     * @return most recent recorded status on or before the date, or producing when there is none
+     */
+    private WellStatus getRecordedStatusOn(LocalDate date) {
+      // The history is sorted by date, so the search can stop at the first later entry.
+      WellStatus status = WellStatus.PRODUCING;
+      for (Map.Entry<LocalDate, WellStatus> entry : statusHistory.entrySet()) {
+        if (entry.getKey().isAfter(date)) {
+          break;
+        }
+        status = entry.getValue();
       }
       return status;
     }
@@ -708,7 +721,11 @@ public class WellScheduler implements Serializable {
     }
 
     /**
-     * Calculates availability over a period.
+     * Calculates availability over a period, with the interventions on their requested dates.
+     *
+     * <p>
+     * {@link ScheduleResult#getWellUptime()} has the availability for the dates of an optimized schedule.
+     * </p>
      *
      * @param startDate start of period
      * @param endDate end of period
@@ -739,6 +756,80 @@ public class WellScheduler implements Serializable {
     }
   }
 
+  /** Why an intervention is not part of an optimized schedule. */
+  public enum UnscheduledReason {
+    /** The requested dates have no day in common with the scheduling period. */
+    OUTSIDE_PERIOD("Requested dates are outside the scheduling period"),
+
+    /** The intervention has more days than the scheduling period. */
+    LONGER_THAN_PERIOD("Longer than the scheduling period"),
+
+    /** No start from the requested date gives a free rig or vessel on all days before the period ends. */
+    NO_FREE_SLOT("No free slot of the full duration before the period ends");
+
+    private final String description;
+
+    /**
+     * Creates a reason.
+     *
+     * @param description text for reports
+     */
+    UnscheduledReason(String description) {
+      this.description = description;
+    }
+
+    /**
+     * Gets the text for reports.
+     *
+     * @return description of the reason
+     */
+    public String getDescription() {
+      return description;
+    }
+  }
+
+  /**
+   * An intervention that the optimizer left out of the schedule, with the reason.
+   *
+   * @author ESOL
+   * @version 1.0
+   */
+  public static final class UnscheduledIntervention implements Serializable {
+    private static final long serialVersionUID = 1000L;
+
+    private final Intervention intervention;
+    private final UnscheduledReason reason;
+
+    /**
+     * Creates a record of an omitted intervention.
+     *
+     * @param intervention intervention as it was requested
+     * @param reason why it is not scheduled
+     */
+    public UnscheduledIntervention(Intervention intervention, UnscheduledReason reason) {
+      this.intervention = Objects.requireNonNull(intervention, "Intervention is required");
+      this.reason = Objects.requireNonNull(reason, "Reason is required");
+    }
+
+    /**
+     * Gets the intervention as it was requested.
+     *
+     * @return requested intervention
+     */
+    public Intervention getIntervention() {
+      return intervention;
+    }
+
+    /**
+     * Gets the reason.
+     *
+     * @return why the intervention is not scheduled
+     */
+    public UnscheduledReason getReason() {
+      return reason;
+    }
+  }
+
   /**
    * Schedule optimization result.
    *
@@ -750,6 +841,7 @@ public class WellScheduler implements Serializable {
     private static final long serialVersionUID = 1000L;
 
     private final List<Intervention> optimizedSchedule;
+    private final List<UnscheduledIntervention> unscheduledInterventions;
     private final Map<String, Double> wellUptime;
     private final double totalDeferredProduction;
     private final double totalProductionGain;
@@ -759,7 +851,7 @@ public class WellScheduler implements Serializable {
     private final String rateUnit;
 
     /**
-     * Creates a schedule result.
+     * Creates a schedule result in which all interventions are scheduled.
      *
      * @param optimizedSchedule list of scheduled interventions
      * @param wellUptime map of well name to uptime fraction
@@ -773,7 +865,29 @@ public class WellScheduler implements Serializable {
     public ScheduleResult(List<Intervention> optimizedSchedule, Map<String, Double> wellUptime,
         double totalDeferredProduction, double totalProductionGain, Map<LocalDate, Double> dailyFacilityRate,
         Map<LocalDate, String> dailyBottleneck, double overallAvailability, String rateUnit) {
+      this(optimizedSchedule, Collections.emptyList(), wellUptime, totalDeferredProduction, totalProductionGain,
+          dailyFacilityRate, dailyBottleneck, overallAvailability, rateUnit);
+    }
+
+    /**
+     * Creates a schedule result with the interventions that were left out.
+     *
+     * @param optimizedSchedule list of scheduled interventions
+     * @param unscheduledInterventions interventions that are not scheduled, with the reasons
+     * @param wellUptime map of well name to uptime fraction
+     * @param totalDeferredProduction production lost during interventions
+     * @param totalProductionGain production gained from interventions
+     * @param dailyFacilityRate daily total production rates
+     * @param dailyBottleneck daily bottleneck equipment
+     * @param overallAvailability overall system availability
+     * @param rateUnit rate unit for production values
+     */
+    public ScheduleResult(List<Intervention> optimizedSchedule, List<UnscheduledIntervention> unscheduledInterventions,
+        Map<String, Double> wellUptime, double totalDeferredProduction, double totalProductionGain,
+        Map<LocalDate, Double> dailyFacilityRate, Map<LocalDate, String> dailyBottleneck, double overallAvailability,
+        String rateUnit) {
       this.optimizedSchedule = new ArrayList<>(optimizedSchedule);
+      this.unscheduledInterventions = new ArrayList<>(unscheduledInterventions);
       this.wellUptime = new HashMap<>(wellUptime);
       this.totalDeferredProduction = totalDeferredProduction;
       this.totalProductionGain = totalProductionGain;
@@ -794,7 +908,17 @@ public class WellScheduler implements Serializable {
     }
 
     /**
-     * Gets well uptime fractions.
+     * Gets the interventions that are not part of the schedule. Check that this list is empty before the schedule is
+     * used as a complete plan.
+     *
+     * @return unmodifiable list of omitted interventions with the reasons, in the order they were considered
+     */
+    public List<UnscheduledIntervention> getUnscheduledInterventions() {
+      return Collections.unmodifiableList(unscheduledInterventions);
+    }
+
+    /**
+     * Gets well uptime fractions for the dates of the optimized schedule and the recorded well status.
      *
      * @return map of well name to uptime (0-1)
      */
@@ -912,8 +1036,29 @@ public class WellScheduler implements Serializable {
             intervention.getType().getDisplayName(), intervention.getStartDate(), intervention.getDurationDays(),
             intervention.getExpectedProductionGain() * 100, intervention.getCost(), intervention.getCurrency()));
       }
+      appendUnscheduledTable(sb);
 
       return sb.toString();
+    }
+
+    /**
+     * Appends the omitted interventions to the Markdown summary, when there are any.
+     *
+     * @param sb summary to extend
+     */
+    private void appendUnscheduledTable(StringBuilder sb) {
+      if (unscheduledInterventions.isEmpty()) {
+        return;
+      }
+      sb.append("\n### Interventions Not Scheduled\n\n");
+      sb.append("| Well | Type | Requested Start | Duration | Reason |\n");
+      sb.append("|---|---|---|---|---|\n");
+      for (UnscheduledIntervention omitted : unscheduledInterventions) {
+        Intervention intervention = omitted.getIntervention();
+        sb.append(String.format("| %s | %s | %s | %d days | %s |\n", intervention.getWellName(),
+            intervention.getType().getDisplayName(), intervention.getStartDate(), intervention.getDurationDays(),
+            omitted.getReason().getDescription()));
+      }
     }
   }
 
@@ -1003,25 +1148,34 @@ public class WellScheduler implements Serializable {
   }
 
   /**
-   * Optimizes the intervention schedule to minimize deferred production.
+   * Places the interventions in the scheduling period and calculates the production impact.
    *
    * <p>
-   * The optimization considers:
-   * <ul>
-   * <li>Intervention priority and dependencies</li>
-   * <li>Rig/vessel availability (maxConcurrentInterventions)</li>
-   * <li>Production potential of each well</li>
-   * <li>Facility constraints (if facility is provided)</li>
-   * </ul>
+   * The search is greedy. Interventions are taken by priority, and by expected gain times well potential for equal
+   * priority. Each one gets the earliest start, from its requested date, that leaves fewer than
+   * {@code maxConcurrentInterventions} other jobs on every day of its duration. Jobs that are already placed are not
+   * moved, so the plan keeps the limit but is not always the best possible plan. An intervention requested before the
+   * period, but not finished before it, starts on the first day of the period or later with its full duration.
+   * </p>
    *
-   * @param startDate start of scheduling period
-   * @param endDate end of scheduling period
+   * <p>
+   * Interventions that do not fit are left out, logged and returned by
+   * {@link ScheduleResult#getUnscheduledInterventions()}. The metrics are those of the returned schedule: a well is up
+   * on a day when its recorded status is producing and no scheduled intervention is active.
+   * </p>
+   *
+   * @param startDate first day of the scheduling period
+   * @param endDate last day of the scheduling period
    * @param maxConcurrentInterventions maximum number of simultaneous interventions
    * @return optimized schedule result
+   * @throws IllegalArgumentException if the period ends before it starts or the limit is not positive
    */
   public ScheduleResult optimizeSchedule(LocalDate startDate, LocalDate endDate, int maxConcurrentInterventions) {
     Objects.requireNonNull(startDate, "Start date is required");
     Objects.requireNonNull(endDate, "End date is required");
+    if (endDate.isBefore(startDate)) {
+      throw new IllegalArgumentException("End date " + endDate + " is before start date " + startDate);
+    }
     if (maxConcurrentInterventions <= 0) {
       throw new IllegalArgumentException("Max concurrent interventions must be positive");
     }
@@ -1034,36 +1188,30 @@ public class WellScheduler implements Serializable {
     // Simple greedy scheduling: assign earliest available slot for each
     // intervention
     List<Intervention> scheduledInterventions = new ArrayList<>();
+    List<UnscheduledIntervention> unscheduledInterventions = new ArrayList<>();
 
     for (Intervention intervention : allInterventions) {
+      UnscheduledReason reason = null;
+      LocalDate slotStart = null;
       if (!intervention.overlaps(startDate, endDate)) {
-        continue; // Skip interventions outside the period
-      }
-
-      // Find earliest available start date
-      LocalDate availableDate = intervention.getStartDate();
-      if (availableDate.isBefore(startDate)) {
-        availableDate = startDate;
-      }
-
-      // Check resource constraints
-      while (!availableDate.isAfter(endDate)) {
-        // Count concurrent interventions on this date
-        long concurrent = countConcurrentOnDate(scheduledInterventions, availableDate);
-        if (concurrent < maxConcurrentInterventions) {
-          break;
+        reason = UnscheduledReason.OUTSIDE_PERIOD;
+      } else if (intervention.getDurationDays() > ChronoUnit.DAYS.between(startDate, endDate) + 1) {
+        reason = UnscheduledReason.LONGER_THAN_PERIOD;
+      } else {
+        LocalDate requestedStart = intervention.getStartDate();
+        LocalDate earliestStart = requestedStart.isBefore(startDate) ? startDate : requestedStart;
+        slotStart = findEarliestSlot(scheduledInterventions, earliestStart, endDate, intervention.getDurationDays(),
+            maxConcurrentInterventions);
+        if (slotStart == null) {
+          reason = UnscheduledReason.NO_FREE_SLOT;
         }
-        availableDate = availableDate.plusDays(1);
       }
 
-      if (!availableDate.isAfter(endDate.minusDays(intervention.getDurationDays() - 1))) {
-        // Reschedule to available date
-        Intervention rescheduled = Intervention.builder(intervention.getWellName()).type(intervention.getType())
-            .startDate(availableDate).durationDays(intervention.getDurationDays())
-            .expectedGain(intervention.getExpectedProductionGain())
-            .cost(intervention.getCost(), intervention.getCurrency()).description(intervention.getDescription())
-            .priority(intervention.getPriority()).build();
-        scheduledInterventions.add(rescheduled);
+      if (reason == null) {
+        scheduledInterventions.add(moveTo(intervention, slotStart));
+      } else {
+        unscheduledInterventions.add(new UnscheduledIntervention(intervention, reason));
+        logger.warn("{} is not scheduled: {}", intervention, reason.getDescription());
       }
     }
 
@@ -1074,12 +1222,8 @@ public class WellScheduler implements Serializable {
     Map<LocalDate, Double> dailyRate = new LinkedHashMap<>();
     Map<LocalDate, String> dailyBottleneck = new LinkedHashMap<>();
 
-    ChronoUnit.DAYS.between(startDate, endDate);
-
-    for (WellRecord well : wells.values()) {
-      double uptime = well.calculateAvailability(startDate, endDate);
-      wellUptime.put(well.getWellName(), uptime);
-    }
+    long periodDays = ChronoUnit.DAYS.between(startDate, endDate) + 1;
+    Map<String, Integer> producingDays = new HashMap<>();
 
     // Calculate daily production and deferred/gain
     Map<String, Double> postInterventionPotential = new HashMap<>();
@@ -1087,13 +1231,17 @@ public class WellScheduler implements Serializable {
       postInterventionPotential.put(well.getWellName(), well.getCurrentPotential());
     }
 
+    // Each day needs only the jobs of one well at a time, so they are grouped once.
+    Map<String, List<Intervention>> jobsByWell = scheduledInterventions.stream()
+        .collect(Collectors.groupingBy(Intervention::getWellName));
+
     for (LocalDate date = startDate; !date.isAfter(endDate); date = date.plusDays(1)) {
       double dayRate = 0;
       for (WellRecord well : wells.values()) {
+        List<Intervention> wellJobs = jobsByWell.getOrDefault(well.getWellName(), Collections.emptyList());
         // Check if intervention just completed
-        for (Intervention intervention : scheduledInterventions) {
-          if (intervention.getWellName().equals(well.getWellName())
-              && intervention.getEndDate().equals(date.minusDays(1))) {
+        for (Intervention intervention : wellJobs) {
+          if (intervention.getEndDate().equals(date.minusDays(1))) {
             // Apply production gain
             double currentPot = postInterventionPotential.get(well.getWellName());
             double newPot = currentPot * (1.0 + intervention.getExpectedProductionGain());
@@ -1103,15 +1251,17 @@ public class WellScheduler implements Serializable {
 
         // Check if currently in intervention
         boolean inIntervention = false;
-        for (Intervention intervention : scheduledInterventions) {
-          if (intervention.getWellName().equals(well.getWellName()) && intervention.isActiveOn(date)) {
+        for (Intervention intervention : wellJobs) {
+          if (intervention.isActiveOn(date)) {
             inIntervention = true;
             totalDeferred += well.getCurrentPotential();
             break;
           }
         }
 
-        if (!inIntervention && well.getCurrentStatus().isProducing()) {
+        // The status of this date counts, so that a later shut-in or start-up is not used for the whole period.
+        if (!inIntervention && well.getRecordedStatusOn(date).isProducing()) {
+          producingDays.merge(well.getWellName(), 1, Integer::sum);
           dayRate += postInterventionPotential.get(well.getWellName());
         }
       }
@@ -1122,6 +1272,10 @@ public class WellScheduler implements Serializable {
         neqsim.process.equipment.ProcessEquipmentInterface bottleneck = facility.getBottleneck();
         dailyBottleneck.put(date, bottleneck != null ? bottleneck.getName() : null);
       }
+    }
+
+    for (WellRecord well : wells.values()) {
+      wellUptime.put(well.getWellName(), producingDays.getOrDefault(well.getWellName(), 0) / (double) periodDays);
     }
 
     // Calculate total gain (from improved potentials over remaining period)
@@ -1149,9 +1303,97 @@ public class WellScheduler implements Serializable {
 
     double overallAvailability = wellUptime.values().stream().mapToDouble(Double::doubleValue).average().orElse(1.0);
 
-    return new ScheduleResult(scheduledInterventions, wellUptime, totalDeferred, totalGain, dailyRate, dailyBottleneck,
-        overallAvailability,
+    return new ScheduleResult(scheduledInterventions, unscheduledInterventions, wellUptime, totalDeferred, totalGain,
+        dailyRate, dailyBottleneck, overallAvailability,
         wells.values().iterator().hasNext() ? wells.values().iterator().next().getRateUnit() : defaultRateUnit);
+  }
+
+  /**
+   * Finds the earliest start that keeps the limit on every day of a new job.
+   *
+   * <p>
+   * The method looks for the first full day in the span of the job. A start on or before that day always covers it, so
+   * the search continues on the first later day on which a job has left. Days between are not tried, because they are
+   * full too. The start therefore jumps from job to job instead of moving one day at a time.
+   * </p>
+   *
+   * @param placedJobs jobs that already have their dates
+   * @param earliestStart first start to try
+   * @param endDate last day on which the new job may be active
+   * @param durationDays duration of the new job in days
+   * @param maxConcurrentInterventions maximum number of simultaneous jobs, with the new one
+   * @return earliest possible start, or null when the job does not fit before the end date
+   */
+  private static LocalDate findEarliestSlot(List<Intervention> placedJobs, LocalDate earliestStart, LocalDate endDate,
+      int durationDays, int maxConcurrentInterventions) {
+    LocalDate latestStart = endDate.minusDays(durationDays - 1L);
+    LocalDate start = earliestStart;
+    while (!start.isAfter(latestStart)) {
+      LocalDate fullDay = findFirstFullDay(placedJobs, start, start.plusDays(durationDays - 1L),
+          maxConcurrentInterventions);
+      if (fullDay == null) {
+        return start;
+      }
+      start = firstDayAfterAJobLeaves(placedJobs, fullDay);
+    }
+    return null;
+  }
+
+  /**
+   * Finds the first day in a span on which no further job can run.
+   *
+   * <p>
+   * The number of active jobs can only rise on a day when a job starts. It is therefore enough to count on the first
+   * day of the span and on the start days inside it.
+   * </p>
+   *
+   * @param placedJobs jobs that already have their dates
+   * @param firstDay first day of the span
+   * @param lastDay last day of the span
+   * @param maxConcurrentInterventions maximum number of simultaneous jobs
+   * @return first full day, or null when every day has room
+   */
+  private static LocalDate findFirstFullDay(List<Intervention> placedJobs, LocalDate firstDay, LocalDate lastDay,
+      int maxConcurrentInterventions) {
+    if (countConcurrentOnDate(placedJobs, firstDay) >= maxConcurrentInterventions) {
+      return firstDay;
+    }
+    LocalDate firstFullDay = null;
+    for (Intervention job : placedJobs) {
+      LocalDate day = job.getStartDate();
+      boolean isEarlierCandidate = day.isAfter(firstDay) && !day.isAfter(lastDay)
+          && (firstFullDay == null || day.isBefore(firstFullDay));
+      if (isEarlierCandidate && countConcurrentOnDate(placedJobs, day) >= maxConcurrentInterventions) {
+        firstFullDay = day;
+      }
+    }
+    return firstFullDay;
+  }
+
+  /**
+   * Finds the first day after a full day on which one of its jobs has left.
+   *
+   * @param placedJobs jobs that already have their dates
+   * @param fullDay day with at least one active job
+   * @return day after the earliest end date of the jobs that are active on the full day
+   */
+  private static LocalDate firstDayAfterAJobLeaves(List<Intervention> placedJobs, LocalDate fullDay) {
+    return placedJobs.stream().filter(job -> job.isActiveOn(fullDay)).map(Intervention::getEndDate)
+        .min(Comparator.naturalOrder()).orElse(fullDay).plusDays(1);
+  }
+
+  /**
+   * Copies an intervention to a new start date.
+   *
+   * @param intervention requested intervention
+   * @param newStart start date of the copy
+   * @return copy with the new start date
+   */
+  private static Intervention moveTo(Intervention intervention, LocalDate newStart) {
+    return Intervention.builder(intervention.getWellName()).type(intervention.getType()).startDate(newStart)
+        .durationDays(intervention.getDurationDays()).expectedGain(intervention.getExpectedProductionGain())
+        .cost(intervention.getCost(), intervention.getCurrency()).description(intervention.getDescription())
+        .priority(intervention.getPriority()).build();
   }
 
   /**
@@ -1161,7 +1403,7 @@ public class WellScheduler implements Serializable {
    * @param date the date to check for concurrency
    * @return the count of concurrent interventions on the specified date
    */
-  private long countConcurrentOnDate(List<Intervention> interventions, LocalDate date) {
+  private static long countConcurrentOnDate(List<Intervention> interventions, LocalDate date) {
     return interventions.stream().filter(i -> i.isActiveOn(date)).count();
   }
 
