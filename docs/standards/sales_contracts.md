@@ -178,6 +178,12 @@ The current `BaseContract.getMethod(...)` recognizes these exact keys:
 | `BestPracticeHydrocarbonDewPoint` | `BestPracticeHydrocarbonDewPoint` |
 | `UKspecifications` | `UKspecifications_ICF_SI` |
 
+`UKspecifications_ICF_SI` accepts `PropaneNumber`, `IncompleteCombustionFactor`,
+and `SootIndex` in either `getValue` overload. The propane number is returned in
+mol/mol of equivalent gas. The ICF equation converts that fraction to percentage
+points as defined in [HSE L80, Schedule 3 Part III](https://books.hse.gov.uk/gempdf/L80.pdf#page=51).
+The existing equivalent-mixture and soot models keep their original scope.
+
 Unknown keys return `null`. One bundled Norway row currently contains
 `StatoilBestPracticeHydrocarbonDewPoint`, which is not one of the recognized
 keys. Do not treat that data set as a validated complete contract until its
@@ -220,4 +226,3 @@ method mapping is repaired and requalified.
 - [ISO 6976 calorific values and Wobbe index](iso6976_calorific_values.md)
 - [Water and hydrocarbon dew-point methods](dew_point_standards.md)
 - [ISO 15403 CNG quality](iso15403_cng_quality.md)
-
