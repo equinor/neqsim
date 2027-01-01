@@ -385,7 +385,7 @@ double densityCorrected = fluid.getPhase(0).getDensity("kg/m3");
 | `getCp("kJ/kgK")` | Specific heat capacity | kJ/kgK |
 | `getCv()` | Heat capacity (Cv) | J/K |
 | `getKappa()` | Isentropic exponent | - |
-| `getJouleThomsonCoefficient()` | JT coefficient | K/Pa |
+| `getJouleThomsonCoefficient()` | JT coefficient | K/bar |
 | `getSoundSpeed()` | Speed of sound | m/s |
 | `getGibbsEnergy()` | Gibbs free energy | J |
 
@@ -704,7 +704,8 @@ neqsim.util.unit.Units.activateMetricUnits();
 - Default unit: N/m (Newton per meter)
 
 #### Joule-Thomson Coefficient
-- Default unit: K/Pa
+- Default unit: K/bar (also `"K/bar"`)
+- `"K/Pa"` - Kelvin per pascal (1 K/bar = 0.00001 K/Pa)
 - `"C/bar"` - Celsius per bar (metric)
 - `"F/psi"` - Fahrenheit per psi (field)
 
@@ -753,7 +754,7 @@ When you call a getter method **without** specifying a unit, it returns the valu
 | Thermal Conductivity | W/(m·K) | |
 | Interfacial Tension | N/m | |
 | Speed of Sound | m/s | |
-| Joule-Thomson Coeff. | K/Pa | |
+| Joule-Thomson Coeff. | K/bar | Request `"K/Pa"` explicitly for K/Pa |
 | Compressibility (Z) | - | Dimensionless |
 | Fugacity Coefficient | - | Dimensionless |
 
