@@ -39,74 +39,117 @@ final class PipelineRateChange implements PipelineStudy {
   /** Input field that holds the settings. */
   static final String FIELD = "transient";
 
+  /** Request field for the total simulation duration, in seconds. */
   private static final String DURATION = "duration_s";
+  /** Request field for the maximum reporting step, in seconds. */
   private static final String TIME_STEP = "timeStep_s";
+  /** Request field for the interval between time-series samples, in seconds. */
   private static final String SAMPLE_INTERVAL = "sampleInterval_s";
+  /** Request field for the interval between pipe profiles, in seconds. */
   private static final String PROFILE_INTERVAL = "profileInterval_s";
+  /** Request field containing the inlet rate schedule. */
   private static final String SCHEDULE = "boundarySchedule";
+  /** Request field for a fixed outlet pressure, in bara. */
   private static final String OUTLET_PRESSURE = "outletPressure_bara";
+  /** Request field for the wall-clock limit, in seconds. */
   private static final String WALL_CLOCK_LIMIT = "maxWallClockTime_s";
+  /** Name of the time coordinate in each returned sample, in seconds. */
   private static final String TIME = "time_s";
+  /** Name of the scheduled mass-flow rate, in kg/h. */
   private static final String MASS_FLOW = "massFlow_kg_h";
 
+  /** Recognized fields in the rate-change request. */
   private static final List<String> FIELDS = Collections.unmodifiableList(Arrays.asList(DURATION, TIME_STEP,
       SAMPLE_INTERVAL, PROFILE_INTERVAL, SCHEDULE, OUTLET_PRESSURE, WALL_CLOCK_LIMIT));
+  /** Recognized fields in each point of the inlet-rate schedule. */
   private static final List<String> POINT_FIELDS = Collections.unmodifiableList(Arrays.asList(TIME, MASS_FLOW));
 
+  /** Example request showing the expected rate-schedule structure. */
   private static final String SHAPE = "Give for example {\"duration_s\": 3600, \"timeStep_s\": 1, "
       + "\"sampleInterval_s\": 30, \"boundarySchedule\": [{\"time_s\": 0, \"massFlow_kg_h\": 125000}, "
       + "{\"time_s\": 600, \"massFlow_kg_h\": 175000}], \"outletPressure_bara\": 98}.";
 
+  /** Default maximum reporting step, in seconds. */
   private static final double DEFAULT_TIME_STEP = 1.0;
   /** Below the 120 s after which common MCP clients give up, so that the finished part still reaches the caller. */
   private static final double DEFAULT_WALL_CLOCK_LIMIT = 90.0;
+  /** Target number of samples when no sample interval is given. */
   private static final int DEFAULT_SAMPLES = 100;
+  /** Maximum number of time-series samples retained in a result. */
   private static final int MAXIMUM_SAMPLES = 2000;
+  /** Maximum number of pipe profiles retained in a result. */
   private static final int MAXIMUM_PROFILES = 200;
+  /** Maximum number of reporting steps in one calculation. */
   private static final int MAXIMUM_STEPS = 1_000_000;
+  /** Number of seconds in one hour. */
   private static final double SECONDS_PER_HOUR = 3600.0;
+  /** Relative tolerance used when dividing intervals into steps. */
   private static final double RATIO_TOLERANCE = 1.0e-6;
 
   /** Mass error relative to the larger of the start inventory and the throughput. */
   private static final double MASS_RESIDUAL_WARNING = 1.0e-6;
+  /** Relative mass-balance residual above which the run is marked failed. */
   private static final double MASS_RESIDUAL_FAILURE = 1.0e-3;
 
   /** Change of the outlet liquid before the rate changes, relative to the total rate, that gives a warning. */
   private static final double START_DRIFT_WARNING = 0.05;
 
+  /** Mesh-sensitivity warning attached to rate-change results. */
   private static final String MESH_CHECK = "The peak outflow depends on the mesh. Repeat the run with about 1.5 times as "
       + "many sections, and use the peak only when it stays the same. A shorter time step does not replace this check.";
 
+  /** Total simulation duration, in seconds. */
   private final double duration;
+  /** Maximum reporting step, in seconds. */
   private final double timeStep;
+  /** Number of reporting steps in the requested duration. */
   private final int steps;
+  /** Number of reporting steps between time-series samples. */
   private final int stepsPerSample;
   /** Steps between two profiles, or zero when no interval is given. */
   private final int stepsPerProfile;
+  /** Maximum elapsed wall-clock time for the calculation, in seconds. */
   private final double wallClockLimit;
   /** Outlet pressure in bara, or null to keep the outlet pressure of the steady state. */
   private final Double outletPressure;
+  /** Times of the inlet-rate schedule points, in seconds. */
   private final double[] scheduleTimes;
+  /** Inlet mass-flow rates at the schedule points, in kg/h. */
   private final double[] scheduleFlows;
 
+  /** Returned time-series values. */
   private final JsonObject series = new JsonObject();
+  /** Returned pipe profiles at the requested profile interval. */
   private final JsonArray profiles = new JsonArray();
+  /** Outlet phase mass accumulated since the previous sample, in kg. */
   private final double[] outletSinceSample = new double[3];
+  /** Inlet mass accumulated since the previous sample, in kg. */
   private double inletSinceSample;
+  /** Time at the start of the current sampling interval, in seconds. */
   private double sampleStart;
+  /** Total inlet mass over the calculation, in kg. */
   private double inletMass;
+  /** Total outlet mass over the calculation, in kg. */
   private double outletMass;
   /** Outlet liquid in kg while the rate is still the steady rate. */
   private double liquidBeforeChange;
+  /** Steady outlet liquid flow before the schedule changes, in kg/s. */
   private double steadyLiquidFlow;
   /** End of the last step before the rate changes. */
   private double settlingTime;
+  /** Initial line inventory, in kg. */
   private double initialMass;
+  /** Last simulated time, in seconds. */
   private double reachedTime;
+  /** Highest observed outlet liquid flow, in kg/s. */
   private double peakLiquidFlow;
+  /** Time of the highest observed outlet liquid flow, in seconds. */
   private double peakLiquidTime;
+  /** Number of accepted solver substeps. */
   private int acceptedSubsteps;
+  /** Explanation for an early stop, if one occurred. */
   private String stopReason;
+  /** First invalid state detected during the calculation, if any. */
   private String firstInvalidState;
 
   /**

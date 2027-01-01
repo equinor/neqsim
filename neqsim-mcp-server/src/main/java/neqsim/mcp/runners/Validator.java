@@ -67,6 +67,7 @@ public class Validator {
   /** How to correct equipment that is used outside its duty, by code. */
   static final Map<String, String> DUTY_REMEDIATION = dutyRemediation();
 
+  /** JSON serializer used for validation responses. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /** Minimum physically reasonable temperature in Kelvin. */
@@ -84,9 +85,11 @@ public class Validator {
   /** Composition sum tolerance for warnings. */
   private static final double COMP_SUM_TOLERANCE = 0.01;
 
+  /** Thermodynamic models accepted by the flash request validator. */
   private static final Set<String> KNOWN_MODELS = Collections
       .unmodifiableSet(new HashSet<String>(Arrays.asList("SRK", "PR", "CPA", "GERG2008", "PCSAFT", "UMRPRU")));
 
+  /** Flash types accepted by the flash request validator. */
   private static final Set<String> KNOWN_FLASH_TYPES = Collections.unmodifiableSet(new HashSet<String>(
       Arrays.asList("TP", "PH", "PS", "TV", "dewPointT", "dewPointP", "bubblePointT", "bubblePointP", "hydrateTP")));
 
@@ -1454,9 +1457,13 @@ public class Validator {
    * Represents a single validation issue.
    */
   static class Issue {
+    /** Issue severity, either error or warning. */
     final String severity;
+    /** Machine-readable issue code. */
     final String code;
+    /** Human-readable issue description. */
     final String message;
+    /** Suggested corrective action. */
     final String remediation;
 
     /**

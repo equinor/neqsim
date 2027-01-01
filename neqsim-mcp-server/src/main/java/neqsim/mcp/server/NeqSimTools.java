@@ -100,6 +100,12 @@ import neqsim.mcp.runners.Validator;
 @ApplicationScoped
 public class NeqSimTools {
 
+  /**
+   * Creates the MCP tool collection.
+   */
+  public NeqSimTools() {
+  }
+
   /** Resolves the caller identity from the transport for each tool invocation. */
   @jakarta.inject.Inject
   McpIdentityResolver identityResolver;
@@ -1004,6 +1010,12 @@ public class NeqSimTools {
     }
   }
 
+  /**
+   * Builds an error response using the current tool name.
+   *
+   * @param message explanation of the failure
+   * @return serialized MCP error response
+   */
   private static String errorJson(String message) {
     String toolName = currentToolName();
     JsonObject error = new JsonObject();
@@ -2998,6 +3010,7 @@ public class NeqSimTools {
   // Helpers
   // ═══════════════════════════════════════════════════════════════════════════
 
+  /** JSON serializer used for formatted tool responses. */
   private static final com.google.gson.Gson GSON_PRETTY = new com.google.gson.GsonBuilder().setPrettyPrinting()
       .serializeSpecialFloatingPointValues().create();
 

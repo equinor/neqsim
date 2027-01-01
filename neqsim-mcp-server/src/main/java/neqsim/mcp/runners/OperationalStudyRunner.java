@@ -46,8 +46,11 @@ import neqsim.util.validation.ValidationResult.ValidationIssue;
  * @version 1.0
  */
 public final class OperationalStudyRunner {
+  /** JSON serializer used for operational-study responses. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
+  /** Maximum accepted request size, in UTF-8 bytes. */
   private static final int MAX_REQUEST_BYTES = 1048576;
+  /** Advisory boundary included in operational-study responses. */
   private static final String ADVISORY_BOUNDARY = "Operational studies run on a local NeqSim simulation copy only; they do not write to plant systems, "
       + "establish causality, validate controller or safety adequacy, authorize operation, or replace "
       + "qualified engineering review.";

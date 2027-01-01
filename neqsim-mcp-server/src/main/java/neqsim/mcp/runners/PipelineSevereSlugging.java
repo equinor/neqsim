@@ -44,18 +44,28 @@ final class PipelineSevereSlugging implements PipelineStudy {
   /** Input field that holds the settings. */
   static final String FIELD = "severeSlugging";
 
+  /** Request field for the inlet-connected upstream gas space, in m3. */
   private static final String GAS_VOLUME = "upstreamGasVolume_m3";
+  /** Request field for the fixed outlet pressure, in bara. */
   private static final String OUTLET_PRESSURE = "outletPressure_bara";
+  /** Request field for the total simulation duration, in seconds. */
   private static final String DURATION = "duration_s";
+  /** Request field for the warm-up duration excluded from cycle statistics, in seconds. */
   private static final String WARM_UP = "warmUp_s";
+  /** Request field for the interval between time-series samples, in seconds. */
   private static final String SAMPLE_INTERVAL = "sampleInterval_s";
+  /** Request field for the interval between pipe profiles, in seconds. */
   private static final String PROFILE_INTERVAL = "profileInterval_s";
+  /** Request field for the wall-clock limit, in seconds. */
   private static final String WALL_CLOCK_LIMIT = "maxWallClockTime_s";
+  /** Name of the time coordinate in each returned sample, in seconds. */
   private static final String TIME = "time_s";
 
+  /** Recognized fields in the severe-slugging request. */
   private static final List<String> FIELDS = Collections.unmodifiableList(Arrays.asList(GAS_VOLUME, OUTLET_PRESSURE,
       DURATION, WARM_UP, SAMPLE_INTERVAL, PROFILE_INTERVAL, WALL_CLOCK_LIMIT));
 
+  /** Example request and explanation of the upstream gas-space input. */
   private static final String SHAPE = "Give for example {\"upstreamGasVolume_m3\": 0.0784, "
       + "\"outletPressure_bara\": 1.01325, \"duration_s\": 600, \"warmUp_s\": 60}. upstreamGasVolume_m3 is gas space "
       + "that is connected to the inlet and is not part of the pipe, 0 for none.";
@@ -69,15 +79,22 @@ final class PipelineSevereSlugging implements PipelineStudy {
   private static final double DEFAULT_WALL_CLOCK_LIMIT = 90.0;
   /** The run has at least this many solver calls, because the time limit is only checked between calls. */
   private static final int MINIMUM_CALLS = 200;
+  /** Maximum number of time-series samples retained in a result. */
   private static final int MAXIMUM_SAMPLES = 2000;
+  /** Maximum number of pipe profiles retained in a result. */
   private static final int MAXIMUM_PROFILES = 200;
+  /** Number of seconds in one hour. */
   private static final double SECONDS_PER_HOUR = 3600.0;
+  /** Number of pascals in one bar. */
   private static final double PASCAL_PER_BAR = 1.0e5;
+  /** Gravitational acceleration, in m/s2. */
   private static final double GRAVITY = 9.80665;
+  /** Relative tolerance used when dividing intervals into solver calls. */
   private static final double RATIO_TOLERANCE = 1.0e-6;
 
   /** Mass error relative to the larger of the start inventory and the throughput. */
   private static final double MASS_RESIDUAL_WARNING = 1.0e-6;
+  /** Relative mass-balance residual above which the run is marked failed. */
   private static final double MASS_RESIDUAL_FAILURE = 1.0e-3;
 
   /** Cycles needed before the period and the swing are called repeated. */
@@ -88,37 +105,64 @@ final class PipelineSevereSlugging implements PipelineStudy {
   /** Averaging times of the outlet liquid in s, from the response of a control valve to that of a small vessel. */
   private static final double[] PEAK_WINDOWS_S = {1.0, 5.0, 10.0, 20.0};
 
+  /** Mesh-sensitivity warning attached to the severe-slugging result. */
   private static final String MESH_CHECK = "The cycle depends on the mesh, and the largest liquid rate most of all. "
       + "Repeat the run with about 1.5 times as many sections, with a section end at each bend, before using the values.";
 
+  /** Inlet-connected upstream gas volume, in m3. */
   private final double upstreamGasVolume;
+  /** Fixed outlet pressure, in bara. */
   private final double outletPressure;
+  /** Total simulated duration, in seconds. */
   private final double duration;
+  /** Warm-up duration excluded from cycle statistics, in seconds. */
   private final double warmUp;
+  /** Interval between returned time-series samples, in seconds. */
   private final double sampleInterval;
+  /** Number of time-series samples in the run. */
   private final int samples;
+  /** Number of solver calls made for each sample interval. */
   private final int callsPerSample;
   /** Samples between two profiles, or zero when no profiles are asked for. */
   private final int samplesPerProfile;
+  /** Maximum elapsed wall-clock time for the calculation, in seconds. */
   private final double wallClockLimit;
 
+  /** Returned time-series values. */
   private final JsonObject series = new JsonObject();
+  /** Returned pipe profiles at the requested profile interval. */
   private final JsonArray profiles = new JsonArray();
+  /** Outlet phase mass accumulated since the previous sample, in kg. */
   private final double[] outletSinceSample = new double[PHASES.length];
+  /** Initial line inventory for each phase, in kg. */
   private final double[] initialMass = new double[PHASES.length];
+  /** Final line inventory for each phase, in kg. */
   private final double[] finalMass = new double[PHASES.length];
+  /** Inlet phase mass accumulated over the calculation, in kg. */
   private final double[] inletMass = new double[PHASES.length];
+  /** Outlet phase mass accumulated over the calculation, in kg. */
   private final double[] outletMass = new double[PHASES.length];
+  /** Constant feed rate applied at the inlet, in kg/s. */
   private double feedRate;
+  /** Initial gas mass in the upstream volume, in kg. */
   private double initialStoredGas;
+  /** Time at the start of the current sampling interval, in seconds. */
   private double sampleStart;
+  /** Last simulated time, in seconds. */
   private double reachedTime;
+  /** Number of accepted solver substeps. */
   private long acceptedSubsteps;
+  /** Number of rejected solver substeps. */
   private long rejectedSubsteps;
+  /** Explanation for an early stop, if one occurred. */
   private String stopReason;
+  /** First invalid state detected during the calculation, if any. */
   private String invalidState;
+  /** Steady-state severe-slugging screen performed before the transient run. */
   private SevereSluggingSystemDiagnostic.Result screening;
+  /** Cycle statistics derived from accepted solver steps. */
   private SluggingCycleReport cycles;
+  /** Explanation when the calculation did not capture enough cycles for statistics. */
   private String missingCycles;
 
   /**

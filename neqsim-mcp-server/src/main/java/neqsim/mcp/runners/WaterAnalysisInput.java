@@ -48,16 +48,36 @@ final class WaterAnalysisInput {
 
   /** One ion of the analysis with its names in the tools. */
   private enum Ion {
-    CALCIUM("Ca++", 40.078, "ca_mgL", "calcium_mgL"), BARIUM("Ba++", 137.327, "ba_mgL", "barium_mgL"),
-    STRONTIUM("Sr++", 87.62, "sr_mgL", "strontium_mgL"), MAGNESIUM("Mg++", 24.305, "mg_mgL", "magnesium_mgL"),
-    SODIUM("Na+", 22.98977, "na_mgL", "sodium_mgL"), POTASSIUM("K+", 39.0983, "k_mgL", "potassium_mgL"),
-    IRON("Fe++", 55.845, "fe_mgL", "iron_mgL"), CHLORIDE("Cl-", CHLORIDE_GRAM_PER_MOL, "cl_mgL", "chloride_mgL"),
+    /** Calcium ion. */
+    CALCIUM("Ca++", 40.078, "ca_mgL", "calcium_mgL"),
+    /** Barium ion. */
+    BARIUM("Ba++", 137.327, "ba_mgL", "barium_mgL"),
+    /** Strontium ion. */
+    STRONTIUM("Sr++", 87.62, "sr_mgL", "strontium_mgL"),
+    /** Magnesium ion. */
+    MAGNESIUM("Mg++", 24.305, "mg_mgL", "magnesium_mgL"),
+    /** Sodium ion. */
+    SODIUM("Na+", 22.98977, "na_mgL", "sodium_mgL"),
+    /** Potassium ion. */
+    POTASSIUM("K+", 39.0983, "k_mgL", "potassium_mgL"),
+    /** Iron ion. */
+    IRON("Fe++", 55.845, "fe_mgL", "iron_mgL"),
+    /** Chloride ion. */
+    CHLORIDE("Cl-", CHLORIDE_GRAM_PER_MOL, "cl_mgL", "chloride_mgL"),
+    /** Sulfate ion. */
     SULFATE("SO4--", 96.06, "so4_mgL", "sulphate_mgL", "sulfate_mgL"),
+    /** Bicarbonate ion. */
     BICARBONATE("HCO3-", 61.0168, "hco3_mgL", "bicarbonate_mgL"),
-    CARBONATE("CO3--", 60.0089, "co3_mgL", "carbonate_mgL"), CARBON_DIOXIDE("CO2", 44.0095, "co2_mgL");
+    /** Carbonate ion. */
+    CARBONATE("CO3--", 60.0089, "co3_mgL", "carbonate_mgL"),
+    /** Dissolved carbon dioxide. */
+    CARBON_DIOXIDE("CO2", 44.0095, "co2_mgL");
 
+    /** NeqSim component name for the ion. */
     private final String component;
+    /** Molar mass of the ion, in g/mol. */
     private final double gramPerMol;
+    /** Accepted input field names, in priority order. */
     private final String[] fields;
 
     /**
@@ -65,7 +85,7 @@ final class WaterAnalysisInput {
      *
      * @param component component name in NeqSim
      * @param gramPerMol molar mass in g/mol
-     * @param fields names of the input field: first in runChemistry, then in runFlowAssurance, then others
+     * @param fields accepted input field names: first in runChemistry, then in runFlowAssurance, then others
      */
     Ion(String component, double gramPerMol, String... fields) {
       this.component = component;
@@ -77,10 +97,20 @@ final class WaterAnalysisInput {
   /** Other fields with two names: first in runChemistry, then in runFlowAssurance. */
   private static final String[][] OTHER_FIELDS = {{"tds_mgL", "TDS_mgL"}, {"pCO2_bar", "CO2PartialPressure_bara"}};
 
+  /** Component molar amounts derived from the analysis, in mol/kg water. */
   private final Map<String, Double> components;
+  /** Water mass in one litre of sample, in kg/L. */
   private final double waterKgPerL;
+  /** Whether the water mass was supplied explicitly rather than estimated. */
   private final boolean waterIsSupplied;
 
+  /**
+   * Stores the normalized components and water mass.
+   *
+   * @param components component molar amounts in mol/kg water
+   * @param waterKgPerL water mass in one litre of sample, in kg/L
+   * @param waterIsSupplied whether the water mass was supplied explicitly
+   */
   private WaterAnalysisInput(Map<String, Double> components, double waterKgPerL, boolean waterIsSupplied) {
     this.components = components;
     this.waterKgPerL = waterKgPerL;
@@ -138,6 +168,12 @@ final class WaterAnalysisInput {
     return names;
   }
 
+  /**
+   * Adds aliases to the map of accepted field names.
+   *
+   * @param fields input field names in priority order
+   * @param names map from alias to canonical field name
+   */
   private static void addOtherNames(String[] fields, Map<String, String> names) {
     for (int i = 1; i < fields.length; i++) {
       names.put(fields[i], fields[0]);
@@ -413,6 +449,13 @@ final class WaterAnalysisInput {
     }
   }
 
+  /**
+   * Checks whether the component has a positive amount.
+   *
+   * @param components normalized component amounts
+   * @param name component name
+   * @return whether the component amount is positive
+   */
   private static boolean isPresent(Map<String, Double> components, String name) {
     return components.getOrDefault(name, 0.0) > 0.0;
   }

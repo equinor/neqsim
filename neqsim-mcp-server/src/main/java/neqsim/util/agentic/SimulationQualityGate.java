@@ -66,12 +66,18 @@ public class SimulationQualityGate implements Serializable {
   /** Default tolerance for energy balance closure (fraction). */
   public static final double DEFAULT_ENERGY_BALANCE_TOLERANCE = 0.05;
 
+  /** Process system checked by this gate; restored by the caller after deserialization. */
   private final transient ProcessSystem process;
+  /** Relative tolerance for the process mass-balance check. */
   private double massBalanceTolerance = DEFAULT_MASS_BALANCE_TOLERANCE;
+  /** Relative tolerance for the process energy-balance check. */
   private double energyBalanceTolerance = DEFAULT_ENERGY_BALANCE_TOLERANCE;
 
+  /** Whether validation has been run. */
   private boolean validated = false;
+  /** Whether all validation checks passed. */
   private boolean passed = false;
+  /** Issues recorded by the latest validation run. */
   private List<QualityIssue> issues;
 
   /**

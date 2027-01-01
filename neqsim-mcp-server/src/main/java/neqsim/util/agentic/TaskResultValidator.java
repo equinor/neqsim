@@ -59,15 +59,21 @@ import com.google.gson.JsonParser;
  * @version 1.0
  */
 public final class TaskResultValidator implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
+  /** Required top-level keys in a task results document. */
   private static final List<String> REQUIRED_KEYS = Arrays.asList("key_results", "validation", "approach",
       "conclusions");
 
+  /** Recommended top-level keys that improve report traceability. */
   private static final List<String> RECOMMENDED_KEYS = Arrays.asList("figure_captions", "figure_discussion",
       "equations", "tables", "references", "uncertainty", "risk_evaluation", "standards_applied",
       "benchmark_validation");
 
+  /**
+   * Creates no validator state because all operations are static.
+   */
   private TaskResultValidator() {
     // Utility class
   }
@@ -450,9 +456,12 @@ public final class TaskResultValidator implements Serializable {
    * Report of validation results for a results.json file.
    */
   public static class ValidationReport implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
 
+    /** Validation errors found in the document. */
     private final List<Issue> errors;
+    /** Non-fatal validation warnings found in the document. */
     private final List<Issue> warnings;
 
     /**
@@ -565,6 +574,7 @@ public final class TaskResultValidator implements Serializable {
      * A single validation issue.
      */
     public static class Issue implements Serializable {
+      /** Serialization version UID. */
       private static final long serialVersionUID = 1000L;
 
       /** The JSON field path with the issue. */

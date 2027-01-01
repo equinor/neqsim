@@ -2013,6 +2013,7 @@ public class FlowAssuranceRunner {
 
   /** Reports that the largest allowed inhibitor dose does not give the required hydrate margin. */
   private static final class DoseLimitException extends IllegalArgumentException {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1L;
     /** Advice for the caller. */
     private final String remediation;
