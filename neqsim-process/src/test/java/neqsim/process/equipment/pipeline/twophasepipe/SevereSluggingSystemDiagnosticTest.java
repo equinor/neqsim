@@ -183,7 +183,7 @@ class SevereSluggingSystemDiagnosticTest {
   @Test
   void multiLimbRiserKeepsTheOtherValidityChecks() {
     double[][][] refused = {{{10.0, 90.0}, {12.0, -90.0}, {20.0, 90.0}}, {{10.0, 90.0}, {10.0, -90.0}, {20.0, 90.0}},
-        {{10.0, 90.0}, {5.0, -30.0}}, {{10.0, 90.0}, {5.0, 0.0}}};
+        {{10.0, 90.0}, {5.0, -30.0}}, {{10.0, 90.0}, {5.0, -6.0}}, {{10.0, 90.0}, {200.0, -4.0}}};
     for (double[][] legs : refused) {
       TwoFluidSection[] sections = lineWithRiser(legs);
       assertEquals(-1, SevereSluggingSystemDiagnostic.findScreeningRiserBase(sections));
@@ -224,6 +224,64 @@ class SevereSluggingSystemDiagnosticTest {
         .evaluate(SevereSluggingSystemDiagnostic.fromSections(threePhase, 1, 0.89, 0.0, true));
     assertEquals(Status.NOT_VALIDATED_MULTI_LIMB_RISER, mixture.getStatus());
     assertTrue(mixture.isLiquidMixtureBasis());
+  }
+
+  /** Level or gently descending pipe after the riser top changes no riser metric, whatever it holds. */
+  @Test
+  void topsidePipingIsLeftOutOfOneRiserAndOfSeveralLimbs() {
+    double[][][] risers = {{{40.0, 90.0}}, {{30.0, 90.0}, {10.0, -90.0}, {20.0, 90.0}}};
+    for (double[][] legs : risers) {
+      TwoFluidSection[] bare = lineWithRiser(legs);
+      TwoFluidSection[] complete = java.util.Arrays.copyOf(bare, bare.length + 3);
+      // The topside piping has another bore and another holdup than the riser.
+      complete[bare.length] = section(12.0, 0.3, 0.0, 0.9, 0.1, PipeSection.FlowRegime.STRATIFIED_WAVY, 150_000.0);
+      complete[bare.length + 1] = section(6.0, 0.3, Math.toRadians(-4.9), 0.95, 0.05,
+          PipeSection.FlowRegime.STRATIFIED_WAVY, 150_000.0);
+      complete[bare.length + 2] = section(2.0, 0.3, Math.toRadians(0.9), 0.9, 0.1,
+          PipeSection.FlowRegime.STRATIFIED_WAVY, 150_000.0);
+
+      assertEquals(1, SevereSluggingSystemDiagnostic.findScreeningRiserBase(complete));
+      assertEquals(SevereSluggingSystemDiagnostic.findRiserBase(bare),
+          SevereSluggingSystemDiagnostic.findRiserBase(complete));
+      Result expected = screen(bare, 1);
+      Result result = screen(complete, 1);
+      assertEquals(expected.getStatus(), result.getStatus());
+      assertEquals(expected.getRisingLimbCount(), result.getRisingLimbCount());
+      assertEquals(expected.getNetRiserHeightM(), result.getNetRiserHeightM(), 0.0);
+      assertEquals(expected.getTotalRiseM(), result.getTotalRiseM(), 0.0);
+      assertEquals(expected.getCriticalTopPressurePa(), result.getCriticalTopPressurePa(), 0.0);
+      assertEquals(expected.getPressureMarginPa(), result.getPressureMarginPa(), 0.0);
+      assertEquals(expected.getPressureBuildUpRatio(), result.getPressureBuildUpRatio(), 0.0);
+      assertEquals(expected.getFirstLimbPressureBuildUpRatio(), result.getFirstLimbPressureBuildUpRatio(), 0.0);
+      assertEquals(expected.getRiserFillingTimeSeconds(), result.getRiserFillingTimeSeconds(), 0.0);
+
+      assertEquals(0, expected.getTopsideSectionCount());
+      assertEquals(0.0, expected.getTopsideLengthM(), 0.0);
+      assertEquals(3, result.getTopsideSectionCount());
+      assertEquals(20.0, result.getTopsideLengthM(), 1.0e-12);
+    }
+  }
+
+  /** A level step between two limbs stays in the riser, and unusable topside data is refused. */
+  @Test
+  void onlyPipeAfterTheLastLimbIsTopside() {
+    Result step = screen(lineWithRiser(new double[][] {{10.0, 80.0}, {5.0, 0.0}, {10.0, 80.0}, {7.0, 0.0}}), 1);
+    assertEquals(2, step.getRisingLimbCount());
+    assertEquals(1, step.getTopsideSectionCount());
+    assertEquals(7.0, step.getTopsideLengthM(), 0.0);
+    assertEquals(250.0, step.getRiserFillingTimeSeconds(), 1.0e-9, "25 m of riser fills at 0.1 m/s");
+
+    TwoFluidSection[] unusable = lineWithRiser(new double[][] {{10.0, 90.0}, {5.0, Double.NaN}});
+    assertEquals(-1, SevereSluggingSystemDiagnostic.findScreeningRiserBase(unusable));
+    TwoFluidSection[] missing = lineWithRiser(new double[][] {{10.0, 90.0}, {5.0, 0.0}});
+    missing[2] = null;
+    assertEquals(-1, SevereSluggingSystemDiagnostic.findScreeningRiserBase(missing));
+    assertThrows(IllegalArgumentException.class,
+        () -> SevereSluggingSystemDiagnostic.fromSections(missing, 1, 0.89, 0.0, false, 0.0, 150_000.0));
+
+    Result invalid = SevereSluggingSystemDiagnostic.invalidTopology();
+    assertEquals(0, invalid.getTopsideSectionCount());
+    assertTrue(Double.isNaN(invalid.getTopsideLengthM()));
   }
 
   /**

@@ -1487,16 +1487,28 @@ liquid composition in the riser.
 `NOT_VALIDATED_MULTI_LIMB_RISER`. The metrics are calculated, but there is no stable or unstable
 verdict, because the published comparison is for one continuous rise. The riser base is the first
 rising section after the flowline. It must be the lowest point of the riser, and the riser must end
-with a rising limb; otherwise the status is `NOT_APPLICABLE_INVALID_TOPOLOGY`.
+with a rising limb or with topside piping after it; otherwise the status is
+`NOT_APPLICABLE_INVALID_TOPOLOGY`.
 
 | Getter on the result | Meaning |
 |---|---|
 | `getRisingLimbCount()` | Number of rising limbs; 1 for a continuous riser |
-| `getNetRiserHeightM()` | Outlet elevation above the riser base; this is the $H$ in the criterion and in the build-up ratio |
+| `getNetRiserHeightM()` | Riser-top elevation above the riser base; this is the $H$ in the criterion and in the build-up ratio |
 | `getFirstLimbHeightM()` | First crest above the riser base |
 | `getTotalRiseM()` | Sum of all rises: the head with liquid in the rising limbs and gas in the downward limbs |
 | `getPressureBuildUpRatio()` | Average over the whole riser, with the net height and full volume |
 | `getFirstLimbPressureBuildUpRatio()` | The same ratio while only the first limb fills |
+| `getTopsideSectionCount()` | Number of sections after the riser top that were left out; they are the last ones of the line |
+| `getTopsideLengthM()` | Pipe length after the riser top that was left out, in m |
+
+**Topside piping.** The run from the riser top to the choke is often level. Sections after the last
+rising limb with an inclination from -5° to +1° are topside piping. They hold no liquid column over
+the riser base, so they are left out of the riser height, volume, holdup and density, and they may
+have another bore. This applies to a riser with one limb as well, which then keeps its stable or
+unstable verdict. The riser-top pressure is taken as the outlet pressure, so friction in the topside
+piping is not included. An outlet leg that descends more than 5°, or an outlet at or below the riser
+base, still gives `NOT_APPLICABLE_INVALID_TOPOLOGY`. The 5° limit is a choice made for this screen
+and has not been compared with measurements.
 
 With all limbs full of liquid, the downward limbs give back part of the head, so the base pressure
 follows the net height. Gas trapped in a downward limb raises the head towards the total rise and
@@ -1520,7 +1532,7 @@ For a fast lumped dynamic screen that also estimates the pressure swing, see the
 [severe-slug analyser](severe-slug-analyser).
 
 The flowline and riser may have different diameters, and each flowline section contributes its
-own solved gas volume. Only the rising sections must have constant area. The public
+own solved gas volume. Only the riser must have constant area. The public
 `SevereSluggingSystemDiagnostic.fromSections(...)` factory exposes the extracted descriptor for
 unit checking, audit, and reuse outside `TwoFluidPipe`.
 
@@ -1566,7 +1578,8 @@ and riser mesh with a face at the riser base, the arch crest and the sag low poi
 
 **Steady screening.** Call `evaluateSevereSluggingSystem()` after an ordinary steady
 run to screen a line without enabling the transient option. It finds a riser
-of constant area, with rises above 1°, after a level or descending feeder. A riser with more
+of constant area, with rises above 1°, after a level or descending feeder. Level or slightly descending topside
+piping after the riser top is left out, as described above. A riser with more
 than one rising limb gives metrics without a verdict, as described above. The indexed overload
 is still available. The comparison uses the outlet boundary pressure when prescribed at
 the face and includes connected upstream gas storage once.

@@ -1256,7 +1256,9 @@ for (double qgMSm3d : gasRates) {
 > is false then, which does not mean stable. Also read
 > `getFirstLimbPressureBuildUpRatio()`; it can be below one where the whole-riser values
 > look stable. Run `configureSevereSlugging(...)` with `runTransient(...)` to see whether
-> it cycles, on more than one mesh. See `docs/process/severe-slug-analyser.md`.
+> it cycles, on more than one mesh. Level or slightly descending pipe (-5° to +1°) after the
+> riser top is left out as topside piping; `getTopsideSectionCount()` and
+> `getTopsideLengthM()` tell how much. See `docs/process/severe-slug-analyser.md`.
 >
 > **Geometry of a shaped riser.** Do not type the elevations of an S, wave or catenary riser by hand, and do not
 > replace it by one average inclination. Use `RiserConfiguration` (`LAZY_S`, `STEEP_S`, `LAZY_WAVE`, ...) with

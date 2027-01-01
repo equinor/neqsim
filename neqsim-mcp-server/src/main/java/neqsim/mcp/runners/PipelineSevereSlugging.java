@@ -402,6 +402,10 @@ final class PipelineSevereSlugging implements PipelineStudy {
     add(result, "riserFillingTime_s", screening.getRiserFillingTimeSeconds());
     result.addProperty("risingLimbs", screening.getRisingLimbCount());
     add(result, "netRiserHeight_m", screening.getNetRiserHeightM());
+    if (screening.getTopsideSectionCount() > 0) {
+      result.addProperty("topsideSectionsLeftOut", screening.getTopsideSectionCount());
+      add(result, "topsideLengthLeftOut_m", screening.getTopsideLengthM());
+    }
     result.addProperty("basis",
         "Quick check of the steady start. It does not decide if the line cycles; cycles does. A build-up ratio below 1 "
             + "means that the liquid head can grow faster than the gas pressure.");

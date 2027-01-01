@@ -54,6 +54,14 @@ import java.io.Serializable;
  * critical pressure of the two.
  * </p>
  *
+ * <p>
+ * Level or slightly descending pipe after the last rising limb is topside piping, for example the run from the riser
+ * top to the choke. It holds no liquid column over the riser base, so it is left out of the height, volume, holdup and
+ * density of the riser. {@link Result#getTopsideSectionCount()} and {@link Result#getTopsideLengthM()} tell what was
+ * left out. The pressure at the riser top is taken as the outlet pressure, because the friction in the topside piping
+ * falls away while the riser is blocked.
+ * </p>
+ *
  * @author NeqSim
  * @version 1.0
  * @see <a href="https://doi.org/10.1016/0301-9322(86)90026-1">Taitel (1986)</a>
@@ -63,6 +71,11 @@ public final class SevereSluggingSystemDiagnostic {
   public static final double STANDARD_GRAVITY = 9.80665;
   /** Inclinations through one degree are treated as level for the flowline-riser screen. */
   private static final double LEVEL_LIMIT = Math.toRadians(1.0);
+  /**
+   * Steepest descent of topside piping after the riser top. Drainage slopes are below this limit; a steeper outlet leg
+   * is a downward limb that can pull liquid over the crest, which the screen does not describe.
+   */
+  private static final double TOPSIDE_DESCENT_LIMIT = Math.toRadians(5.0);
   /** Relative area tolerance within the riser, excluding the flowline-to-riser transition. */
   private static final double RISER_AREA_TOLERANCE = 1.0e-6;
 
@@ -114,16 +127,19 @@ public final class SevereSluggingSystemDiagnostic {
   }
 
   /**
-   * Shape of a constant-area riser that starts at its lowest point and ends with a rising limb.
+   * Shape of a constant-area riser that starts at its lowest point and ends with a rising limb, and the topside piping
+   * after it.
    *
    * @param risingLimbs number of rising limbs separated by level or descending sections
-   * @param netHeightM elevation of the outlet above the riser base in m
+   * @param netHeightM elevation of the riser top above the riser base in m
    * @param firstLimbHeightM elevation of the first crest above the riser base in m
    * @param firstLimbLengthM pipe length of the first rising limb in m
    * @param totalRiseM sum of the heights of all rising limbs in m
+   * @param topsideSections number of sections after the riser top
+   * @param topsideLengthM pipe length after the riser top in m
    */
   private record RiserGeometry(int risingLimbs, double netHeightM, double firstLimbHeightM, double firstLimbLengthM,
-      double totalRiseM) implements Serializable {
+      double totalRiseM, int topsideSections, double topsideLengthM) implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
@@ -134,7 +150,7 @@ public final class SevereSluggingSystemDiagnostic {
      * @return geometry with one limb; its pipe length is not known and is NaN
      */
     private static RiserGeometry singleLimb(double heightM) {
-      return new RiserGeometry(1, heightM, heightM, Double.NaN, heightM);
+      return new RiserGeometry(1, heightM, heightM, Double.NaN, heightM, 0, 0.0);
     }
   }
 
@@ -196,7 +212,7 @@ public final class SevereSluggingSystemDiagnostic {
       return riserAreaM2;
     }
 
-    /** Returns the net height in m from the riser base to the outlet; this is the height used in the criterion. */
+    /** Returns the net height in m from the riser base to the riser top; this is the height used in the criterion. */
     public double getRiserHeightM() {
       return riserHeightM;
     }
@@ -510,7 +526,7 @@ public final class SevereSluggingSystemDiagnostic {
     /**
      * Get the riser height used in the criterion and in the pressure build-up ratio.
      *
-     * @return elevation of the outlet above the riser base in m, or NaN when the screen was not evaluated
+     * @return elevation of the riser top above the riser base in m, or NaN when the screen was not evaluated
      */
     public double getNetRiserHeightM() {
       return riserGeometry == null ? Double.NaN : riserGeometry.netHeightM();
@@ -532,6 +548,26 @@ public final class SevereSluggingSystemDiagnostic {
      */
     public double getTotalRiseM() {
       return riserGeometry == null ? Double.NaN : riserGeometry.totalRiseM();
+    }
+
+    /**
+     * Get the number of sections after the riser top that were left out as topside piping. They are the last sections
+     * of the line.
+     *
+     * @return number of level or slightly descending sections after the last rising limb, 0 when there are none or the
+     * screen was not evaluated
+     */
+    public int getTopsideSectionCount() {
+      return riserGeometry == null ? 0 : riserGeometry.topsideSections();
+    }
+
+    /**
+     * Get the pipe length after the riser top that was left out as topside piping.
+     *
+     * @return length in m, 0 when the riser ends at the outlet, or NaN when the screen was not evaluated
+     */
+    public double getTopsideLengthM() {
+      return riserGeometry == null ? Double.NaN : riserGeometry.topsideLengthM();
     }
 
     /**
@@ -575,7 +611,8 @@ public final class SevereSluggingSystemDiagnostic {
   /**
    * Locate a continuously rising, constant-area riser after a level or descending feeder. The same one-degree
    * inclination threshold and relative area tolerance apply as in the explicit section screen. A diameter change at the
-   * bend is allowed. An intermediate crest makes the single-riser interpretation ambiguous.
+   * bend is allowed, and so is level or slightly descending topside piping after the riser top. An intermediate crest
+   * makes the single-riser interpretation ambiguous.
    *
    * @param sections pipe sections in flow direction
    * @return first rising section, or -1 when the geometry does not describe one flowline and riser
@@ -588,7 +625,8 @@ public final class SevereSluggingSystemDiagnostic {
   /**
    * Locate the base of a constant-area riser that may have more than one rising limb. The base is the first rising
    * section after a level or descending feeder. It must also be the lowest point of the riser, and the riser must end
-   * with a rising limb; otherwise the liquid that blocks the gas can collect at another place than the base.
+   * with a rising limb, apart from level or slightly descending topside piping; otherwise the liquid that blocks the
+   * gas can collect at another place than the base.
    *
    * @param sections pipe sections in flow direction
    * @return first rising section, or -1 when the geometry does not describe one flowline and riser
@@ -617,13 +655,32 @@ public final class SevereSluggingSystemDiagnostic {
   }
 
   /**
+   * Find where the riser ends and the topside piping starts. The walk goes from the outlet towards the riser base and
+   * stops at the first section that rises or descends too steeply, so a level step between two limbs stays in the
+   * riser. The bore is not checked, because the topside piping is not part of the riser column.
+   *
+   * @param sections pipe sections in flow direction
+   * @param base index of the first riser section
+   * @return index of the first topside section, or the number of sections when there is no topside piping
+   */
+  private static int findRiserEnd(TwoFluidSection[] sections, int base) {
+    int end = sections.length;
+    while (end > base && hasUsableGeometry(sections[end - 1]) && sections[end - 1].getInclination() <= LEVEL_LIMIT
+        && sections[end - 1].getInclination() >= -TOPSIDE_DESCENT_LIMIT) {
+      end--;
+    }
+    return end;
+  }
+
+  /**
    * Walk once along the riser and collect the heights of its limbs. A new limb starts where a rising section follows a
-   * level or descending one, with the same one-degree limit as for the feeder.
+   * level or descending one, with the same one-degree limit as for the feeder. Topside piping after the last limb is
+   * measured separately.
    *
    * @param sections pipe sections in flow direction
    * @param base index of the first riser section
    * @return riser geometry, or null when the sections from the base onward are not one constant-area riser that starts
-   * at its lowest point and ends with a rising limb
+   * at its lowest point and ends with a rising limb or with topside piping after it
    */
   private static RiserGeometry describeRiser(TwoFluidSection[] sections, int base) {
     int limbs = 0;
@@ -632,7 +689,8 @@ public final class SevereSluggingSystemDiagnostic {
     double firstLimbLength = 0.0;
     double totalRise = 0.0;
     boolean rising = false;
-    for (int i = base; i < sections.length; i++) {
+    int riserEnd = findRiserEnd(sections, base);
+    for (int i = base; i < riserEnd; i++) {
       TwoFluidSection section = sections[i];
       if (!hasUsableGeometry(section) || !matchesRiserArea(section, sections[base].getArea())) {
         return null;
@@ -654,7 +712,18 @@ public final class SevereSluggingSystemDiagnostic {
         return null;
       }
     }
-    return rising ? new RiserGeometry(limbs, elevation, firstLimbHeight, firstLimbLength, totalRise) : null;
+    double topsideLength = 0.0;
+    double topsideRise = 0.0;
+    for (int i = riserEnd; i < sections.length; i++) {
+      topsideLength += sections[i].getLength();
+      topsideRise += Math.sin(sections[i].getInclination()) * sections[i].getLength();
+    }
+    // An outlet at or below the riser base would make the outlet the low point of the line.
+    if (!rising || !(elevation + topsideRise > 0.0)) {
+      return null;
+    }
+    return new RiserGeometry(limbs, elevation, firstLimbHeight, firstLimbLength, totalRise, sections.length - riserEnd,
+        topsideLength);
   }
 
   /**
@@ -683,10 +752,11 @@ public final class SevereSluggingSystemDiagnostic {
    * <p>
    * Sections before {@code riserBaseSection} form the level or downward-inclined feeder. Their gas-filled cell volumes
    * are summed using each section's own area, so a flowline-to-riser diameter change is permitted. Sections from
-   * {@code riserBaseSection} onward must form a constant-area riser that starts at its lowest point and ends rising. A
-   * riser with more than one rising limb is accepted, and {@link #evaluate(Input)} then reports
-   * {@link Status#NOT_VALIDATED_MULTI_LIMB_RISER}. The last section pressure is interpreted as the absolute pressure at
-   * the riser outlet.
+   * {@code riserBaseSection} onward must form a constant-area riser that starts at its lowest point and ends rising.
+   * Level or slightly descending sections after the riser top are topside piping and do not count in the riser height,
+   * volume, holdup or density. A riser with more than one rising limb is accepted, and {@link #evaluate(Input)} then
+   * reports {@link Status#NOT_VALIDATED_MULTI_LIMB_RISER}. The last section pressure is interpreted as the absolute
+   * pressure at the riser top.
    * </p>
    *
    * @param sections solved sections in flow direction
@@ -764,6 +834,7 @@ public final class SevereSluggingSystemDiagnostic {
     double riserHeight = 0.0;
     RiserGeometry riserGeometry = describeRiser(sections, riserBaseSection);
     boolean topologyValid = riserGeometry != null;
+    int riserEnd = topologyValid ? sections.length - riserGeometry.topsideSections() : sections.length;
     boolean flowlineStratified = true;
     boolean flowlineContainsGasAndLiquid = false;
     boolean threePhase = false;
@@ -787,7 +858,7 @@ public final class SevereSluggingSystemDiagnostic {
           flowlineStratified &= regime == PipeSection.FlowRegime.STRATIFIED_SMOOTH
               || regime == PipeSection.FlowRegime.STRATIFIED_WAVY;
         }
-      } else {
+      } else if (i < riserEnd) {
         riserHeight += Math.sin(section.getInclination()) * section.getLength();
         riserVolume += cellVolume;
         double liquidVolume = section.getLiquidHoldup() * cellVolume;
