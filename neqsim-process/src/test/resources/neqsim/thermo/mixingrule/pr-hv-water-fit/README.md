@@ -23,11 +23,10 @@ coordinates at0.5bara, x_water0.627 and367.64K are retained and have their
 printed multiplicity in this exploratory objective. Derived water activity
 coefficients are not an independent second set of fitted observations.
 
-Numeric text and table layouts were retrieved through the primary-source reader.
-Complete image-to-number verification and original PDF byte checksums remain
-pending: screenshot requests returned image markers without locally inspectable
-image bytes, while direct materialization returned HTTP errors. Do not upgrade
-this admission status on the strength of a text transcription alone.
+The later [16 December primary-image audit](https://github.com/equinor/neqsim/issues/4576#issuecomment-7787168465)
+verified original calibration table images and byte provenance. That receipt
+supersedes the initial text-only retrieval restriction; it does not qualify
+the fitted parameters or the independent partition sources below.
 No manuscript or table image is redistributed; only measurement facts are retained.
 
 Before fitting, the following TEG source families were reserved for future
@@ -86,7 +85,7 @@ From the repository root, using the repository devtools Python environment:
 
 ```sh
 uv run --project devtools --locked --group optimization-docs python devtools/assess_pr_hv_water_glycols.py --output target/pr-hv-water-fit
-uv run --project devtools --locked --group optimization-docs python -m unittest discover -s devtools/tests -t devtools -p test_assess_pr_hv_water_glycols.py
+uv run --project devtools --locked --group optimization-docs python -m unittest discover -s devtools/tests/huron_vidal -t devtools -p test_assess_pr_hv_water_glycols.py
 ```
 
 The script reads the actual table rows and writes only to an explicit output
@@ -158,7 +157,7 @@ numerical observables, not experimental errors.
 Run the new matrix with:
 
 ```sh
-./mvnw -Dtest=HuronVidalStagedWaterGlycolTest test
+./mvnw -pl :neqsim-process -Dtest=HuronVidalStagedWaterGlycolTest -Dsurefire.failIfNoSpecifiedTests=true test
 ```
 
 These are forced gas/liquid phase roots. They do not establish global phase
@@ -200,7 +199,7 @@ accuracy tolerance or native solver setting is changed.
 Run both matrices with:
 
 ```sh
-./mvnw -Dtest=HuronVidalStagedWaterGlycolTest,HuronVidalStagedTegFlashTest test
+./mvnw -pl :neqsim-process -Dtest=HuronVidalStagedWaterGlycolTest,HuronVidalStagedTegFlashTest -Dsurefire.failIfNoSpecifiedTests=true test
 ```
 
 The new test comprises51 parameterized cases and510 full flashes including both
@@ -221,3 +220,51 @@ Reproduce a discrepancy on exact current source before assigning it to #2937.
 Only the51 TEG candidate cases progress into the new native CI matrix here.
 The baseline/DEG observations and engine identity remain visible rather than
 being silently discarded. No parameter, alpha or default changes follow.
+
+
+## Retained measured-coordinate partition diagnostic
+
+Run `devtools/assess_pr_hv_water_glycols.py --partition-diagnostic --output target/teg-partition`
+with the repository optimization-docs Python environment. This mode never calls
+least-squares or updates the fitted tuples. It writes a pointwise JSON report
+and `teg-partition-native.csv` for the existing18-row Mostafazadeh2009 binary
+transcription in `../cpa-meg-water/`. The original CSV is unchanged; its SHA256
+is c05603eccfaad9d921a810506e036056a7bf8b0563497665d3b8e2f1b50253f0.
+The primary paper is DOI10.1021/je800675u and the retained compiler receipt is
+[documented beside that CSV](../cpa-meg-water/README.md). Original table images,
+measurement uncertainties and composition precision still need admission.
+This diagnostic is reproduction evidence, not an accepted independent holdout.
+
+Coordinates are371.55–421.25K,85kPa absolute (0.85bara), liquid water mole
+fraction0.117–0.915 and vapor water mole fraction0.978–0.9999. Binary TEG
+fractions are complements, not independent observations. A small relative water
+error can conceal a much larger relative trace-TEG error; missing uncertainty
+must not be inferred from the number of printed digits.
+
+At each reported T/P/x/y, compare ordinary PR-HV liquid and vapor coefficients
+in the fixed semantic order TEG/water. The signed component discrepancy is
+`ln(x_i*phi_i_liquid/(y_i*phi_i_vapor))`. No flash, temperature adjustment or
+composition normalization moves the reported state. The shipped model gives
+TEG discrepancies−19.4324 to−2.5442; the staged two-D candidate gives−4.6950
+to−2.6535. Staged water discrepancies are−1.0376 to+0.04430. The latter
+improvement does not cure the inhibitor partition or the pure-glycol limit.
+These are dimensionless model/data residuals, not numerical flash residuals,
+measurement acceptance tolerances or a reason to activate the tuple.
+
+`HuronVidalTegPartitionDiagnosticTest` consumes36 generated baseline/candidate
+rows. It compares native coefficients with the independent ordinary-PR/HV
+calculation, in both component orders, with repeated/changed/restored and fresh
+states. All six native ThermodynamicModelTest returned checks are asserted at
+the existing analytic1e-10/numerical1e-6 diagnostic accuracies. The independent
+log-phi and signed discrepancies agree within1e-10; history checks use1e-12.
+The test checks equations and reproducibility, not accuracy of the measurements
+or a physical pass. Baseline fluids load their existing tuple without setters;
+candidate setters affect each local test fluid only. No `_PR`, shared/SRK/CPA,
+alpha, critical-property or default update follows.
+
+Run the new slow matrix with the current core module selected:
+`./mvnw -pl :neqsim-process test -Dtest=HuronVidalTegPartitionDiagnosticTest -Dsurefire.failIfNoSpecifiedTests=true`.
+Independent source admission, pure-pressure reconciliation, activity/freezing,
+binary/inhibitor partition, separate hydrate accuracy and matched rule2/rule4
+performance remain prerequisites for a bundled water–TEG entry. No ice/brine,
+other-pressure or process-wide validity is inferred here.
