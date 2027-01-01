@@ -1598,7 +1598,7 @@ public class FlowAssuranceRunner {
       }
       return ElectrolyteFlash.create(tempK, pBara, "hydrateTP", FluidDefaults.resolveMixingRule(input, model), feed);
     }
-    SystemInterface fluid = createFluid(model, tempK, pBara, hydrateMap);
+    SystemInterface fluid = createFluid(model, tempK, pBara);
     if (input.has("components")) {
       JsonObject comps = input.getAsJsonObject("components");
       for (Map.Entry<String, JsonElement> entry : comps.entrySet()) {
@@ -1629,10 +1629,9 @@ public class FlowAssuranceRunner {
    * @param model EOS model name
    * @param tempK temperature in Kelvin
    * @param pBara pressure in bara
-   * @param requireKnownModel reject unsupported models instead of applying the legacy SRK default
    * @return the fluid system
    */
-  private static SystemInterface createFluid(String model, double tempK, double pBara, boolean requireKnownModel) {
+  private static SystemInterface createFluid(String model, double tempK, double pBara) {
     switch (model) {
     case "PR":
       return new SystemPrEos(tempK, pBara);
@@ -1647,11 +1646,8 @@ public class FlowAssuranceRunner {
     case "SRK":
       return new SystemSrkEos(tempK, pBara);
     default:
-      if (requireKnownModel) {
-        throw new IllegalArgumentException(
-            "Unsupported hydrateRiskMap model. Use SRK, PR, CPA, ECPA, GERG2008, PCSAFT or UMRPRU.");
-      }
-      return new SystemSrkEos(tempK, pBara);
+      throw new IllegalArgumentException("Unsupported model '" + model
+          + "'. Use SRK, PR, CPA, GERG2008, PCSAFT or UMRPRU, or ECPA for hydrateRiskMap.");
     }
   }
 
@@ -1673,8 +1669,10 @@ public class FlowAssuranceRunner {
       return value + 273.15;
     case "F":
       return (value - 32.0) * 5.0 / 9.0 + 273.15;
-    default:
+    case "K":
       return value;
+    default:
+      throw new IllegalArgumentException("Unknown temperature unit '" + unit + "'. Use K, C or F");
     }
   }
 
@@ -1704,8 +1702,11 @@ public class FlowAssuranceRunner {
       return value / 14.696;
     case "atm":
       return value * 1.01325;
-    default:
+    case "bara":
       return value;
+    default:
+      throw new IllegalArgumentException(
+          "Unknown pressure unit '" + unit + "'. Use bara, barg, Pa, kPa, MPa, psi or atm");
     }
   }
 

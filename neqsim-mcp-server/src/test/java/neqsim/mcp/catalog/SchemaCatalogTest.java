@@ -21,6 +21,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import neqsim.mcp.runners.FlowAssuranceRunner;
 import neqsim.mcp.runners.Validator;
 import neqsim.mcp.server.NeqSimTools;
 import org.junit.jupiter.api.Nested;
@@ -542,7 +543,16 @@ class SchemaCatalogTest {
         "run_chemistry",
         List.of(Path.of("neqsim-mcp-server/src/main/java/neqsim/mcp/runners/ScaleEquilibriumRequest.java"),
             Path.of("neqsim-mcp-server/src/main/java/neqsim/mcp/runners/ScaleWaterInput.java"),
+            Path.of("neqsim-mcp-server/src/main/java/neqsim/mcp/runners/WaterAnalysisInput.java")),
+        "run_flow_assurance",
+        List.of(Path.of("neqsim-mcp-server/src/main/java/neqsim/mcp/runners/PipeShutdownStudy.java"),
             Path.of("neqsim-mcp-server/src/main/java/neqsim/mcp/runners/WaterAnalysisInput.java")));
+
+    /** Names that the flow assurance sources read from their own results, and never from the tool input. */
+    private static final Set<String> FLOW_ASSURANCE_RESULTS = Set.of("waxOnsetStatus", "waxOnsetMessage", "complete",
+        "failedFlashCount", "failureReasons", "unknownPointCount", "totalPoints", "results", "valid", "invalidReason",
+        "massFractions", "waxAppearanceTemperature_C", "temperatures_C", "rawWaxWeightFractions", "mixingRuleName",
+        "explanation", "history", "sectionCrossings", "solventKgPerL", "formationWater", "injectionWater");
 
     /** The tests run in the root of the repository. */
     private static final Path RUNNERS = Path.of("neqsim-mcp-server/src/main/java/neqsim/mcp/runners");
@@ -555,7 +565,7 @@ class SchemaCatalogTest {
         Map.entry("run_field_economics", "FieldDevelopmentRunner"), Map.entry("run_bioprocess", "BioprocessRunner"),
         Map.entry("run_sil", "SILRunner"), Map.entry("run_lopa", "LOPARunner"),
         Map.entry("run_flare_network", "FlareRadiationRunner"), Map.entry("run_water_hammer", "WaterHammerRunner"),
-        Map.entry("run_chemistry", "ChemistryRunner"));
+        Map.entry("run_chemistry", "ChemistryRunner"), Map.entry("run_flow_assurance", "FlowAssuranceRunner"));
 
     /** Names that the runners read from their own reply or from a solved process, and never from the tool input. */
     private static final Set<String> NOT_INPUT = Set.of("status", "warnings", "properties", "conditions", "overall",
@@ -632,7 +642,9 @@ class SchemaCatalogTest {
           }
         }
       }
-      Matcher matcher = (MORE_SOURCES.containsKey(tool) ? INPUT_READ : FIELD_READ).matcher(source);
+      boolean flowAssurance = "run_flow_assurance".equals(tool);
+      Pattern pattern = MORE_SOURCES.containsKey(tool) && !flowAssurance ? INPUT_READ : FIELD_READ;
+      Matcher matcher = pattern.matcher(source);
       while (matcher.find()) {
         read.add(matcher.group(1));
       }
@@ -644,6 +656,9 @@ class SchemaCatalogTest {
       }
       assertTrue(read.size() > 3, "The pattern no longer fits the source: " + read);
       read.removeAll(NOT_INPUT);
+      if (flowAssurance) {
+        read.removeAll(FLOW_ASSURANCE_RESULTS);
+      }
       Set<String> known = new TreeSet<>();
       collectNames(JsonParser.parseString(SchemaCatalog.getSchema(tool, "input")), known);
       read.removeAll(known);
@@ -697,6 +712,12 @@ class SchemaCatalogTest {
         "run_chemistry | {'analysis':'electrolyteScale','sulfate_mg':500} | sulfate_mg | sulfate_mgL",
         "run_chemistry | {'analysis':'multiMineralScale','formationWater':{'ba_mg':90}} | formationWater.ba_mg | ba_mgL",
         "run_chemistry | {'profilePoints':[{'waterFlow_LPerDy':1}]} | profilePoints[0].waterFlow_LPerDy | waterFlow_LPerDay",
+        "run_flow_assurance | {'analysis':'CO2Corrosion','components':{'CO2':1},'inhibitorEfficency':0.9} | inhibitorEfficency | inhibitorEfficiency",
+        "run_flow_assurance | {'analysis':'waxAppearance','components':{'nC10':1},'pressure_bara':1,'temperatureRange':{'startC':0,'endC':40,'stpC':1}} | temperatureRange.stpC | stepC",
+        "run_flow_assurance | {'analysis':'waxAppearance','components':{'nC10':1},'pressure':20} | pressure | pressure_bara",
+        "run_flow_assurance | {'analysis':'erosion','wallThickness_m':0.01} | wallThickness_m | wallThickness_mm",
+        "run_flow_assurance | {'analysis':'scalePrediction','so4_mg':500} | so4_mg | so4_mgL",
+        "run_flow_assurance | {'analysis':'demulsifierDoseOptimization','monthlySamples':[{'oiw_mgL':20,'waterVolume':9}]} | monthlySamples[0].waterVolume | waterVolume_m3",
         "run_sil | {'proofTestInterval_hr':43800} | proofTestInterval_hr | proofTestInterval_hours"})
     void namesTheFieldThatWasMeant(String tool, String input, String path, String suggestion) {
       List<InputFieldCheck.UnusedField> unused = find(tool, input.replace('\'', '"'));
@@ -769,10 +790,155 @@ class SchemaCatalogTest {
       assertEquals("temperatureUnit", unused.get(0).path());
     }
 
+    /** A field without an analysis would always give a warning, and a name outside the schema has no description. */
+    @Test
+    void everyFlowAssuranceFieldBelongsToAnAnalysis() {
+      JsonObject properties = JsonParser.parseString(SchemaCatalog.flowAssuranceInputSchema()).getAsJsonObject()
+          .getAsJsonObject("properties");
+      Set<String> listed = new TreeSet<>();
+      FlowAssuranceFields.analyses().forEach(analysis -> listed.addAll(FlowAssuranceFields.of(analysis)));
+      assertEquals(new TreeSet<>(properties.keySet()), listed);
+      Set<String> analyses = new TreeSet<>();
+      properties.getAsJsonObject("analysis").getAsJsonArray("enum").forEach(name -> analyses.add(name.getAsString()));
+      assertEquals(analyses, new TreeSet<>(FlowAssuranceFields.analyses()));
+      assertEquals(new TreeSet<>(FlowAssuranceRunner.getSupportedAnalyses()), analyses);
+    }
+
+    /**
+     * Every field that the method of an analysis reads must be in the list of that analysis.
+     *
+     * @param analysis analysis
+     * @param methods methods that read the input of the analysis
+     * @throws IOException if the source can not be read
+     */
+    @ParameterizedTest
+    @CsvSource({"hydrateDose,hydrateDose", "waxAppearance,runWaxAppearance calibrateWax",
+        "asphalteneStability,runAsphalteneStability addDeBoerScreening reservoirPressure suppliedPressure",
+        "CO2Corrosion,runCO2Corrosion suppliedTemperature suppliedPressure", "scalePrediction,runScalePrediction",
+        "erosion,runErosion flashSuppliedFluid suppliedTemperature suppliedPressure",
+        "pipelineCooldown,normalizeCooldownInput runPipelineCooldown suppliedTemperature",
+        "emulsionViscosity,runEmulsionViscosity", "waterPhaseBoundaries,runWaterPhaseBoundaries",
+        "demulsifierDoseOptimization,runDemulsifierDoseOptimization configureDoseResponseModel configureLagModel "
+            + "configureAnalyzerModel configureMonthlyMonitor"})
+    void everyFieldOfAnAnalysisIsInItsList(String analysis, String methods) throws IOException {
+      String source = Files.readString(RUNNERS.resolve("FlowAssuranceRunner.java"));
+      Pattern fieldOfInput = Pattern.compile("(?:\\binput\\.(?:has|get|getAsJsonObject|getAsJsonArray)\\("
+          + "|(?:getDouble|doseNumber|doseString)\\(input, )\"(\\w+)\"");
+      Set<String> read = new TreeSet<>();
+      for (String method : methods.split(" ")) {
+        Matcher body = Pattern.compile("(?s)private static [\\w<>]+ " + method + "\\(.*?\\n  }\\n").matcher(source);
+        assertTrue(body.find(), "No method " + method);
+        Matcher field = fieldOfInput.matcher(body.group());
+        while (field.find()) {
+          read.add(field.group(1));
+        }
+      }
+      assertFalse(read.isEmpty());
+      read.removeAll(FlowAssuranceFields.of(analysis));
+      assertEquals(Set.of(), read, "Fields that " + analysis + " reads, but that are not in its list");
+    }
+
+    /** The tool has the field, but for another analysis, so the message must say where it has no effect. */
+    @Test
+    void namesTheAnalysisThatIgnoresAKnownField() {
+      List<InputFieldCheck.UnusedField> unused = find("run_flow_assurance",
+          "{\"analysis\":\"erosion\",\"waterCut\":0.3,\"nonsense\":1}");
+      assertEquals(2, unused.size(), unused.toString());
+      assertEquals("Input 'waterCut' is not used by run_flow_assurance in the analysis erosion.",
+          unused.get(0).message("run_flow_assurance"));
+      assertEquals("Input 'nonsense' is not used by run_flow_assurance.", unused.get(1).message("run_flow_assurance"));
+      assertEquals(1, find("run_flow_assurance", "{\"analysis\":\"erosio\",\"waterCut\":0.3,\"nonsense\":1}").size());
+      assertEquals(1, find("run_flow_assurance", "{\"analysis\":[],\"waterCut\":0.3,\"nonsense\":1}").size());
+    }
+
+    /** The runner reads no unit beside a number and no "eos", so 25 would be 25 K and the model would be SRK. */
+    @Test
+    void flowAssuranceReportsTheFlatFormThatItDoesNotRead() {
+      List<InputFieldCheck.UnusedField> unused = find("run_flow_assurance", "{\"analysis\":\"CO2Corrosion\","
+          + "\"components\":{\"CO2\":1},\"eos\":\"CPA\",\"temperature\":25,\"temperatureUnit\":\"C\"}");
+      assertEquals(List.of("eos", "temperatureUnit"), unused.stream().map(field -> field.path()).toList());
+    }
+
+    /** These inputs work in the tool, so the preflight must not ask for components or refuse a name. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "{'analysis':'emulsionViscosity','oilViscosity_cP':10,'waterViscosity_cP':0.5,'waterCut':0.3}",
+        "{'analysis':'demulsifierDoseOptimization','untreatedOIW_mgL':120,'monthlySamples':[{'oiw_mgL':20,'waterVolume_m3':900}]}",
+        "{'analysis':'erosion','mixtureVelocity_m_s':10,'mixtureDensity_kg_m3':150}",
+        "{'analysis':'CO2Corrosion','CO2MoleFraction':0.03,'flowVelocity_m_s':3,'temperature':{'value':60,'unit':'C'},'pressure':{'value':50,'unit':'bara'}}",
+        "{'analysis':'scalePrediction','temperature_K':353.15,'ca_mgL':4000,'cl_mgL':35000,'sulfate_mgL':500,'pCO2_bar':1,'tds_mgL':60000,'pH':6}",
+        "{'analysis':'asphalteneStability','reservoirPressure_bara':260,'saturationPressure_bara':144,'density_kg_m3':607,"
+            + "'SARA':{'saturates':62,'aromatics':26,'resins':9,'asphaltenes':3}}",
+        "{'analysis':'erosion','model':'GERG2008','components':{'methane':1},'temperature_C':20,'pressure_bara':50,'mixtureVelocity_m_s':9}"})
+    void flowAssurancePreflightAcceptsWhatTheToolAccepts(String singleQuoted) {
+      String input = singleQuoted.replace('\'', '"');
+      JsonObject preflight = validate("runFlowAssurance", input);
+      assertTrue(preflight.get("valid").getAsBoolean(), preflight.toString());
+      assertEquals("", issues(preflight, "UNKNOWN_FIELD"));
+      JsonObject reply = JsonParser.parseString(new NeqSimTools().runFlowAssurance(input)).getAsJsonObject();
+      assertEquals("success", reply.get("status").getAsString(), reply.toString());
+      assertFalse(reply.toString().contains("is not used by"), reply.toString());
+    }
+
+    @Test
+    void flowAssuranceStillNeedsAFluidWhereTheAnalysisDoes() {
+      for (String analysis : List.of("hydrateRiskMap", "hydrateDose", "waxAppearance", "shutInRestart",
+          "waterPhaseBoundaries")) {
+        JsonObject preflight = validate("runFlowAssurance", "{\"analysis\":\"" + analysis + "\"}");
+        assertTrue(issues(preflight, "SCHEMA_VIOLATION").contains("'components'"), preflight.toString());
+      }
+    }
+
+    /** Without the check, both replies have the gate "passed", and the second is for 100 mg/L. */
+    @Test
+    void flowAssuranceReplyWarnsAndKeepsTheResult() {
+      NeqSimTools tools = new NeqSimTools();
+      String input = "{\"analysis\":\"demulsifierDoseOptimization\",\"%s\":300}";
+      JsonObject right = JsonParser.parseString(tools.runFlowAssurance(String.format(input, "untreatedOIW_mgL")))
+          .getAsJsonObject();
+      JsonObject wrong = JsonParser.parseString(tools.runFlowAssurance(String.format(input, "untreatedOiw_mg_L")))
+          .getAsJsonObject();
+      assertEquals("passed", verdict(right), right.toString());
+      assertEquals("warning", verdict(wrong), wrong.toString());
+      assertTrue(wrong.get("warnings").toString().contains("Did you mean 'untreatedOIW_mgL'?"), wrong.toString());
+      assertFalse(right.get("data").equals(wrong.get("data")));
+    }
+
+    /** A partial result has fields without a value. They must stay when a warning is added. */
+    @Test
+    void partialReplyGetsTheWarningAndKeepsItsNulls() {
+      String partial = "{\"status\":\"partial\",\"data\":{\"waxAppearanceTemperature_C\":null}}";
+      JsonObject reply = JsonParser.parseString(InputFieldCheck.addWarnings("run_flow_assurance",
+          "{\"analysis\":\"waxAppearance\",\"waxBasi\":\"stockOil\"}", partial)).getAsJsonObject();
+      assertEquals("partial", reply.get("status").getAsString());
+      assertEquals("warning", verdict(reply));
+      assertTrue(reply.get("warnings").toString().contains("Did you mean 'waxBasis'?"), reply.toString());
+      assertTrue(reply.getAsJsonObject("data").get("waxAppearanceTemperature_C").isJsonNull());
+    }
+
+    /**
+     * The runner used SRK, kelvin or bara for a name that it does not know.
+     *
+     * @param change part of the input with a wrong name
+     * @param message expected part of the error
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"{'model':'SRKK','temperature_C':60,'pressure_bara':50} | Unsupported model",
+        "{'temperature':{'value':60,'unit':'degC'},'pressure_bara':50} | Unknown temperature unit 'degC'",
+        "{'temperature_C':60,'pressure':{'value':725,'unit':'psia'}} | Unknown pressure unit 'psia'"})
+    void flowAssuranceRefusesUnknownModelsAndUnits(String change, String message) {
+      String input = "{'analysis':'erosion','mixtureVelocity_m_s':9,'components':{'methane':1.0},"
+          + change.substring(1);
+      JsonObject reply = JsonParser.parseString(FlowAssuranceRunner.run(input.replace('\'', '"'))).getAsJsonObject();
+      assertEquals("error", reply.get("status").getAsString(), reply.toString());
+      assertTrue(reply.getAsJsonArray("errors").get(0).getAsJsonObject().get("message").getAsString().contains(message),
+          reply.toString());
+    }
+
     /** A tool with an incomplete schema would get false warnings. */
     @Test
     void leavesOutInputThatItCanNotJudge() {
-      assertEquals(List.of(), find("run_flow_assurance", "{\"anything\":1}"));
+      assertEquals(List.of(), find("run_reservoir", "{\"anything\":1}"));
       String message = issues(validate("run_reservoir", "{\"components\":{\"methane\":1.0},\"anything\":1}"),
           "SCHEMA_OK");
       assertTrue(message.isEmpty() || message.contains("were not checked"), message);

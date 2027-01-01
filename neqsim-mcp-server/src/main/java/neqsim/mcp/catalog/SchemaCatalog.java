@@ -1295,7 +1295,7 @@ public final class SchemaCatalog {
 
     Map<String, Object> properties = new LinkedHashMap<String, Object>();
     properties.put("model", enumProp("Thermodynamic model (ECPA for hydrateRiskMap only, with explicit ions)",
-        Arrays.asList("SRK", "PR", "CPA", "ECPA", "PCSAFT")));
+        Arrays.asList("SRK", "PR", "CPA", "ECPA", "PCSAFT", "GERG2008", "UMRPRU")));
     properties.put("analysis",
         enumProp("Analysis type",
             Arrays.asList("hydrateRiskMap", "hydrateDose", "waxAppearance", "asphalteneStability", "CO2Corrosion",
@@ -1303,34 +1303,34 @@ public final class SchemaCatalog {
                 "demulsifierDoseOptimization", "waterPhaseBoundaries")));
     properties.put("inhibitor", stringProp(
         "Required for hydrateDose: MEG, methanol or ethanol. Existing selected inhibitor may be included in components. For hydrateRiskMap include inhibitor moles in components."));
-    properties.put("profilePoints", typedArraySchema(
+    properties.put("profilePoints", objectArraySchema(
         "For hydrateRiskMap use a single pressure_bara and temperature_C pair or a nonempty profilePoints array, "
             + "never both. Each station requires exactly km, positive pressure_bara and temperature_C above -273.15. "
             + "Use finite numbers. Include inhibitors in components on a mole basis, not in analysisConfig. "
-            + "The response includes the resolved model, mixing rule and feed mole fractions."));
+            + "The response includes the resolved model, mixing rule and feed mole fractions. "
+            + "waxAppearance gives the margin to the wax appearance temperature at each station, at most 100.",
+        stationProperties()));
     properties.put("waterBasis", stringProp("Required for hydrateDose: freeWater, with explicit water in components"));
-    properties.put("shutIn_s", numberProp("Closed inlet duration in seconds for shutInRestart"));
-    properties.put("restart_s", numberProp("Restart duration in seconds"));
-    properties.put("wallThickness_m",
-        numberProp("shutInRestart: steel wall in m, default 0.02. The wall holds most of the heat of a gas line"));
+    properties.put("shutIn_s", numberProp("shutInRestart, required: duration with closed inlet"));
+    properties.put("restart_s", numberProp("shutInRestart, required: duration of the restart"));
     properties.put("wallDensity_kg_m3", numberProp("shutInRestart: density of the pipe wall, default 7850"));
     properties.put("wallHeatCapacity_J_kgK", numberProp("shutInRestart: heat capacity of the pipe wall, default 500"));
-    properties.put("restart_kg_s", numberProp("Imposed restart mass flow"));
-    properties.put("restartPressure_bara", numberProp("Restart outlet boundary"));
-    properties.put("depressurizeTo_bara", numberProp("Optional lower outlet pressure during shut-in"));
-    properties.put("sample_s", numberProp("Time between section reports"));
-    properties.put("wax_C", numberProp("Specified wax onset for the transient screening case"));
+    properties.put("restart_kg_s", numberProp("shutInRestart, required: imposed mass flow in the restart"));
+    properties.put("restartPressure_bara", numberProp("shutInRestart, required: outlet pressure in the restart"));
+    properties.put("depressurizeTo_bara",
+        numberProp("shutInRestart: lower outlet pressure during the shut-in. Without it the outlet is closed"));
+    properties.put("sample_s", numberProp("shutInRestart, required: time between section reports"));
+    properties.put("wax_C", numberProp("shutInRestart, required: wax onset temperature"));
     properties.put("hydrate_C",
-        numberProp("Optional constant hydrate threshold. Omit to evaluate wet feed at local pressure."));
+        numberProp("shutInRestart: constant hydrate threshold. Omit to evaluate wet feed at local pressure."));
     properties.put("waterKgPerHour", numberProp("Required for hydrateDose: positive total feed water rate in kg/h"));
     properties.put("maxKgPerKgWater", numberProp(
         "Required for hydrateDose: total pure inhibitor limit (initial plus added), greater than 0 and at most 2 kg/kg total feed water"));
     properties.put("requiredMargin_C",
         numberProp("Required for hydrateDose: nonnegative required temperature margin in C"));
-    properties.put("waxBasis", stringProp("live or stockOil"));
-    properties.put("waxModel", stringProp("Pedersen, Wilson, Won or Coutinho"));
-    properties.put("waxCalibration", objectProp("Candidates and weighted WAT or DSC observations"));
-    properties.put("sensitivityFraction", numberProp("Relative plus molar mass perturbation at fixed kij"));
+    putWaxFields(properties);
+    putShutInRestartFields(properties);
+    putDemulsifierFields(properties);
     properties.put("oilViscosity_cP", numberProp("emulsionViscosity: oil viscosity at the operating temperature"));
     properties.put("waterViscosity_cP", numberProp("emulsionViscosity: water viscosity at the operating temperature"));
     properties.put("waterCut", numberProp("emulsionViscosity: water volume fraction of the liquid, 0 to 1"));
@@ -1350,12 +1350,17 @@ public final class SchemaCatalog {
 
     properties.put("temperature_C", numberProp("Temperature in Celsius"));
     properties.put("pressure_bara", numberProp("Pressure in bara"));
+    String otherState = " for asphalteneStability, CO2Corrosion, erosion and pipelineCooldown. Prefer ";
+    properties.put("temperature", valueWithUnitSchema("Temperature" + otherState + "temperature_C", "Temperature unit",
+        Arrays.asList("K", "C", "F"), "K"));
+    properties.put("pressure", valueWithUnitSchema("Pressure" + otherState + "pressure_bara", "Pressure unit",
+        Arrays.asList("bara", "barg", "Pa", "kPa", "MPa", "psi", "atm"), "bara"));
     putFlowAssuranceFields(properties);
 
     Map<String, Object> oilFraction = new LinkedHashMap<String, Object>();
     oilFraction.put("type", "object");
     oilFraction.put("description",
-        "Characterized oil fraction for waterPhaseBoundaries; retained in all phase calculations");
+        "Characterized oil fraction for waterPhaseBoundaries and waxAppearance; retained in all phase calculations");
     Map<String, Object> fractionProperties = new LinkedHashMap<String, Object>();
     fractionProperties.put("name", stringProp("Oil-fraction component name"));
     fractionProperties.put("moleFraction", numberProp("Fraction amount on the same mole basis as components"));
@@ -1370,7 +1375,7 @@ public final class SchemaCatalog {
     properties.put("plusFraction", oilFraction);
 
     schema.put("properties", properties);
-    schema.put("required", Arrays.asList("components", "analysis"));
+    schema.put("required", Collections.singletonList("analysis"));
     Map<String, Object> boundaryAnalysis = new LinkedHashMap<String, Object>();
     Map<String, Object> analysisConstant = new LinkedHashMap<String, Object>();
     analysisConstant.put("const", "waterPhaseBoundaries");
@@ -1414,7 +1419,14 @@ public final class SchemaCatalog {
     doseFields.put("maxKgPerKgWater", totalCap);
     doseRequirements.put("properties", doseFields);
     doseAnalysis.put("then", doseRequirements);
-    schema.put("allOf", Arrays.asList(boundaryAnalysis, ecpaAnalysis, doseAnalysis));
+    // The other analyses can do without a fluid, for example when the densities are given.
+    Map<String, Object> fluidAnalysis = new LinkedHashMap<String, Object>();
+    fluidAnalysis.put("if",
+        Collections.singletonMap("properties",
+            Collections.singletonMap("analysis", Collections.singletonMap("enum", Arrays.asList("hydrateRiskMap",
+                "hydrateDose", "waxAppearance", "shutInRestart", "waterPhaseBoundaries")))));
+    fluidAnalysis.put("then", Collections.singletonMap("required", Collections.singletonList("components")));
+    schema.put("allOf", Arrays.asList(fluidAnalysis, boundaryAnalysis, ecpaAnalysis, doseAnalysis));
 
     return GSON.toJson(schema);
   }
@@ -1435,19 +1447,23 @@ public final class SchemaCatalog {
     properties.put("mixtureDensity_kg_m3", numberProp("erosion: replaces the density of components"));
     properties.put("sandRate_kg_day", numberProp("erosion: without it, only the API RP 14E velocity is calculated"));
     properties.put("geometry", stringProp("erosion: straight, elbow, tee, blind_tee, reducer, choke or weld"));
-    properties.put("wallThickness_mm", numberProp("erosion; pipelineCooldown alias for wallThickness_m (mm)"));
+    properties.put("wallThickness_mm", numberProp("erosion. In pipelineCooldown another way to give wallThickness_m"));
     properties.put("initialFluidTemperature_C", numberProp("pipelineCooldown: default is temperature_C"));
-    properties.put("ambientTemperature_C", numberProp("pipelineCooldown"));
+    properties.put("ambientTemperature_C", numberProp("pipelineCooldown and shutInRestart"));
     properties.put("targetTemperature_C", numberProp("pipelineCooldown: gives the time to this temperature"));
     properties.put("totalTimeHours",
         numberProp("pipelineCooldown: positive calculated time, default 48, maximum 8760"));
-    properties.put("internalDiameter_m", numberProp("pipelineCooldown"));
-    properties.put("wallThickness_m", numberProp("pipelineCooldown"));
-    properties.put("overallUValue_W_m2K", numberProp(
-        "pipelineCooldown: positive U on the outer diameter; bypasses layer resistance, not layer thermal mass"));
-    properties.put("overallUValue_Wm2K", numberProp("pipelineCooldown: alias for overallUValue_W_m2K"));
+    properties.put("internalDiameter_m", numberProp("pipelineCooldown and shutInRestart"));
+    properties.put("wallThickness_m", numberProp("pipelineCooldown, default 0.0127, and shutInRestart, default 0.02. "
+        + "The wall holds most of the heat of a gas line"));
+    properties.put("overallUValue_W_m2K",
+        numberProp(
+            "pipelineCooldown: positive U on the outer diameter; bypasses layer resistance, not layer thermal mass. "
+                + "shutInRestart, required: U of the pipe"));
+    properties.put("overallUValue_Wm2K", numberProp("Same as overallUValue_W_m2K, in pipelineCooldown"));
     properties.put("insulationThickness_m", numberProp("pipelineCooldown: nonnegative, default 0.05 m"));
-    properties.put("insulationThickness_mm", numberProp("pipelineCooldown: alias for insulationThickness_m (mm)"));
+    properties.put("insulationThickness_mm",
+        numberProp("Same as insulationThickness_m, but in mm, in pipelineCooldown"));
     properties.put("insulationConductivity_W_mK", numberProp("pipelineCooldown"));
     properties.put("fluidDensity_kg_m3", numberProp("pipelineCooldown: replaces the density of components"));
     properties.put("fluidSpecificHeat_J_kgK", numberProp("pipelineCooldown: replaces the heat capacity of components"));
@@ -1456,31 +1472,170 @@ public final class SchemaCatalog {
     cooldownConfig.put("description", "Optional pipelineCooldown thermal parameters; prefer top-level fields, "
         + "do not repeat any parameter or alias across locations. No pipe or cooldown wrapper.");
     Map<String, Object> cooldownProperties = new LinkedHashMap<String, Object>();
-    for (String name : Arrays.asList("initialFluidTemperature_C", "ambientTemperature_C", "targetTemperature_C",
-        "totalTimeHours", "internalDiameter_m", "wallThickness_m", "wallThickness_mm", "insulationThickness_m",
-        "insulationThickness_mm", "insulationConductivity_W_mK", "overallUValue_W_m2K", "overallUValue_Wm2K",
-        "fluidDensity_kg_m3", "fluidSpecificHeat_J_kgK")) {
+    for (String name : FlowAssuranceFields.COOLDOWN) {
       cooldownProperties.put(name, properties.get(name));
     }
     cooldownConfig.put("properties", cooldownProperties);
     cooldownConfig.put("additionalProperties", false);
     properties.put("analysisConfig", cooldownConfig);
+    Map<String, Object> sara = new LinkedHashMap<String, Object>();
+    for (String fraction : Arrays.asList("saturates", "aromatics", "resins", "asphaltenes")) {
+      sara.put(fraction, numberProp("Mass fraction or wt% of the oil"));
+    }
     properties.put("SARA", objectProp("asphalteneStability: saturates, aromatics, resins and asphaltenes, "
-        + "either mass fractions summing to 1.0 or wt% summing to 100 (1% total tolerance)"));
+        + "either mass fractions summing to 1.0 or wt% summing to 100 (1% total tolerance)", sara));
     properties.put("reservoirPressure_bara", numberProp("asphalteneStability: default is pressure_bara"));
     properties.put("saturationPressure_bara",
         numberProp("asphalteneStability: measured value. Without it, calculated from components at temperature_C"));
     properties.put("density_kg_m3", numberProp("asphalteneStability: measured density of the oil at reservoir "
         + "conditions. Without it, calculated from components"));
-    properties.put("oilViscosity_cP", numberProp("emulsionViscosity"));
-    properties.put("waterViscosity_cP", numberProp("emulsionViscosity"));
-    properties.put("waterCut", numberProp("emulsionViscosity: volume fraction 0 to 1"));
-    for (String ion : Arrays.asList("calcium", "barium", "strontium", "iron", "bicarbonate", "sulphate", "TDS")) {
-      properties.put(ion + "_mgL",
-          numberProp("scalePrediction: mg/L in the water. The name in runChemistry, such as ca_mgL, also works"));
-    }
-    properties.put("CO2PartialPressure_bara", numberProp("scalePrediction"));
+    properties.put("gasDensity_kg_m3", numberProp("erosion: accepted, but without effect. Give mixtureDensity_kg_m3"));
+    properties.put("liquidDensity_kg_m3",
+        numberProp("erosion: accepted, but without effect. Give mixtureDensity_kg_m3"));
+    putScaleFields(properties);
+  }
+
+  /**
+   * Adds the water analysis of {@code scalePrediction}. Each ion can have the name of {@code runChemistry} too.
+   *
+   * @param properties schema properties to extend
+   */
+  private static void putScaleFields(Map<String, Object> properties) {
+    properties.put("temperature_K", numberProp("scalePrediction: temperature in kelvin, instead of temperature_C"));
+    String[][] used = {{"calcium_mgL", "ca_mgL"}, {"barium_mgL", "ba_mgL"}, {"strontium_mgL", "sr_mgL"},
+        {"magnesium_mgL", "mg_mgL"}, {"sodium_mgL", "na_mgL"}, {"iron_mgL", "fe_mgL"},
+        {"sulphate_mgL", "so4_mgL", "sulfate_mgL"}, {"bicarbonate_mgL", "hco3_mgL"}, {"TDS_mgL", "tds_mgL"}};
+    putNames(properties, used, "scalePrediction: mg/L in the water");
+    String[][] unused = {{"potassium_mgL", "k_mgL"}, {"chloride_mgL", "cl_mgL"}, {"carbonate_mgL", "co3_mgL"},
+        {"co2_mgL"}};
+    putNames(properties, unused, "scalePrediction: accepted as a part of the water analysis, but without effect. "
+        + "Give TDS_mgL for the total salt and CO2PartialPressure_bara for the CO2. mg/L");
+    putNames(properties, new String[][] {{"CO2PartialPressure_bara", "pCO2_bar"}}, "scalePrediction: bara");
     properties.put("pH", numberProp("scalePrediction"));
+  }
+
+  /**
+   * Adds numbers that can be given with more than one name.
+   *
+   * @param properties schema properties to extend
+   * @param fields names of each number, with the main name first
+   * @param description description of the main name
+   */
+  private static void putNames(Map<String, Object> properties, String[][] fields, String description) {
+    for (String[] names : fields) {
+      properties.put(names[0], numberProp(description));
+      for (int i = 1; i < names.length; i++) {
+        properties.put(names[i], numberProp("Same as " + names[0]));
+      }
+    }
+  }
+
+  /**
+   * Describes one point of a pipeline profile.
+   *
+   * @return properties of a station
+   */
+  private static Map<String, Object> stationProperties() {
+    Map<String, Object> station = new LinkedHashMap<String, Object>();
+    station.put("km", numberProp("Distance along the pipeline"));
+    station.put("pressure_bara", numberProp("Pressure at the station"));
+    station.put("temperature_C", numberProp("Temperature at the station"));
+    return station;
+  }
+
+  /**
+   * Adds the fields of {@code waxAppearance}.
+   *
+   * @param properties schema properties to extend
+   */
+  private static void putWaxFields(Map<String, Object> properties) {
+    properties.put("waxBasis", enumProp(
+        "waxAppearance: live (default) is the fluid as given, and stockOil is its oil " + "at 15 C and 1.01325 bara",
+        Arrays.asList("live", "stockOil")));
+    properties.put("waxModel", stringProp("waxAppearance: Pedersen (default), Wilson, Won or Coutinho"));
+    Map<String, Object> range = new LinkedHashMap<String, Object>();
+    range.put("startC", numberProp("Coldest temperature in C"));
+    range.put("endC", numberProp("Warmest temperature in C"));
+    range.put("stepC", numberProp("Step in C, default 5"));
+    Map<String, Object> temperatureRange = objectProp("waxAppearance: temperatures to search for wax", range);
+    temperatureRange.put("required", Arrays.asList("startC", "endC"));
+    properties.put("temperatureRange", temperatureRange);
+    Map<String, Object> parameters = new LinkedHashMap<String, Object>();
+    parameters.put("fusionFactor", numberProp("Factor on the heat of fusion, default 1"));
+    parameters.put("tripleFactor", numberProp("Factor on the triple point temperature, default 1"));
+    parameters.put("paraffinA", numberProp("Parameter A of the paraffin content, default 1.074"));
+    properties.put("waxParameters", objectProp("waxAppearance: tuning of the wax model", parameters));
+    Map<String, Object> observation = new LinkedHashMap<String, Object>();
+    observation.put("temperature_C", numberProp("Measured temperature, which must be on the grid of temperatureRange"));
+    observation.put("massFraction", numberProp("Measured mass fraction of wax in the feed, 0 to 1"));
+    observation.put("sigma", numberProp("Standard uncertainty of the mass fraction"));
+    Map<String, Object> calibration = new LinkedHashMap<String, Object>();
+    calibration.put("candidates", objectArraySchema("1 to 24 sets of waxParameters to compare", parameters));
+    calibration.put("wat_C", numberProp("Measured wax appearance temperature"));
+    calibration.put("watSigma_C", numberProp("Standard uncertainty of wat_C, required with it"));
+    calibration.put("fractions", objectArraySchema("Measured wax fractions (DSC)", observation));
+    properties.put("waxCalibration",
+        objectProp("waxAppearance: candidates and weighted WAT or DSC observations", calibration));
+    Map<String, Object> hydrateFluid = new LinkedHashMap<String, Object>();
+    hydrateFluid.put("model", stringProp("Thermodynamic model of this fluid, default SRK"));
+    hydrateFluid.put("mixingRule", stringProp("Mixing rule of this fluid"));
+    Map<String, Object> feed = objectProp("Component-to-mole-fraction map with water");
+    feed.put("additionalProperties", numberProp("Amount on a mole basis"));
+    hydrateFluid.put("components", feed);
+    properties.put("hydrateFluid", objectProp(
+        "waxAppearance: wet fluid that gives the hydrate margin at each station of profilePoints", hydrateFluid));
+    properties.put("sensitivityFraction",
+        numberProp("waxAppearance: relative plus molar mass perturbation at fixed kij"));
+  }
+
+  /**
+   * Adds the pipe and the numerical grid of {@code shutInRestart}.
+   *
+   * @param properties schema properties to extend
+   */
+  private static void putShutInRestartFields(Map<String, Object> properties) {
+    properties.put("flow_kg_s", numberProp("shutInRestart, required: mass flow before the shut-in"));
+    properties.put("length_m", numberProp("shutInRestart, required: length of the pipe"));
+    properties.put("sections", intProp("shutInRestart, required: number of pipe sections, 3 to 100"));
+  }
+
+  /**
+   * Adds the fields of {@code demulsifierDoseOptimization}.
+   *
+   * @param properties schema properties to extend
+   */
+  private static void putDemulsifierFields(Map<String, Object> properties) {
+    String[][] numbers = {{"untreatedOIW_mgL", "oil in water without demulsifier, default 100 mg/L"},
+        {"waterRate_m3_h", "water rate, default 100 m3/h"}, {"minimumDosePpm", "lowest dose to try, default 0"},
+        {"maximumDosePpm", "highest dose to try, default 120"}, {"doseStepPpm", "step between doses, default 1"},
+        {"safetyMarginMgL", "margin below the limit, default 3 mg/L"},
+        {"maxRemovalFraction", "largest fraction of the oil that the chemical removes"},
+        {"halfEffectDosePpm", "dose with half of the largest effect"},
+        {"hillCoefficient", "steepness of the dose response"}, {"optimumDosePpm", "dose where overdosing starts"},
+        {"overdoseSensitivity", "loss of effect above optimumDosePpm"},
+        {"minimumOIW_mgL", "lowest oil in water that can be reached"},
+        {"holdUpVolume_m3", "water volume that delays the chemical"}, {"waterDensity_kg_m3", "density of the water"},
+        {"decayHalfLife_h", "half-life of the chemical"},
+        {"currentEffectiveDosePpm", "effective dose in the water now"},
+        {"optimizationHorizonHours", "time ahead to optimize for, default 1 h"},
+        {"analyzerZeroOffset_mgL", "zero offset of the analyzer"},
+        {"analyzerSpanFactor", "span factor of the analyzer"}, {"zeroDrift_mgL_per_day", "drift of the zero offset"},
+        {"spanDrift_fraction_per_day", "drift of the span"},
+        {"analyzerNoiseStd_mgL", "standard deviation of the analyzer"},
+        {"analyzerConfidenceMultiplier", "standard deviations added to the reading, default 0"},
+        {"daysSinceAnalyzerCalibration", "days since the analyzer was calibrated, default 0"},
+        {"monthlyLimit_mgL", "limit of the monthly average"},
+        {"projectedDailyWater_m3", "projected water volume per day, for the whole month"}};
+    for (String[] number : numbers) {
+      properties.put(number[0], numberProp("demulsifierDoseOptimization: " + number[1]));
+    }
+    properties.put("daysInMonth", intProp("demulsifierDoseOptimization: days in the month"));
+    properties.put("dayOfMonth", intProp("demulsifierDoseOptimization: day of the month, default 1"));
+    Map<String, Object> sample = new LinkedHashMap<String, Object>();
+    sample.put("oiw_mgL", numberProp("Measured oil in water"));
+    sample.put("waterVolume_m3", numberProp("Water volume of the sample period"));
+    properties.put("monthlySamples",
+        objectArraySchema("demulsifierDoseOptimization: samples so far this month", sample));
   }
 
   // ========== Standards Schemas ==========
@@ -4616,6 +4771,35 @@ public final class SchemaCatalog {
     prop.put("type", "object");
     prop.put("description", description);
     return prop;
+  }
+
+  /**
+   * Creates an object property with named fields.
+   *
+   * @param description the property description
+   * @param properties schemas of the fields
+   * @return the schema map
+   */
+  private static Map<String, Object> objectProp(String description, Map<String, Object> properties) {
+    Map<String, Object> prop = objectProp(description);
+    prop.put("properties", properties);
+    return prop;
+  }
+
+  /**
+   * Creates an array of objects with named fields.
+   *
+   * @param description the property description
+   * @param itemProperties schemas of the fields of an item
+   * @return the schema map
+   */
+  private static Map<String, Object> objectArraySchema(String description, Map<String, Object> itemProperties) {
+    Map<String, Object> array = typedArraySchema(description);
+    Map<String, Object> item = new LinkedHashMap<String, Object>();
+    item.put("type", "object");
+    item.put("properties", itemProperties);
+    array.put("items", item);
+    return array;
   }
 
   /**

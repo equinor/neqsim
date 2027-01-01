@@ -38,7 +38,7 @@ public final class InputFieldCheck {
   /** Tools with an input schema that lists every field the runner reads. */
   static final Set<String> COMPLETE_SCHEMAS = Set.of("run_flash", "get_property_table", "get_phase_envelope",
       "run_pipeline", "run_water_hammer", "run_chemistry", "run_relief", "design_utilities", "run_field_economics",
-      "run_bioprocess", "run_sil", "run_lopa", "run_flare_network");
+      "run_bioprocess", "run_sil", "run_lopa", "run_flare_network", "run_flow_assurance");
 
   /** Notes that callers add for themselves. They never change a calculation, so they give no warning. */
   private static final Set<String> NOTES = Set.of("name", "id", "tag", "description", "comment", "title", "note",
@@ -53,8 +53,12 @@ public final class InputFieldCheck {
   /** Name of the water-hammer runner. */
   private static final String HAMMER = "run_water_hammer";
 
-  /** JSON serializer used for schema and input handling. */
-  private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
+  /** Name of the flow assurance runner. */
+  private static final String FLOW_ASSURANCE = "run_flow_assurance";
+
+  /** JSON serializer for replies. A null in a reply means that there is no value, so it must not disappear. */
+  private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues()
+      .serializeNulls().create();
 
   /** Parsed schemas by tool name. Building the text of a schema again for every call would be a waste of time. */
   private static final Map<String, JsonObject> SCHEMAS = new ConcurrentHashMap<>();
@@ -71,8 +75,20 @@ public final class InputFieldCheck {
    * @param path path in the input, such as {@code pipe.roughnes_m}
    * @param name name of the field
    * @param suggestion known field that was probably meant, or null
+   * @param analysis analysis that does not read the field although the tool has it for another one, or null
    */
-  public record UnusedField(String path, String name, String suggestion) {
+  public record UnusedField(String path, String name, String suggestion, String analysis) {
+
+    /**
+     * Creates a finding that holds for every use of the tool.
+     *
+     * @param path path in the input
+     * @param name name of the field
+     * @param suggestion known field that was probably meant, or null
+     */
+    public UnusedField(String path, String name, String suggestion) {
+      this(path, name, suggestion, null);
+    }
 
     /**
      * Explains the finding to the caller.
@@ -81,7 +97,8 @@ public final class InputFieldCheck {
      * @return message with the suggestion, when there is one
      */
     public String message(String toolName) {
-      return "Input '" + path + "' is not used by " + toolName + "."
+      return "Input '" + path + "' is not used by " + toolName
+          + (analysis == null ? "." : " in the analysis " + analysis + ".")
           + (suggestion == null ? "" : " Did you mean '" + suggestion + "'?");
     }
   }
@@ -115,12 +132,49 @@ public final class InputFieldCheck {
       collect(schemaOf(HAMMER), arguments, "", selector, unused);
       return unused;
     }
+    if (FLOW_ASSURANCE.equals(toolName)) {
+      return findFlowAssuranceFields(arguments);
+    }
     JsonObject schema = schemaOf(toolName);
     JsonObject input = withoutUsedUnits(arguments, FlatArguments.toRunnerInput(arguments));
     Set<String> alsoKnown = PIPELINE.equals(toolName)
         ? schema.getAsJsonObject("properties").getAsJsonObject("pipe").getAsJsonObject("properties").keySet()
         : Collections.emptySet();
     collect(schema, input, "", alsoKnown, unused);
+    return unused;
+  }
+
+  /**
+   * Finds the fields that the selected flow assurance analysis does not read. The schema of the tool has the fields of
+   * all analyses, so the input is compared with the part of the schema that belongs to the selected one. This tool
+   * reads its input as it is written: it has no flat form, and a unit beside a number is not read.
+   *
+   * @param input flow assurance input
+   * @return unused fields, compared with the whole schema when the analysis is missing or does not exist
+   */
+  private static List<UnusedField> findFlowAssuranceFields(JsonObject input) {
+    JsonObject schema = schemaOf(FLOW_ASSURANCE);
+    JsonObject all = schema.getAsJsonObject("properties");
+    JsonElement selected = input.get("analysis");
+    String analysis = selected != null && selected.isJsonPrimitive() ? selected.getAsString() : "";
+    Set<String> read = FlowAssuranceFields.of(analysis);
+    List<UnusedField> unused = new ArrayList<>();
+    if (read.isEmpty()) {
+      collect(schema, input, "", Collections.emptySet(), unused);
+      return unused;
+    }
+    JsonObject properties = new JsonObject();
+    for (String name : read) {
+      properties.add(name, all.get(name));
+    }
+    JsonObject part = new JsonObject();
+    part.add("properties", properties);
+    List<UnusedField> found = new ArrayList<>();
+    collect(part, input, "", Collections.emptySet(), found);
+    for (UnusedField field : found) {
+      boolean ofOtherAnalysis = field.path().equals(field.name()) && all.has(field.name());
+      unused.add(ofOtherAnalysis ? new UnusedField(field.path(), field.name(), field.suggestion(), analysis) : field);
+    }
     return unused;
   }
 
@@ -216,7 +270,8 @@ public final class InputFieldCheck {
 
   /**
    * Adds a warning for every unused field to the reply of a tool, and lowers a passed quality gate to a warning. A
-   * reply with an error is not changed, and a field that the runner has already named is not reported twice.
+   * reply with an error is not changed, a partial result is treated as a result, and a field that the runner has
+   * already named is not reported twice.
    *
    * @param toolName snake_case tool name
    * @param inputJson input that the caller sent
@@ -229,7 +284,7 @@ public final class InputFieldCheck {
       return reply;
     }
     JsonObject result = JsonParser.parseString(reply).getAsJsonObject();
-    if (!result.has("status") || !"success".equals(result.get("status").getAsString())) {
+    if (!result.has("status") || !Set.of("success", "partial").contains(result.get("status").getAsString())) {
       return reply;
     }
     JsonArray warnings = result.has("warnings") && result.get("warnings").isJsonArray()

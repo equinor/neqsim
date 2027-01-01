@@ -1174,7 +1174,9 @@ public class NeqSimTools {
     }
     try {
       return standardizeResponse("runFlowAssurance",
-          withAutoValidation(FlowAssuranceRunner.run(flowAssuranceJson), "pipeline"), "general");
+          withAutoValidation(InputFieldCheck.addWarnings("run_flow_assurance", flowAssuranceJson,
+              FlowAssuranceRunner.run(flowAssuranceJson)), "pipeline"),
+          "general");
     } catch (Exception e) {
       return errorJson("Flow assurance analysis failed: " + e.getMessage());
     } finally {
