@@ -119,6 +119,9 @@ public final class TaskSolverRunner {
             JsonElement summary = parsed.getAsJsonObject("qualityGate").get("summary");
             result.gateSummary = summary != null && summary.isJsonPrimitive() ? summary.getAsString() : verdict;
           }
+          if ("warning".equals(verdict)) {
+            result.readWarningDetails(parsed);
+          }
         } catch (Exception e) {
           result.success = false;
           result.errorMessage = e.getMessage();
@@ -229,8 +232,10 @@ public final class TaskSolverRunner {
           String verdict = gateVerdict(parsed);
           sr.success = isSuccessfulResponse(parsed) && !"failed".equals(verdict);
           if ("warning".equals(verdict)) {
-            warnings
-                .add("Step '" + stepName + "': " + parsed.getAsJsonObject("qualityGate").get("summary").getAsString());
+            JsonElement summary = parsed.getAsJsonObject("qualityGate").get("summary");
+            sr.gateSummary = summary != null && summary.isJsonPrimitive() ? summary.getAsString() : verdict;
+            sr.readWarningDetails(parsed);
+            sr.appendWarnings(warnings);
             gateWarning = true;
           }
         } catch (Exception e) {
@@ -606,8 +611,7 @@ public final class TaskSolverRunner {
         break;
       }
       if (!result.success || result.gateSummary != null) {
-        String detail = result.gateSummary == null ? "optional step failed" : result.gateSummary;
-        warnings.add("Step '" + result.stepName + "': " + detail);
+        result.appendWarnings(warnings);
       }
     }
     report.addProperty("status", failure == null ? "success" : "error");
@@ -765,6 +769,8 @@ public final class TaskSolverRunner {
     boolean success = true;
     /** Summary of a warning or failed gate on the task step. */
     String gateSummary;
+    /** Actionable warning messages supplied by the calculation. */
+    final List<String> warningDetails = new ArrayList<>();
     /** Error message if failed. */
     String errorMessage;
     /** Workflow input with the origin of its values, or {@code null}. */
@@ -783,6 +789,40 @@ public final class TaskSolverRunner {
       this.runner = runner;
       this.output = output;
       this.timeMs = timeMs;
+    }
+
+    /**
+     * Reads warning text from either the plain or structured warning format.
+     *
+     * @param response parsed runner response
+     */
+    void readWarningDetails(JsonObject response) {
+      JsonElement warnings = response.get("warnings");
+      if (warnings == null || !warnings.isJsonArray()) {
+        return;
+      }
+      for (JsonElement warning : warnings.getAsJsonArray()) {
+        JsonElement message = warning.isJsonObject() ? warning.getAsJsonObject().get("message") : warning;
+        if (message != null && message.isJsonPrimitive() && message.getAsJsonPrimitive().isString()) {
+          String text = message.getAsString();
+          if (!text.isBlank() && !text.equals(gateSummary) && !warningDetails.contains(text)) {
+            warningDetails.add(text);
+          }
+        }
+      }
+    }
+
+    /**
+     * Adds the existing step summary and its actionable details to the workflow warnings.
+     *
+     * @param warnings warnings in the enclosing response
+     */
+    void appendWarnings(JsonArray warnings) {
+      String prefix = "Step '" + stepName + "': ";
+      warnings.add(prefix + (gateSummary == null ? "optional step failed" : gateSummary));
+      for (String detail : warningDetails) {
+        warnings.add(prefix + detail);
+      }
     }
 
     /**

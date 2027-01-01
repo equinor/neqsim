@@ -526,6 +526,49 @@ class TaskSolverRunnerTest {
   }
 
   @Test
+  void composedWorkflowReportsWhichInputWasAssumed() {
+    JsonObject result = workflow("{}",
+        "{'runner':'flow_assurance','name':'emulsion'," + "'input':{'analysis':'emulsionViscosity'}}");
+
+    assertEquals("success", result.get("status").getAsString(), result.toString());
+    assertEquals("warning", result.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertTrue(result.getAsJsonArray("warnings").toString().contains("Step 'emulsion': oilViscosity_cP"),
+        result.toString());
+  }
+
+  @Test
+  void composedWorkflowReportsMisspelledProcessFluidField() {
+    String fluid = "{'model':'SRK','temperature':298.15,'pressur':50.0,'components':{'methane':1.0}}";
+    String stream = "{'type':'Stream','name':'feed','properties':{'flowRate':[100.0,'kg/hr']}}";
+    JsonObject result = workflow(fluid, "{'runner':'process','name':'plant','input':{'process':[" + stream + "]}}");
+
+    assertEquals("success", result.get("status").getAsString(), result.toString());
+    assertEquals("warning", result.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertTrue(result.getAsJsonArray("warnings").toString().contains("fluid.pressur"), result.toString());
+  }
+
+  @Test
+  void solvedTaskReportsWhichInputWasAssumed() {
+    String input = """
+        {
+          "task": "Flow assurance emulsion viscosity assessment",
+          "fluid": {
+            "model": "SRK",
+            "components": {"methane": 1.0},
+            "temperature": 303.15,
+            "pressure": 50.0
+          },
+          "flow_assurance": {"analysis": "emulsionViscosity"}
+        }
+        """;
+    JsonObject result = JsonParser.parseString(TaskSolverRunner.solveTask(input)).getAsJsonObject();
+    assertEquals("success", result.get("status").getAsString(), result.toString());
+    assertEquals("warning", result.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertTrue(result.getAsJsonArray("warnings").toString().contains("Step 'flow_assurance': oilViscosity_cP"),
+        result.toString());
+  }
+
+  @Test
   void embeddedTegDoesNotSelectDehydration() {
     String input = """
         {
