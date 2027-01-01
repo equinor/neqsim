@@ -273,6 +273,29 @@
       "limitations": "Opt-in single equilibrium contact with dry gas and imposed CO2 stripping fugacity. Only CO2 transfers. Use full water reflux. Rich concentrated MDEA needs additional high-pressure validation. No H2S, promoters or rate-based column."
     },
     {
+      "id": "amine-co2-solubility",
+      "title": "CO2 pressure or loading of aqueous MEA, DEA and MDEA",
+      "domain": "chemistry",
+      "tool": "runChemistry",
+      "apis": [
+        "neqsim.thermo.util.amines.PitzerAmineEquilibrium",
+        "neqsim.thermo.util.amines.AmineKentEisenberg",
+        "neqsim.thermo.util.amines.AmineSystem"
+      ],
+      "skills": [
+        "neqsim-acid-gas-treating"
+      ],
+      "agents": [
+        "thermo-fluid",
+        "gas-processing-refining"
+      ],
+      "testSources": [
+        "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/ChemistryRunnerTest.java",
+        "neqsim-process/src/test/java/neqsim/thermo/util/amines/PitzerAmineEquilibriumTest.java"
+      ],
+      "limitations": "CO2 only, without H2S or promoters. MEA at 120 C is compared with measured loadings. The DEA correlation is not compared with data. No rate, removal or duty."
+    },
+    {
       "id": "electrolyte-scale",
       "title": "Electrolyte scale screening",
       "domain": "chemistry",

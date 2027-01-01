@@ -796,6 +796,54 @@ class SolvedProcessChecksTest {
         response::toString);
   }
 
+  /**
+   * NeqSim-Colab issue 1141: flue gas with 12 mol% CO2, treated with 30 wt% MEA. The removal is an input, so 90 per
+   * cent comes out also with a third of the amine. The gate has to tell that this is impossible.
+   *
+   * @param amineMolPerSec MEA flow
+   * @param expected expected quality gate
+   */
+  @ParameterizedTest
+  @CsvSource({"450.0,passed", "150.0,warning"})
+  void amineThatCannotHoldTheGasLowersTheGate(double amineMolPerSec, String expected) {
+    double water = amineMolPerSec * 7.911;
+    double co2 = amineMolPerSec * 0.20;
+    JsonObject response = parse(ProcessRunner.run(("{'includeOperatingReport':true,'fluids':{"
+        + "'gas':{'model':'SRK','temperature':313.15,'pressure':1.1,'mixingRule':'classic',"
+        + "'components':{'CO2':0.12,'nitrogen':0.88}},"
+        + "'lean':{'model':'SRK','temperature':313.15,'pressure':1.1,'mixingRule':'classic',"
+        + "'forceSinglePhase':'aqueous','components':{'MEA':" + amineMolPerSec + ",'water':" + water + ",'CO2':" + co2
+        + "}}},'process':[{'type':'Stream','name':'flue gas','fluidRef':'gas','properties':{'flowRate':[100000.0,'kg/hr']}},"
+        + "{'type':'Stream','name':'lean amine','fluidRef':'lean','properties':{'flowRate':["
+        + (amineMolPerSec + water + co2) + ",'mole/sec']}},"
+        + "{'type':'SimpleAmineAbsorber','name':'Absorber','inlets':['flue gas','lean amine'],"
+        + "'properties':{'amineType':'MEA','amineConcentrationWtPct':30.0,'CO2RemovalEfficiency':0.9}},"
+        + "{'type':'SimpleAmineRegenerator','name':'Stripper','inlet':'Absorber.liquidOut','properties':{"
+        + "'amineType':'MEA','amineConcentrationWtPct':30.0,'leanLoadingTarget':0.2,'regenerationEfficiency':1.0}}]}")
+        .replace('\'', '"')));
+    assertEquals("success", response.get("status").getAsString(), response::toString);
+    assertEquals(expected, verdict(response), response::toString);
+    assertEquals("warning".equals(expected), response.toString().contains("AMINE_LOADING"), response::toString);
+
+    JsonObject units = response.getAsJsonObject("operatingReport").getAsJsonObject("equipment");
+    JsonObject absorber = units.getAsJsonObject("Absorber");
+    assertEquals(0.9, absorber.get("co2RemovalEfficiency").getAsDouble(), 1.0e-9);
+    assertEquals("specified by the user", absorber.get("co2RemovalBasis").getAsString());
+    assertEquals(0.20, absorber.get("leanLoading_molPerMol").getAsDouble(), 1.0e-6);
+    // 100 t/h of this gas is 929 mol/s, so 100.3 mol/s of CO2 goes into the amine.
+    double rich = 0.20 + 100.3 / amineMolPerSec;
+    assertEquals(rich, absorber.get("richLoading_molPerMol").getAsDouble(), 0.002 * rich);
+    assertEquals("passed".equals(expected), absorber.getAsJsonArray("loadingWarnings").isEmpty());
+
+    JsonObject stripper = units.getAsJsonObject("Stripper");
+    assertEquals(0.20, stripper.get("leanLoading_molPerMol").getAsDouble(), 1.0e-6);
+    double duty = stripper.get("reboilerDuty_kW").getAsDouble();
+    assertEquals(duty, stripper.get("desorptionDuty_kW").getAsDouble() + stripper.get("sensibleDuty_kW").getAsDouble()
+        + stripper.get("strippingDuty_kW").getAsDouble(), 1.0e-6 * duty);
+    assertEquals(duty / (100.3 * 0.04401) / 1000.0, stripper.get("specificReboilerDuty_MJPerKgCO2").getAsDouble(),
+        0.02);
+  }
+
   /** The feed is gas and only the outlet of the cooler is dense, so the outlets of the units must be checked. */
   @ParameterizedTest
   @CsvSource({"SRK,120.0,warning", "GERG2008,120.0,passed", "SRK,70.0,passed"})

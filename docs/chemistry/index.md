@@ -81,7 +81,7 @@ Every analysis is exposed over the NeqSim MCP server:
 Send this to the `runChemistry` tool. Supported `analysis` values:
 `electrolyteScale`, `multiMineralScale`, `electrolyteScaleEquilibrium`,
 `electrolyteMultiScaleEquilibrium`, `mechanisticCorrosion`,
-`langmuirInhibitor`, `packedBedScavenger`, and `pitzerQualification`.
+`langmuirInhibitor`, `packedBedScavenger`, `amineCO2Solubility`, and `pitzerQualification`.
 `electrolyteScaleEquilibrium` and `electrolyteMultiScaleEquilibrium` are the
 authoritative pure-mineral operations for Pitzer GE and electrolyte CPA; the
 screening analyses retain their separate Davies/BDOT semantics. The last is a setup/publication

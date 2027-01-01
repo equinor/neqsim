@@ -15,6 +15,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.google.gson.GsonBuilder;
 import neqsim.process.equipment.ProcessEquipmentInterface;
+import neqsim.process.equipment.absorber.SimpleAmineAbsorber;
 import neqsim.process.equipment.absorber.SimpleAmineRegenerator;
 import neqsim.process.equipment.heatexchanger.AirCooler;
 import neqsim.process.equipment.ejector.Ejector;
@@ -136,6 +137,8 @@ public class ProcessValidator implements Serializable {
   public static final String SALT_NOT_IN_PHASES = "SALT_NOT_IN_PHASES";
   /** An amine or TEG is warmer than the highest normal reboiler temperature. */
   public static final String SOLVENT_DEGRADATION = "SOLVENT_DEGRADATION";
+  /** An amine solvent cannot hold the acid gas that the absorber is told to remove. */
+  public static final String AMINE_LOADING = "AMINE_LOADING";
   /** Code for an electrolyzer below the thermoneutral voltage, which needs heat that is not calculated. */
   public static final String ELECTROLYZER_NEEDS_HEAT = "ELECTROLYZER_NEEDS_HEAT";
   /** Code for a separator that does not close its energy balance. */
@@ -312,6 +315,7 @@ public class ProcessValidator implements Serializable {
     issues.addAll(solidFormationIssues(processSystem));
     issues.addAll(saltBalanceIssues(processSystem));
     issues.addAll(solventDegradationIssues(processSystem));
+    issues.addAll(amineLoadingIssues(processSystem));
     issues.addAll(electrolyzerVoltageIssues(processSystem));
     int issuesBeforeMassBalance = issues.size();
     checkMassBalance();
@@ -1055,6 +1059,31 @@ public class ProcessValidator implements Serializable {
         Electrolyzer stack = (Electrolyzer) unit;
         stack.getVoltageFinding().ifPresent(text -> found.add(new ValidationIssue(Severity.WARNING, unit.getName(),
             unit.getName() + ": " + text, stack.getCellVoltage(), ELECTROLYZER_NEEDS_HEAT)));
+      }
+    }
+    return found;
+  }
+
+  /**
+   * Finds amine absorbers where the solvent cannot hold the acid gas that the unit removes. The removal is an input in
+   * the default mode of {@link SimpleAmineAbsorber}, so the outlet gas looks right also when it is impossible.
+   * Absorbers inside modules are checked too.
+   *
+   * @param process solved process
+   * @return one warning for each finding of an absorber, or an empty list
+   */
+  public static List<ValidationIssue> amineLoadingIssues(ProcessSystem process) {
+    List<ValidationIssue> found = new ArrayList<>();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (unit instanceof ModuleInterface && ((ModuleInterface) unit).getOperations() != null) {
+        found.addAll(amineLoadingIssues(((ModuleInterface) unit).getOperations()));
+      }
+      if (unit instanceof SimpleAmineAbsorber) {
+        SimpleAmineAbsorber absorber = (SimpleAmineAbsorber) unit;
+        for (String warning : absorber.getLoadingWarnings()) {
+          found.add(new ValidationIssue(Severity.WARNING, unit.getName(), unit.getName() + ": " + warning,
+              absorber.getRichAmineLoading(), AMINE_LOADING));
+        }
       }
     }
     return found;

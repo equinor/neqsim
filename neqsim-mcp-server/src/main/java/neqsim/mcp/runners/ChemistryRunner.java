@@ -45,8 +45,8 @@ import neqsim.thermodynamicoperations.flashops.saturationops.SaltPrecipitationRe
  * <p>
  * Exposes the open standards-traceable chemistry stack — electrolyte scale prediction, mechanistic corrosion (NORSOK
  * M-506 + Nesic mass transfer + Langmuir inhibitor), Langmuir inhibitor isotherm dosing, packed-bed H2S scavenger
- * breakthrough, activity-consistent electrolyte scale equilibrium, and fail-closed Pitzer dataset qualification — as
- * JSON-driven analyses usable by AI agents over the Model Context Protocol.
+ * breakthrough, activity-consistent electrolyte scale equilibrium, and fail-closed Pitzer dataset qualification, and
+ * CO2 equilibrium over amine solvents — as JSON-driven analyses usable by AI agents over the Model Context Protocol.
  *
  * <p>
  * All analyses follow the same pattern: agents pass an {@code analysis} field naming the routine and a flat object with
@@ -65,7 +65,7 @@ public class ChemistryRunner {
   /** Names of chemistry analyses accepted by this runner. */
   private static final List<String> SUPPORTED_ANALYSES = Collections.unmodifiableList(Arrays.asList("electrolyteScale",
       "multiMineralScale", "mechanisticCorrosion", "langmuirInhibitor", "packedBedScavenger",
-      "electrolyteScaleEquilibrium", "electrolyteMultiScaleEquilibrium", "pitzerQualification"));
+      "electrolyteScaleEquilibrium", "electrolyteMultiScaleEquilibrium", "pitzerQualification", "amineCO2Solubility"));
 
   /** Pitzer parameter sets for the scale equilibrium analyses. */
   public static final List<String> SCALE_DATASETS = Collections
@@ -164,6 +164,9 @@ public class ChemistryRunner {
         break;
       case "pitzerQualification":
         data = runPitzerQualification(input);
+        break;
+      case "amineCO2Solubility":
+        data = AmineCo2Solubility.run(input);
         break;
       default:
         return errorJson("UNKNOWN_ANALYSIS", "Not implemented: " + analysis, "");

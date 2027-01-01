@@ -3815,18 +3815,29 @@ public final class SchemaCatalog {
         enumProp("Chemistry analysis",
             Arrays.asList("electrolyteScale", "multiMineralScale", "mechanisticCorrosion", "langmuirInhibitor",
                 "packedBedScavenger", "electrolyteScaleEquilibrium", "electrolyteMultiScaleEquilibrium",
-                "pitzerQualification")));
+                "pitzerQualification", "amineCO2Solubility")));
     properties.put("temperature_C",
         numberProp("Temperature [C], or give temperature_K. Default 60 for electrolyteScale, "
-            + "multiMineralScale, mechanisticCorrosion and langmuirInhibitor. The equilibrium analyses and "
-            + "pitzerQualification have no default"));
+            + "multiMineralScale, mechanisticCorrosion and langmuirInhibitor. The equilibrium analyses, "
+            + "pitzerQualification and amineCO2Solubility have no default"));
     properties.put("pressure_bara",
         numberProp("Pressure [bara]. Default 50 for electrolyteScale and multiMineralScale, 80 for "
-            + "mechanisticCorrosion. The equilibrium analyses and pitzerQualification have no default"));
+            + "mechanisticCorrosion. The equilibrium analyses, pitzerQualification and amineCO2Solubility have no "
+            + "default"));
     properties.put("pH",
         numberProp("Brine pH. Default 6.5 for electrolyteScale and 5.5 for mechanisticCorrosion; omit for "
             + "auto-pH in multiMineralScale. Not used by the equilibrium analyses"));
-    properties.put("pCO2_bar", numberProp("CO2 partial pressure [bar] (electrolyteScale, multiMineralScale)"));
+    properties.put("pCO2_bar", numberProp("CO2 partial pressure [bar] (electrolyteScale, multiMineralScale). "
+        + "In amineCO2Solubility the CO2 fugacity for amineModel pitzer, to calculate the loading"));
+    properties.put("amine", enumProp("Amine of the solvent (amineCO2Solubility)", Arrays.asList("MEA", "DEA", "MDEA")));
+    properties.put("amine_wtPct", numberProp("Amine in the solvent [weight per cent, without CO2] "
+        + "(amineCO2Solubility). From 10 to 35 for MEA and 50 for MDEA with amineModel pitzer"));
+    properties.put("co2Loading_molPerMol",
+        numberProp("Total CO2 in the solvent [mol/mol amine] (amineCO2Solubility), to calculate pCO2_bar. Give this "
+            + "or pCO2_bar"));
+    properties.put("amineModel",
+        enumProp("CO2 equilibrium model (amineCO2Solubility). Default pitzer for MEA and MDEA from 20 to 120 C, and "
+            + "kent-eisenberg for DEA", Arrays.asList("pitzer", "kent-eisenberg")));
     for (String ion : Arrays.asList("ca", "ba", "sr", "mg", "na", "k", "fe", "cl", "so4", "hco3", "co3")) {
       boolean screened = !Arrays.asList("cl", "k", "co3").contains(ion);
       properties.put(ion + "_mgL",

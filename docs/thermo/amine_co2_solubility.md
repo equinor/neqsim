@@ -249,6 +249,31 @@ ideal stages predict 98.88% capture with 40 wt% MDEA. This is a numerical exampl
 The single-contact exclusions also apply here. Only the outlet gas is checked for phase
 stability. Use independent measurements before drawing conclusions about real packing.
 
+### CO2 removal and reboiler duty in MCP
+
+`runChemistry` with `analysis: "amineCO2Solubility"` gives the CO2 pressure or the loading of a solvent. See the
+[tool reference](../chemistry/mcp.md#amineco2solubility).
+
+`runProcess` takes the JSON examples above. Add `"includeOperatingReport": true` to get these values under
+`operatingReport.equipment`:
+
+| Unit | Fields |
+|---|---|
+| `SimpleAmineAbsorber` | `co2RemovalEfficiency`, `co2RemovalBasis`, `leanLoading_molPerMol`, `richLoading_molPerMol`, `heatOfAbsorption_kW`, `loadingWarnings` |
+| `SimpleAmineRegenerator` | `richLoading_molPerMol`, `leanLoading_molPerMol`, `reboilerDuty_kW`, `desorptionDuty_kW`, `sensibleDuty_kW`, `strippingDuty_kW`, `specificReboilerDuty_MJPerKgCO2` |
+
+`co2RemovalBasis` tells if the removal is calculated or is your own input. The MEA example gives a calculated removal of
+70.5 % and 7.49 MJ/kg CO2. The duty is high because the example has no heat exchanger between lean and rich amine. With
+a specified removal of 95 % in the same flowsheet, the gate is `warning` with the code `AMINE_LOADING`, because the rich
+amine has a CO2 pressure of 22.1 bara and the gas has 3.6.
+
+Set `pitzerEquilibriumStages` to 4 in the `properties` of the absorber, instead of `usePitzerEquilibrium`, for four ideal
+countercurrent contacts. The same example then gives 85.2 % removal and 6.73 MJ/kg CO2.
+
+`RateBasedAbsorber` does not work in process JSON. The solvent inlet is not connected, and the gate is `failed`. In Java
+it uses the fugacities of the fluid and not the amine equilibrium on this page, so its result for a reactive amine can be
+far wrong without an error.
+
 ### Checks and limits
 
 The numerical domain is 293.15–393.15 K and 0.1–100 bara. MEA accepts 10–35 wt% and

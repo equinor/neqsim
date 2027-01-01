@@ -11,6 +11,9 @@ import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
 import neqsim.thermo.system.SystemInterface;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -663,5 +666,136 @@ class ChemistryRunnerTest {
     assertTrue(poor.contains("10.9 % in the electrical balance"), poor);
     String sulfate = scales("\"chargeBalanceIon\":\"SO4--\",", "\"BaSO4\"", FORMATION_WATER).get("warnings").toString();
     assertTrue(sulfate.contains("SO4-- is part of BaSO4"), sulfate);
+  }
+
+  /**
+   * Runs the amine CO2 equilibrium.
+   *
+   * @param fields input fields without the analysis, in single quotes
+   * @return reply of the tool
+   */
+  private static JsonObject amine(String fields) {
+    return JsonParser
+        .parseString(ChemistryRunner.run(("{'analysis':'amineCO2Solubility'," + fields + "}").replace('\'', '"')))
+        .getAsJsonObject();
+  }
+
+  /**
+   * NeqSim-Colab issue 1141. Measured loadings of 30 wt% MEA at 120 degC from Arshad, table 4.1, which were not used to
+   * fit the Pitzer model. The CO2 pressure is measured, and the loading is calculated.
+   *
+   * @param totalKPa total pressure
+   * @param co2KPa measured CO2 pressure
+   * @param measured measured loading in mol/mol
+   */
+  @ParameterizedTest
+  @CsvSource({"187.6,11.6,0.207", "199.2,23.2,0.272", "212.3,36.3,0.315", "234.7,58.7,0.357", "270.7,94.7,0.398"})
+  void amineLoadingAgreesWithMeasuredMeaSolubility(double totalKPa, double co2KPa, double measured) {
+    JsonObject reply = amine("'amine':'MEA','amine_wtPct':30,'temperature_C':120,'pressure_bara':" + totalKPa / 100.0
+        + ",'pCO2_bar':" + co2KPa / 100.0);
+    assertEquals("success", reply.get("status").getAsString(), reply::toString);
+    assertFalse(reply.has("warnings"), reply::toString);
+    JsonObject data = reply.getAsJsonObject("data");
+    assertEquals(measured, data.get("co2Loading_molPerMol").getAsDouble(), 0.025);
+    assertEquals(co2KPa / 100.0, data.get("pCO2_bar").getAsDouble(), 1.0e-6);
+  }
+
+  /**
+   * Measured CO2 pressure over 30 wt% MEA at 40 degC from Dugas and Rochelle. Both models are within 30 per cent.
+   *
+   * @param model model name
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"pitzer", "kent-eisenberg"})
+  void aminePressureAgreesWithMeasuredMeaSolubility(String model) {
+    JsonObject data = amine("'amine':'mea','amine_wtPct':30,'temperature_K':313.15,'pressure_bara':1,"
+        + "'co2Loading_molPerMol':0.43,'amineModel':'" + model + "'").getAsJsonObject("data");
+    assertEquals(0.00465, data.get("pCO2_bar").getAsDouble(), 0.3 * 0.00465, data::toString);
+    assertEquals("pitzer".equals(model), data.has("liquid"));
+  }
+
+  /**
+   * The loading that is calculated from a pressure gives the same pressure back, for each amine and model.
+   *
+   * @param amine amine name
+   * @param model model name
+   * @param loading loading in mol/mol, including the ends of the range
+   */
+  @ParameterizedTest
+  @CsvSource({"MEA,pitzer,0.0", "MEA,pitzer,0.45", "MDEA,pitzer,0.3", "MEA,kent-eisenberg,0.0",
+      "MEA,kent-eisenberg,0.5", "MDEA,kent-eisenberg,0.01", "DEA,kent-eisenberg,0.4"})
+  void amineLoadingAndPressureAreInverse(String amine, String model, double loading) {
+    String solvent = "'amine':'" + amine + "','amine_wtPct':30,'temperature_C':60,'pressure_bara':5,'amineModel':'"
+        + model + "',";
+    double pressure = amine(solvent + "'co2Loading_molPerMol':" + loading).getAsJsonObject("data").get("pCO2_bar")
+        .getAsDouble();
+    JsonObject back = amine(solvent + "'pCO2_bar':" + pressure).getAsJsonObject("data");
+    assertEquals(loading, back.get("co2Loading_molPerMol").getAsDouble(), 1.0e-8, back::toString);
+  }
+
+  /**
+   * A state where the model was not compared with data, or where the gas is not ideal, lowers the quality gate.
+   *
+   * @param fields input fields
+   * @param text part of the expected warning
+   */
+  @ParameterizedTest
+  @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
+      "'amine':'DEA','amine_wtPct':30,'temperature_C':40,'pressure_bara':1,'co2Loading_molPerMol':0.3|only for trends",
+      "'amine':'MEA','amine_wtPct':30,'temperature_C':40,'pressure_bara':60,'co2Loading_molPerMol':0.3|fugacity coeff",
+      "'amine':'MEA','amine_wtPct':30,'temperature_C':25,'pressure_bara':1,'co2Loading_molPerMol':0.3|extrapolation",
+      "'amine':'MDEA','amine_wtPct':50,'temperature_C':50,'pressure_bara':9,'co2Loading_molPerMol':0.886|twice the",
+      "'amine':'MDEA','amine_wtPct':50,'temperature_C':100,'pressure_bara':2,'co2Loading_molPerMol':0.1,"
+          + "'amineModel':'kent-eisenberg'|only at 40 C",
+      "'amine':'MEA','amine_wtPct':30,'temperature_C':40,'pressure_bara':1,'co2Loading_molPerMol':0.1,"
+          + "'amineModel':'kent-eisenberg'|four times too low"})
+  void amineStatesOutsideTheDataGiveAWarning(String fields, String text) {
+    JsonObject reply = amine(fields);
+    assertEquals("success", reply.get("status").getAsString(), reply::toString);
+    assertEquals(1, reply.getAsJsonArray("warnings").size(), reply::toString);
+    assertTrue(reply.get("warnings").toString().contains(text), reply::toString);
+    assertEquals("warning", reply.getAsJsonObject("qualityGate").get("verdict").getAsString());
+  }
+
+  /**
+   * Wrong or incomplete input is refused with the name of the field or the limit.
+   *
+   * @param fields input fields
+   * @param text part of the expected message
+   */
+  @ParameterizedTest
+  @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
+      "'amine_wtPct':30,'temperature_C':40,'pressure_bara':1,'co2Loading_molPerMol':0.3|amine must be one of",
+      "'amine':'AMDEA','amine_wtPct':30,'temperature_C':40,'pressure_bara':1,'co2Loading_molPerMol':0.3|got AMDEA",
+      "'amine':'MEA','temperature_C':40,'pressure_bara':1,'co2Loading_molPerMol':0.3|needs the field amine_wtPct",
+      "'amine':'MEA','amine_wtPct':0.3,'temperature_C':40,'pressure_bara':1,'co2Loading_molPerMol':0.3|per cent",
+      "'amine':'MEA','amine_wtPct':'x','temperature_C':40,'pressure_bara':1,'co2Loading_molPerMol':0.3|a number",
+      "'amine':'MEA','amine_wtPct':30,'temperature_C':140,'pressure_bara':4,'co2Loading_molPerMol':0.3|to 120",
+      "'amine':'MEA','amine_wtPct':30,'temperature_C':40,'pressure_bara':0,'co2Loading_molPerMol':0.3|above 0",
+      "'amine':'MEA','amine_wtPct':30,'temperature_C':40,'pressure_bara':1,'co2Loading_molPerMol':0.9|to 0.8",
+      "'amine':'MEA','amine_wtPct':30,'temperature_C':40,'pressure_bara':1,'co2Loading_molPerMol':-0.1|from 0",
+      "'amine':'MEA','amine_wtPct':30,'temperature_C':40,'pressure_bara':1|either co2Loading_molPerMol",
+      "'amine':'MEA','amine_wtPct':30,'temperature_C':40,'pressure_bara':1,'co2Loading_molPerMol':0.3,"
+          + "'pCO2_bar':0.1|either co2Loading_molPerMol",
+      "'amine':'MEA','amine_wtPct':30,'temperature_C':40,'pressure_bara':1,'pCO2_bar':2|not above pressure_bara",
+      "'amine':'MEA','amine_wtPct':30,'temperature_C':40,'pressure_bara':100,'pCO2_bar':60|limit of the pitzer model",
+      "'amine':'DEA','amine_wtPct':30,'temperature_C':40,'pressure_bara':1,'co2Loading_molPerMol':0.3,"
+          + "'amineModel':'pitzer'|no parameters for DEA"})
+  void impossibleAmineInputIsRefused(String fields, String text) {
+    JsonObject reply = amine(fields);
+    assertEquals("error", reply.get("status").getAsString(), reply::toString);
+    assertTrue(reply.get("errors").toString().contains(text), reply::toString);
+  }
+
+  /** The schema lists the same analyses, amines and models as the runner. */
+  @Test
+  void amineSchemaMatchesTheRunner() {
+    JsonObject properties = JsonParser.parseString(neqsim.mcp.catalog.SchemaCatalog.chemistryInputSchema())
+        .getAsJsonObject().getAsJsonObject("properties");
+    com.google.gson.Gson gson = new com.google.gson.Gson();
+    assertEquals(gson.toJsonTree(ChemistryRunner.getSupportedAnalyses()).getAsJsonArray().size(),
+        properties.getAsJsonObject("analysis").getAsJsonArray("enum").size());
+    assertEquals(gson.toJsonTree(AmineCo2Solubility.AMINES), properties.getAsJsonObject("amine").get("enum"));
+    assertEquals(gson.toJsonTree(AmineCo2Solubility.MODELS), properties.getAsJsonObject("amineModel").get("enum"));
   }
 }

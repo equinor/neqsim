@@ -113,7 +113,7 @@ def require_success(client, definition, label):
     )
 
 
-def test_eight_canonical_routes(client):
+def test_nine_canonical_routes(client):
     cases = [
         (
             "electrolyteScale",
@@ -222,6 +222,17 @@ def test_eight_canonical_routes(client):
                 "components": {"water": 55.508, "Na+": 0.5, "K+": 0.5, "Cl-": 1.0},
             },
         ),
+        (
+            "amineCO2Solubility",
+            {
+                "analysis": "amineCO2Solubility",
+                "amine": "MEA",
+                "amine_wtPct": 30.0,
+                "temperature_C": 120.0,
+                "pressure_bara": 1.992,
+                "pCO2_bar": 0.232,
+            },
+        ),
     ]
     for label, definition in cases:
         require_success(client, definition, label)
@@ -291,7 +302,7 @@ def test_phase0_contract_is_promoted(client):
 def main():
     client = McpClient()
     tests = [
-        ("eight canonical chemistry routes", test_eight_canonical_routes),
+        ("nine canonical chemistry routes", test_nine_canonical_routes),
         ("one water for all scale analyses", test_one_water_for_all_scale_analyses),
         ("blank input fails closed", test_blank_input_fails_closed),
         ("malformed input fails closed", test_malformed_input_fails_closed),

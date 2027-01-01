@@ -644,6 +644,8 @@ After each run, read `getLoadingWarnings()`:
 - With H2S, or with DEA or AMDEA, the total loading is compared with 1 mol acid gas per mol amine. The CO2 pressure over
   DEA is not compared with measured data, so it does not give a warning.
 
+`ProcessValidator` and the quality gate of `runProcess` report these texts as `AMINE_LOADING`.
+
 An empty list means that this screening found no problem. It does not prove that the column reaches the removal.
 
 ### Regeneration
