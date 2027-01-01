@@ -1,6 +1,7 @@
 package neqsim.process.equipment.network;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.Arrays;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -19,7 +20,7 @@ class NetworkLinearWorkspaceTest {
    * @param n number of free nodes
    */
   @ParameterizedTest
-  @ValueSource(ints = {0, 1, 30, 31, 48, 100, 101, 128})
+  @ValueSource(ints = {0, 1, 30, 31, 47, 48, 54, 60, 61, 100, 101, 128})
   void matchesIndependentSolvesAcrossTopologyChanges(int n) {
     NetworkLinearSolver.Workspace workspace = new NetworkLinearSolver.Workspace(n);
     double[] first = null;
@@ -47,7 +48,7 @@ class NetworkLinearWorkspaceTest {
         for (int column = 0; column < n; column++) {
           sum += matrix[row][column] * correction[column];
         }
-        org.junit.jupiter.api.Assertions.assertEquals(rhs[row], sum, 1e-9);
+        assertEquals(rhs[row], sum, 1e-9);
       }
     }
   }
@@ -58,7 +59,7 @@ class NetworkLinearWorkspaceTest {
    * @param n number of free nodes
    */
   @ParameterizedTest
-  @ValueSource(ints = {48, 128})
+  @ValueSource(ints = {48, 54, 60, 128})
   void recoversAfterSingularCorrection(int n) {
     NetworkLinearSolver.Workspace workspace = new NetworkLinearSolver.Workspace(n);
     double[][] matrix = new double[n][n];
@@ -74,5 +75,40 @@ class NetworkLinearWorkspaceTest {
     double[] expected = new double[n];
     Arrays.fill(expected, 0.5);
     assertArrayEquals(expected, workspace.solve(matrix, rhs), 1e-14);
+  }
+
+  /**
+   * Exercise row pivoting on both sides of the raw LU range. Changing the permutation must invalidate previous pivots.
+   *
+   * @param n number of free nodes
+   */
+  @ParameterizedTest
+  @ValueSource(ints = {47, 48, 54, 60, 61})
+  void refactorsPivotedSystemsWithoutChangingInputs(int n) {
+    NetworkLinearSolver.Workspace workspace = new NetworkLinearSolver.Workspace(n);
+    double[][] matrix = new double[n][n];
+    double[] rhs = new double[n];
+    double[] expected = new double[n];
+    for (int i = 0; i < n; i++) {
+      expected[i] = i - 2.5;
+    }
+    for (int shift : new int[] {1, 0, 3}) {
+      double[][] saved = new double[n][];
+      for (int i = 0; i < n; i++) {
+        int pivot = (i + shift) % n;
+        int next = (pivot + 1) % n;
+        Arrays.fill(matrix[i], 0.0);
+        matrix[i][pivot] = 3.0;
+        matrix[i][next] = -0.5;
+        saved[i] = matrix[i].clone();
+        rhs[i] = 3.0 * expected[pivot] - 0.5 * expected[next];
+      }
+      double[] original = rhs.clone();
+      assertArrayEquals(expected, workspace.solve(matrix, rhs), 1e-12);
+      assertArrayEquals(original, rhs, 0.0);
+      for (int i = 0; i < n; i++) {
+        assertArrayEquals(saved[i], matrix[i], 0.0);
+      }
+    }
   }
 }
