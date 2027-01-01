@@ -32,6 +32,9 @@ public final class AsphalteneComponents {
   /** Mass-fraction limit above which a phase counts as asphaltene-rich. */
   public static final double ASPHALTENE_RICH_MASS_FRACTION = 0.5;
 
+  /**
+   * Prevents instantiation of this utility class.
+   */
   private AsphalteneComponents() {
   }
 

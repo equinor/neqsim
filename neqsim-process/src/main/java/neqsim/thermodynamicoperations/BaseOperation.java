@@ -18,6 +18,7 @@ public abstract class BaseOperation implements OperationInterface {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Thermodynamic system operated on by this operation. */
   SystemInterface systemThermo = null;
 
   /**

@@ -31,6 +31,13 @@ import neqsim.process.mechanicaldesign.valve.ValveCharacteristic;
 public class ChokeConditionMonitor implements Serializable {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+
+  /**
+   * Creates a condition monitor with the default acceptance limits.
+   */
+  public ChokeConditionMonitor() {
+  }
+
   /** Default accepted relative Cv deviation. */
   public static final double DEFAULT_DEVIATION_TOLERANCE = 0.10;
   /** Default accepted closed-position Cv as a fraction of maximum Cv. */

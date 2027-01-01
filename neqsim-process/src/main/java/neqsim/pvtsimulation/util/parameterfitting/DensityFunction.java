@@ -9,6 +9,7 @@ import neqsim.statistics.parameterfitting.nonlinearparameterfitting.LevenbergMar
  * @version $Id: $Id
  */
 public class DensityFunction extends LevenbergMarquardtFunction {
+  /** Stored molar mass associated with the density fit. */
   double molarMass = 0.0;
 
   /**

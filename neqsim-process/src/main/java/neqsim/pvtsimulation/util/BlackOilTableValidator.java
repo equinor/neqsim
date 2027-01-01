@@ -51,6 +51,7 @@ public final class BlackOilTableValidator {
    */
   @Deprecated
   public static class ValidationResult {
+    /** Result object from the current black-oil table validator. */
     private final neqsim.blackoil.BlackOilTableValidator.ValidationResult delegate;
 
     /** Creates an empty validation result. */

@@ -32,6 +32,7 @@ import com.google.gson.GsonBuilder;
  * @version 1.0
  */
 public class CrudeDesalterCalculator implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1L;
 
   /** Logger for this class. */

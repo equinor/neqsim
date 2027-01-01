@@ -57,6 +57,9 @@ import neqsim.util.annotation.AIExposable;
  */
 public final class DeclineCurveAnalysis {
 
+  /**
+   * Prevents instantiation of this utility class.
+   */
   private DeclineCurveAnalysis() {
     // Utility class
   }
