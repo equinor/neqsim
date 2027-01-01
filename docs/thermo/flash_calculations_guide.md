@@ -1249,16 +1249,22 @@ not depend on the start temperature:
 
 - The dew point is the hot end of the two-phase region. A dense gas can have a second, colder
   dew point at the same pressure. It is not returned.
+- A liquid has no dew point. When a cold liquid splits into two liquids, for example methane with
+  CO2 or H2S below about 200 K, that temperature is not returned. A gas of 97 % methane and 3 % CO2
+  at 46 bara (SRK) has its dew point at 193.15 K, and the split is at 115.96 K. This rule is not used
+  with alcohols or glycols in the fluid, because their liquid can also separate from liquid CO2.
 - The bubble point is the cold end of the same region.
 - When the point does not exist, for example above the cricondenbar, the call throws
   `IsNaNException` and the fluid keeps its start temperature. See
   [When there is no dew point](#when-there-is-no-dew-point).
 - Very close to the critical pressure the region can be narrower than the search step of 3 % in
-  temperature. The call can then throw although a point exists. It never returns an unchecked one.
+  temperature. A dew point is then searched where the gas becomes a liquid. The call can still throw
+  although a point exists. It never returns an unchecked one.
 
 Other mixtures are solved without this check. With water in the fluid, the dew temperature call
 returns the water dew point, also when hydrocarbon liquid forms at a higher temperature.
-The derivative solver `dewPointTemperatureFlash(true)` is not checked either.
+The derivative solver `dewPointTemperatureFlash(true)` refuses a liquid feed and a copy of the feed
+as new phase, but has no check with TP flashes. It can return a colder boundary.
 
 **Temperature flash (find T at given P):**
 ```java

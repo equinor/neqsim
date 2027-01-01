@@ -131,7 +131,9 @@ public class DewPointTemperatureFlashDer extends ConstantDutyTemperatureFlash {
       }
     } while (((Math.abs(xtotal - 1.0) > 1e-6) || Math.abs(oldTemp - system.getTemperature()) / oldTemp > 1e-4)
         || iterations < 3 && (iterations < maxNumberOfIterations));
-    if (Math.abs(xtotal - 1.0) > 1e-5 || ktot < 1.0e-3 && system.getPhase(0).getNumberOfComponents() > 1) {
+    // The feed itself as "second phase", or a second liquid formed from a liquid feed, is not a dew point.
+    if (Math.abs(xtotal - 1.0) > 1e-5 || isTrivialSolution(system, ktot) || !system.isChemicalSystem()
+        && !canFormAqueousLiquid(system) && isLiquid(system.getPhase(0), system.getTemperature())) {
       setSuperCritical(true);
     }
     if (ktot < 1.0e-3 && system.getPhase(0).getNumberOfComponents() == 1) {

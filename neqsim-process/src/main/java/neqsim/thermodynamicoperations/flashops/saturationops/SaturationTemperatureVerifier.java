@@ -27,6 +27,11 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * <li>bubble point: the cold end of the same region, where the first gas forms on heating.</li>
  * </ul>
  *
+ * <p>
+ * A liquid feed that splits into two liquids on cooling is not at a dew point. Such a boundary is refused, see
+ * {@link ConstantDutyTemperatureFlash#isLiquid}.
+ * </p>
+ *
  * @author NeqSim
  * @version 1.0
  */
@@ -55,6 +60,10 @@ final class SaturationTemperatureVerifier {
   private static final double KIND_TEST_WIDTH = 0.2;
   /** Least ratio of liquid to gas density for the test of a nearly pure fluid. */
   private static final double LEAST_DENSITY_RATIO = 1.1;
+  /** Volume at the critical point as a multiple of the covolume: 3.85 for SRK and 3.95 for Peng-Robinson. */
+  private static final double CRITICAL_VOLUME_RATIO = 3.9;
+  /** Width in kelvin at which the search for a narrow two-phase region stops. */
+  private static final double NARROWEST_REGION = 0.02;
 
   /** Copy of the fluid used for the TP flashes, so that the caller's fluid is not disturbed. */
   private final SystemInterface trial;
@@ -64,6 +73,8 @@ final class SaturationTemperatureVerifier {
   private final boolean bubble;
   /** Wilson estimate of the wanted temperature in kelvin, or NaN. */
   private final double estimate;
+  /** True when a liquid feed rules out the wanted point. */
+  private final boolean feedMustBeGas;
 
   /**
    * Create a verifier for one pressure and composition.
@@ -76,6 +87,7 @@ final class SaturationTemperatureVerifier {
     this.operations = new ThermodynamicOperations(trial);
     this.bubble = bubble;
     this.estimate = WilsonSaturationEstimate.temperature(system, bubble);
+    this.feedMustBeGas = !bubble && !ConstantDutyTemperatureFlash.canFormAqueousLiquid(system);
   }
 
   /**
@@ -181,6 +193,9 @@ final class SaturationTemperatureVerifier {
     if (!(massDensity(system.getPhase(0)) < massDensity(system.getPhase(1)))) {
       return false;
     }
+    if (feedMustBeGas && ConstantDutyTemperatureFlash.isLiquid(system.getPhase(0), temperature)) {
+      return false;
+    }
     double towardsTwoPhases = bubble ? 1.0 : -1.0;
     for (double distance : TEST_DISTANCES) {
       if (countPhases(temperature + towardsTwoPhases * distance) == 2
@@ -224,6 +239,11 @@ final class SaturationTemperatureVerifier {
    * otherwise the pressure is above the critical one and the wanted point does not exist.
    * </p>
    *
+   * <p>
+   * A dew point search ends when the fluid has become a liquid, because every boundary below that temperature is
+   * between two liquids. A narrow two-phase region can then lie inside the last step, and is looked for there.
+   * </p>
+   *
    * @return true when the point is found; read it with {@link #copyResultTo(SystemInterface)}
    */
   private boolean search() {
@@ -251,8 +271,44 @@ final class SaturationTemperatureVerifier {
         insideRegion = true;
       } else if (insideRegion && phases == 1) {
         return refine(warmer, colder);
+      } else if (feedMustBeGas && phases == 1 && ConstantDutyTemperatureFlash.isLiquid(trial.getPhase(0), colder)) {
+        return searchBetweenGasAndLiquid(warmer, colder);
       }
       warmer = colder;
+    }
+    return false;
+  }
+
+  /**
+   * Search for a two-phase region that is narrower than one step of the search.
+   *
+   * <p>
+   * The fluid is a gas on the warm side and a liquid on the cold side. Below the critical pressure the volume jumps
+   * past the critical volume inside the two-phase region, so bisection on the volume leads into that region. Above the
+   * critical pressure the volume changes smoothly, and the bisection ends without a second phase.
+   * </p>
+   *
+   * @param gasTemperature temperature in kelvin where the fluid is one phase and not a liquid
+   * @param liquidTemperature lower temperature in kelvin where the fluid is a liquid
+   * @return true when the dew point is found
+   */
+  private boolean searchBetweenGasAndLiquid(double gasTemperature, double liquidTemperature) {
+    double gas = gasTemperature;
+    double liquid = liquidTemperature;
+    while (gas - liquid > NARROWEST_REGION) {
+      double middle = 0.5 * (gas + liquid);
+      int phases = countPhases(middle);
+      if (phases == 2) {
+        return refine(middle, gas);
+      }
+      if (phases != 1) {
+        return false;
+      }
+      if (ConstantDutyTemperatureFlash.volumeToCovolumeRatio(trial.getPhase(0)) < CRITICAL_VOLUME_RATIO) {
+        liquid = middle;
+      } else {
+        gas = middle;
+      }
     }
     return false;
   }
@@ -326,12 +382,16 @@ final class SaturationTemperatureVerifier {
   /**
    * Tell from the two-phase state in the trial fluid whether the disappearing phase is a gas or a liquid.
    *
-   * @return true for a gas at a bubble point and for a liquid at a dew point
+   * @return true for a gas at a bubble point, and for a liquid that forms from a gas at a dew point
    */
   private boolean isWantedKind() {
     int disappearing = trial.getBeta(0) < trial.getBeta(1) ? 0 : 1;
     double disappearingDensity = massDensity(trial.getPhase(disappearing));
-    double feedDensity = massDensity(trial.getPhase(1 - disappearing));
+    PhaseInterface feed = trial.getPhase(1 - disappearing);
+    double feedDensity = massDensity(feed);
+    if (feedMustBeGas && ConstantDutyTemperatureFlash.isLiquid(feed, trial.getTemperature())) {
+      return false;
+    }
     return bubble ? disappearingDensity < feedDensity : disappearingDensity > feedDensity;
   }
 

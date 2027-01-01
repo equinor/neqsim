@@ -2658,7 +2658,8 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * Find the dew point temperature at the pressure of the fluid.
    *
    * <p>
-   * A dew point temperature exists only up to the cricondenbar, which {@link #calcEnvelopeExtrema()} gives.
+   * A dew point temperature exists only up to the cricondenbar, which {@link #calcEnvelopeExtrema()} gives. A cold,
+   * dense fluid can still split into two liquids above it. That temperature is not a dew point and is not returned.
    * </p>
    *
    * @throws neqsim.util.exception.NoDewPointException if the pressure is above the cricondenbar
@@ -2677,7 +2678,8 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * Find the dew point temperature at the pressure of the fluid.
    *
    * <p>
-   * A dew point temperature exists only up to the cricondenbar, which {@link #calcEnvelopeExtrema()} gives.
+   * A dew point temperature exists only up to the cricondenbar, which {@link #calcEnvelopeExtrema()} gives. A cold,
+   * dense fluid can still split into two liquids above it. That temperature is not a dew point and is not returned.
    * </p>
    *
    * @param derivatives true to iterate with temperature derivatives, without a check of the answer
