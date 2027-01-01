@@ -1,6 +1,9 @@
 package neqsim.thermodynamicoperations.flashops.saturationops;
 
+import neqsim.thermo.component.ComponentInterface;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermodynamicoperations.phaseenvelopeops.multicomponentenvelopeops.PTPhaseEnvelopeMichelsen;
 
 /**
  * constantDutyTemperatureFlash class.
@@ -29,6 +32,12 @@ public class ConstantDutyTemperatureFlash extends ConstantDutyFlash {
 
   /** Mole fraction at or below which a component is treated as absent. */
   protected static final double TRACE_MOLE_FRACTION = 1e-20;
+  /**
+   * Largest volume of a liquid, as a multiple of the covolume. In a survey of about 10 000 random mixtures the feed at
+   * a liquid-liquid boundary had at most 2.05. The feed at a dew point below the average critical temperature had at
+   * least 3.6, also at 99.9 % of the cricondenbar.
+   */
+  private static final double LARGEST_LIQUID_VOLUME_RATIO = 3.0;
 
   /**
    * Check whether a system contains water in a non-negligible amount.
@@ -67,6 +76,64 @@ public class ConstantDutyTemperatureFlash extends ConstantDutyFlash {
     }
     double volumeRatio = system.getPhase(0).getMolarVolume() / system.getPhase(1).getMolarVolume();
     return kValueDeviation < 0.2 && Math.abs(volumeRatio - 1.0) < 0.02;
+  }
+
+  /**
+   * Check whether a phase is a liquid, seen from its density and temperature.
+   *
+   * <p>
+   * A feed that is a liquid has no dew point. When it is cooled it can still form a second, heavier liquid, for example
+   * methane with CO2 or H2S below about 200 K. That boundary has equal fugacities and a denser new phase, just as a dew
+   * point has, so only the feed tells the two apart. Two conditions are needed:
+   * </p>
+   * <ul>
+   * <li>The volume is below {@value #LARGEST_LIQUID_VOLUME_RATIO} times the covolume. At the critical point the ratio
+   * is 3.85 for SRK and 3.95 for Peng-Robinson, and a liquid is denser than that.</li>
+   * <li>The temperature is below the mole-fraction average of the critical temperatures. A gas above several hundred
+   * bara can be as dense as a liquid, and can have a real dew point, but it is warmer.</li>
+   * </ul>
+   *
+   * @param phase initialized phase with the composition of the feed
+   * @param temperature temperature in kelvin
+   * @return true for a liquid; false for a gas, a warm dense fluid, or a model without a covolume
+   */
+  static boolean isLiquid(PhaseInterface phase, double temperature) {
+    return volumeToCovolumeRatio(phase) < LARGEST_LIQUID_VOLUME_RATIO
+        && temperature < phase.getPseudoCriticalTemperature();
+  }
+
+  /**
+   * Calculate the ratio of the volume of a phase to its covolume, the smallest volume the equation of state allows.
+   *
+   * @param phase initialized phase
+   * @return ratio without unit, or NaN when the model has no covolume
+   */
+  static double volumeToCovolumeRatio(PhaseInterface phase) {
+    double covolume = phase.getB() / phase.getNumberOfMolesInPhase();
+    return covolume > 0.0 ? phase.getMolarVolume() / covolume : Double.NaN;
+  }
+
+  /**
+   * Check whether a fluid can form a water, alcohol or glycol liquid.
+   *
+   * <p>
+   * Such a liquid also separates from a liquid hydrocarbon or liquid CO2, and that boundary is a wanted result. A
+   * liquid feed is therefore no reason to refuse it.
+   * </p>
+   *
+   * @param system fluid with initialized feed composition
+   * @return true when such a component is present
+   */
+  static boolean canFormAqueousLiquid(SystemInterface system) {
+    PhaseInterface feed = system.getPhase(0);
+    for (int i = 0; i < feed.getNumberOfComponents(); i++) {
+      ComponentInterface component = feed.getComponent(i);
+      if (component.getz() > TRACE_MOLE_FRACTION
+          && PTPhaseEnvelopeMichelsen.isAqueousComponent(component.getComponentName())) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** {@inheritDoc} */

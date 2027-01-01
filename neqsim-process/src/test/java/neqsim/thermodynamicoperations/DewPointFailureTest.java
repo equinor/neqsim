@@ -126,6 +126,67 @@ class DewPointFailureTest {
     assertEquals(235.56, below.getTemperature(), 0.05);
   }
 
+  /**
+   * Above the cricondenbar the cold dense gas of EvenSol/NeqSim-Colab#1113 splits into two liquids near 165 K. That is
+   * not a dew point. The derivative solver also returned a copy of the feed at 374 and 397 K as an answer.
+   */
+  @Test
+  void liquidLiquidBoundaryAboveCricondenbarIsNotADewPoint() {
+    for (double pressure : new double[] {80.019887, 98.019887, 150.0}) {
+      for (double start : new double[] {165.0, 180.0, 200.0, 250.0, 298.15, 400.0}) {
+        for (boolean derivatives : new boolean[] {false, true}) {
+          SystemInterface gas = fluid("SRK", "methane=0.6 ethane=0.06 propane=0.04 CO2=0.3", start, pressure);
+          NoDewPointException failure = assertThrows(NoDewPointException.class,
+              () -> new ThermodynamicOperations(gas).dewPointTemperatureFlash(derivatives));
+          assertEquals(78.0199, failure.getLimitPressure(), 1e-3);
+        }
+      }
+    }
+  }
+
+  /**
+   * Below the cricondenbar the dew point is the gas boundary, also when the two-phase region is narrow or when the
+   * fluid splits into two liquids at a lower temperature. One phase exists just above the answer and two just below it,
+   * and the feed is a gas or a warm dense fluid.
+   *
+   * @param model equation of state
+   * @param composition fluid
+   * @param pressure pressure in bara
+   * @param dewTemperature expected dew point temperature in K
+   * @throws IsNaNException if the dew point is not found
+   */
+  @ParameterizedTest
+  @CsvSource({"SRK, methane=0.6 ethane=0.06 propane=0.04 CO2=0.3, 76.019887, 253.748",
+      "SRK, methane=0.97 CO2=0.03, 46.0, 193.148", "PR, methane=0.6 CO2=0.4, 57.0, 247.406",
+      "PR, methane=0.6 CO2=0.4, 73.0, 250.101", "SRK, methane=0.998 n-butane=0.002, 47.3, 192.827",
+      "SRK, CO2=0.95 methane=0.05, 60.0, 291.364", "SRK, methane=0.88 n-pentane=0.017 nC10=0.103, 376.0, 380.309"})
+  void dewPointIsTheGasBoundaryFromEveryStartTemperature(String model, String composition, double pressure,
+      double dewTemperature) throws IsNaNException {
+    for (double start : new double[] {120.0, 170.0, 200.0, 280.0, 350.0}) {
+      SystemInterface gas = fluid(model, composition, start, pressure);
+      new ThermodynamicOperations(gas).dewPointTemperatureFlash();
+      assertEquals(dewTemperature, gas.getTemperature(), 0.01);
+    }
+    for (double distance : new double[] {-0.1, 0.1}) {
+      SystemInterface check = fluid(model, composition, dewTemperature + distance, pressure);
+      new ThermodynamicOperations(check).TPflash();
+      assertEquals(distance < 0.0 ? 2 : 1, check.getNumberOfPhases());
+    }
+  }
+
+  /**
+   * A glycol liquid that separates from liquid CO2 is still found, because the liquid feed is no reason to refuse it.
+   *
+   * @throws IsNaNException if the boundary is not found
+   */
+  @Test
+  void glycolLiquidFromLiquidCarbonDioxideIsStillFound() throws IsNaNException {
+    SystemInterface carbonDioxide = fluid("SRK", "CO2=0.9999 MEG=0.0001", 280.0, 100.0);
+    new ThermodynamicOperations(carbonDioxide).dewPointTemperatureFlash();
+    assertEquals(251.284, carbonDioxide.getTemperature(), 0.01);
+    assertTrue(carbonDioxide.getPhase(1).getComponent("MEG").getx() > 0.5);
+  }
+
   /** A pure fluid keeps its own message above the critical pressure, with and without derivatives. */
   @Test
   void pureFluidKeepsItsOwnMessage() {
