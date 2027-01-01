@@ -349,7 +349,9 @@ public class SimpleAbsorber extends Separator implements AbsorberInterface {
   }
 
   /**
-   * Stores a legacy theoretical-stage metadata value. This value is not used by the SimpleAbsorber calculation.
+   * Stores the theoretical stage count independently of the physical stage count. This value is not used by the
+   * SimpleAbsorber calculation. The TEG subtype uses it in its Kremser calculation and can recompute it from physical
+   * stages and stage efficiency.
    *
    * @param numberOfTheoreticalStages a double
    * @deprecated SimpleAbsorber has no staged calculation; use a staged or rate-based absorber model when stage count
@@ -370,14 +372,19 @@ public class SimpleAbsorber extends Separator implements AbsorberInterface {
   }
 
   /**
-   * Stores a legacy stage-count metadata value. This value is not used by the SimpleAbsorber calculation.
+   * Sets the physical stage count without altering the stored theoretical stage count. The SimpleAbsorber calculation
+   * does not use this count.
    *
-   * @param numberOfStages a int
+   * @param numberOfStages physical stage count, at least one
+   * @throws IllegalArgumentException if the stage count is below one
    * @deprecated SimpleAbsorber has no staged calculation; use a staged or rate-based absorber model when stage count
    * must affect the result
    */
   @Deprecated
   public void setNumberOfStages(int numberOfStages) {
+    if (numberOfStages < 1) {
+      throw new IllegalArgumentException("Number of stages must be at least 1, got " + numberOfStages);
+    }
     this.numberOfStages = numberOfStages;
   }
 
@@ -391,14 +398,34 @@ public class SimpleAbsorber extends Separator implements AbsorberInterface {
   }
 
   /**
-   * Stores a legacy stage-efficiency metadata value. This value is not used by the SimpleAbsorber calculation.
+   * Sets the fractional stage efficiency used by the TEG subtype. The SimpleAbsorber calculation does not use it.
    *
-   * @param stageEfficiency a double
+   * @param stageEfficiency finite fractional efficiency in (0, 1]
+   * @throws IllegalArgumentException if the efficiency is outside the valid fraction range
    * @deprecated SimpleAbsorber has no stage-efficiency calculation
    */
   @Deprecated
   public void setStageEfficiency(double stageEfficiency) {
+    requireEfficiencyFraction("Stage efficiency", stageEfficiency);
     this.stageEfficiency = stageEfficiency;
+  }
+
+  /**
+   * Sets the inherited separator efficiency as a fraction, independently of the stage efficiency.
+   *
+   * @param efficiency finite fractional efficiency in (0, 1]
+   * @throws IllegalArgumentException if the efficiency is outside the valid fraction range
+   */
+  @Override
+  public void setEfficiency(double efficiency) {
+    requireEfficiencyFraction("Separator efficiency", efficiency);
+    super.setEfficiency(efficiency);
+  }
+
+  private static void requireEfficiencyFraction(String quantity, double efficiency) {
+    if (!Double.isFinite(efficiency) || efficiency <= 0.0 || efficiency > 1.0) {
+      throw new IllegalArgumentException(quantity + " must be a finite fraction in (0, 1], got " + efficiency);
+    }
   }
 
   /**
