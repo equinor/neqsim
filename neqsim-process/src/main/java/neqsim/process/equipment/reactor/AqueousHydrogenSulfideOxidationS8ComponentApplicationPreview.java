@@ -16,6 +16,9 @@ import neqsim.thermo.system.SystemInterface;
  * @version $Id: $
  */
 public final class AqueousHydrogenSulfideOxidationS8ComponentApplicationPreview {
+  /**
+   * Prevents construction of this stateless preview utility.
+   */
   private AqueousHydrogenSulfideOxidationS8ComponentApplicationPreview() {
   }
 
@@ -48,6 +51,14 @@ public final class AqueousHydrogenSulfideOxidationS8ComponentApplicationPreview 
     return new Result(receipt, candidateTarget);
   }
 
+  /**
+   * Ensures the plan matches the state and idempotency identifiers observed by the caller.
+   *
+   * @param plan component-addition plan to validate
+   * @param observedTargetStateIdentifier target-state identifier supplied by the caller
+   * @param observedApplicationIdempotencyKey application idempotency key supplied by the caller
+   * @throws IllegalArgumentException if the plan is null or either observed identifier differs from the plan
+   */
   private static void requireMatchingPlanIdentity(AqueousHydrogenSulfideOxidationS8ComponentAdditionPlan.Result plan,
       String observedTargetStateIdentifier, String observedApplicationIdempotencyKey) {
     if (plan == null) {
@@ -63,6 +74,14 @@ public final class AqueousHydrogenSulfideOxidationS8ComponentApplicationPreview 
     }
   }
 
+  /**
+   * Creates and validates a clone that does not alias its source.
+   *
+   * @param source system to clone
+   * @param name label used in validation errors
+   * @return independent clone of the source system
+   * @throws IllegalArgumentException if the source clone is null or aliases the source
+   */
   private static SystemInterface independentClone(SystemInterface source, String name) {
     SystemInterface copy = source.clone();
     if (copy == null) {
@@ -74,20 +93,39 @@ public final class AqueousHydrogenSulfideOxidationS8ComponentApplicationPreview 
     return copy;
   }
 
-  /** Serializable preview containing immutable evidence and a defensively cloned candidate. */
+  /**
+   * Serializable preview containing immutable evidence and a defensively cloned candidate.
+   *
+   * @author esol
+   * @version 1.0
+   */
   public static final class Result implements Serializable {
+    /** Serialization version identifier. */
     private static final long serialVersionUID = 1000L;
 
+    /** Immutable evidence verifying the candidate component inventory. */
     private final AqueousHydrogenSulfideOxidationS8ComponentApplicationReceipt.Result receipt;
+
+    /** Defensive snapshot of the candidate thermodynamic system. */
     private final SystemInterface candidateSnapshot;
 
+    /**
+     * Creates a result containing the verified receipt and an independent candidate snapshot.
+     *
+     * @param receipt verified component-application evidence
+     * @param candidateTarget candidate system to snapshot
+     */
     private Result(AqueousHydrogenSulfideOxidationS8ComponentApplicationReceipt.Result receipt,
         SystemInterface candidateTarget) {
       this.receipt = receipt;
       this.candidateSnapshot = independentClone(candidateTarget, "Candidate target");
     }
 
-    /** @return immutable evidence that the candidate inventory matches the plan. */
+    /**
+     * Returns the immutable evidence that the candidate inventory matches the plan.
+     *
+     * @return component-application receipt
+     */
     public AqueousHydrogenSulfideOxidationS8ComponentApplicationReceipt.Result getApplicationReceipt() {
       return receipt;
     }

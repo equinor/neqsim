@@ -10,15 +10,28 @@ package neqsim.process.ml.controllers;
  * @version 1.0
  */
 public class BangBangController implements Controller {
+  /** Serialization version identifier. */
   private static final long serialVersionUID = 1000L;
 
+  /** Controller name. */
   private final String name;
+
+  /** Index of the controlled variable in each observation vector. */
   private final int valueIndex;
+
+  /** Target value for the controlled variable. */
   private final double setpoint;
+
+  /** Half-width of the hysteresis interval around the setpoint. */
   private final double deadband;
+
+  /** Action selected when the controlled value is below the hysteresis interval. */
   private final double lowAction;
+
+  /** Action selected when the controlled value is above the hysteresis interval. */
   private final double highAction;
 
+  /** Most recently selected action, retained while the value remains in the deadband. */
   private double currentAction;
 
   /**
@@ -42,6 +55,12 @@ public class BangBangController implements Controller {
     this.currentAction = (lowAction + highAction) / 2.0;
   }
 
+  /**
+   * Selects an action from the current observation while preserving hysteresis state.
+   *
+   * @param observation current controlled-variable observations
+   * @return one-element array containing the selected action
+   */
   @Override
   public double[] computeAction(double[] observation) {
     double value = observation[valueIndex];
@@ -56,11 +75,19 @@ public class BangBangController implements Controller {
     return new double[] {currentAction};
   }
 
+  /**
+   * Resets the retained action to the midpoint of the low and high actions.
+   */
   @Override
   public void reset() {
     currentAction = (lowAction + highAction) / 2.0;
   }
 
+  /**
+   * Returns the controller name.
+   *
+   * @return controller name
+   */
   @Override
   public String getName() {
     return name;

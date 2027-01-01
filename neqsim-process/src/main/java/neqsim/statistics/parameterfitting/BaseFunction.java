@@ -14,10 +14,17 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
 public abstract class BaseFunction implements FunctionInterface {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(BaseFunction.class);
+
+  /** Current fitting parameter values. */
   public double[] params = null;
+
+  /** Lower and upper bounds for each fitting parameter. */
   public double[][] bounds = null;
 
+  /** Thermodynamic system evaluated by this fitting function. */
   public SystemInterface system;
+
+  /** Thermodynamic operations helper associated with the system. */
   public ThermodynamicOperations thermoOps;
 
   /**

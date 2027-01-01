@@ -11,11 +11,22 @@ import java.util.Objects;
  * @version 1.0
  */
 public final class Api14cDeviceDeclaration implements Serializable {
+  /** Serialization version identifier. */
   private static final long serialVersionUID = 1L;
+
+  /** Tag of the equipment protected by the declared device. */
   private final String equipmentTag;
+
+  /** Protective function assigned to the device. */
   private final Api14cDeviceType type;
+
+  /** Tag identifying the instrument or final element. */
   private final String deviceTag;
+
+  /** Reference to the project record supporting this declaration. */
   private final String evidenceReference;
+
+  /** Identifier of the associated shutdown sequence, or an empty string when independent. */
   private final String sequenceId;
 
   /**
@@ -37,9 +48,12 @@ public final class Api14cDeviceDeclaration implements Serializable {
   }
 
   /**
+   * Validates an identifier and returns its trimmed value.
+   *
    * @param text supplied identifier
    * @param field identifier description
    * @return trimmed nonblank value
+   * @throws IllegalArgumentException if the identifier is null or blank
    */
   private static String required(String text, String field) {
     if (text == null || text.trim().isEmpty()) {
@@ -48,27 +62,47 @@ public final class Api14cDeviceDeclaration implements Serializable {
     return text.trim();
   }
 
-  /** @return protected equipment tag */
+  /**
+   * Returns the protected equipment tag.
+   *
+   * @return protected equipment tag
+   */
   public String getEquipmentTag() {
     return equipmentTag;
   }
 
-  /** @return protective device function */
+  /**
+   * Returns the protective device function.
+   *
+   * @return protective device function
+   */
   public Api14cDeviceType getType() {
     return type;
   }
 
-  /** @return declared device tag */
+  /**
+   * Returns the declared device tag.
+   *
+   * @return declared device tag
+   */
   public String getDeviceTag() {
     return deviceTag;
   }
 
-  /** @return source for the declaration */
+  /**
+   * Returns the evidence reference for the declaration.
+   *
+   * @return source for the declaration
+   */
   public String getEvidenceReference() {
     return evidenceReference;
   }
 
-  /** @return linked sequence ID, empty when no sequence is declared */
+  /**
+   * Returns the linked shutdown-sequence identifier.
+   *
+   * @return linked sequence ID, empty when no sequence is declared
+   */
   public String getSequenceId() {
     return sequenceId;
   }

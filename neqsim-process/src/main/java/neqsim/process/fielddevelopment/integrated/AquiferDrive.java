@@ -25,15 +25,31 @@ package neqsim.process.fielddevelopment.integrated;
  * @see MaterialBalanceGasDrive
  */
 public class AquiferDrive implements ReservoirDrive {
+  /** Serialization version identifier. */
   private static final long serialVersionUID = 1000L;
 
+  /** Initial reservoir pressure in bara. */
   private final double initialPressure; // bara
+
+  /** Initial gas in place in surface standard cubic metres. */
   private final double giipSm3; // initial gas in place, surface Sm3
+
+  /** Average gas deviation factor used by the linearized material balance. */
   private final double zFactor; // average gas deviation factor
+
+  /** Aquifer influx productivity in gas-equivalent Sm3/day per bar of drawdown. */
   private final double aquiferProductivity; // Sm3/day per bar drawdown (gas-equivalent voidage)
+
+  /** Maximum gas-equivalent voidage that can be supplied by the aquifer, in Sm3. */
   private final double aquiferCapacitySm3; // equivalent gas-voidage capacity of the aquifer
+
+  /** Cumulative produced gas volume in Sm3. */
   private double cumulativeProduction; // Sm3
+
+  /** Cumulative aquifer influx expressed as replaced gas voidage, in Sm3. */
   private double cumulativeInflux; // Sm3 gas-equivalent voidage replaced
+
+  /** Current reservoir pressure in bara. */
   private double reservoirPressure; // bara
 
   /**

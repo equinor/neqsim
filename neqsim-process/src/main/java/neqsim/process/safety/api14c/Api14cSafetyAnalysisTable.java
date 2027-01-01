@@ -13,18 +13,20 @@ import java.util.Set;
  * API RP 14C / ISO 10418 Safety Analysis Table - the canonical mapping from {@link Api14cEquipmentCategory} to the
  * mandatory set of {@link Api14cDeviceType}s.
  *
+ *
  * <p>
  * The default table reflects the prescriptive minimum-device list of API RP 14C, Appendix A. Project deviations should
  * be documented separately; this class is intentionally read only after construction.
- * </p>
  *
  * @author ESOL
  * @version 1.0
  */
 public final class Api14cSafetyAnalysisTable implements Serializable {
 
+  /** Serialization version identifier. */
   private static final long serialVersionUID = 1L;
 
+  /** Immutable minimum-device mapping for each supported equipment category. */
   private static final Map<Api14cEquipmentCategory, Set<Api14cDeviceType>> TABLE;
 
   static {
@@ -49,10 +51,19 @@ public final class Api14cSafetyAnalysisTable implements Serializable {
     TABLE = Collections.unmodifiableMap(t);
   }
 
+  /**
+   * Prevents construction of this static lookup utility.
+   */
   private Api14cSafetyAnalysisTable() {
     // utility class
   }
 
+  /**
+   * Creates an immutable set of device functions.
+   *
+   * @param items device functions to include
+   * @return immutable set containing the supplied device functions
+   */
   private static Set<Api14cDeviceType> toSet(Api14cDeviceType... items) {
     return Collections.unmodifiableSet(new HashSet<Api14cDeviceType>(Arrays.asList(items)));
   }

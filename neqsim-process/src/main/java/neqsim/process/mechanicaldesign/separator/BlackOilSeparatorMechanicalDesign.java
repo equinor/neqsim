@@ -15,13 +15,25 @@ import neqsim.process.mechanicaldesign.designstandards.PressureVesselDesignStand
  * @version 1.0
  */
 public class BlackOilSeparatorMechanicalDesign extends EquipmentBoundMechanicalDesign {
+  /** Serialization version identifier. */
   private static final long serialVersionUID = 1000L;
 
+  /** Time basis represented by the black-oil standard volumes, in seconds. */
   private double periodSeconds;
+
+  /** Souders-Brown gas-load factor used for gas-capacity screening, in m/s. */
   private double gasLoadFactor;
+
+  /** Required oil-phase residence time, in seconds. */
   private double oilResidenceSeconds;
+
+  /** Required water-phase residence time, in seconds. */
   private double waterResidenceSeconds;
+
+  /** Ratio of vessel tangent length to internal diameter. */
   private double lengthToDiameter;
+
+  /** Internal design differential pressure, in bar. */
   private double designDifferentialBar;
 
   /**

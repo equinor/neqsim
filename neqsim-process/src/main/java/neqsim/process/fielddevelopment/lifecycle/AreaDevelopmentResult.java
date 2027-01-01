@@ -6,32 +6,66 @@ import java.util.Collections;
 import java.util.List;
 import neqsim.process.fielddevelopment.lifecycle.FieldProductSpecifications.ViolationAction;
 
-/** Ranked technical/economic results for an area-development portfolio. */
+/**
+ * Ranked technical/economic results for an area-development portfolio.
+ *
+ * @author NeqSim
+ * @version 1.0
+ */
 public final class AreaDevelopmentResult implements Serializable {
+  /** Serialization version identifier. */
   private static final long serialVersionUID = 1000L;
 
-  /** Evaluated route with its full lifecycle result. */
+  /**
+   * Evaluated route with its full lifecycle result.
+   *
+   * @author NeqSim
+   * @version 1.0
+   */
   public static final class OptionResult implements Serializable {
+    /** Serialization version identifier. */
     private static final long serialVersionUID = 1000L;
+
+    /** Route definition evaluated for this result. */
     private final AreaDevelopmentOption option;
+
+    /** Reservoir-to-economics result for the route. */
     private final FieldLifecycleResult lifecycleResult;
 
+    /**
+     * Creates a result for one evaluated development option.
+     *
+     * @param option evaluated route definition
+     * @param lifecycleResult calculated lifecycle result
+     */
     OptionResult(AreaDevelopmentOption option, FieldLifecycleResult lifecycleResult) {
       this.option = option;
       this.lifecycleResult = lifecycleResult;
     }
 
-    /** Returns option definition and route metadata. */
+    /**
+     * Returns the option definition and route metadata.
+     *
+     * @return evaluated option
+     */
     public AreaDevelopmentOption getOption() {
       return option;
     }
 
-    /** Returns full reservoir-to-economics lifecycle result. */
+    /**
+     * Returns the full reservoir-to-economics lifecycle result.
+     *
+     * @return lifecycle result
+     */
     public FieldLifecycleResult getLifecycleResult() {
       return lifecycleResult;
     }
 
-    /** Returns whether the option remains eligible under its product-specification policy. */
+    /**
+     * Determines whether the option remains eligible under its product-specification policy.
+     *
+     * @return true if the product-specification policy does not reject the option
+     */
     public boolean isEligible() {
       FieldProductSpecifications specifications = option.getLifecycleConcept().getConfiguration()
           .getProductSpecifications();
@@ -40,25 +74,46 @@ public final class AreaDevelopmentResult implements Serializable {
     }
   }
 
+  /** Name of the discovery or area represented by this result. */
   private final String areaName;
+
+  /** Options ordered by eligibility and economic ranking. */
   private final List<OptionResult> rankedOptions;
 
+  /**
+   * Creates a ranked result for an area-development portfolio.
+   *
+   * @param areaName name of the discovery or area
+   * @param rankedOptions evaluated options in ranking order
+   */
   AreaDevelopmentResult(String areaName, List<OptionResult> rankedOptions) {
     this.areaName = areaName;
     this.rankedOptions = Collections.unmodifiableList(new ArrayList<OptionResult>(rankedOptions));
   }
 
-  /** Returns area or discovery name. */
+  /**
+   * Returns the area or discovery name.
+   *
+   * @return area or discovery name
+   */
   public String getAreaName() {
     return areaName;
   }
 
-  /** Returns options ranked by eligibility and NPV. */
+  /**
+   * Returns options ranked by eligibility and NPV.
+   *
+   * @return ranked option results
+   */
   public List<OptionResult> getRankedOptions() {
     return rankedOptions;
   }
 
-  /** Returns highest-NPV eligible option, or null when every option is rejected. */
+  /**
+   * Returns the highest-NPV eligible option.
+   *
+   * @return recommended option, or null when every option is rejected
+   */
   public OptionResult getRecommendedOption() {
     for (OptionResult result : rankedOptions) {
       if (result.isEligible()) {
@@ -68,7 +123,11 @@ public final class AreaDevelopmentResult implements Serializable {
     return null;
   }
 
-  /** Returns a Markdown comparison including routing, economics, capacity, and quality compliance. */
+  /**
+   * Renders a Markdown comparison of routing, economics, capacity, and quality compliance.
+   *
+   * @return Markdown table of the ranked options
+   */
   public String toMarkdownTable() {
     StringBuilder table = new StringBuilder();
     table.append("| Option | Route | Receiving asset | Eligible | NPV (MUSD) | Break-even oil (USD/bbl) ");

@@ -18,13 +18,29 @@ public class BestPracticeHydrocarbonDewPoint extends neqsim.standards.Standard {
 
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
+
+  /** Unit used to report the hydrocarbon dew-point temperature. */
   String dewPointTemperatureUnit = "C";
+
+  /** Pressure unit associated with the sales-contract pressure. */
   String pressureUnit = "bar";
+
+  /** Calculated hydrocarbon dew-point temperature in the reporting unit. */
   double dewPointTemperature = 273.0;
+
+  /** Hydrocarbon dew-point temperature specification in the reporting unit. */
   double dewPointTemperatureSpec = -12.0;
+
+  /** Pressure at which the dew point is evaluated, in bar. */
   double specPressure = 50.0;
+
+  /** Initial temperature used for the dew-point flash, in K. */
   double initTemperature = 273.15 - 20.0;
+
+  /** Thermodynamic system used for the hydrocarbon dew-point calculation. */
   SystemInterface thermoSystem;
+
+  /** Flash operations helper for the calculation system. */
   ThermodynamicOperations thermoOps;
 
   /**

@@ -12,9 +12,16 @@ public class BinaryInteractionParameterAdapter implements ParameterUpdateAdapter
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Thermodynamic system whose binary interaction parameter is updated. */
   private final transient SystemInterface system;
+
+  /** Name of the first component in the interaction pair. */
   private final String component1;
+
+  /** Name of the second component in the interaction pair. */
   private final String component2;
+
+  /** Fitted binary interaction parameter. */
   private final FittingParameter parameter;
 
   /**
