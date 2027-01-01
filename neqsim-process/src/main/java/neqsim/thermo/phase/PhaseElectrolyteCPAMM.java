@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Objects;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.thermo.mixingrule.EosMixingRuleHandler;
 import neqsim.thermo.ThermodynamicConstantsInterface;
 import neqsim.thermo.component.ComponentEosInterface;
 import neqsim.thermo.component.ComponentInterface;
@@ -240,6 +241,30 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
       ionSolventModelAutomatic = false;
     }
     return this;
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * The ion interactions depend on the complete set of species, so this model refuses to extend a configured rule.
+   * </p>
+   */
+  @Override
+  void extendMixingRule() {
+    mixSelect.requireCurrentComponentCount(this);
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * The ion mixing rule of this phase is bound to its handler, so the same handler is loaded again.
+   * </p>
+   */
+  @Override
+  EosMixingRuleHandler handlerForNewRule() {
+    return mixSelect;
   }
 
   /** {@inheritDoc} */

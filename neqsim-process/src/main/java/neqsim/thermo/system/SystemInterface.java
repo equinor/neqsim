@@ -168,6 +168,13 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
   /**
    * add a component to a fluid. If component already exists, the moles will be added to the existing component.
    *
+   * <p>
+   * A new component can be added after {@code setMixingRule(...)}. The next flash or {@code init(1)} reads the
+   * interaction parameters of the new component from the database and keeps all other parameters, including fitted
+   * values. Electrolyte models refuse this with an {@link IllegalStateException}; call {@code setMixingRule(...)} again
+   * for them.
+   * </p>
+   *
    * @param name Name of the component to add. See NeqSim database for component in the database.
    * @param moles number of moles (per second) of the component to be added to the fluid. A negative number removes an
    * existing component. Not more is removed than the fluid has, and a warning is logged if more was asked for.

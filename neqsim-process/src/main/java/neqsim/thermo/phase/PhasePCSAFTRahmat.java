@@ -88,6 +88,8 @@ public class PhasePCSAFTRahmat extends PhasePCSAFT {
     if (initType > 0) {
       SaftSegmentParameterCheck.requireParameters(this, numberOfComponents, "PC-SAFT");
     }
+    // The component terms below read the binary parameters at every level, before the parent class is initialized.
+    includeAddedComponents();
     // missing?
     // if (initType > 0) {
     for (int i = 0; i < numberOfComponents; i++) {

@@ -29,7 +29,8 @@ The same setter is accessible through the Python/JPype interface. It may be
 called before or after adding water. Reflash and initialize properties after
 changing it. `setUseCaloricWaterAlpha(false)` restores the legacy choice;
 `isUsingCaloricWaterAlpha()` reports the selection. The default remains legacy
-CPA. Following any change to the component list, set the mixing rule again.
+CPA. After removing a component, set the mixing rule again. An added component gets
+its parameters at the next flash.
 
 The new choice changes the **EOS attraction function**, so fugacity, enthalpy,
 entropy, and heat capacities use its analytic derivatives consistently. It does

@@ -51,6 +51,11 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
 
   protected EosMixingRuleHandler mixSelect = new EosMixingRuleHandler();
   protected EosMixingRulesInterface mixRule = null;
+  /**
+   * True when a configured component was removed but the interaction matrices still have its row. The matrices then no
+   * longer follow the order of the components and cannot be extended.
+   */
+  private boolean interactionOrderLost = false;
   double uEOS = 0;
   double wEOS = 0;
   // Class methods
@@ -73,7 +78,9 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
     // Detach HV parameters and retained calculation state together, for both NRTL and UNIFAC (PSRK, UMR-PRU) activity
     // models. Units of a process run in parallel on copies of one fluid, so a shared rule would mix up their results.
     // Other rules retain their existing sharing contract; no general concurrency promise is made.
-    if (mixSelect.canCopyHuronVidalRule(mixRule)) {
+    // A rule that lacks components added later is not usable yet. The copy gets its own rule at its next
+    // initialization.
+    if (!mixSelect.lacksAddedComponents(getNumberOfComponents()) && mixSelect.canCopyHuronVidalRule(mixRule)) {
       clonedPhase.mixSelect = mixSelect.clone();
       clonedPhase.mixRule = clonedPhase.mixSelect.copyHuronVidalRule(mixRule, clonedPhase);
     }
@@ -85,11 +92,16 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
   public void removeComponent(String name, double moles, double molesInPhase) {
     // Specialized phases (including electrolytes) can own additional species-indexed state and stale-state guards.
     boolean standardCubic = getClass() == PhaseSrkEos.class || getClass() == PhasePrEos.class;
-    if (standardCubic && mixingRuleType == EosMixingRuleType.CLASSIC && mixSelect.intparam != null
-        && mixSelect.intparam.length == getNumberOfComponents()) {
-      int removed = getComponent(name).getComponentNumber();
-      mixSelect = mixSelect.withoutComponent(removed);
-      resetMixingRule(mixingRuleType);
+    int configuredCount = mixSelect.intparam == null ? 0 : mixSelect.intparam.length;
+    int removed = hasComponent(name) ? getComponent(name).getComponentNumber() : configuredCount;
+    // A component that was added after the last configuration has no row in the matrices yet.
+    if (removed < configuredCount) {
+      if (standardCubic && mixingRuleType == EosMixingRuleType.CLASSIC && configuredCount <= getNumberOfComponents()) {
+        mixSelect = mixSelect.withoutComponent(removed);
+        resetMixingRule(mixingRuleType);
+      } else {
+        interactionOrderLost = true;
+      }
     }
     super.removeComponent(name, moles, molesInPhase);
   }
@@ -124,6 +136,10 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
     }
     if (!isMixingRuleDefined()) {
       setMixingRule(EosMixingRuleType.NO);
+    }
+
+    if (initType != 0) {
+      includeAddedComponents();
     }
 
     super.init(totalNumberOfMoles, numberOfComponents, initType, pt, beta);
@@ -197,6 +213,42 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
       // setType(PhaseType.AQUEOUS);
       // }
     }
+  }
+
+  /**
+   * Brings the mixing rule up to date when components were added after it was configured.
+   *
+   * <p>
+   * {@code addComponent} changes only the component list. This method runs at the next {@code init(1)} or higher, when
+   * all properties of the new components are set, and reads the interaction parameters once for all new components. On
+   * an unchanged component list it costs one comparison.
+   * </p>
+   *
+   * @throws IllegalStateException if the mixing rule cannot be extended and must be set again
+   */
+  final void includeAddedComponents() {
+    if (!mixSelect.lacksAddedComponents(getNumberOfComponents())) {
+      return;
+    }
+    if (interactionOrderLost && (mixingRuleType != EosMixingRuleType.NO || mixSelect.hasInteractionParameters())) {
+      // The parameters would be given to the wrong components. Without parameters the order does not matter.
+      mixSelect.requireCurrentComponentCount(this);
+    }
+    extendMixingRule();
+  }
+
+  /**
+   * Extends the interaction parameters to the components that were added last, and keeps the parameters of all other
+   * pairs. Models with more data per component pair must extend these data too, or refuse the extension.
+   *
+   * @throws IllegalStateException if this model needs the mixing rule to be set again
+   */
+  void extendMixingRule() {
+    int rule = mixingRuleType.getValue();
+    mixSelect = mixSelect.withAddedComponents(rule, this);
+    mixRule = mixSelect.resetMixingRule(rule, this);
+    // The methods for transport properties hold matrices for the earlier number of components.
+    resetPhysicalProperties();
   }
 
   /**
@@ -372,8 +424,24 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
     if (mr == null) {
       mixRule = null;
     } else {
+      mixSelect = handlerForNewRule();
       mixRule = mixSelect.getMixingRule(mr.getValue(), this);
+      interactionOrderLost = false;
     }
+  }
+
+  /**
+   * Gives the handler that the parameters of a newly selected mixing rule are loaded into.
+   *
+   * <p>
+   * Clones of a fluid share the handler of their source. A new handler makes sure that selecting a rule on a clone does
+   * not replace the parameters of the source, which can be fitted or belong to other components.
+   * </p>
+   *
+   * @return handler for the new rule; this implementation returns one that no other phase uses
+   */
+  EosMixingRuleHandler handlerForNewRule() {
+    return mixSelect.withoutParameters();
   }
 
   /** {@inheritDoc} */

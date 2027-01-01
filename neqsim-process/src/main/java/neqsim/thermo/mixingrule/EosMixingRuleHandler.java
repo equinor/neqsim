@@ -184,6 +184,16 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
   }
 
   /**
+   * Creates a handler for a new selection of the mixing rule. It has the model settings of this handler, but no
+   * interaction parameters.
+   *
+   * @return independent handler without interaction parameters
+   */
+  public EosMixingRuleHandler withoutParameters() {
+    return new EosMixingRuleHandler(this);
+  }
+
+  /**
    * Reject interaction matrices built for a different number of components.
    *
    * <p>
@@ -237,6 +247,117 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
       for (int k = 0; k < wij.length; k++) {
         result.wij[k] = removeRowAndColumn(wij[k], removed, double[]::new);
       }
+    }
+    return result;
+  }
+
+  /**
+   * Tells whether components were added to a phase after the interaction parameters were configured. The check compares
+   * two integers, so that it can run on every initialization of a phase.
+   *
+   * @param componentCount current number of components in the phase
+   * @return true if the configured matrices have no row for one or more of the last components
+   */
+  public boolean lacksAddedComponents(int componentCount) {
+    return intparam != null && intparam.length < componentCount;
+  }
+
+  /**
+   * Tells whether any component pair has a binary interaction parameter.
+   *
+   * @return true if at least one value in {@link #intparam} is not zero
+   */
+  public boolean hasInteractionParameters() {
+    return maxAbsoluteValue(intparam) > 0.0;
+  }
+
+  /**
+   * Copy the configured interaction data for a phase that has new components at the end of its component list.
+   *
+   * <p>
+   * Only the pairs with a new component are read from the database. All pairs that were configured before keep their
+   * values, including values that were fitted or set by the user. A separate handler prevents a working clone from
+   * modifying the data of the fluid that it was cloned from. The caller must build a new mixing rule with
+   * {@link #resetMixingRule(int, PhaseInterface)} on the returned handler.
+   * </p>
+   *
+   * @param mr number of the mixing rule that the parameters are for
+   * @param phase phase with the configured components first, in unchanged order, and the new components after them
+   * @return independent handler for all components of the phase
+   */
+  public EosMixingRuleHandler withAddedComponents(int mr, PhaseInterface phase) {
+    EosMixingRuleHandler result = new EosMixingRuleHandler(this);
+    // Temporary tables hold only the components that existed when they were created, so they lack the new pairs.
+    result.loadInteractionParameters(mr, phase, intparam.length, false);
+
+    int size = phase.getNumberOfComponents();
+    result.intparam = keepConfiguredPairs(intparam, result.intparam, size, double[]::new);
+    result.intparamT = keepConfiguredPairs(intparamT, result.intparamT, size, double[]::new);
+    result.intparamij = keepConfiguredPairs(intparamij, result.intparamij, size, double[]::new);
+    result.intparamji = keepConfiguredPairs(intparamji, result.intparamji, size, double[]::new);
+    result.keepDirectionalTemperatureCoefficients(this, size);
+    result.intparamTType = keepConfiguredPairs(intparamTType, result.intparamTType, size, int[]::new);
+    result.WSintparam = keepConfiguredPairs(WSintparam, result.WSintparam, size, double[]::new);
+    result.HVDij = keepConfiguredPairs(HVDij, result.HVDij, size, double[]::new);
+    result.HVDijT = keepConfiguredPairs(HVDijT, result.HVDijT, size, double[]::new);
+    result.HValpha = keepConfiguredPairs(HValpha, result.HValpha, size, double[]::new);
+    result.NRTLDij = keepConfiguredPairs(NRTLDij, result.NRTLDij, size, double[]::new);
+    result.NRTLDijT = keepConfiguredPairs(NRTLDijT, result.NRTLDijT, size, double[]::new);
+    result.NRTLalpha = keepConfiguredPairs(NRTLalpha, result.NRTLalpha, size, double[]::new);
+    result.wijCalcOrFitted = keepConfiguredPairs(wijCalcOrFitted, result.wijCalcOrFitted, size, int[]::new);
+    result.classicOrHV = keepConfiguredPairs(classicOrHV, result.classicOrHV, size, String[]::new);
+    result.classicOrWS = keepConfiguredPairs(classicOrWS, result.classicOrWS, size, String[]::new);
+    for (int k = 0; wij != null && k < wij.length; k++) {
+      result.wij[k] = keepConfiguredPairs(wij[k], result.wij[k], size, double[]::new);
+    }
+    return result;
+  }
+
+  /**
+   * Keeps the temperature coefficients that a configured pair has for each of its two limits. The matrices exist only
+   * when at least one pair has two different coefficients. A handler without them uses {@link #intparamT} for both
+   * limits, so these values are written for the configured pairs when a new pair makes the matrices necessary.
+   *
+   * @param configured handler with the configured pairs
+   * @param size number of components including the new ones
+   */
+  private void keepDirectionalTemperatureCoefficients(EosMixingRuleHandler configured, int size) {
+    boolean configuredDirectional = configured.intparamijT != null || configured.intparamjiT != null;
+    if (!configuredDirectional && intparamijT == null && intparamjiT == null) {
+      return;
+    }
+    // intparamT already holds the values of both the configured and the new pairs.
+    ensureDirectionalTemperatureCoefficients();
+    intparamijT = keepConfiguredPairs(configured.intparamijT != null ? configured.intparamijT : configured.intparamT,
+        intparamijT, size, double[]::new);
+    intparamjiT = keepConfiguredPairs(configured.intparamjiT != null ? configured.intparamjiT : configured.intparamT,
+        intparamjiT, size, double[]::new);
+  }
+
+  /**
+   * Write the configured pairs of an optional binary-parameter matrix into the matrix for more components. The
+   * configured components keep their indices, so their pairs are the upper left block of the larger matrix.
+   *
+   * @param <T> row array type
+   * @param configured square matrix for the components that were configured before, or null if it is not in use
+   * @param extended matrix for all components with the values of the new pairs, or null if it is not in use
+   * @param size number of components including the new ones
+   * @param newRow row constructor
+   * @return matrix for all components, or null if neither matrix is in use
+   */
+  static <T> T[] keepConfiguredPairs(T[] configured, T[] extended, int size, java.util.function.IntFunction<T> newRow) {
+    if (configured == null) {
+      return extended;
+    }
+    T[] result = extended;
+    if (result == null) {
+      result = java.util.Arrays.copyOf(configured, size);
+      for (int i = 0; i < size; i++) {
+        result[i] = newRow.apply(size);
+      }
+    }
+    for (int i = 0; i < configured.length; i++) {
+      System.arraycopy(configured[i], 0, result[i], 0, configured.length);
     }
     return result;
   }
@@ -315,12 +436,26 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
    * @throws IllegalArgumentException if the selected EOS-specific Huron-Vidal override is incomplete or invalid
    */
   public EosMixingRulesInterface getMixingRule(int mr, PhaseInterface phase) {
+    loadInteractionParameters(mr, phase, 0, NeqSimDataBase.createTemporaryTables());
+    return resetMixingRule(mr, phase);
+  }
+
+  /**
+   * Allocates the interaction matrices for all components of a phase and reads the parameters of the pairs that are not
+   * configured yet. Pairs of two configured components keep the value zero and must be filled in by the caller.
+   *
+   * @param mr number of the mixing rule that the parameters are for
+   * @param phase phase with the components
+   * @param configuredCount number of components at the start of the list whose mutual pairs are skipped; 0 reads all
+   * @param useTemporaryTable true to read the temporary interaction table of the fluid, false to read the main table
+   * @throws IllegalArgumentException if the selected EOS-specific Huron-Vidal override is incomplete or invalid
+   */
+  private void loadInteractionParameters(int mr, PhaseInterface phase, int configuredCount, boolean useTemporaryTable) {
     this.wij = new double[3][phase.getNumberOfComponents()][phase.getNumberOfComponents()];
     intparam = new double[phase.getNumberOfComponents()][phase.getNumberOfComponents()];
 
     if (mr == 1) {
-      mixingRuleName = "no (kij=0)";
-      return new ClassicVdW();
+      return;
     }
     intparamji = new double[phase.getNumberOfComponents()][phase.getNumberOfComponents()];
     intparamij = new double[phase.getNumberOfComponents()][phase.getNumberOfComponents()];
@@ -344,13 +479,12 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
     int[] directionalTemperatureColumns = null;
     try (NeqSimDataBase database = new NeqSimDataBase()) {
       // The fast query uses H2's _ROWID_ and the index on INTER. Temporary-table mode reads INTERTEMP.
-      boolean useIndexedLookup = !NeqSimDataBase.createTemporaryTables()
-          && database.getConnection() instanceof org.h2.jdbc.JdbcConnection;
+      boolean useIndexedLookup = !useTemporaryTable && database.getConnection() instanceof org.h2.jdbc.JdbcConnection;
       PreparedStatement pairs = null;
       for (int k = 0; k < phase.getNumberOfComponents(); k++) {
         String component_name = phase.getComponent(k).getComponentName();
 
-        for (int l = k; l < phase.getNumberOfComponents(); l++) {
+        for (int l = Math.max(k, configuredCount); l < phase.getNumberOfComponents(); l++) {
           String component_name2 = phase.getComponent(l).getComponentName();
           if (k == l) {
             classicOrHV[k][l] = "Classic";
@@ -400,7 +534,7 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
                 }
               }
               if (!useIndexedLookup) {
-                String table = NeqSimDataBase.createTemporaryTables() ? "intertemp" : "inter";
+                String table = useTemporaryTable ? "intertemp" : "inter";
                 dataSet = database.getResultSet(
                     "SELECT * FROM " + table + " WHERE (comp1='" + component_name + "' AND comp2='" + component_name2
                         + "') OR (comp1='" + component_name2 + "' AND comp2='" + component_name + "')");
@@ -757,8 +891,6 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
     } catch (Exception ex) {
       logger.error("error reading from database", ex);
     }
-
-    return resetMixingRule(mr, phase);
   }
 
   /**
@@ -1378,7 +1510,8 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
     /** {@inheritDoc} */
     @Override
     public double getBinaryInteractionParameterT1(int i, int j) {
-      if (i == j) {
+      // The rule without interactions has no temperature coefficients.
+      if (i == j || intparamT == null) {
         return 0.0;
       }
       return intparamT[i][j];
