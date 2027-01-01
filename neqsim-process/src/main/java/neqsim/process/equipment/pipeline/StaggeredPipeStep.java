@@ -254,21 +254,7 @@ final class StaggeredPipeStep implements Serializable {
    * @throws IllegalArgumentException if the warm-up is invalid or leaves fewer than three samples
    */
   TwoFluidPipe.SluggingCycleReport analyze(double warmUpSeconds) {
-    if (samples == 0) {
-      throw new IllegalStateException("The severe-slugging history is empty; run a transient interval first");
-    }
-    if (!Double.isNaN(boundaryChangeTime)) {
-      throw new IllegalStateException("The feed rate or outlet pressure changed " + boundaryChangeTime
-          + " s after the start of the accumulated severe-slugging history. Cycle statistics need fixed boundaries; "
-          + "call clearSevereSluggingHistory() after a boundary change");
-    }
-    if (!Double.isFinite(warmUpSeconds) || warmUpSeconds < 0.0 || samples < 3 || warmUpSeconds > times[samples - 3]) {
-      throw new IllegalArgumentException("Provide a nonnegative warm-up leaving at least three accepted samples");
-    }
-    int start = 0;
-    while (times[start] < warmUpSeconds) {
-      start++;
-    }
+    int start = firstSampleAfter(warmUpSeconds);
     int count = samples - start;
     double[] seconds = new double[count];
     double[] signal = new double[count];
@@ -307,6 +293,104 @@ final class StaggeredPipeStep implements Serializable {
     }
     return new TwoFluidPipe.SluggingCycleReport(TwoFluidBenchmarkMetrics.analyzeLimitCycle(seconds, signal, 0.0),
         minimum, maximum, peak, blowouts);
+  }
+
+  /**
+   * Check that the history describes one operating point and find where the warm-up ends.
+   *
+   * @param warmUpSeconds initial time to discard in seconds
+   * @return index of the first accepted sample at or after the end of the warm-up
+   * @throws IllegalStateException if the history is empty or covers a change of feed rate or outlet pressure
+   * @throws IllegalArgumentException if the warm-up is invalid or leaves fewer than three samples
+   */
+  private int firstSampleAfter(double warmUpSeconds) {
+    if (samples == 0) {
+      throw new IllegalStateException("The severe-slugging history is empty; run a transient interval first");
+    }
+    if (!Double.isNaN(boundaryChangeTime)) {
+      throw new IllegalStateException("The feed rate or outlet pressure changed " + boundaryChangeTime
+          + " s after the start of the accumulated severe-slugging history. Cycle statistics need fixed boundaries; "
+          + "call clearSevereSluggingHistory() after a boundary change");
+    }
+    if (!Double.isFinite(warmUpSeconds) || warmUpSeconds < 0.0 || samples < 3 || warmUpSeconds > times[samples - 3]) {
+      throw new IllegalArgumentException("Provide a nonnegative warm-up leaving at least three accepted samples");
+    }
+    int start = 0;
+    while (times[start] < warmUpSeconds) {
+      start++;
+    }
+    return start;
+  }
+
+  /**
+   * Find the highest average liquid rate through the outlet over any period of a given length.
+   *
+   * <p>
+   * The outlet rate is constant within an accepted step, so the mass M(t) that has left the pipe is a line between the
+   * step ends. The mass M(t + w) - M(t) of a window w is then also piecewise linear in t, and its maximum lies where
+   * the window starts or ends at a step end. Only those windows are checked. The windows move forward in time, so two
+   * pointers find all masses in one pass over the history, and the result is exact for steps of unequal length.
+   * </p>
+   *
+   * @param warmUpSeconds initial time to discard in seconds
+   * @param windowSeconds averaging time in seconds
+   * @return highest window average in kg/s, negative if liquid flows back in every window
+   * @throws IllegalStateException if the history is empty or covers a change of feed rate or outlet pressure
+   * @throws IllegalArgumentException if the warm-up is invalid, or if the window is not positive or is longer than the
+   * history after the warm-up
+   */
+  double peakLiquidRate(double warmUpSeconds, double windowSeconds) {
+    int start = firstSampleAfter(warmUpSeconds);
+    double available = times[samples - 1] - warmUpSeconds;
+    if (!(windowSeconds > 0.0) || windowSeconds > available) {
+      throw new IllegalArgumentException("The averaging window must be positive and at most the " + available
+          + " s of history after the warm-up, but was " + windowSeconds + " s");
+    }
+    // Node 0 is the end of the warm-up, and node i is the end of accepted step start + i - 1.
+    int nodes = samples - start + 1;
+    double[] nodeTimes = new double[nodes];
+    double[] mass = new double[nodes];
+    nodeTimes[0] = warmUpSeconds;
+    for (int i = 1; i < nodes; i++) {
+      nodeTimes[i] = times[start + i - 1];
+      mass[i] = mass[i - 1] + liquidRates[start + i - 1] * (nodeTimes[i] - nodeTimes[i - 1]);
+    }
+    double largest = Double.NEGATIVE_INFINITY;
+    int windowEnd = 1;
+    int windowStart = 1;
+    for (int i = 0; i < nodes; i++) {
+      double end = nodeTimes[i] + windowSeconds;
+      if (end <= nodeTimes[nodes - 1]) {
+        while (nodeTimes[windowEnd] < end) {
+          windowEnd++;
+        }
+        largest = Math.max(largest, massAt(end, windowEnd, nodeTimes, mass) - mass[i]);
+      }
+      double begin = nodeTimes[i] - windowSeconds;
+      if (begin >= warmUpSeconds) {
+        while (nodeTimes[windowStart] < begin) {
+          windowStart++;
+        }
+        largest = Math.max(largest, mass[i] - massAt(begin, windowStart, nodeTimes, mass));
+      }
+    }
+    // Rounding can leave a window of exactly the whole history without a candidate. Its average is known.
+    return (largest == Double.NEGATIVE_INFINITY ? mass[nodes - 1] : largest) / windowSeconds;
+  }
+
+  /**
+   * Interpolate the accumulated outlet liquid mass within one accepted step.
+   *
+   * @param time time in s, between node right - 1 and node right
+   * @param right index of the node that ends the step
+   * @param nodeTimes step ends in s
+   * @param mass accumulated liquid at the step ends in kg
+   * @return accumulated liquid in kg
+   */
+  private static double massAt(double time, int right, double[] nodeTimes, double[] mass) {
+    double length = nodeTimes[right] - nodeTimes[right - 1];
+    double fraction = length > 0.0 ? (time - nodeTimes[right - 1]) / length : 1.0;
+    return mass[right - 1] + fraction * (mass[right] - mass[right - 1]);
   }
 
   /**

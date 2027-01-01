@@ -1004,7 +1004,9 @@ start from the outlet of such a run. `data.severeSlugging` holds:
 - `cycles`: `repeatedUnloading` is `true` with at least 3 complete pressure cycles and 3 blowouts after the warm-up.
   With it come the period, the peak-to-peak inlet pressure, the lowest and highest outlet liquid rate and
   `peakLiquidSurge_kg`. `swingToRiserHead` compares the pressure swing with a riser full of liquid: a small value means
-  short slugs and not severe slugging. Read both values.
+  short slugs and not severe slugging. Read both values. `peakOutletLiquidAverages` has the highest outlet liquid rate
+  averaged over 1, 5, 10 and 20 s (`window_s`, `massFlow_kg_h`). A window that is longer than the time after the warm-up
+  is left out.
 - `screening`: the Taitel check and the pressure build-up ratio of the steady start. They do not decide the answer.
 - `massBalance`: each phase over the ends of the pipe, and the feed against outflow and stored mass.
 - `timeSeries`, and `profiles` on request.
@@ -1015,16 +1017,18 @@ blowouts but too few cycles to say that they repeat.
 
 The example, and the same line with other meshes and without the gas space:
 
-| Sections | Gas space, m³ | Period, s | Swing, bar | Swing to riser head | Highest liquid rate, t/h | Surge, kg |
-| --- | --- | --- | --- | --- | --- | --- |
-| 14 | 0.08 | 43.2 | 0.98 | 0.84 | 44.5 | 51.8 |
-| 21 | 0.08 | 42.1 | 1.00 | 0.85 | 51.2 | 52.1 |
-| 32 | 0.08 | 41.8 | 1.02 | 0.87 | 58.6 | 52.4 |
-| 48 | 0.08 | 41.8 | 1.02 | 0.88 | 71.6 | 52.6 |
-| 14 | 0 | no cycle | 0.00 | 0.00 | 7.0 | 0.1 |
+| Sections | Gas space, m³ | Period, s | Swing, bar | Swing to riser head | Highest liquid rate, t/h | Over 5 s, t/h | Over 10 s, t/h | Surge, kg |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 14 | 0.08 | 43.2 | 0.98 | 0.84 | 44.5 | 33.4 | 24.1 | 51.8 |
+| 21 | 0.08 | 42.1 | 1.00 | 0.85 | 51.2 | 34.3 | 24.3 | 52.1 |
+| 32 | 0.08 | 41.8 | 1.02 | 0.87 | 58.6 | 34.5 | 24.4 | 52.4 |
+| 48 | 0.08 | 41.8 | 1.02 | 0.88 | 71.6 | 34.6 | 24.4 | 52.6 |
+| 14 | 0 | no cycle | 0.00 | 0.00 | 7.0 | 7.0 | 7.0 | 0.1 |
 
 The Taitel check gives `STABLE` for all of these lines, although four of them cycle. The highest liquid rate does not settle
-with a finer mesh, so size receiving equipment from the surge and not from that rate. The model was compared with three
+with a finer mesh, so size receiving equipment from the surge and from a rate averaged over the response time of the
+equipment, not from that rate. Shorter averages, and lines with short irregular cycles, settle less well than in this
+table, see the [model guide](../../docs/process/TWOFLUIDPIPE_MODEL.md#resolved-severe-slugging-with-twofluidpipe). The model was compared with three
 cycles measured on a 15 m laboratory riser, with a fitted gas space; see the
 [model guide](../../docs/process/TWOFLUIDPIPE_MODEL.md#staggered-step-benchmark-and-limits). It is not qualified for
 field scale.

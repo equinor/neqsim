@@ -1554,6 +1554,7 @@ double periodSeconds = cycles.inletPressure().getPeriodSeconds();
 double swingPa = cycles.inletPressure().getMedianCyclePeakToPeak();
 int unloadingEvents = cycles.liquidBlowouts();
 double peakExcessKg = cycles.peakLiquidSurgeKg();
+double peakOver10sKgPerS = pipe.getSevereSluggingPeakLiquidRate(20.0, 10.0); // warm-up, averaging time
 ```
 
 The same calculation runs from JSON with `severeSlugging` in the MCP tool `runPipeline`, see the
@@ -1633,6 +1634,33 @@ Small residual oscillations can cross the mean. Check pressure swing together wi
 repeated liquid unloading from at most 75% to at least 125% of the inlet liquid rate.
 Peak surge is the maximum mass in an initially empty receiver draining at that feed
 rate whenever liquid is available. It depends on the selected observation window.
+
+**Peak liquid rate for sizing.** `maximumLiquidRateKgPerS()` is the rate of one solver step. It grows with a finer
+mesh, because the liquid front gets steeper, and it also changes with the time step. Do not size a separator or a valve
+from it. `getSevereSluggingPeakLiquidRate(warmUpSeconds, windowSeconds)` gives the highest rate averaged over a time
+that you choose, for example the response time of the level control. The table is for a synthetic lazy-S riser
+(76.2 mm, 19.81 m flowline at -3°, 12.6 m water depth, crest at 6.2 m and sag at 7.9 m depth, 0.0784 m³ upstream gas,
+600 s with 100 s warm-up, master `dfb06230`, 2027-01-01). All rates are in t/h.
+
+| Superficial liquid / gas | Largest cell, m | One step | 1 s | 5 s | 10 s | 20 s | Surge, kg |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 0.30 / 0.50 m/s | 2 | 26.3 | 26.2 | 24.4 | 22.0 | 14.7 | 60.6 |
+| | 1 | 29.9 | 29.4 | 27.4 | 22.9 | 15.3 | 62.6 |
+| | 0.5 | 43.0 | 38.5 | 32.7 | 24.1 | 15.4 | 64.7 |
+| | 0.25 | 56.1 | 37.3 | 32.6 | 23.8 | 15.5 | 63.7 |
+| | 0.125 | 52.4 | 42.3 | 33.7 | 22.7 | 14.7 | 59.2 |
+| 0.50 / 1.00 m/s | 2 | 22.7 | 21.4 | 17.1 | 13.4 | 11.1 | 23.8 |
+| | 1 | 27.2 | 25.5 | 17.3 | 13.0 | 11.1 | 26.2 |
+| | 0.5 | 34.2 | 28.0 | 19.1 | 13.9 | 11.6 | 30.3 |
+| | 0.25 | 47.8 | 34.5 | 18.7 | 12.5 | 11.1 | 26.6 |
+| | 0.125 | 52.4 | 36.5 | 18.0 | 11.8 | 10.7 | 21.5 |
+
+From 1 m to 0.25 m cells the rate of one step grows by 88 % and 76 %, and the 10 s average changes by 4 % in both cases.
+The step size matters too: with 0.25 m cells and four times as many steps, the rate of one step at 0.30 / 0.50 m/s is
+39.7 and not 56.1 t/h, and the 10 s average is 23.4 t/h. At 0.50 / 1.00 m/s the cycles are short and irregular. There
+the 10 s average of all mesh and step combinations that were run is between 11.8 and 17.3 t/h, and the surge between 21.5
+and 31.4 kg, so treat these as a range. Averaging does not replace a comparison of at least two meshes, and no value in
+the table has been compared with a measurement.
 
 `getLastMassBalanceReport()` gives signed transfers across the pipe faces. For a
 feed-to-outlet balance, add the change in external gas mass to the pipe inventory change.

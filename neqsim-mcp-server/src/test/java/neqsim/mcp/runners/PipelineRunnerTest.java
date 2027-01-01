@@ -1198,6 +1198,29 @@ class PipelineRunnerTest {
       assertEquals(swing, number(cycles, "medianPeakToPeakInletPressure_bar"), 0.02 * swing);
       assertEquals(expected.peakLiquidSurgeKg(), number(cycles, "peakLiquidSurge_kg"),
           0.05 * expected.peakLiquidSurgeKg());
+
+      JsonArray averages = cycles.getAsJsonArray("peakOutletLiquidAverages");
+      assertEquals(4, averages.size());
+      double shorterWindow = number(cycles, "maximumOutletLiquid_kg_h");
+      for (JsonElement element : averages) {
+        JsonObject average = element.getAsJsonObject();
+        double rate = number(average, "massFlow_kg_h");
+        double javaRate = pipe.getSevereSluggingPeakLiquidRate(60.0, number(average, "window_s")) * 3600.0;
+        assertEquals(javaRate, rate, 0.05 * javaRate);
+        assertTrue(rate <= shorterWindow * (1.0 + 1.0e-9), averages.toString());
+        shorterWindow = rate;
+      }
+    }
+
+    /** An averaging time that is longer than the history after the warm-up is left out. */
+    @Test
+    void shortHistoryHasOnlyTheAveragesThatFit() {
+      JsonObject request = request();
+      settings(request).addProperty("duration_s", 67);
+      settings(request).addProperty("warmUp_s", 60);
+      JsonArray averages = result(solve(request)).getAsJsonObject("cycles").getAsJsonArray("peakOutletLiquidAverages");
+      assertEquals(2, averages.size(), averages.toString());
+      assertEquals(5.0, number(averages.get(1).getAsJsonObject(), "window_s"));
     }
 
     /** Without gas behind the liquid there is nothing to blow the riser out, and small waves are not called slugs. */

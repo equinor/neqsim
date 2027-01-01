@@ -410,4 +410,63 @@ class TwoFluidPipeSevereSluggingTest {
     assertEquals(call, pipe.getLastMassBalanceReport().getElapsedTimeSeconds(), 0.0);
     assertEquals(8.05, pipe.getSimulationTime(), 1.0e-12);
   }
+
+  /**
+   * The averaged peak agrees with the mass balance of each call, which is an independent record of the outflow. A
+   * window of any position covers all but the two partly covered calls at its ends, and is covered by the calls it
+   * touches.
+   */
+  @Test
+  void averagedPeakLiquidRateAgreesWithTheMassBalanceOfShortCalls() {
+    final double warmUp = 20.0;
+    final double window = 5.0;
+    final double call = 0.25;
+    final int calls = 800;
+    final int callsInWindow = 20;
+    TwoFluidPipe pipe = pipe(16, GAS_SPACE_M3);
+    pipe.setAccumulateSevereSluggingHistory(true);
+    double[] outflow = new double[calls];
+    double settledOutflow = 0.0;
+    for (int i = 0; i < calls; i++) {
+      pipe.runTransient(call, UUID.randomUUID());
+      outflow[i] = pipe.getLastMassBalanceReport().getOutletMassKg(Phase.OIL);
+      if ((i + 1) * call > warmUp + 1.0e-9) {
+        settledOutflow += outflow[i];
+      }
+    }
+    double alignedWindow = 0.0;
+    double enclosingWindow = 0.0;
+    for (int first = (int) Math.round(warmUp / call); first + callsInWindow < calls; first++) {
+      double sum = 0.0;
+      for (int i = first; i < first + callsInWindow; i++) {
+        sum += outflow[i];
+      }
+      alignedWindow = Math.max(alignedWindow, sum);
+      enclosingWindow = Math.max(enclosingWindow, sum + Math.max(0.0, outflow[first + callsInWindow]));
+    }
+    double peak = pipe.getSevereSluggingPeakLiquidRate(warmUp, window);
+    assertTrue(peak * window >= alignedWindow * (1.0 - 1.0e-6), peak * window + " < " + alignedWindow);
+    assertTrue(peak * window <= enclosingWindow * (1.0 + 1.0e-6), peak * window + " > " + enclosingWindow);
+
+    double history = calls * call - warmUp;
+    assertEquals(settledOutflow / history, pipe.getSevereSluggingPeakLiquidRate(warmUp, history - 1.0e-9),
+        1.0e-5 * settledOutflow / history);
+    double maximum = pipe.analyzeSevereSlugging(warmUp).maximumLiquidRateKgPerS();
+    assertEquals(maximum, pipe.getSevereSluggingPeakLiquidRate(warmUp, 1.0e-6), 1.0e-6 * maximum);
+  }
+
+  /** Averaging times without a meaning, and a pipe without a history, are refused with the reason. */
+  @Test
+  void averagedPeakLiquidRateRefusesInvalidInput() {
+    TwoFluidPipe pipe = pipe(16, GAS_SPACE_M3);
+    assertThrows(IllegalStateException.class, () -> pipe.getSevereSluggingPeakLiquidRate(0.0, 1.0));
+    pipe.runTransient(10.0, UUID.randomUUID());
+    for (double window : new double[] {0.0, -1.0, 8.1, Double.NaN, Double.POSITIVE_INFINITY}) {
+      String message = assertThrows(IllegalArgumentException.class,
+          () -> pipe.getSevereSluggingPeakLiquidRate(2.0, window)).getMessage();
+      assertTrue(message.contains("averaging window"), message);
+    }
+    assertThrows(IllegalArgumentException.class, () -> pipe.getSevereSluggingPeakLiquidRate(-1.0, 1.0));
+    assertTrue(Double.isFinite(pipe.getSevereSluggingPeakLiquidRate(2.0, 8.0)));
+  }
 }

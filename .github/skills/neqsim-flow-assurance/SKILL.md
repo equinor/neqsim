@@ -1096,6 +1096,13 @@ for (double qgMSm3d : gasRates) {
 > Measured 2026-12-31 on Tengesdal Test 3 (24 cells, 600 s): calls of 600, 10, 1 and 0.25 s all gave 13
 > cycles, with periods from 42.56 to 42.67 s. This does not qualify field-scale predictions.
 >
+> **Peak liquid rate from a severe-slugging run.** Do not size from `maximumLiquidRateKgPerS()` or
+> `maximumOutletLiquid_kg_h`: this rate of one solver step grows with a finer mesh. Use
+> `getSevereSluggingPeakLiquidRate(warmUp, window)`, or `cycles.peakOutletLiquidAverages` in `runPipeline`, with a
+> window that fits the equipment, together with `peakLiquidSurgeKg()`, and compare at least two meshes.
+> Measured 2027-01-01 on a synthetic S-riser at two rates: from 1 m to 0.25 m cells the step rate grew by 88 % and 76 %,
+> the 10 s average changed by 4 %.
+>
 > **Screening a gas-oil-water riser.** `evaluateSevereSluggingSystem(riserBase)` returns
 > `NOT_VALIDATED_THREE_PHASE` when a section holds both oil and water. Call
 > `evaluateSevereSluggingSystem(riserBase, 0.89, 0.0, true)` to evaluate the Taitel condition with the
