@@ -294,6 +294,10 @@ public class TwoFluidPipe extends Pipeline {
   private StaggeredPipeStep staggeredStep;
   /** Whether successive transient calls extend one severe-slugging history. */
   private boolean accumulateSevereSluggingHistory;
+  /** Whether the loads on the pipe are stored at accepted substeps of the staggered transient. */
+  private boolean flowLoadHistoryEnabled;
+  /** Shortest time between two stored loads in s. Zero stores every accepted substep. */
+  private double flowLoadHistoryInterval;
 
   /** Default closed-flow fluid-side heat-transfer coefficient in W/(m2 K). */
   private static final double DEFAULT_STAGNANT_INNER_HEAT_TRANSFER_COEFFICIENT = 50.0;
@@ -7191,6 +7195,8 @@ public class TwoFluidPipe extends Pipeline {
     additionalGasVolumeM3 = candidate.additionalGasVolumeM3;
     staggeredStep = candidate.staggeredStep;
     accumulateSevereSluggingHistory = candidate.accumulateSevereSluggingHistory;
+    flowLoadHistoryEnabled = candidate.flowLoadHistoryEnabled;
+    flowLoadHistoryInterval = candidate.flowLoadHistoryInterval;
     length = candidate.length;
     diameter = candidate.diameter;
     roughness = candidate.roughness;
@@ -7572,6 +7578,9 @@ public class TwoFluidPipe extends Pipeline {
         timeRemaining = dt - acceptedElapsedTime;
         timeIntegrator.advanceTime(dtActual);
         observeIntervalPressureEnvelope(simulationTime);
+        if (flowLoadHistoryEnabled) {
+          staggeredStep.storeLoads(simulationTime, flowLoadHistoryInterval);
+        }
         continue;
       }
       // Recompute CFL even without rejection control: a transient can accelerate
@@ -10993,6 +11002,23 @@ public class TwoFluidPipe extends Pipeline {
   }
 
   /**
+   * Get gas density profile.
+   *
+   * @return in-situ gas density at each section (kg/m3), or an empty array before the first run. A section without gas
+   * keeps a reference density, so read the value together with the holdup
+   */
+  public double[] getGasDensityProfile() {
+    if (sections == null) {
+      return new double[0];
+    }
+    double[] densities = new double[numberOfSections];
+    for (int i = 0; i < numberOfSections; i++) {
+      densities[i] = sections[i].getGasDensity();
+    }
+    return densities;
+  }
+
+  /**
    * Start an independent dilute-sand study on this pipe's converged steady profiles.
    *
    * @param depositionVelocity onset of deposition (in-situ liquid m/s)
@@ -11308,6 +11334,101 @@ public class TwoFluidPipe extends Pipeline {
    */
   public boolean isSevereSluggingHistoryAccumulated() {
     return accumulateSevereSluggingHistory;
+  }
+
+  /**
+   * Get the loads of the fluid on the pipe at the end of the last transient call.
+   *
+   * <p>
+   * The loads come from the staggered step, so this needs {@link #configureSevereSlugging()} and a completed
+   * {@link #runTransient(double, UUID)} call. For the values between the ends of the calls, see
+   * {@link #setFlowLoadHistoryEnabled(boolean)}.
+   * </p>
+   *
+   * @return mass and momentum of each cell, momentum flux and pressure at each face, and the resulting forces
+   * @throws IllegalStateException if the staggered step is not configured or has no complete interval
+   */
+  public synchronized TwoFluidPipeLoads getFlowInducedLoads() {
+    requireStaggeredLoads();
+    return staggeredStep.loads(simulationTime);
+  }
+
+  /**
+   * Choose whether the loads on the pipe are stored at the accepted time steps of each transient call.
+   *
+   * <p>
+   * Off by default. Like the severe-slugging history, the stored loads cover the last
+   * {@link #runTransient(double, UUID)} call, or all calls after {@link #setAccumulateSevereSluggingHistory(boolean)}.
+   * {@link #run()} and {@link #clearSevereSluggingHistory()} clear them. One time step uses about 56 bytes for each
+   * cell. Storage stops with a warning at 400 MB, and {@link TwoFluidPipeLoadHistory#isComplete()} is then false.
+   * </p>
+   *
+   * @param enabled true to store the loads. False also discards the stored loads
+   */
+  public synchronized void setFlowLoadHistoryEnabled(boolean enabled) {
+    flowLoadHistoryEnabled = enabled;
+    if (!enabled && staggeredStep != null) {
+      staggeredStep.clearLoadHistory();
+    }
+  }
+
+  /**
+   * Check whether the loads on the pipe are stored.
+   *
+   * @return true when transient calls fill the load history
+   */
+  public boolean isFlowLoadHistoryEnabled() {
+    return flowLoadHistoryEnabled;
+  }
+
+  /**
+   * Set the shortest time between two stored loads, to limit the size of a long history.
+   *
+   * <p>
+   * Each sample still holds the values of one accepted time step, and not an average. A force peak between two samples
+   * is not stored.
+   * </p>
+   *
+   * @param seconds shortest time between samples in s, or zero to store every accepted step, which is the default
+   * @throws IllegalArgumentException if the time is negative or not finite
+   */
+  public synchronized void setFlowLoadHistoryInterval(double seconds) {
+    if (!Double.isFinite(seconds) || seconds < 0.0) {
+      throw new IllegalArgumentException(
+          "Load history interval must be finite and not negative, got " + seconds + " s");
+    }
+    flowLoadHistoryInterval = seconds;
+  }
+
+  /**
+   * Get the shortest time between two stored loads.
+   *
+   * @return time in s, or zero when every accepted step is stored
+   */
+  public double getFlowLoadHistoryInterval() {
+    return flowLoadHistoryInterval;
+  }
+
+  /**
+   * Get the stored loads of the fluid on the pipe.
+   *
+   * @return loads at the accepted time steps, see {@link #setFlowLoadHistoryEnabled(boolean)}
+   * @throws IllegalStateException if the storage is off, or if the staggered step has no complete interval
+   */
+  public synchronized TwoFluidPipeLoadHistory getFlowLoadHistory() {
+    if (!flowLoadHistoryEnabled) {
+      throw new IllegalStateException("Call setFlowLoadHistoryEnabled(true) before runTransient() to store the loads");
+    }
+    requireStaggeredLoads();
+    return staggeredStep.getLoadHistory();
+  }
+
+  /** Check that the face values belong to a completed staggered interval. */
+  private void requireStaggeredLoads() {
+    if (!staggeredMomentum || staggeredStep == null || transientIntervalIncomplete || lastMassBalanceReport == null) {
+      throw new IllegalStateException(
+          "Flow-induced loads need configureSevereSlugging(), run() and a completed " + "runTransient() call");
+    }
   }
 
   /**
