@@ -2,6 +2,10 @@ package neqsim.process.equipment.pump;
 
 import java.awt.Container;
 import java.awt.FlowLayout;
+import java.io.Serializable;
+import neqsim.process.dynamics.TransientStateParticipant;
+import neqsim.process.equipment.stream.Stream;
+import neqsim.process.equipment.stream.EnergyPort;
 import java.text.DecimalFormat;
 import java.text.FieldPosition;
 import java.util.LinkedHashMap;
@@ -91,7 +95,7 @@ import neqsim.util.ExcludeFromJacocoGeneratedReport;
  * @see PumpChart
  * @see PumpChartInterface
  */
-public class Pump extends TwoPortEquipment implements PumpInterface,
+public class Pump extends TwoPortEquipment implements PumpInterface, TransientStateParticipant<Pump.Snapshot>,
     neqsim.process.equipment.capacity.CapacityConstrainedEquipment, neqsim.process.design.AutoSizeable {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
@@ -225,6 +229,18 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
 
   /** Flag indicating that the pump driver is tripped and coasting down. */
   private boolean tripped = false;
+
+  /** Lazily initialized for pumps serialized before transaction support. */
+  private UUID transientStateIdentity;
+
+  /** Physical time advances once even when a recycle recalculates the pump. */
+  private UUID lastTransientStep;
+
+  /** Initial driver state for re-evaluation at a revised inlet within the same physical step. */
+  private UUID dynamicStep;
+  private double startSpeed;
+  private double startPressure;
+  private double startPower;
 
   /**
    * Constructor for Pump.
@@ -527,6 +543,9 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
     thermoSystem.init(3);
     dH = 0.0;
     dynamicPower = 0.0;
+    if (!isSetEnergyStream()) {
+      getEnergyPort("shaftPower").setDuty(0.0);
+    }
     outStream.setThermoSystem(thermoSystem);
     finishRun(id);
   }
@@ -548,13 +567,27 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
   /** {@inheritDoc} */
   @Override
   public void runTransient(double dt, UUID id) {
+    boolean repeated = id != null && id.equals(lastTransientStep);
     if (getCalculateSteadyState()) {
       run(id);
-      increaseTime(dt);
+      if (!repeated) {
+        increaseTime(dt);
+      }
+      lastTransientStep = id;
       return;
     }
 
     initializeDynamicState();
+    if (repeated && id.equals(dynamicStep)) {
+      dynamicSpeed = startSpeed;
+      dynamicOutletPressure = startPressure;
+      dynamicPower = startPower;
+    } else {
+      dynamicStep = id;
+      startSpeed = dynamicSpeed;
+      startPressure = dynamicOutletPressure;
+      startPower = dynamicPower;
+    }
     runController(dt, id);
 
     double targetSpeed = tripped ? 0.0 : speed;
@@ -586,7 +619,275 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
       speed = targetSpeedBackup;
       pressure = targetPressureBackup;
     }
-    increaseTime(dt);
+    if (!repeated) {
+      increaseTime(dt);
+    }
+    lastTransientStep = id;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public String getTransientStateIdentity() {
+    if (transientStateIdentity == null) {
+      transientStateIdentity = UUID.randomUUID();
+    }
+    return "equipment:pump:" + transientStateIdentity;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public String getTransientStateCoverageIssue() {
+    if (getClass() != Pump.class) {
+      return "Pump subclass must cover its additional mutable state";
+    }
+    if (!hasOnlyInternalCalculatedEnergyPort("shaftPower") || powerSet || useOutTemperature) {
+      return "Pump requires a pressure target and internal calculated shaft work";
+    }
+    if (pumpChart == null || pumpChart.getClass() != PumpChart.class || pumpChart.isUsePumpChart() || checkNPSH
+        || cavitationCurve != null || !capacityConstraints.isEmpty()) {
+      return "Pump chart, cavitation and runtime constraint state require separate coverage";
+    }
+    String issue = getBaseTransientStateCoverageIssue(false, true);
+    if (issue != null) {
+      return issue;
+    }
+    if (!(inStream instanceof Stream) || !(outStream instanceof Stream)) {
+      return "Pump requires concrete inlet and outlet streams";
+    }
+    for (StreamInterface port : new StreamInterface[] {inStream, outStream}) {
+      issue = ((Stream) port).getTransientStateCoverageIssue();
+      if (issue != null) {
+        return "Pump stream " + port.getName() + ": " + issue;
+      }
+    }
+    if (inStream.getThermoSystem() == outStream.getThermoSystem()) {
+      return "Pump requires independent inlet and outlet fluids";
+    }
+    if (thermoSystem != null && thermoSystem != outStream.getThermoSystem()) {
+      return "Pump calculation state is detached from its outlet";
+    }
+    return null;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public Snapshot captureTransientState() {
+    String issue = getTransientStateCoverageIssue();
+    if (issue != null) {
+      throw new IllegalStateException(issue);
+    }
+    return new Snapshot(this);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void restoreTransientState(Snapshot state) {
+    if (state == null || !getTransientStateIdentity().equals(state.owner)) {
+      throw new IllegalArgumentException("Snapshot belongs to another pump");
+    }
+    if (!(inStream instanceof Stream) || !(outStream instanceof Stream)
+        || !state.inletId.equals(((Stream) inStream).getTransientStateIdentity())
+        || !state.outletId.equals(((Stream) outStream).getTransientStateIdentity())
+        || !hasOnlyInternalCalculatedEnergyPort("shaftPower")
+        || !state.shaftId.equals(getEnergyPort("shaftPower").getParticipantId()) || pumpChart == null
+        || pumpChart.getClass() != PumpChart.class || pumpChart.isUsePumpChart()
+        || pumpChart.getCurveRevision() != state.chartRevision || cavitationCurve != null) {
+      throw new IllegalStateException("Pump connections or performance curves changed during trial");
+    }
+    restoreBaseTransientState(state.base);
+    ((Stream) inStream).restoreTransientState(state.inlet);
+    ((Stream) outStream).restoreTransientState(state.outlet);
+    thermoSystem = state.initialized ? outStream.getThermoSystem() : null;
+    EnergyPort shaft = getEnergyPort("shaftPower");
+    shaft.setRequestedPower(state.requestedPower);
+    shaft.setDuty(state.duty);
+    // The last flash used the delivered pressure and speed, which can differ from the live targets.
+    // Preserve its invalidation keys instead of rebuilding the cache from the restored setpoints.
+    lastTransientStep = state.lastTransientStep;
+    dynamicStep = state.dynamicStep;
+    startSpeed = state.startSpeed;
+    startPressure = state.startPressure;
+    startPower = state.startPower;
+    dH = state.dH;
+    pressure = state.pressure;
+    molarFlow = state.molarFlow;
+    speed = state.speed;
+    minimumFlow = state.minimumFlow;
+    outTemperature = state.outTemperature;
+    isentropicEfficiency = state.isentropicEfficiency;
+    speedSpecified = state.speedSpecified;
+    useOutTemperature = state.useOutTemperature;
+    calculateAsCompressor = state.calculateAsCompressor;
+    powerSet = state.powerSet;
+    checkNPSH = state.checkNPSH;
+    pressureUnit = state.pressureUnit;
+    npshMargin = state.npshMargin;
+    suctionLiquidHeight = state.suctionLiquidHeight;
+    suctionLinePressureDrop = state.suctionLinePressureDrop;
+    dynamicSpeed = state.dynamicSpeed;
+    dynamicOutletPressure = state.dynamicOutletPressure;
+    dynamicPower = state.dynamicPower;
+    speedRampRate = state.speedRampRate;
+    speedTimeConstant = state.speedTimeConstant;
+    outletPressureRampRate = state.outletPressureRampRate;
+    outletPressureTimeConstant = state.outletPressureTimeConstant;
+    powerRampRate = state.powerRampRate;
+    tripCoastdownTimeConstant = state.tripCoastdownTimeConstant;
+    stoppedSpeed = state.stoppedSpeed;
+    tripped = state.tripped;
+    lastInletTemperature = state.lastInletTemperature;
+    lastInletPressure = state.lastInletPressure;
+    lastInletFlowRate = state.lastInletFlowRate;
+    lastOutletPressure = state.lastOutletPressure;
+    lastOutTemperature = state.lastOutTemperature;
+    lastSpeed = state.lastSpeed;
+    lastMinimumFlow = state.lastMinimumFlow;
+    lastIsentropicEfficiency = state.lastIsentropicEfficiency;
+    lastPower = state.lastPower;
+    lastInletComposition = state.lastInletComposition == null ? null : state.lastInletComposition.clone();
+    lastUseOutTemperature = state.lastUseOutTemperature;
+    lastCalculateAsCompressor = state.lastCalculateAsCompressor;
+    lastPowerSet = state.lastPowerSet;
+    lastUsePumpChart = state.lastUsePumpChart;
+    lastCheckNPSH = state.lastCheckNPSH;
+    lastCurveRevision = state.lastCurveRevision;
+  }
+
+  /**
+   * Fixed-connection pressure-mode checkpoint. Includes the inlet even if it is not a separate process element.
+   *
+   * @author Even Solbraa
+   * @version 1.0
+   */
+  public static final class Snapshot implements Serializable {
+    private static final long serialVersionUID = 1L;
+    private final String owner;
+    private final ProcessEquipmentTransientState base;
+    private final String inletId;
+    private final String outletId;
+    private final Stream.TransientState inlet;
+    private final Stream.TransientState outlet;
+    private final boolean initialized;
+    private final String shaftId;
+    private final double requestedPower;
+    private final double duty;
+    private final long chartRevision;
+    private final UUID lastTransientStep;
+    private final UUID dynamicStep;
+    private final double startSpeed;
+    private final double startPressure;
+    private final double startPower;
+    private final double dH;
+    private final double pressure;
+    private final double molarFlow;
+    private final double speed;
+    private final double minimumFlow;
+    private final double outTemperature;
+    private final double isentropicEfficiency;
+    private final boolean speedSpecified;
+    private final boolean useOutTemperature;
+    private final boolean calculateAsCompressor;
+    private final boolean powerSet;
+    private final boolean checkNPSH;
+    private final String pressureUnit;
+    private final double npshMargin;
+    private final double suctionLiquidHeight;
+    private final double suctionLinePressureDrop;
+    private final double dynamicSpeed;
+    private final double dynamicOutletPressure;
+    private final double dynamicPower;
+    private final double speedRampRate;
+    private final double speedTimeConstant;
+    private final double outletPressureRampRate;
+    private final double outletPressureTimeConstant;
+    private final double powerRampRate;
+    private final double tripCoastdownTimeConstant;
+    private final double stoppedSpeed;
+    private final boolean tripped;
+    private final double lastInletTemperature;
+    private final double lastInletPressure;
+    private final double lastInletFlowRate;
+    private final double lastOutletPressure;
+    private final double lastOutTemperature;
+    private final double lastSpeed;
+    private final double lastMinimumFlow;
+    private final double lastIsentropicEfficiency;
+    private final double lastPower;
+    private final double[] lastInletComposition;
+    private final boolean lastUseOutTemperature;
+    private final boolean lastCalculateAsCompressor;
+    private final boolean lastPowerSet;
+    private final boolean lastUsePumpChart;
+    private final boolean lastCheckNPSH;
+    private final long lastCurveRevision;
+
+    /**
+     * Saves the accepted machine state and recalculation keys without retaining live fluid references.
+     *
+     * @param pump pressure-controlled pump
+     */
+    private Snapshot(Pump pump) {
+      owner = pump.getTransientStateIdentity();
+      base = pump.captureBaseTransientState();
+      inletId = ((Stream) pump.inStream).getTransientStateIdentity();
+      outletId = ((Stream) pump.outStream).getTransientStateIdentity();
+      inlet = ((Stream) pump.inStream).captureTransientState();
+      outlet = ((Stream) pump.outStream).captureTransientState();
+      initialized = pump.thermoSystem != null;
+      EnergyPort shaft = pump.getEnergyPort("shaftPower");
+      shaftId = shaft.getParticipantId();
+      requestedPower = shaft.getRequestedPower();
+      duty = shaft.getDuty();
+      chartRevision = pump.pumpChart.getCurveRevision();
+      lastTransientStep = pump.lastTransientStep;
+      dynamicStep = pump.dynamicStep;
+      startSpeed = pump.startSpeed;
+      startPressure = pump.startPressure;
+      startPower = pump.startPower;
+      dH = pump.dH;
+      pressure = pump.pressure;
+      molarFlow = pump.molarFlow;
+      speed = pump.speed;
+      minimumFlow = pump.minimumFlow;
+      outTemperature = pump.outTemperature;
+      isentropicEfficiency = pump.isentropicEfficiency;
+      speedSpecified = pump.speedSpecified;
+      useOutTemperature = pump.useOutTemperature;
+      calculateAsCompressor = pump.calculateAsCompressor;
+      powerSet = pump.powerSet;
+      checkNPSH = pump.checkNPSH;
+      pressureUnit = pump.pressureUnit;
+      npshMargin = pump.npshMargin;
+      suctionLiquidHeight = pump.suctionLiquidHeight;
+      suctionLinePressureDrop = pump.suctionLinePressureDrop;
+      dynamicSpeed = pump.dynamicSpeed;
+      dynamicOutletPressure = pump.dynamicOutletPressure;
+      dynamicPower = pump.dynamicPower;
+      speedRampRate = pump.speedRampRate;
+      speedTimeConstant = pump.speedTimeConstant;
+      outletPressureRampRate = pump.outletPressureRampRate;
+      outletPressureTimeConstant = pump.outletPressureTimeConstant;
+      powerRampRate = pump.powerRampRate;
+      tripCoastdownTimeConstant = pump.tripCoastdownTimeConstant;
+      stoppedSpeed = pump.stoppedSpeed;
+      tripped = pump.tripped;
+      lastInletTemperature = pump.lastInletTemperature;
+      lastInletPressure = pump.lastInletPressure;
+      lastInletFlowRate = pump.lastInletFlowRate;
+      lastOutletPressure = pump.lastOutletPressure;
+      lastOutTemperature = pump.lastOutTemperature;
+      lastSpeed = pump.lastSpeed;
+      lastMinimumFlow = pump.lastMinimumFlow;
+      lastIsentropicEfficiency = pump.lastIsentropicEfficiency;
+      lastPower = pump.lastPower;
+      lastInletComposition = pump.lastInletComposition == null ? null : pump.lastInletComposition.clone();
+      lastUseOutTemperature = pump.lastUseOutTemperature;
+      lastCalculateAsCompressor = pump.lastCalculateAsCompressor;
+      lastPowerSet = pump.lastPowerSet;
+      lastUsePumpChart = pump.lastUsePumpChart;
+      lastCheckNPSH = pump.lastCheckNPSH;
+      lastCurveRevision = pump.lastCurveRevision;
+    }
   }
 
   /** {@inheritDoc} */
@@ -1463,6 +1764,7 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
    * Resets transient state so the next transient run reinitializes from steady-state setpoints.
    */
   public void resetDynamicState() {
+    dynamicStep = null;
     dynamicSpeed = Double.NaN;
     dynamicOutletPressure = Double.NaN;
     dynamicPower = 0.0;

@@ -258,6 +258,22 @@ During the outage the outlet temperature approaches 80 °C with a 10 s time cons
 after six seconds is 45 × (1 − exp(−6/10)) K. The duty measures the process enthalpy change. This model
 has no separate utility inventory or wall energy ledger.
 
+A concrete `Pump` can roll back a pressure-controlled liquid transfer with independent inlet and outlet
+streams and a local calculated `shaftPower` port. Keep design data, performance curves and connections
+fixed. Chart operation, cavitation and NPSH checks, specified power or temperature, attached controllers,
+runtime capacity constraints and subclasses require separate coverage. Use a fresh UUID per physical step.
+A repeated UUID recalculates the fluid at the revised inlet from the original driver and pressure states.
+Rollback restores both streams, shaft duty, targets, speed, pressure, load, trip status and clock.
+
+`PumpTransientTransactionTest` delivers 2 kg/s of liquid n-decane at 25 °C from 5 bara through a pump
+and a 100 m pipe of 0.1 m diameter. Discharge rises from a 20 bara initial condition toward 30 bara
+with a 2 s time constant. The driver trips at 2 s and restarts at 4 s with a 20 bara target. The pressure
+target continues to evolve during the trip. Below the stop threshold the fluid passes through at inlet
+pressure with zero shaft duty. The prescribed flow and head do not model flow reversal or rotor hydraulics.
+The test compares one and two ordered areas at 1, 0.5 and 0.25 s. A separate 3.5 bar/s ramp limit makes
+the 2 s trial cross the transition between limited and exponential response, forcing an adaptive retry.
+Use the shaft port for the enthalpy balance. The ramped driver-load signal can lag the fluid work.
+
 Concrete `Separator` and `ThreePhaseSeparator` instances are covered participants. Before a dynamic inventory update,
 they checkpoint the vessel inventory, phase and level state, outlet streams, and their owned inlet mixer without
 replacing any process-graph object. A returned VU state is accepted only when pressure, temperature, volume, and energy
