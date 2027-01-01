@@ -6768,7 +6768,8 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     double outletP = bbPipe.getOutletStream().getPressure("Pa");
     double dP = inletPPa - outletP;
     SystemInterface outletFluid = bbPipe.getOutletStream().getFluid().clone();
-    pipe.setThermodynamicState(preserveEnthalpy ? inletStream.getFluid() : pipeFluid, outletFluid, forward);
+    // Stream.run flashes a clone. The rate-scaled input may still contain provisional phases.
+    pipe.setThermodynamicState(inletStream.getFluid(), outletFluid, forward);
 
     pipe.setFlowRegime("BB-Multiphase");
     pipe.setOutletTemperature(bbPipe.getOutletStream().getTemperature("K"));
@@ -6858,7 +6859,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     String upstreamNodeName = forward ? pipe.getFromNode() : pipe.getToNode();
     NetworkNode upstreamNode = nodes.get(upstreamNodeName);
     SystemInterface currentFluid = beggsBrillInletFluid(fluid, upstreamNode);
-    SystemInterface inletFluid = currentFluid.clone();
+    SystemInterface inletFluid = null;
     boolean preserveEnthalpy = hasMixedBeggsBrillDonor(pipe);
     List<Double> breakpoints = getRouteBreakpoints(pipe);
     List<PipeBeggsAndBrills> solvedSegments = new ArrayList<PipeBeggsAndBrills>();
@@ -6883,7 +6884,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
 
         Stream segmentInlet = new Stream(pipe.getName() + "_profile_in_" + traversalIndex, currentFluid);
         prepareBeggsBrillStream(segmentInlet, currentFluid, flowKgs, preserveEnthalpy);
-        if (preserveEnthalpy && traversalIndex == 0) {
+        if (traversalIndex == 0) {
           inletFluid = segmentInlet.getFluid().clone();
         }
         PipeBeggsAndBrills segmentPipe = new PipeBeggsAndBrills(pipe.getName() + "_profile_" + traversalIndex,
