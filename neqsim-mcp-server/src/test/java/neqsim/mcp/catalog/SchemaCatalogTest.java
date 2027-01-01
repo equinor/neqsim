@@ -866,6 +866,7 @@ class SchemaCatalogTest {
         "{'analysis':'demulsifierDoseOptimization','untreatedOIW_mgL':120,'monthlySamples':[{'oiw_mgL':20,'waterVolume_m3':900}]}",
         "{'analysis':'erosion','mixtureVelocity_m_s':10,'mixtureDensity_kg_m3':150}",
         "{'analysis':'CO2Corrosion','CO2MoleFraction':0.03,'flowVelocity_m_s':3,'temperature':{'value':60,'unit':'C'},'pressure':{'value':50,'unit':'bara'}}",
+        "{'analysis':'CO2Corrosion','CO2MoleFraction':0.03,'flowVelocity_m_s':3,'temperature':{'value':599.67,'unit':'R'},'pressure':{'value':725.18840395,'unit':'psia'}}",
         "{'analysis':'scalePrediction','temperature_K':353.15,'ca_mgL':4000,'cl_mgL':35000,'sulfate_mgL':500,'pCO2_bar':1,'tds_mgL':60000,'pH':6}",
         "{'analysis':'asphalteneStability','reservoirPressure_bara':260,'saturationPressure_bara':144,'density_kg_m3':607,"
             + "'SARA':{'saturates':62,'aromatics':26,'resins':9,'asphaltenes':3}}",
@@ -924,8 +925,8 @@ class SchemaCatalogTest {
      */
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {"{'model':'SRKK','temperature_C':60,'pressure_bara':50} | Unsupported model",
-        "{'temperature':{'value':60,'unit':'degC'},'pressure_bara':50} | Unknown temperature unit 'degC'",
-        "{'temperature_C':60,'pressure':{'value':725,'unit':'psia'}} | Unknown pressure unit 'psia'"})
+        "{'temperature':{'value':60,'unit':'degC'},'pressure_bara':50} | Invalid temperature value or unit",
+        "{'temperature_C':60,'pressure':{'value':725,'unit':'psig'}} | Invalid pressure value or unit"})
     void flowAssuranceRefusesUnknownModelsAndUnits(String change, String message) {
       String input = "{'analysis':'erosion','mixtureVelocity_m_s':9,'components':{'methane':1.0},"
           + change.substring(1);
@@ -933,6 +934,12 @@ class SchemaCatalogTest {
       assertEquals("error", reply.get("status").getAsString(), reply.toString());
       assertTrue(reply.getAsJsonArray("errors").get(0).getAsJsonObject().get("message").getAsString().contains(message),
           reply.toString());
+      if (change.contains("'degC'")) {
+        assertTrue(reply.get("errors").toString().contains("degC"), reply.toString());
+      }
+      if (change.contains("'psig'")) {
+        assertTrue(reply.get("errors").toString().contains("psig"), reply.toString());
+      }
     }
 
     /** A tool with an incomplete schema would get false warnings. */

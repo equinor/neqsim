@@ -208,6 +208,10 @@ MCP `runFlowAssurance` `CO2Corrosion` uses CO2 and H2S of the gas phase of `comp
 `flowVelocity_m_s`. `CO2MoleFraction` and `H2SMoleFraction` replace the values of the gas phase.
 `pipelineCooldown` and `erosion` take density and heat capacity from `components`. Read `warnings`: it
 lists every assumed input. Servers up to 3.32.0 ignore `components` here and use 95 mol% CO2.
+Prefer explicit `temperature_C` and `pressure_bara` for asphalteneStability, CO2Corrosion, erosion and pipelineCooldown,
+especially on older runtimes. The current source accepts alternative value/unit objects in K, C, F or R and
+bara, barg, Pa, kPa, MPa, psi, psia or atm; psi and psia are absolute. Unknown units and nonfinite
+alternative condition values return an error.
 A field that the selected `analysis` does not read is named in `warnings` too, with the gate `warning`: correct the name
 and run again, because a default was used. An unknown `model` or unit is an error. Servers up to 3.32.0 say nothing.
 `corrosionResults` is the de Waard-Milliams rate and `norsokM506` the NORSOK M-506 Rev. 2 rate for the same

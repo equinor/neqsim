@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -583,6 +585,41 @@ class FlowAssuranceRunnerTest {
     assertEquals(1.6, partialPressure(alone, "co2"), 0.03);
     assertEquals(0.08, partialPressure(alone, "h2s"), 0.002);
     assertTrue(alone.get("warnings").toString().contains("Liquid water is assumed"));
+  }
+
+  /** Different unit representations of the same 60 Celsius, 80 bara corrosion case must agree. */
+  @ParameterizedTest
+  @CsvSource(delimiter = '|', value = {"temperature:333.15 | pressure:80",
+      "temperature:{value:333.15} | pressure:{value:80}",
+      "temperature:{value:60,unit:'C'} | pressure:{value:78.98675,unit:'barg'}",
+      "temperature:{value:140,unit:'F'} | pressure:{value:8000000,unit:'Pa'}",
+      "temperature:{value:599.67,unit:'R'} | pressure:{value:80,unit:'bara'}",
+      "temperature:{value:333.15,unit:'K'} | pressure:{value:1160.30144632,unit:'psi'}",
+      "temperature:{value:60,unit:'C'} | pressure:{value:1160.30144632,unit:'psia'}",
+      "temperature:333.15 | pressure:{value:8000,unit:'kPa'}", "temperature:333.15 | pressure:{value:8,unit:'MPa'}",
+      "temperature:333.15 | pressure:{value:78.9538613373,unit:'atm'}"})
+  void equivalentCorrosionConditions(String temperature, String pressure) {
+    String common = "analysis:'CO2Corrosion',CO2MoleFraction:0.02,flowVelocity_m_s:2,";
+    JsonObject expected = analyse(common + "temperature_C:60,pressure_bara:80");
+    JsonObject actual = analyse(common + temperature + "," + pressure);
+    assertEquals(1.6, partialPressure(expected, "co2"), 0.03);
+    assertEquals(partialPressure(expected, "co2"), partialPressure(actual, "co2"), 1e-7);
+    double expectedRate = expected.getAsJsonObject("data").getAsJsonObject("corrosionResults").get("correctedRate_mmyr")
+        .getAsDouble();
+    double actualRate = actual.getAsJsonObject("data").getAsJsonObject("corrosionResults").get("correctedRate_mmyr")
+        .getAsDouble();
+    assertEquals(expectedRate, actualRate, 1e-6);
+  }
+
+  /** Nonfinite condition values must fail before they reach the corrosion model. */
+  @ParameterizedTest
+  @CsvSource(delimiter = '|', value = {"temperature:{value:1e309,unit:'K'} | pressure_bara:80",
+      "temperature_C:60 | pressure:{value:1e309,unit:'bara'}"})
+  void nonfiniteCorrosionConditions(String temperature, String pressure) {
+    JsonObject actual = analyse(
+        "analysis:'CO2Corrosion',CO2MoleFraction:0.02,flowVelocity_m_s:2," + temperature + "," + pressure);
+    assertEquals("error", actual.get("status").getAsString(), actual.toString());
+    assertTrue(actual.get("errors").toString().contains("finite"), actual.toString());
   }
 
   /** The rate was 79 mm/yr at 120 Celsius with a passed quality gate. */
