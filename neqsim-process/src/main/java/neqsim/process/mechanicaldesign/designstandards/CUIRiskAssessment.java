@@ -34,7 +34,16 @@ public class CUIRiskAssessment implements Serializable {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
-  /** CUI risk level enumeration. */
+  /** Creates a CUI risk assessor. */
+  public CUIRiskAssessment() {
+  }
+
+  /**
+   * CUI risk level enumeration.
+   *
+   * @author NeqSim
+   * @version 1.0
+   */
   public enum CUIRisk {
     /** Low risk of CUI. */
     LOW,
@@ -46,7 +55,12 @@ public class CUIRiskAssessment implements Serializable {
     VERY_HIGH
   }
 
-  /** Insulation types and their CUI susceptibility. */
+  /**
+   * Insulation types and their CUI susceptibility.
+   *
+   * @author NeqSim
+   * @version 1.0
+   */
   public enum InsulationType {
     /** Mineral wool / rock wool - high moisture absorption. */
     MINERAL_WOOL(true, 1.3),
@@ -61,9 +75,18 @@ public class CUIRiskAssessment implements Serializable {
     /** Aerogel blanket - hydrophobic. */
     AEROGEL(false, 0.5);
 
+    /** Whether the insulation type absorbs moisture. */
     private final boolean absorbsMoisture;
+
+    /** Relative CUI risk multiplier for this insulation type. */
     private final double cuiMultiplier;
 
+    /**
+     * Creates an insulation type with its moisture and risk characteristics.
+     *
+     * @param absorbsMoisture whether the material absorbs moisture
+     * @param cuiMultiplier relative CUI risk multiplier
+     */
     InsulationType(boolean absorbsMoisture, double cuiMultiplier) {
       this.absorbsMoisture = absorbsMoisture;
       this.cuiMultiplier = cuiMultiplier;

@@ -17,9 +17,16 @@ import neqsim.process.engineering.handover.Cfihos20ReferenceDataMapping.State;
  * @version 1.0
  */
 final class Cfihos20RdlCheck {
+  /** Reference-data mapping whose release and digest are being validated. */
   private final Cfihos20ReferenceDataMapping mapping;
+
+  /** Optional lookup adapter used to retrieve reference-data entries. */
   private final Lookup lookup;
+
+  /** Cached lookup results keyed by reference-data identifier. */
   private final Map<String, Entry> entries = new HashMap<>();
+
+  /** Whether further lookups are unavailable for this export. */
   private boolean unavailable;
 
   /**

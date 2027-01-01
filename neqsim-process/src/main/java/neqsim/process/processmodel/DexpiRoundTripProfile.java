@@ -8,10 +8,19 @@ import java.util.stream.Collectors;
 
 /**
  * Describes validation profiles for round-tripping DEXPI data through NeqSim.
+ *
+ * @author NeqSim
+ * @version 1.0
  */
 public final class DexpiRoundTripProfile {
+  /** Name identifying this validation profile. */
   private final String name;
 
+  /**
+   * Creates a validation profile with the supplied name.
+   *
+   * @param name profile name
+   */
   private DexpiRoundTripProfile(String name) {
     this.name = name;
   }
@@ -87,11 +96,25 @@ public final class DexpiRoundTripProfile {
     return new ValidationResult(violations.isEmpty(), Collections.unmodifiableList(violations));
   }
 
-  /** Profile validation result. */
+  /**
+   * Result of validating a process system against a DEXPI round-trip profile.
+   *
+   * @author NeqSim
+   * @version 1.0
+   */
   public static final class ValidationResult {
+    /** Whether the process system satisfies the profile. */
     private final boolean successful;
+
+    /** Validation messages describing profile violations. */
     private final List<String> violations;
 
+    /**
+     * Creates a validation result.
+     *
+     * @param successful whether validation succeeded
+     * @param violations validation messages
+     */
     private ValidationResult(boolean successful, List<String> violations) {
       this.successful = successful;
       this.violations = violations;
@@ -116,13 +139,27 @@ public final class DexpiRoundTripProfile {
     }
   }
 
+  /**
+   * Checks whether a value is null or contains only whitespace.
+   *
+   * @param value string to check
+   * @return true if the value is null, empty, or whitespace-only
+   */
   private static boolean isBlank(String value) {
     return value == null || value.trim().isEmpty();
   }
 
+  /**
+   * Lazily holds the shared minimal runnable profile.
+   *
+   * @author NeqSim
+   * @version 1.0
+   */
   private static final class Holder {
+    /** Shared minimal runnable profile instance. */
     private static final DexpiRoundTripProfile MINIMAL_RUNNABLE = new DexpiRoundTripProfile("minimalRunnable");
 
+    /** Prevents instantiation of this holder class. */
     private Holder() {
     }
   }

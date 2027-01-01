@@ -17,8 +17,13 @@ public class CheckScalePotential extends ConstantDutyTemperatureFlash {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(CheckScalePotential.class);
 
+  /** Name of the salt being evaluated. */
   String saltName;
+
+  /** Index of the thermodynamic phase used for the scale evaluation. */
   int phaseNumber = 1;
+
+  /** Tabulated scale-potential results. */
   String[][] resultTable = null;
 
   /**

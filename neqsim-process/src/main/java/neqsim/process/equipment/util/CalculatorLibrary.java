@@ -15,15 +15,23 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * Catalog of reusable {@link Calculator} presets. These presets provide declarative building blocks that can be paired
  * with {@link Calculator#setCalculationMethod(BiConsumer)} to encourage consistent AI- or rule-generated logic across
  * simulations.
+ *
+ * @author NeqSim
+ * @version 1.0
  */
 public final class CalculatorLibrary {
+  /** Logger for calculator preset diagnostics. */
   private static final Logger logger = LogManager.getLogger(CalculatorLibrary.class);
 
+  /** Prevents instantiation of this utility class. */
   private CalculatorLibrary() {
   }
 
   /**
    * Preset identifiers that can be resolved through {@link #byName(String)}.
+   *
+   * @author NeqSim
+   * @version 1.0
    */
   public enum Preset {
     /**
@@ -219,6 +227,14 @@ public final class CalculatorLibrary {
     };
   }
 
+  /**
+   * Validates and returns an equipment object as a stream.
+   *
+   * @param equipment equipment expected to be a stream
+   * @param role name of the calculator role being validated
+   * @return the supplied equipment as a stream
+   * @throws IllegalArgumentException if the equipment is not a stream
+   */
   private static Stream requireStream(ProcessEquipmentInterface equipment, String role) {
     if (equipment instanceof Stream) {
       return (Stream) equipment;
@@ -226,6 +242,14 @@ public final class CalculatorLibrary {
     throw new IllegalArgumentException("Expected a Stream for " + role);
   }
 
+  /**
+   * Returns the first input after validating that it is a stream.
+   *
+   * @param inputs calculator input equipment
+   * @param role name of the calculator role being validated
+   * @return first input as a stream
+   * @throws IllegalArgumentException if the inputs are empty or the first input is not a stream
+   */
   private static Stream requireFirstStream(ArrayList<ProcessEquipmentInterface> inputs, String role) {
     if (inputs == null || inputs.isEmpty()) {
       throw new IllegalArgumentException("Expected at least one input stream for " + role);

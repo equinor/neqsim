@@ -18,11 +18,16 @@ import neqsim.thermodynamicoperations.phaseenvelopeops.multicomponentenvelopeops
 public class CricondenbarFlash extends ConstantDutyPressureFlash {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
-  /** Logger object for class. */
+  /** Logger for flash diagnostics. */
   static Logger logger = LogManager.getLogger(ConstantDutyFlash.class);
+
+  /** Linear algebra operations used by the flash solver. */
   private static final LinearAlgebraOperations ALGEBRA = new EjmlLinearAlgebra();
 
+  /** Jacobian matrix for the cricondenbar flash equations. */
   double[][] Jac;
+
+  /** Residual vector for the cricondenbar flash equations. */
   double[] fvec;
 
   /**

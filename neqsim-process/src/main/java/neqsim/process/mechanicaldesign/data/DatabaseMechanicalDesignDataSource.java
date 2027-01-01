@@ -10,12 +10,21 @@ import neqsim.util.database.NeqSimProcessDesignDataBase;
 
 /**
  * Reads mechanical design limits from the NeqSim process design database.
+ *
+ * @author NeqSim
+ * @version 1.0
  */
 public class DatabaseMechanicalDesignDataSource implements MechanicalDesignDataSource {
+  /** Logger for database access failures. */
   private static final Logger logger = LogManager.getLogger(DatabaseMechanicalDesignDataSource.class);
 
+  /** Query used to retrieve equipment design-limit specifications. */
   private static final String QUERY_TEMPLATE = "SELECT SPECIFICATION, MAXVALUE, MINVALUE FROM "
       + "TechnicalRequirements_Process WHERE EQUIPMENTTYPE='%s' AND Company='%s'";
+
+  /** Creates a data source backed by the process design database. */
+  public DatabaseMechanicalDesignDataSource() {
+  }
 
   @Override
   public Optional<DesignLimitData> getDesignLimits(String equipmentTypeName, String companyIdentifier) {
@@ -73,6 +82,12 @@ public class DatabaseMechanicalDesignDataSource implements MechanicalDesignDataS
     return found ? Optional.of(builder.build()) : Optional.empty();
   }
 
+  /**
+   * Parses a database value, returning NaN when it is absent or not numeric.
+   *
+   * @param value database value to parse
+   * @return parsed number or NaN
+   */
   private double parseDouble(String value) {
     if (value == null) {
       return Double.NaN;

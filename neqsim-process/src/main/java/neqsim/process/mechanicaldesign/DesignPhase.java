@@ -43,9 +43,16 @@ public enum DesignPhase {
    */
   AS_BUILT("As-Built", 0.00, 0.05, "Actual installed equipment data");
 
+  /** Human-readable name of the design phase. */
   private final String displayName;
+
+  /** Lower bound of the expected estimate accuracy as a fraction. */
   private final double minAccuracy;
+
+  /** Upper bound of the expected estimate accuracy as a fraction. */
   private final double maxAccuracy;
+
+  /** Description of the expected design maturity for the phase. */
   private final String description;
 
   /**

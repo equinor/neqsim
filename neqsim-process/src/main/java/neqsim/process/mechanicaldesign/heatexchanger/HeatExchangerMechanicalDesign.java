@@ -696,23 +696,37 @@ public class HeatExchangerMechanicalDesign extends MechanicalDesign {
   }
 
   /**
-   * @return Calculated UA (W/K) based on the available duty and temperature approach information.
+   * Returns the calculated UA based on the available duty and temperature approach information.
+   *
+   * @return calculated UA in watts per kelvin
    */
   public double getCalculatedUA() {
     return calculatedUA;
   }
 
-  /** @return Log-mean temperature difference used for the simplified sizing (K). */
+  /**
+   * Returns the log-mean temperature difference used for simplified sizing.
+   *
+   * @return log-mean temperature difference in kelvin
+   */
   public double getLogMeanTemperatureDifference() {
     return logMeanTemperatureDifference;
   }
 
-  /** @return Minimum temperature difference between the hot and cold streams (K). */
+  /**
+   * Returns the minimum temperature difference between the hot and cold streams.
+   *
+   * @return minimum approach temperature in kelvin
+   */
   public double getApproachTemperature() {
     return approachTemperature;
   }
 
-  /** @return Overall heat-transfer coefficient used during the calculation (W/(m^2*K)). */
+  /**
+   * Returns the overall heat-transfer coefficient used during the calculation.
+   *
+   * @return overall heat-transfer coefficient in watts per square meter-kelvin
+   */
   public double getUsedOverallHeatTransferCoefficient() {
     return usedOverallHeatTransferCoefficient;
   }
