@@ -208,10 +208,15 @@ public class PhaseVegaEos extends PhaseEos {
     return Z;
   }
 
-  /** {@inheritDoc} */
+  /**
+   * Returns the constant-enthalpy temperature derivative in the phase API's K/bar unit.
+   *
+   * @return Joule-Thomson coefficient in K/bar
+   */
   @Override
   public double getJouleThomsonCoefficient() {
-    return JTcoef * 1e3;
+    // Vega.propertiesVega returns K/kPa; one bar is 100 kPa.
+    return JTcoef * 100.0;
   }
 
   /** {@inheritDoc} */

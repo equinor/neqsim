@@ -130,7 +130,7 @@ public interface PhaseInterface extends ThermodynamicConstantsInterface, Cloneab
   /**
    * Get the Joule Thomson Coefficient of a phase.
    *
-   * @param unit Supported units are K/bar, C/bar
+   * @param unit Supported units are K/bar, C/bar, K/Pa and F/psi
    * @return Joule Thomson coefficient in specified unit
    */
   public double getJouleThomsonCoefficient(String unit);
