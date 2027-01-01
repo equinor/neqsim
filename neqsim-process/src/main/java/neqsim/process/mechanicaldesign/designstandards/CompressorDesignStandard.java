@@ -17,6 +17,7 @@ public class CompressorDesignStandard extends DesignStandard {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(CompressorDesignStandard.class);
 
+  /** Maximum compressor factor loaded from the selected design requirements. */
   private double compressorFactor = 0.11;
 
   /**

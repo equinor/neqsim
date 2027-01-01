@@ -925,7 +925,11 @@ public class Recycle extends ProcessEquipmentBaseClass
     return value == null ? Double.NaN : value;
   }
 
-  /** @return immutable raw relative tracer residuals, empty when no tracer comparison was measured */
+  /**
+   * Returns the immutable raw relative tracer residuals from the latest comparison.
+   *
+   * @return raw relative tracer residuals, or an empty map when no tracer comparison was measured
+   */
   public Map<String, Double> getAqueousTracerResiduals() {
     return aqueousTracerResiduals == null ? Collections.<String, Double>emptyMap() : aqueousTracerResiduals;
   }

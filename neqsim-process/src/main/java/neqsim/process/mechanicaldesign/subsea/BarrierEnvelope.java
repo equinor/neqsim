@@ -36,6 +36,7 @@ import java.util.List;
  * @see WellBarrierSchematic
  */
 public class BarrierEnvelope implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
   /** Envelope name (e.g., "Primary", "Secondary"). */

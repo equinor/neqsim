@@ -137,6 +137,12 @@ public final class ConservativeEnergyTransport {
     return boundaryEnergyJ;
   }
 
+  /**
+   * Sums the values in an array.
+   *
+   * @param values values to sum
+   * @return the sum of the values
+   */
   private static double sum(double[] values) {
     double result = 0.0;
     for (double value : values) {

@@ -18,6 +18,12 @@ import neqsim.process.processmodel.ProcessSystem;
  * @version 1.0
  */
 public class ATRHydrogenPlantBuilder extends HydrogenPlantBuilderBase {
+  /**
+   * Creates an ATR hydrogen plant builder with default configuration.
+   */
+  public ATRHydrogenPlantBuilder() {
+  }
+
   /** Plant name used in unit names. */
   private String name = "ATR Hydrogen Plant";
 

@@ -12,6 +12,7 @@ import neqsim.util.ExcludeFromJacocoGeneratedReport;
 public class CompressorMonitor extends MeasurementDeviceBaseClass {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
+  /** Compressor whose operating values are monitored. */
   protected Compressor compressor = null;
 
   /**
