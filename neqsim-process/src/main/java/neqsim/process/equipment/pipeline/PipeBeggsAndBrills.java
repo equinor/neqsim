@@ -2057,7 +2057,12 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
     elevation = totalElevation / numberOfIncrements;
     system = inStream.getThermoSystem().clone();
     ThermodynamicOperations testOps = new ThermodynamicOperations(system);
-    testOps.TPflash();
+    // A thermal pure-fluid PH inlet already carries the phase split. A TP flash at saturation cannot recover it.
+    boolean preserveInletEnthalpy = !runIsothermal && calculationMode == CalculationMode.CALCULATE_OUTLET_PRESSURE
+        && system.getNumberOfComponents() == 1 && "PH".equals(inStream.getSpecification());
+    if (!preserveInletEnthalpy) {
+      testOps.TPflash();
+    }
     system.initProperties();
 
     if (!runIsothermal) {
@@ -2121,6 +2126,10 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
         double calculatedEnthalpy = system.getEnthalpy();
         boolean enthalpyClosed = Double.isFinite(calculatedEnthalpy)
             && Math.abs(calculatedEnthalpy - enthalpyInlet) <= 1e-8 * Math.max(1.0, Math.abs(enthalpyInlet));
+        if (preserveInletEnthalpy
+            && (rejected || !enthalpyClosed || !Double.isFinite(Tafter) || Tafter < 100.0 || Tafter > 2000.0)) {
+          throw new IllegalStateException("Beggs-Brill PH enthalpy balance did not close at increment " + i);
+        }
         // A converged PH endpoint may lie outside a constant-Cp temperature estimate,
         // especially when elevation and phase change both contribute.
         if (rejected || !Double.isFinite(Tafter) || Tafter < 100.0 || Tafter > 2000.0
