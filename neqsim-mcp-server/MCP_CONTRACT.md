@@ -60,6 +60,9 @@ benchmark trust metadata.
 `getPhaseEnvelope` accepts finite, nonnegative relative mole amounts with a finite positive total.
 A successful response includes `data.feed.components` with the normalized overall fractions and
 `data.feed.basis = "mole_fraction"`. Invalid amounts return `INVALID_COMPOSITION` before tracing.
+When water, methanol, ethanol or a glycol forms an aqueous liquid of its own, `data.envelope` and `criticalPoints` are for
+the feed without the components in `data.separatedComponents`. The dew line of the aqueous liquid is in
+`data.aqueousDewLine`, with the same point fields and branch `aqueousDew`, and the quality gate is `warning`.
 
 For `validateInput`, `status` records completion of the validation request. The engineering verdict
 is available in `valid`, `data.valid` and `validation.valid`. The quality gate is `failed` for
@@ -996,6 +999,11 @@ warnings or errors and pass the canonical solved, completion, and unit
 mass-balance gates. Unknown fields, constraints without a numeric `min` or `max`
 and units that do not fit the method are refused before the first trial. Use
 `"readOnly": true` to read a value without a limit.
+
+The `CCT_C` and `CCB_bara` product checks require extrema from the product
+composition. When the envelope trace excluded aqueous components, the
+corresponding row is uncalculated. A fixed-pressure hydrocarbon dew point
+can still establish that a `CCT_C` upper limit is exceeded.
 
 Inventory 1.52 classifies the two process tools as `CONTRACT_TESTED` software
 contracts; neither has a qualified engineering-accuracy benchmark. Inventory

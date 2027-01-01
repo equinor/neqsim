@@ -1,7 +1,7 @@
 ---
 name: neqsim-phase-envelope
 description: "Generate, plot, interpret, validate, and troubleshoot NeqSim PT phase envelopes. USE WHEN: calculating phase envelopes, dew and bubble curves, cricondenbar, cricondentherm, critical points, retrograde regions, envelope segments, or fixing Michelsen continuation and singular-Jacobian failures caused by zero or trace components."
-last_verified: "2026-12-26"
+last_verified: "2026-12-31"
 ---
 
 # NeqSim PT Phase Envelopes
@@ -132,7 +132,11 @@ trace does not throw. This happens with hydrogen, helium or neon, and with fluid
 methane/nC10. The bubble line is open (`PTPhaseEnvelopeMichelsen.isBubbleLineOpen()`), the cricondentherm is complete, and the cricondenbar is the
 highest pressure before the line rises again at low temperature (`NaN` when it never falls). Report it with that note.
 With more than about 40 % hydrogen the dew line itself rises to the pressure limit. Then `isDewLineOpen()` is true, the
-cricondentherm is complete, and there is no critical point, bubble line or cricondenbar below the limit. The methane/n-hexane/nC10 SRK regression
+cricondentherm is complete, and there is no critical point, bubble line or cricondenbar below the limit.
+With water, methanol, ethanol or a glycol, check `isAqueousDewLineSeparated()`. When it is true, the envelope and its
+extrema are for the fluid without `getSeparatedComponents()`, and the aqueous dew line is in
+`getAqueousDewLineTemperatures()`/`getAqueousDewLinePressures()`. Report both: liquid can form far outside the envelope.
+The methane/n-hexane/nC10 SRK regression
 and its independent direct-equation onset reference are in
 `AsymmetricSrkLiquidLiquidEnvelopeTest` and
 `neqsim-process/src/test/resources/neqsim/thermodynamicoperations/phaseenvelopeops/asymmetric-srk-liquid-liquid/`.
@@ -191,6 +195,7 @@ rather than `System.out` or `System.err`.
 | Empty or very short branch | Poor start point, extreme composition, unsuitable EOS, or continuation failure | Check logs, lower start pressure, simplify a clone for diagnosis, and compare with neighboring robustness tests |
 | `IllegalStateException` "reached its pressure or point limit" although the dew curve and critical point look complete | NeqSim 3.32.0 or older with an asymmetric mixture such as methane/n-heptane, or a pressure limit below twice the highest dew point pressure. The bubble curve continues as a liquid-liquid boundary that rises to the pressure limit | Newer code returns the envelope with `isBubbleLineOpen()` true; else raise `setMaxPressure`, or read the segments from `ops.getOperation()` |
 | `IllegalStateException` or a cricondenbar equal to the critical pressure for gas with 40 % hydrogen or more | NeqSim release before `isDewLineOpen()`. The critical pressure is not a cricondenbar there; two phases exist above it | Use code with `isDewLineOpen()`; else use the dew points for the cricondentherm only and report no cricondenbar |
+| `IllegalStateException`, or a cricondentherm far from that of the dry gas, with water, methanol or glycol in the fluid | NeqSim release before `isAqueousDewLineSeparated()`. The trace followed the aqueous dew line; CO2 with 10 ppm water gave -37.6 °C instead of 29.7 °C without a warning | Use code with `isAqueousDewLineSeparated()`; else remove these components from a clone for the envelope, and calculate the aqueous dew point at fixed pressures |
 | `isBubbleLineOpen()` is true without hydrogen, helium or neon | The rising part of the bubble curve is a liquid-liquid boundary, and it can lie inside another two-phase region | Confirm with a `TPflash` with `setMultiPhaseCheck(true)` on either side of the boundary; report the cricondenbar only when it is finite |
 | Envelope with GERG-2008 or EOS-CG takes seconds, or PC-SAFT fails at the first point | NeqSim release before the analytical multi-fluid derivatives and the PC-SAFT derivative fix | Run on the source checkout classes |
 | Gap between dew and bubble curves at the critical point | NeqSim release without the controlled critical-point passage (for example the PyPI JAR) | Upgrade to a release that includes it, or in a source checkout run on its classes (`devtools/neqsim_dev_setup.py`); the curves then share the critical point |

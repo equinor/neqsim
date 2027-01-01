@@ -107,6 +107,9 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
    * it is followed to the pressure limit.
    */
   private static final double LIGHT_GAS_CRITICAL_TEMPERATURE = 60.0;
+  /** Components that form an aqueous liquid of their own beside a hydrocarbon or CO2 liquid. */
+  private static final List<String> AQUEOUS_COMPONENTS = Collections
+      .unmodifiableList(java.util.Arrays.asList("water", "methanol", "ethanol", "MEG", "DEG", "TEG"));
 
   // --- Configuration ---
   private double maxPressure = 1000.0;
@@ -135,6 +138,14 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   private volatile double openBubbleLineTemperature = Double.NaN;
   /** Temperature in K where a rising dew line was cut, or NaN when the dew line is not open. */
   private volatile double openDewLineTemperature = Double.NaN;
+
+  // --- Aqueous dew line, traced apart from the hydrocarbon envelope ---
+  /** Fluid of the caller while {@link #system} is a copy without the aqueous components, otherwise null. */
+  private SystemInterface feedWithAqueousComponents;
+  /** Components that were left out of the hydrocarbon envelope. */
+  private List<String> separatedComponents = Collections.emptyList();
+  private double[] aqueousDewTemperatures = new double[0];
+  private double[] aqueousDewPressures = new double[0];
 
   // --- Results: dynamic storage ---
   private ArrayList<Double> dewPointTemperatures = new ArrayList<Double>();
@@ -269,6 +280,7 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
    */
   @Override
   public void run() {
+    resetAqueousSeparation();
     traceEnvelope(false);
   }
 
@@ -279,6 +291,7 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
    * @throws IllegalStateException if no point converges or a pressure or point limit truncates the trace
    */
   public void runUntilDewTurn() {
+    resetAqueousSeparation();
     traceEnvelope(true);
   }
 
@@ -332,6 +345,197 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
    */
   public double getOpenDewLineTemperature() {
     return openDewLineTemperature;
+  }
+
+  /**
+   * Tells if water, methanol, ethanol or a glycol was left out of the envelope. Such a component condenses as a liquid
+   * of its own, on a dew line that usually rises to the pressure limit and never meets the critical point of the gas.
+   * The dew and bubble points, the critical point and the extrema then describe the fluid without these components,
+   * which is where a hydrocarbon or CO2 liquid forms beside the aqueous one. The aqueous dew line is given by
+   * {@link #getAqueousDewLineTemperatures()} and {@link #getAqueousDewLinePressures()}.
+   *
+   * @return true if the envelope is for the fluid without {@link #getSeparatedComponents()}
+   */
+  public boolean isAqueousDewLineSeparated() {
+    return !separatedComponents.isEmpty();
+  }
+
+  /**
+   * Gets the components that were left out of the envelope, see {@link #isAqueousDewLineSeparated()}.
+   *
+   * @return unmodifiable list of component names, empty when the envelope is for the whole fluid
+   */
+  public List<String> getSeparatedComponents() {
+    return separatedComponents;
+  }
+
+  /**
+   * Gets the temperatures where the first aqueous liquid forms, in the order they were traced from low pressure. The
+   * line ends at the pressure limit, or where the gas itself condenses or the trace could not continue. Nothing is
+   * known about aqueous liquid above the last pressure.
+   *
+   * @return temperatures in K, empty when no aqueous dew line was traced separately
+   */
+  public double[] getAqueousDewLineTemperatures() {
+    return aqueousDewTemperatures.clone();
+  }
+
+  /**
+   * Gets the pressures that belong to {@link #getAqueousDewLineTemperatures()}.
+   *
+   * @return pressures in bara, empty when no aqueous dew line was traced separately
+   */
+  public double[] getAqueousDewLinePressures() {
+    return aqueousDewPressures.clone();
+  }
+
+  /** Goes back to the fluid of the caller, so that a repeated run finds the aqueous dew line again. */
+  private void resetAqueousSeparation() {
+    if (feedWithAqueousComponents != null) {
+      system = feedWithAqueousComponents;
+      feedWithAqueousComponents = null;
+    }
+    separatedComponents = Collections.emptyList();
+    aqueousDewTemperatures = new double[0];
+    aqueousDewPressures = new double[0];
+  }
+
+  /**
+   * Finds the components that can be left out to trace the hydrocarbon envelope.
+   *
+   * @return names of the aqueous components, or an empty list when there are none, when the fluid has ions, or when
+   * fewer than two other components would remain
+   */
+  private List<String> findSeparableComponents() {
+    List<String> aqueous = new ArrayList<String>();
+    int others = 0;
+    for (int i = 0; i < system.getNumberOfComponents(); i++) {
+      if (system.getPhase(0).getComponent(i).getIonicCharge() != 0) {
+        return Collections.emptyList();
+      }
+      // The mole fractions are not set before the fluid is initialized, so the moles are used.
+      if (system.getComponent(i).getNumberOfmoles() < ZERO_FRACTION_THRESHOLD * system.getTotalNumberOfMoles()) {
+        continue;
+      }
+      if (AQUEOUS_COMPONENTS.contains(system.getComponent(i).getComponentName())) {
+        aqueous.add(system.getComponent(i).getComponentName());
+      } else {
+        others++;
+      }
+    }
+    return others < 2 ? Collections.<String>emptyList() : Collections.unmodifiableList(aqueous);
+  }
+
+  /**
+   * Checks if the first drop of liquid on the dew line is aqueous, in a pass that started on the dew side.
+   *
+   * @param aqueousComponents names of the aqueous components in the fluid
+   * @return true if they make up more than half of the moles in the incipient phase
+   */
+  private boolean isFirstLiquidAqueous(List<String> aqueousComponents) {
+    double fraction = 0.0;
+    for (String name : aqueousComponents) {
+      fraction += system.getPhase(1).getComponent(name).getx();
+    }
+    return fraction > 0.5;
+  }
+
+  /**
+   * The dew points and extrema of one pass of the trace, kept to compare the aqueous dew line with the rest of the
+   * envelope.
+   */
+  private static final class TracedPass {
+    /** Index of the first dew point of the pass. */
+    private final int firstDewPoint;
+    /** Index after the last dew point of the pass. */
+    private final int endDewPoint;
+    /** True if the pass went from low pressure over the critical point and back to low pressure. */
+    private final boolean complete;
+    /** Highest temperature of the pass in K. */
+    private final double highestTemperature;
+    /** Highest pressure of the pass in bara. */
+    private final double highestPressure;
+
+    /**
+     * Records the pass that has just ended.
+     *
+     * @param envelope tracer that holds the results of the pass
+     * @param firstDewPoint index of the first dew point of the pass
+     * @param complete true if the pass went over the critical point and back to low pressure
+     */
+    private TracedPass(PTPhaseEnvelopeMichelsen envelope, int firstDewPoint, boolean complete) {
+      this.firstDewPoint = firstDewPoint;
+      this.endDewPoint = envelope.dewPointTemperatures.size();
+      this.complete = complete;
+      this.highestTemperature = envelope.cricondenTherm[0];
+      this.highestPressure = envelope.cricondenBar[1];
+    }
+
+    /**
+     * Checks if this pass through the critical point gives the extrema of the whole fluid. That is so when the pass is
+     * complete and the aqueous line stays inside its extrema. A pass that ended early can have missed the highest
+     * temperature.
+     *
+     * @param aqueous pass along the aqueous dew line
+     * @return true if the extrema of this pass are those of the whole fluid
+     */
+    private boolean isWholeWith(TracedPass aqueous) {
+      return complete && aqueous.highestTemperature <= highestTemperature && aqueous.highestPressure <= highestPressure;
+    }
+  }
+
+  /**
+   * Keeps the dew points of one pass as the aqueous dew line, and traces the envelope again without the aqueous
+   * components. One two-phase trace cannot give both: the aqueous line does not lead to the critical point of the gas,
+   * and extrema taken from the two curves together belong to neither of them.
+   *
+   * @param feed copy of the fluid from before the trace
+   * @param aqueousComponents components to leave out
+   * @param aqueousPass pass along the aqueous dew line
+   */
+  private void separateAqueousDewLine(SystemInterface feed, List<String> aqueousComponents, TracedPass aqueousPass) {
+    // Where the gas itself condenses, the trace turns back towards low pressure along states that are not stable.
+    int firstPoint = aqueousPass.firstDewPoint;
+    int end = firstPoint;
+    while (end < aqueousPass.endDewPoint
+        && (end == firstPoint || dewPointPressures.get(end) > dewPointPressures.get(end - 1))) {
+      end++;
+    }
+    aqueousDewTemperatures = toDoubleArray(new ArrayList<Double>(dewPointTemperatures.subList(firstPoint, end)));
+    aqueousDewPressures = toDoubleArray(new ArrayList<Double>(dewPointPressures.subList(firstPoint, end)));
+    separatedComponents = aqueousComponents;
+
+    feedWithAqueousComponents = system;
+    system = feed;
+    for (String name : aqueousComponents) {
+      system.removeComponent(name);
+    }
+    traceEnvelope(false);
+
+    // Callers read the critical point from their own fluid, and index the compositions by its components.
+    feedWithAqueousComponents.setTC(system.getTC());
+    feedWithAqueousComponents.setPC(system.getPC());
+    feedWithAqueousComponents.setTemperature(system.getTemperature());
+    feedWithAqueousComponents.setPressure(system.getPressure());
+    cricondenBarX = toFeedComponents(cricondenBarX);
+    cricondenBarY = toFeedComponents(cricondenBarY);
+    cricondenThermX = toFeedComponents(cricondenThermX);
+    cricondenThermY = toFeedComponents(cricondenThermY);
+  }
+
+  /**
+   * Places mole fractions of the traced fluid at the component numbers of the fluid of the caller.
+   *
+   * @param fractions one mole fraction for each component of the traced fluid
+   * @return one mole fraction for each component of the caller's fluid, zero for those that were left out
+   */
+  private double[] toFeedComponents(double[] fractions) {
+    double[] result = new double[feedWithAqueousComponents.getNumberOfComponents()];
+    for (int i = 0; i < system.getNumberOfComponents(); i++) {
+      String name = system.getComponent(i).getComponentName();
+      result[feedWithAqueousComponents.getPhase(0).getComponent(name).getComponentNumber()] = fractions[i];
+    }
+    return result;
   }
 
   /**
@@ -390,9 +594,12 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
    */
   private void traceEnvelope(boolean stopAtDewTurn) {
     clearResults();
+    List<String> aqueousComponents = stopAtDewTurn ? Collections.<String>emptyList() : findSeparableComponents();
+    SystemInterface untracedFeed = aqueousComponents.isEmpty() ? null : system.clone();
     // A restart reverses the phase split for this trace only. Keep the configured starting side for later runs.
-    double beta = phaseFraction;
-    boolean startFromBubble = bubblePointFirst;
+    // An aqueous dew line is only seen from the dew side, and a trace from the bubble side can run into it unnoticed.
+    boolean startFromBubble = bubblePointFirst && aqueousComponents.isEmpty();
+    double beta = startFromBubble == bubblePointFirst ? phaseFraction : 1.0 - phaseFraction;
     int referenceComponent = 0;
     // isDewPhase determines which list receives each traced point.
     // When starting from dew side (startFromBubble=false, beta~1),
@@ -400,6 +607,9 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
     isDewPhase = !startFromBubble;
 
     boolean needRestart = false;
+    // Passes that decide whether the dew line of an aqueous liquid belongs to the envelope.
+    TracedPass aqueousPass = null;
+    TracedPass criticalPass = null;
 
     // === Two-pass loop: primary trace + optional restart ===
     for (int pass = 0; pass < 2; pass++) {
@@ -493,6 +703,9 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
         }
       }
       if (!firstPointConverged) {
+        if (!startFromBubble && !aqueousComponents.isEmpty()) {
+          aqueousPass = new TracedPass(this, dewPointTemperatures.size(), false);
+        }
         logger.warn("Could not converge first envelope point for pass={}, beta={}", pass, beta);
         needRestart = pass == 0;
         continue;
@@ -517,6 +730,8 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
       boolean bubbleLineFalls = false;
       double[][] barBeforeRise = null;
       boolean hasLightGas = hasLightGas();
+      boolean firstLiquidAqueous = false;
+      int firstDewPoint = dewPointTemperatures.size();
 
       // === Main continuation loop ===
       int np;
@@ -638,7 +853,18 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
               / system.getPhase(1).getMolarMass() / 1e3;
 
           addPoint(currentT, currentP, enthalpy, density, entropy);
+          firstLiquidAqueous = !startFromBubble && isFirstLiquidAqueous(aqueousComponents);
         }
+      }
+
+      boolean dewLineMissing = !aqueousComponents.isEmpty() && dewPointTemperatures.size() == firstDewPoint;
+      if (!startFromBubble && !nonLinSolver.etterCP && (firstLiquidAqueous || dewLineMissing)) {
+        aqueousPass = new TracedPass(this, firstDewPoint, false);
+        if (reachedTraceLimit || isDewLineOpen()) {
+          break;
+        }
+      } else if (nonLinSolver.etterCP) {
+        criticalPass = new TracedPass(this, firstDewPoint, previousP < minPressure);
       }
 
       if (np >= MAX_ENVELOPE_ITERATIONS) {
@@ -649,6 +875,12 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
       // Set critical point on the system
       system.setTemperature(system.getTC());
       system.setPressure(system.getPC());
+    }
+
+    if (aqueousPass != null
+        && (reachedTraceLimit || isDewLineOpen() || criticalPass == null || !criticalPass.isWholeWith(aqueousPass))) {
+      separateAqueousDewLine(untracedFeed, aqueousComponents, aqueousPass);
+      return;
     }
 
     // === Merge cricondentherm/bar from first and second passes ===
@@ -1167,7 +1399,7 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
    */
   public int checkPhaseCount(double temperature, double pressure) {
     try {
-      SystemInterface testSys = system.clone();
+      SystemInterface testSys = (feedWithAqueousComponents != null ? feedWithAqueousComponents : system).clone();
       testSys.setTemperature(temperature);
       testSys.setPressure(pressure);
       testSys.setMultiPhaseCheck(true);
@@ -1931,6 +2163,12 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
     }
     if (name.equals("bubS")) {
       return bubEntropyArray;
+    }
+    if (name.equals("aqueousDewT")) {
+      return aqueousDewTemperatures;
+    }
+    if (name.equals("aqueousDewP")) {
+      return aqueousDewPressures;
     }
     if (name.equals("cricondentherm")) {
       return cricondenTherm;

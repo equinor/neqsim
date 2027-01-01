@@ -9,6 +9,7 @@ import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.distillation.DistillationColumn;
 import neqsim.process.equipment.heatexchanger.Cooler;
 import neqsim.process.equipment.heatexchanger.Heater;
+import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.processmodel.JsonProcessBuilder;
 import neqsim.process.processmodel.ProcessSystem;
@@ -535,6 +536,11 @@ public final class FlowsheetStudy {
     double value;
     try {
       value = calculateStreamProperty(stream, method, spec);
+      boolean envelopeExtremum = "CCT_C".equals(method) || "CCB_bara".equals(method);
+      if (envelopeExtremum && Double.isFinite(value) && stream instanceof Stream
+          && ((Stream) stream).isCricondenEnvelopeAqueousSeparated()) {
+        throw new IllegalStateException("the traced extremum excludes aqueous components from the product composition");
+      }
     } catch (Exception ex) {
       throw new PropertyNotCalculatedException(method, path, ex.getMessage() == null ? ex.toString() : ex.getMessage(),
           ex);
