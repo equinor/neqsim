@@ -12,7 +12,7 @@ import neqsim.thermodynamicoperations.propertygenerator.OpenFoamPropertyTable;
  */
 class GenerateTables {
   /**
-   * Generate dry air and water as separately transported fluids. Use SRK to test the interface, with no mass transfer.
+   * Generate dry air, water and n-decane as separately transported fluids. Use SRK to test the interface, with no mass transfer.
    *
    * @param args directory containing new cavity and column cases
    * @throws IOException if writing fails
@@ -30,6 +30,10 @@ class GenerateTables {
     check(grid.writeSingle(air, root.resolve("cavity/constant")));
     check(grid.writePhase(air, root.resolve("column/constant"), "air"));
     check(grid.writePhase(water, root.resolve("column/constant"), "water"));
+    var oil = new SystemSrkEos(305, 1);
+    oil.addComponent("n-decane", 1);
+    oil.setMixingRule("classic");
+    check(grid.writePhase(oil, root.resolve("three/constant"), "oil"));
   }
 
   /**

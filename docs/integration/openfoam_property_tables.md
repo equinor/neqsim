@@ -143,9 +143,94 @@ hydrostatic and transient pressure changes. The initial gas fraction is
 0.05 below the 0.701 m interface and 0.95 above it, so both phase
 energies are defined throughout the starting mesh. The column uses sensible enthalpy for both phases.
 
-Each case runs ten 0.1 ms steps. Inspect `target/openfoam13` for solver
+Each baseline runs ten 0.1 ms steps. Inspect `target/openfoam13` for solver
 logs, tables and fields. The check rejects linear solves hitting 1,000
 iterations and requires finite internal fields, cavity heating, motion,
 in-range pressure and temperature, and bounded phase fractions summing to
 one within 1e-6. This short test covers solver integration. It cannot
 establish flow convergence, model accuracy or steady holdup.
+
+### Inventory, resolution and three-fluid checks
+
+The same command runs two single-variable cavity comparisons at 1 ms.
+Compare the baseline 20 by 20 mesh with `fine` (40 by 40) and compare
+the baseline 0.1 ms step with `half` (0.05 ms on the original mesh).
+Compare integrated energy gain and temperature extrema at the same time.
+These pairs measure sensitivity only. The thermal boundary layer may
+remain unresolved. Each `resources.txt` reports one Linux foamRun wall
+time and peak RSS in KiB including field writes. Do not infer speedup
+without repeated matched controls.
+
+The `three` case adds independently tabulated SRK n-decane at 305 K.
+Its volume fraction starts at 0.02 everywhere. Air and water start at
+0.04 and 0.94 below the interface and 0.94 and 0.04 above. The inlet
+fractions are 0.50 air, 0.48 water and 0.02 oil. The oil inherits the
+stationary water inlet velocity. Diameter, surface tension, drag,
+virtual mass and heat transfer settings are copied from the tutorial
+to exercise the three pairings. They are synthetic numerical inputs
+and have no experimental calibration for this mixture. All three
+materials remain separate, with no equilibrium or mass transfer.
+
+Run `python3 examples/openfoam/balances.py target/openfoam13/column`
+to repeat the diagnostics. The script interpolates the exported density
+and enthalpy matrices independently. On these uniform meshes each cell
+contributes mass alpha times density times cell volume. Stored energy
+uses sensible enthalpy minus pressure divided by density plus kinetic
+energy per kg. The closed cavity checks density against the solver
+within 10 ppm and mass drift within 1 ppm, loose numerical consistency
+limits compared with the original 12-digit output. It gains energy
+from the lid. The script does not integrate lid work or heat flux.
+
+For the columns, keep every step. The mass residual is the inventory
+change plus the time integral of signed outward alphaRhoPhi, normalized
+by initial phase mass. The energy diagnostic adds the corresponding
+advected sensible enthalpy and kinetic energy using patch values.
+End-step samples approximate the flux history. They can differ from
+the fluxes within phase subcycles and correctors. Compare the first step with
+the full 1 ms interval to identify startup effects.
+
+### Column refinement and energy reference
+
+For both `column` and `three`, the script runs four variants independently.
+
+| Suffix | Change from baseline | Held fixed |
+| --- | --- | --- |
+| `-fine` | 25 × 75 to 50 × 150 cells | Filled volume, timestep |
+| `-half` | 100 to 50 microseconds | Mesh, duration |
+| `-outer` | Three to six PIMPLE outer corrections | Mesh, timestep |
+| `-single` | Two to one phase fraction subcycle | Mesh, timestep |
+
+The original 0.701 m selection includes 53 of 75 cell rows. On the
+fine mesh set the box edge at 53/75 m to include 106 of 150 rows.
+The checker verifies the initial phase distribution, then checks
+internal pressure, temperatures and phase closure at every saved time.
+
+Keep both energy diagnostics. The second adds gravitational potential
+energy (9.81 m/s² times height above the inlet, including outlet flux)
+and subtracts each phase's initial specific enthalpy at 100 kPa times
+its signed mass residual. This follows by shifting the enthalpy zero
+in both the inventory and the transported energy by the same constant.
+A conservative phase balance would make this shift immaterial. A smaller
+shifted residual alone cannot demonstrate conservation. Viscous work,
+conductive boundary fluxes and internal corrector histories remain
+unverified. These comparisons are specific to the uniform, single-block
+tutorial mesh and the original gravity direction.
+
+### Separating coupling error from mesh and timestep sensitivity
+
+Compare `-outer`, `-outer-fine`, `-outer-half` and `-outer-fine-half` as a
+two-by-two study at six outer corrections. Repeat the finest mesh and
+shortest timestep with nine corrections (`-tight-fine-half`). The checker
+requires the complete iteration sequence at every step. Compare signed
+mass residuals, both energy diagnostics and the peak air temperature
+before interpreting a small pressure residual as evidence of convergence.
+
+At every inlet face and saved step the script checks the outward mass
+rate against −0.5 × 0.1 m/s × face area × density. The inlet area is
+0.015 m² and both liquids are stationary there. It uses local absolute
+pressure and 300 K for two predictions, the SRK table and an independent
+ideal gas estimate for the dry mixture. The peak relative discrepancies
+must stay below 0.1% and 0.5% respectively. These regression limits allow
+for pressure correction lag (below 0.03% in the original ten column
+runs) and dilute gas nonideality. The ideal check uses the same boundary
+pressure and cannot validate the pressure solution or interphase models.
