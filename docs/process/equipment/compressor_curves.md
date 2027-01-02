@@ -991,6 +991,10 @@ compressor.getCompressorChart().getStoneWallCurve().setCurve(chartConditions, st
 | Control Strategy | Speed + recycle control | Recycle control only |
 | Curve Points Required | ≥2 points per curve | 1 point (single point) |
 
+`setSolveSpeed(true)` also works with a single-speed map, but every other speed than the one of the curve is a
+fan-law value without data behind it. `isSpeedExtrapolated()` is then `true`, and `ProcessValidator` gives the
+warning `COMPRESSOR_OUTSIDE_MAP`. `isChartExtrapolated()` is about the flow only, and can be `false` at the same time.
+
 ---
 
 ## Surge Curves

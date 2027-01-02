@@ -3818,7 +3818,8 @@ public class Compressor extends TwoPortEquipment
   }
 
   /**
-   * Check whether the compressor is operating outside the valid range of its performance chart (extrapolated).
+   * Check whether the suction flow is outside the flow range of the performance chart at the current speed
+   * (extrapolated). The speed itself is not checked. Use {@link #isSpeedExtrapolated()} for that.
    *
    * @return {@code true} if the chart flow status is an extrapolation, {@code false} otherwise
    */

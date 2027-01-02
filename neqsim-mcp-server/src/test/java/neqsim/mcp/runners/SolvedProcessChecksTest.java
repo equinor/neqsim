@@ -618,6 +618,57 @@ class SolvedProcessChecksTest {
     assertEquals(requested, delivered, 0.001);
   }
 
+  /**
+   * Runs an export compressor with the speed solver and a map with one curve at 9,500 rpm.
+   *
+   * @param outletPressure requested outlet pressure in bara
+   * @param surgeCurve surge curve of the map with a leading comma, or nothing
+   * @return runProcess response with the operating report
+   */
+  private static JsonObject runSingleSpeedMap(double outletPressure, String surgeCurve) {
+    String compressor = "{'type':'Compressor','name':'K-101','inlet':'feed','properties':{'usePolytropicCalc':true,"
+        + "'solveSpeed':true,'outletPressure':[" + outletPressure + ",'bara'],'compressorChart':{"
+        + "'chartType':'interpolate and extrapolate','headUnit':'kJ/kg','useCompressorChart':true,'speeds':[9500],"
+        + "'flows':[[7745,11065,15491]],'heads':[[112.8,102.5,71.8]],'polytropicEfficiencies':[[69,78,66]]" + surgeCurve
+        + "}}}";
+    JsonObject input = parse(exportGas(compressor));
+    input.addProperty("includeOperatingReport", true);
+    return parse(ProcessRunner.run(input.toString()));
+  }
+
+  /** One curve is enough to know that a speed is outside the map, with and without a surge curve (issue 1149). */
+  @ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"",
+      ",'surgeCurve':{'active':true,'flow':[3000,3500,4000],'head':[91.3,112.8,125.0]}"})
+  void speedOutsideASingleSpeedMapDoesNotPass(String surgeCurve) {
+    JsonObject response = runSingleSpeedMap(140.0, surgeCurve);
+    assertEquals("warning", verdict(response));
+    assertTrue(gateSummary(response).contains("the only speed of its map, 9500 rpm"), gateSummary(response));
+
+    JsonObject row = response.getAsJsonObject("operatingReport").getAsJsonObject("equipment").getAsJsonObject("K-101");
+    assertTrue(row.get("speedExtrapolated").getAsBoolean(), row::toString);
+    assertFalse(row.get("chartExtrapolated").getAsBoolean(), row::toString);
+    assertEquals(!surgeCurve.isEmpty(), row.has("controlLineFlow_m3_h"), row::toString);
+  }
+
+  /** The report must not flag a speed inside the map, and has no flags without a map (issue 1149). */
+  @Test
+  void speedFlagIsFalseInsideTheMapAndAbsentWithoutAMap() {
+    JsonObject inside = parse(mapped(85000));
+    inside.addProperty("includeOperatingReport", true);
+    JsonObject row = parse(ProcessRunner.run(inside.toString())).getAsJsonObject("operatingReport")
+        .getAsJsonObject("equipment").getAsJsonObject("K");
+    assertFalse(row.get("speedExtrapolated").getAsBoolean(), row::toString);
+    assertFalse(row.get("chartExtrapolated").getAsBoolean(), row::toString);
+
+    JsonObject plain = parse(
+        exportGas("{'type':'Compressor','name':'K-101','inlet':'feed','properties':{'outletPressure':[90.0,'bara']}}"));
+    plain.addProperty("includeOperatingReport", true);
+    JsonObject unmapped = parse(ProcessRunner.run(plain.toString())).getAsJsonObject("operatingReport")
+        .getAsJsonObject("equipment").getAsJsonObject("K-101");
+    assertFalse(unmapped.has("speedExtrapolated") || unmapped.has("chartExtrapolated"), unmapped::toString);
+  }
+
   /** Each message names the pressure of its own compressor, and a speed without a pressure target misses nothing. */
   @Test
   void missedPressureStaysWithItsCompressor() {
