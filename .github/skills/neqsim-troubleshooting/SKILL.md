@@ -1,7 +1,7 @@
 ---
 name: neqsim-troubleshooting
 description: "Troubleshoot oil and gas process operating problems and NeqSim simulation failures. Route measured plant disturbances to the root-cause agent. USE WHEN: a simulation fails to converge, produces unexpected results, throws exceptions, or gives zero/NaN values. Covers flash non-convergence, recycle divergence, equipment errors, phase identification issues, and numerical problems."
-last_verified: "2026-12-29"
+last_verified: "2027-01-02"
 ---
 
 # NeqSim Troubleshooting Playbook
@@ -111,6 +111,20 @@ lists `GAS 0.999986, AQUEOUS 0.000014` or only `GAS 1.000000`.
 **Status:** fixed in the source after 3.32.0. `TPflashTraceAqueousAtDewPointTest` holds the cases. In older releases,
 change the outlet pressure by 2 %: 0 of 60 test flashes then failed, against 52 of 60 at the original pressure. An SRK
 gas with 10 ppm of MEG can still have a smaller jump.
+
+### PH flash or mixer fails for a blend close to its critical point
+
+**Symptom:** `PHflash did not converge` for a rich gas or a gas and ethane blend at 45 to 70 bara, while bisection on
+the enthalpy of separate `TPflash` calls finds a temperature. Without the multiphase check the temperature could also
+be up to 1.3 K wrong without an error.
+
+**Cause:** a trial flash that started from the K-values of the previous trial missed the second phase or stopped before
+equilibrium. Its enthalpy moved a temperature bound past the solution.
+
+**Status:** fixed in the source after 3.32.0 for neutral SRK and PR mixtures. `PHflashNearCriticalTest` holds the
+cases. In older releases, turn on `setMultiPhaseCheck(true)` and use bisection for the points that still fail. A single
+`TPflash` without the multiphase check can still stop before equilibrium very close to the critical point. Use
+`TPflash(1e-6)` there, which reports it.
 
 ## NaN / Zero Enthalpy After Clone + Re-Flash
 
