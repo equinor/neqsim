@@ -3,10 +3,19 @@ repos:
     hooks:
       - id: spotless-apply
         name: Spotless Format (Java)
-        entry: bash devtools/run_spotless.sh apply
+        entry: bash devtools/run_spotless.sh apply root
         language: system
-        files: \.(java)$
-        pass_filenames: false
+        files: ^neqsim-process/src/(main|test)/java/.*\.java$
+        exclude: /generated/
+        require_serial: true
+        stages: [pre-commit]
+        verbose: false
+      - id: spotless-apply-mcp
+        name: Spotless Format (Java, MCP)
+        entry: bash devtools/run_spotless.sh apply mcp
+        language: system
+        files: ^neqsim-mcp-server/src/(main|test)/java/.*\.java$
+        require_serial: true
         stages: [pre-commit]
         verbose: false
       - id: pmd-unused-locals
@@ -35,10 +44,19 @@ repos:
     hooks:
       - id: spotless-check
         name: Spotless Check (Java)
-        entry: bash devtools/run_spotless.sh check
+        entry: bash devtools/run_spotless.sh check root
         language: system
-        files: \.(java)$
-        pass_filenames: false
+        files: ^neqsim-process/src/(main|test)/java/.*\.java$
+        exclude: /generated/
+        require_serial: true
+        stages: [pre-push]
+        verbose: false
+      - id: spotless-check-mcp
+        name: Spotless Check (Java, MCP)
+        entry: bash devtools/run_spotless.sh check mcp
+        language: system
+        files: ^neqsim-mcp-server/src/(main|test)/java/.*\.java$
+        require_serial: true
         stages: [pre-push]
         verbose: false
       - id: windows-path-length-check
