@@ -1,7 +1,7 @@
 ---
 name: neqsim-phase-envelope
 description: "Generate, plot, interpret, validate, and troubleshoot NeqSim PT phase envelopes. USE WHEN: calculating phase envelopes, dew and bubble curves, cricondenbar, cricondentherm, critical points, retrograde regions, envelope segments, or fixing Michelsen continuation and singular-Jacobian failures caused by zero or trace components."
-last_verified: "2027-01-01"
+last_verified: "2027-01-02"
 ---
 
 # NeqSim PT Phase Envelopes
@@ -199,6 +199,8 @@ rather than `System.out` or `System.err`.
 | `isBubbleLineOpen()` is true without hydrogen, helium or neon | The rising part of the bubble curve is a liquid-liquid boundary, and it can lie inside another two-phase region | Confirm with a `TPflash` with `setMultiPhaseCheck(true)` on either side of the boundary; report the cricondenbar only when it is finite |
 | Envelope with GERG-2008 or EOS-CG takes seconds, or PC-SAFT fails at the first point | NeqSim release before the analytical multi-fluid derivatives and the PC-SAFT derivative fix | Run on the source checkout classes |
 | Gap between dew and bubble curves at the critical point | NeqSim release without the controlled critical-point passage (for example the PyPI JAR) | Upgrade to a release that includes it, or in a source checkout run on its classes (`devtools/neqsim_dev_setup.py`); the curves then share the critical point |
+| `criticalPoint1` is `[0, 0]` and the cricondentherm is far too low for CO2/ethane, H2S/propane, H2S/ethane or another mixture with an azeotrope | NeqSim release before `isTopMissing()`. The trace stopped at the azeotrope without a warning; 80 % H2S in propane gave 226 K instead of 360 K | Use code with `isTopMissing()`; else scan with dew point flashes at fixed pressures |
+| `isTopMissing()` is true | The trace ended before a critical point, as for methane with about 2 % nC20 or benzene | Do not report the cricondentherm or cricondenbar; start from the other side or scan with flashes |
 | Unrealistic critical point | Wrong EOS, uncharacterized heavy end, bad composition, or unit error | Validate inputs, characterize plus fractions, and benchmark independently |
 | Trace impurity disappears | Fraction is below the numerical filter threshold | Decide whether it is physically relevant; if so, use a defensible non-negligible composition and document sensitivity |
 | Envelope reports a cricondentherm far colder than a direct flash finds liquid at | Michelsen continuation truncated the dew branch | Verify with a flash scan (below) before trusting any envelope on a lean gas with a small heavy tail |

@@ -38,6 +38,10 @@ public class ConstantDutyTemperatureFlash extends ConstantDutyFlash {
    * least 3.6, also at 99.9 % of the cricondenbar.
    */
   private static final double LARGEST_LIQUID_VOLUME_RATIO = 3.0;
+  /**
+   * Relative volume difference above which two phases of the same composition are the gas and liquid of an azeotrope.
+   */
+  private static final double AZEOTROPE_VOLUME_DIFFERENCE = 0.1;
 
   /**
    * Check whether a system contains water in a non-negligible amount.
@@ -63,7 +67,9 @@ public class ConstantDutyTemperatureFlash extends ConstantDutyFlash {
    *
    * <p>
    * All K-values are one in that trivial solution, for any temperature. The iteration stops a little before it, so the
-   * K-values alone do not separate it from a real point close to the critical point. Nearly equal molar volumes do.
+   * K-values alone do not separate it from a real point close to the critical point. Nearly equal molar volumes do. The
+   * K-values are also one at an azeotrope, which is a real point: gas and liquid have the same composition there, and
+   * very different volumes.
    * </p>
    *
    * @param system fluid with both phases initialized
@@ -71,11 +77,11 @@ public class ConstantDutyTemperatureFlash extends ConstantDutyFlash {
    * @return true when the two phases are the same
    */
   protected static boolean isTrivialSolution(SystemInterface system, double kValueDeviation) {
+    double volumeDifference = Math.abs(system.getPhase(0).getMolarVolume() / system.getPhase(1).getMolarVolume() - 1.0);
     if (kValueDeviation < 1.0e-3) {
-      return true;
+      return !(volumeDifference > AZEOTROPE_VOLUME_DIFFERENCE);
     }
-    double volumeRatio = system.getPhase(0).getMolarVolume() / system.getPhase(1).getMolarVolume();
-    return kValueDeviation < 0.2 && Math.abs(volumeRatio - 1.0) < 0.02;
+    return kValueDeviation < 0.2 && volumeDifference < 0.02;
   }
 
   /**

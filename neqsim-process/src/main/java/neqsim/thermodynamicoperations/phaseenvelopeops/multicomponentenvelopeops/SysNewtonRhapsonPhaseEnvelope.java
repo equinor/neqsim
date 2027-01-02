@@ -99,6 +99,16 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
    * ratio means that the corrector collapsed towards the trivial solution or crossed a critical point unplanned.
    */
   private static final double COLLAPSE_FRACTION = 0.2;
+  /**
+   * Share of the volume difference between the phases that must be left where ln K passes zero for an azeotrope. The
+   * volume difference vanishes at a critical point and hardly changes near an azeotrope.
+   */
+  private static final double AZEOTROPE_VOLUME_SHARE = 0.8;
+  /**
+   * Smallest relative volume difference between gas and liquid at which an azeotrope is recognized. Two dense phases at
+   * high pressure can differ by a few percent while ln K goes to zero at a steep critical point.
+   */
+  private static final double AZEOTROPE_VOLUME_GAP = 0.1;
   /** Number of progressively longer jumps attempted before a critical passage is abandoned. */
   private static final int CRITICAL_JUMP_RETRIES = 6;
   /** Step growth after a point that converged in fewer than three Newton iterations. */
@@ -136,6 +146,10 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
   private double[] pointPrediction = null;
   /** True to pass critical points with a controlled jump instead of plain continuation. */
   private boolean criticalPassage = false;
+  /** Signed relative volume difference between the phases at the last accepted point. */
+  private double volumeGap = Double.NaN;
+  /** Signed relative volume difference between the phases at the point before the last accepted one. */
+  private double previousVolumeGap = Double.NaN;
   /** True while the pending step is a jump across a critical point. */
   boolean criticalStep = false;
   /** True if the last accepted point lies on the other side of a critical point than its predecessor. */
@@ -442,6 +456,8 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
     if (!acceptedStateEvaluated) {
       init();
     }
+    previousVolumeGap = volumeGap;
+    volumeGap = signedVolumeGap();
 
     if (np < 5) {
       // for the first five points use as spec eq the nc+1
@@ -904,17 +920,26 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
     double current = Xgij[reference][3];
     double predicted = u[reference];
     double distance = Math.abs(current);
-    double firstVolume = system.getPhase(0).getMolarVolume();
-    double secondVolume = system.getPhase(1).getMolarVolume();
-    double volumeGap = Math.abs(firstVolume - secondVolume) / Math.max(firstVolume, secondVolume);
-    if (!Double.isFinite(predicted) || !(volumeGap > 0.0) || distance < 1.0e-6) {
+    double gap = Math.abs(volumeGap);
+    if (!Double.isFinite(predicted) || !(gap > 0.0) || distance < 1.0e-6 || approachesAzeotrope(reference)) {
       return;
     }
     // ln K of the reference component and the volume difference both vanish linearly along the envelope. Two
     // liquids can have equal volumes far from any critical point, so the volume difference only shortens the landing.
-    double landing = Math.min(CRITICAL_LNK, distance * CRITICAL_VOLUME_GAP / volumeGap);
+    double landing = Math.min(CRITICAL_LNK, distance * CRITICAL_VOLUME_GAP / gap);
     boolean sameSide = predicted * current > 0.0;
     if (sameSide && Math.abs(predicted) >= Math.max(landing, CRITICAL_APPROACH * distance)) {
+      return;
+    }
+    if (dxds[reference] * ds * current > 0.0) {
+      // ln K still rises at this point and passes a maximum before it falls, as between an azeotrope and a critical
+      // point close to it. It cannot be the specification variable there: a smaller ln K would lead back along the
+      // trace. Shorten the step instead, until it ends just past the maximum.
+      for (int halving = 0; halving < 20
+          && !(u[reference] * current >= CRITICAL_APPROACH * current * current); halving++) {
+        ds *= 0.5;
+        calcInc2(np);
+      }
       return;
     }
     // Temperature and pressure are stationary at the tip of a narrow envelope, so a step specified in either of them
@@ -936,6 +961,66 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
       ds = -2.0 * current;
     }
     calcInc2(np);
+  }
+
+  /**
+   * Relative volume difference between the two phases of the current state. Its sign tells which phase is the lighter
+   * one. Along the envelope it changes sign only at a critical point, or where two liquids have equal volumes.
+   *
+   * @return difference between the molar volumes, divided by the larger one
+   */
+  private double signedVolumeGap() {
+    double firstVolume = system.getPhase(0).getMolarVolume();
+    double secondVolume = system.getPhase(1).getMolarVolume();
+    return (firstVolume - secondVolume) / Math.max(firstVolume, secondVolume);
+  }
+
+  /**
+   * Check whether ln K goes to zero because of an azeotrope and not because of a critical point.
+   *
+   * <p>
+   * Gas and liquid have the same composition at an azeotrope, so all ln K of a binary mixture pass zero there as they
+   * do at a critical point. The phases remain different, however: the volume difference goes to zero together with ln K
+   * at a critical point, and stays at an azeotrope. Extrapolating it along the last step to ln K = 0 tells them apart.
+   * The envelope is smooth through an azeotrope, and the phases keep their types, so an ordinary step passes it.
+   * </p>
+   *
+   * @param reference component with the largest |ln K| at the last accepted point
+   * @return true if the phases are still different where ln K of the component becomes zero
+   */
+  private boolean approachesAzeotrope(int reference) {
+    double approach = Xgij[reference][2] - Xgij[reference][3];
+    // Only a fall of |ln K| over the last step can be extrapolated to zero.
+    if (!(approach * Xgij[reference][3] > 0.0)) {
+      return false;
+    }
+    double gapAtZero = volumeGap + (volumeGap - previousVolumeGap) * Xgij[reference][3] / approach;
+    return keepsVolumeGap(gapAtZero);
+  }
+
+  /**
+   * Check that the corrector has not fallen into the trivial solution, where both phases are the same, or crossed a
+   * critical point by accident. ln K of the reference component then becomes much smaller than predicted or changes
+   * sign. It does so at an azeotrope too, but there the volume difference between the phases remains.
+   *
+   * @param logK converged ln K of the reference component
+   * @param predictedLogK predicted ln K of the reference component
+   * @return true if the converged point is on the same branch as the last accepted point
+   */
+  private boolean remainsOnBranch(double logK, double predictedLogK) {
+    return logK * predictedLogK > COLLAPSE_FRACTION * predictedLogK * predictedLogK
+        || !criticalStep && keepsVolumeGap(signedVolumeGap());
+  }
+
+  /**
+   * Check that a volume difference between the phases is that of a gas and a liquid, and close to the difference at the
+   * last accepted point.
+   *
+   * @param gap signed relative volume difference to check
+   * @return true if the phases are as different as they were at the last accepted point
+   */
+  private boolean keepsVolumeGap(double gap) {
+    return Math.abs(volumeGap) > AZEOTROPE_VOLUME_GAP && gap / volumeGap > AZEOTROPE_VOLUME_SHARE;
   }
 
   /**
@@ -1297,8 +1382,7 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
           }
           if (correctionNorm < 1.0e-5 && residualNorm < 1.0e-8) {
             if (!isPhysicalPoint() || reversesDirection(np, previous)
-                || criticalPassage && numberOfComponents > 1
-                    && !(u[reference] * predictedLogK > COLLAPSE_FRACTION * predictedLogK * predictedLogK)
+                || criticalPassage && numberOfComponents > 1 && !remainsOnBranch(u[reference], predictedLogK)
                 || np > 1
                     && !isWithinStepLimit(Math.exp(previous[numberOfComponents]),
                         Math.exp(previous[numberOfComponents + 1]))

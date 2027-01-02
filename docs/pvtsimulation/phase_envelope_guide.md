@@ -98,6 +98,11 @@ can still contain valid points: inspect its segments and `isEnvelopeClosed()`
 before treating it as a complete boundary. This method counts finite points,
 not segment separators, and is not proof that two restarted branches meet.
 
+**Missing top.** When the trace of a mixture ends before a critical point, `isTopMissing()` is true and
+`isEnvelopeClosed()` is false. The points are valid, but the cricondentherm and cricondenbar are only the highest values
+of the traced part. Do not use them as limits. An azeotrope, as in CO2/ethane or H2S/propane, does not cause this: the
+trace goes through it to the critical point.
+
 **Open bubble line.** With hydrogen, helium or neon the bubble line turns up at low temperature and does not
 close. That is not an error: the trace is cut when the rising line passes 100 K
 (`PTPhaseEnvelopeMichelsen.setMinOpenLineTemperature`) or the pressure limit, `isBubbleLineOpen()` is true,

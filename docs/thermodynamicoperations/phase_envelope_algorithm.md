@@ -229,7 +229,9 @@ The dual check prevents false convergence where the correction is small but the 
 
 `PTPhaseEnvelopeMichelsen` also rejects a converged point whose $\ln K$ of the reference component (largest
 $|\ln K|$ in the prediction) is below one fifth of the predicted value or has the opposite sign. Such a point has
-collapsed towards the trivial solution or crossed a critical point unplanned, and is retried with a shorter step.
+collapsed towards the trivial solution or crossed a critical point unplanned, and is retried with a shorter step. The
+point is kept when the volume difference between the phases is still there, because $\ln K$ then passes zero at an
+azeotrope (section 6.3).
 
 ### 4.3 Backtracking
 
@@ -265,7 +267,9 @@ The envelope is traced in up to two passes:
 
 **Pass 1**: Start from the specified end (dew or bubble) at low pressure but trace towards and through the critical point to the other branch.
 
-**Pass 2** (if needed): If Pass 1 fails before completing (solver divergence near the critical region), the algorithm:
+**Pass 2** (if needed): If Pass 1 fails before completing (solver divergence near the critical region), or returns to low
+pressure without a critical point (a dew line that turns back along unstable states, as with 6 % H2S in methane), the
+algorithm:
 1. Saves all cricondenbar/cricondentherm data from Pass 1
 2. Flips `bubblePointFirst` and `phaseFraction`
 3. Restarts from the opposite end
@@ -328,6 +332,10 @@ Each predicted step is examined:
 The first step after a jump keeps $\ln K_{\mathrm{ref}}$ as specification and its direction, because the last tangent
 belongs to the far side of the critical point.
 
+If $|\ln K_{\mathrm{ref}}|$ still rises at the current point, it has a maximum inside the step and cannot be the
+specification variable: a smaller value would lead back along the trace. The step is then halved until it ends just past
+the maximum.
+
 ### 6.2 Critical point and branch closure
 
 The initial estimate is the value at $\ln K_{\mathrm{ref}} = 0$ on the Lagrange polynomial through the
@@ -347,11 +355,29 @@ mixtures with several critical points need no separate rule.
 If no jump converges, the critical point is extrapolated from the near side, appended to the branch, and the pass
 ends; the opposite pass then meets the same point.
 
+### 6.3 Azeotropes
+
+Gas and liquid have the same composition at an azeotrope, so all $\ln K_i$ of a binary mixture also pass zero there.
+Nothing else is special: the phases stay different, the equations stay regular, and both branches go on to higher
+temperature. Examples are CO2/ethane, H2S/propane, H2S/ethane and benzene/cyclohexane.
+
+The signed volume difference $g = (v_1 - v_2) / \max(v_1, v_2)$ separates the two cases. It goes to zero together with
+$\ln K_{\mathrm{ref}}$ at a critical point, and it hardly changes at an azeotrope. The tracer extrapolates $g$ along the
+last step to $\ln K_{\mathrm{ref}} = 0$. When more than 80 % of it is left there, and $|g| > 0.1$, the critical passage is
+left out and an ordinary step crosses the azeotrope without an exchange of phase types. The lower limit on $|g|$ is
+needed for steep critical points at high pressure, where two dense phases differ by a few percent only.
+
+`PTPhaseEnvelopeMichelsen.isTopMissing()` is true for a mixture when neither pass reached a critical point and no line is
+open. The cricondentherm and cricondenbar are then only the highest values of the traced part, a warning is logged, and
+`isEnvelopeClosed()` is false.
+
+### 6.4 Pure components
+
 For a pure component $K = 1$ holds along the entire saturation curve and cannot identify criticality. The passage
 logic is skipped, and candidate saturation points whose two volume roots coincide (relative volume separation at
 most `1e-6`) are rejected.
 
-### 6.3 Legacy refinement
+### 6.5 Legacy refinement
 
 The legacy `PTphaseEnvelope` operation, used by the direct cricondenbar and cricondentherm refinement, still detects
 a critical point when $K_{\mathrm{light}} < 1.05$ and $K_{\mathrm{heavy}} > 0.95$ and refines a polynomial

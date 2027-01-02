@@ -852,6 +852,12 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
 
         // === Exit criteria ===
         if (currentP < minPressure && passedCricoT) {
+          // A dew line of a fluid that can form two liquids may turn back along states that are not stable, and return
+          // to low pressure without a critical point. The top of the envelope is then reached from the other side. An
+          // aqueous dew line that ends this way is traced apart from the envelope instead.
+          boolean returnedWithoutTop = criticalPoints.isEmpty() && aqueousComponents.isEmpty()
+              && system.getPhase(0).getNumberOfComponents() > 1;
+          needRestart = needRestart || pass == 0 && returnedWithoutTop;
           break;
         }
 
@@ -921,6 +927,10 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
       cricondenBar = new double[] {Double.NaN, Double.NaN, Double.NaN};
       cricondenTherm = new double[] {Double.NaN, Double.NaN, Double.NaN};
       throw new TraceLimitException(traceLimitDetails);
+    }
+    if (isTopMissing()) {
+      logger.warn("Phase envelope: no critical point was reached. The lines end at {} K and {} bara at most, and the "
+          + "real cricondentherm and cricondenbar can be much higher", cricondenTherm[0], cricondenBar[1]);
     }
   }
 
@@ -1044,13 +1054,26 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   }
 
   /**
-   * Check whether the phase envelope is closed, meaning both dew and bubble branches have been successfully traced with
-   * at least 3 points each.
+   * Tells if the trace of a mixture ended before it found a critical point, although neither line is open. The dew and
+   * bubble lines then end somewhere below the top of the envelope. The points are valid, but the cricondentherm and
+   * cricondenbar are only the highest values of the part that was traced, and the real ones can be much higher.
    *
-   * @return true if both branches have at least 3 points, and neither line is open
+   * @return true if the top of the envelope is missing
+   */
+  public boolean isTopMissing() {
+    return criticalPoints.isEmpty() && !stoppedAtDewTurn && !reachedTraceLimit && !isBubbleLineOpen()
+        && !isDewLineOpen() && system.getPhase(0).getNumberOfComponents() > 1
+        && dewTempArray.length + bubTempArray.length > 0;
+  }
+
+  /**
+   * Check whether the phase envelope is closed, meaning both dew and bubble branches have been successfully traced with
+   * at least 3 points each and meet in a critical point.
+   *
+   * @return true if both branches have at least 3 points, neither line is open, and the top is not missing
    */
   public boolean isEnvelopeClosed() {
-    return !stoppedAtDewTurn && !reachedTraceLimit && !isBubbleLineOpen() && !isDewLineOpen()
+    return !stoppedAtDewTurn && !reachedTraceLimit && !isBubbleLineOpen() && !isDewLineOpen() && !isTopMissing()
         && java.util.Arrays.stream(dewTempArray).filter(Double::isFinite).count() >= 3
         && java.util.Arrays.stream(bubTempArray).filter(Double::isFinite).count() >= 3;
   }
