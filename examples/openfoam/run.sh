@@ -17,10 +17,10 @@ cp -R "$out/cavity" "$out/fine"
 cp -R "$out/cavity" "$out/half"
 scripts="$PWD/examples/openfoam"
 cases=(cavity column fine half three)
-# Clone before meshing or modifying any fields. Each variant changes one
-# numerical setting, keeping the same Java dictionaries and final time.
+# Clone before meshing or modifying any fields. Reuse the same Java
+# dictionaries and final time for isolated and combined refinements.
 for base in column three; do
-  for variant in fine half outer single; do
+  for variant in fine half outer single outer-fine outer-half outer-fine-half tight-fine-half; do
     cp -R "$out/$base" "$out/$base-$variant"
     cases+=("$base-$variant")
   done
@@ -58,17 +58,25 @@ for caseName in "${cases[@]}"; do
     case "$caseName" in
       column*|three*)
         control writeInterval 1
+        # Cross both meshes with both timesteps at six outer corrections.
+        # Repeat the most refined point at nine to test coupling sensitivity.
+        if [[ "$caseName" == *-half ]]; then
+          control deltaT 0.00005
+        fi
+        if [[ "$caseName" == *-fine* ]]; then
+          sed -i 's/(25 75 1)/(50 150 1)/' system/blockMeshDict
+          # The original box fills 53/75 rows. Preserve that volume
+          # (106/150 rows) instead of re-rounding the 0.701 m cutoff.
+          sed -i 's/0.701 /0.706666666667 /' system/setFieldsDict
+        fi
         case "$caseName" in
-          *-half) control deltaT 0.00005 ;;
-          *-fine)
-            sed -i 's/(25 75 1)/(50 150 1)/' system/blockMeshDict
-            # The original box fills 53/75 rows. Preserve that volume
-            # (106/150 rows) instead of re-rounding the 0.701 m cutoff.
-            sed -i 's/0.701 /0.706666666667 /' system/setFieldsDict
-            ;;
-          *-outer)
+          *-outer*)
             sed -Ei 's/(nOuterCorrectors +)3;/\16;/' system/fvSolution
             grep -Eq 'nOuterCorrectors +6;' system/fvSolution
+            ;;
+          *-tight*)
+            sed -Ei 's/(nOuterCorrectors +)3;/\19;/' system/fvSolution
+            grep -Eq 'nOuterCorrectors +9;' system/fvSolution
             ;;
           *-single)
             sed -Ei 's/(nSubCycles +)2;/\11;/' system/fvSolution

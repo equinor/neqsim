@@ -215,3 +215,22 @@ shifted residual alone cannot demonstrate conservation. Viscous work,
 conductive boundary fluxes and internal corrector histories remain
 unverified. These comparisons are specific to the uniform, single-block
 tutorial mesh and the original gravity direction.
+
+### Separating coupling error from mesh and timestep sensitivity
+
+Compare `-outer`, `-outer-fine`, `-outer-half` and `-outer-fine-half` as a
+two-by-two study at six outer corrections. Repeat the finest mesh and
+shortest timestep with nine corrections (`-tight-fine-half`). The checker
+requires the complete iteration sequence at every step. Compare signed
+mass residuals, both energy diagnostics and the peak air temperature
+before interpreting a small pressure residual as evidence of convergence.
+
+At every inlet face and saved step the script checks the outward mass
+rate against −0.5 × 0.1 m/s × face area × density. The inlet area is
+0.015 m² and both liquids are stationary there. It uses local absolute
+pressure and 300 K for two predictions, the SRK table and an independent
+ideal gas estimate for the dry mixture. The peak relative discrepancies
+must stay below 0.1% and 0.5% respectively. These regression limits allow
+for pressure correction lag (below 0.03% in the original ten column
+runs) and dilute gas nonideality. The ideal check uses the same boundary
+pressure and cannot validate the pressure solution or interphase models.

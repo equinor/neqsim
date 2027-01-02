@@ -37,7 +37,7 @@ def field(folder, name, count, width=1, patch=None, verbose=True):
 
 def column_mesh(case):
     """Return inlet faces and vertical rows in the single block, one cell deep."""
-    return (50, 150) if case.name.endswith("-fine") else (25, 75)
+    return (50, 150) if "fine" in case.name.split("-") else (25, 75)
 
 
 def step_count(case):
@@ -86,6 +86,13 @@ def check(case):
         if all(value == velocity[i % 3] for i, value in enumerate(velocity)):
             raise ValueError("No motion detected")
     if column:
+        # Count actual iterations, since a dictionary edit can be ignored or
+        # a convergence control can terminate the loop early.
+        variants = case.name.split("-")
+        outer = 9 if "tight" in variants else 6 if "outer" in variants else 3
+        iterations = re.findall(r"^PIMPLE: Iteration (\d+)$", log, re.MULTILINE)
+        if list(map(int, iterations)) != list(range(1, outer + 1)) * steps:
+            raise ValueError("Unexpected PIMPLE iteration history")
         worst = 0.0
         ranges = {"p": (50000, 500000)}
         ranges.update({"T" + phase: (280, 325) for phase in phases})

@@ -69,7 +69,38 @@ def inventory(folder, phase, count, density, enthalpy):
     return math.fsum(mass), energy, potential
 
 
-def flux(folder, phase, enthalpy):
+def inlet_error(phase, rates, pressure, temperature, velocity, density):
+    """Check the signed mass rate of each inlet face against the tutorial inputs."""
+    if phase != ".air":
+        # The liquids have finite inlet fractions but zero normal speed.
+        if any(rates) or any(velocity[1::3]):
+            raise ValueError(f"Flow through stationary {phase} inlet")
+        return 0.0, 0.0
+
+    # Outward normal is -y. Prescribed alpha=0.5 and Uy=0.1 m/s over
+    # 0.15 x 0.1 m². Use the prescribed values, independent of alphaRhoPhi.
+    volume_rate = -0.5 * 0.1 * 0.15 * 0.1 / len(rates)
+    # Low-pressure check: rho = p M / (R T). M in kg/mol from the 79:21
+    # nitrogen/oxygen fixture. R = N_A k_B (BIPM SI Brochure, section 2.2).
+    molar_mass = 0.028850455
+    gas_constant = 6.02214076e23 * 1.380649e-23
+    lookup = ideal = 0.0
+    for i, rate in enumerate(rates):
+        if velocity[3 * i + 1] != 0.1 or temperature[i] != 300:
+            raise ValueError("Unexpected air inlet state")
+        p = pressure[i]
+        expected = volume_rate * density(p, 300)
+        dilute = volume_rate * p * molar_mass / (gas_constant * 300)
+        lookup = max(lookup, abs(rate / expected - 1))
+        ideal = max(ideal, abs(rate / dilute - 1))
+    # Regression limits for this near-atmospheric fixture only. The saved
+    # flux can precede the final pressure correction, and SRK is nonideal.
+    if lookup > 0.001 or ideal > 0.005:
+        raise ValueError(f"Air inlet mismatch: table={lookup}, ideal={ideal}")
+    return lookup, ideal
+
+
+def flux(folder, phase, enthalpy, density):
     """Sum signed mass and advective energy rates through the end patches."""
     faces, _ = column_mesh(folder.parent)
     mass = energy = potential = 0.0
@@ -79,6 +110,8 @@ def flux(folder, phase, enthalpy):
         t = field(folder, "T" + phase, faces, 1, patch, False)
         u = field(folder, "U" + phase, faces, 3, patch, False)
         mass += math.fsum(rates)
+        if patch == "inlet":
+            lookup, ideal = inlet_error(phase, rates, p, t, u, density)
         if patch == "outlet":
             potential = 9.81 * math.fsum(rates)
         energy += math.fsum(
@@ -86,7 +119,7 @@ def flux(folder, phase, enthalpy):
             * (enthalpy(p[i], t[i]) + 0.5 * sum(v * v for v in u[3 * i : 3 * i + 3]))
             for i, rate in enumerate(rates)
         )
-    return mass, energy, potential
+    return mass, energy, potential, lookup, ideal
 
 
 def audit(case):
@@ -106,7 +139,12 @@ def audit(case):
         )
         if phase:
             times = [case / f"{i * dt:g}" for i in range(1, steps + 1)]
-            rates = [flux(folder, phase, hs) for folder in times]
+            rates = [flux(folder, phase, hs, rho) for folder in times]
+            if phase == ".air":
+                print(
+                    f"Peak inlet relative errors: table={max(r[3] for r in rates):.8g} "
+                    f"ideal={max(r[4] for r in rates):.8g}"
+                )
             first_mass, _, _ = inventory(times[0], phase, count, rho, hs)
             first = first_mass - m0 + dt * rates[0][0]
             print(f"First step mass residual / initial mass = {first / m0:.8g}")
