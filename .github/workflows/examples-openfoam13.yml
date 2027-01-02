@@ -41,4 +41,5 @@ jobs:
             target/openfoam13/three*
             target/openfoam13/fine
             target/openfoam13/half
+            target/openfoam13/lid*
           if-no-files-found: warn

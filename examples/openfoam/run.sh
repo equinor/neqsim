@@ -16,6 +16,7 @@ cp "$out/column/constant/physicalProperties."{air,water} "$out/three/constant/"
 cp -R "$out/cavity" "$out/fine"
 cp -R "$out/cavity" "$out/half"
 scripts="$PWD/examples/openfoam"
+python3 "$scripts/test_lid.py"
 cases=(cavity column fine half three)
 # Clone before meshing or modifying any fields. Reuse the same Java
 # dictionaries and final time for isolated and combined refinements.
@@ -24,6 +25,11 @@ for base in column three; do
     cp -R "$out/$base" "$out/$base-$variant"
     cases+=("$base-$variant")
   done
+done
+# Separate laminar matrix: keep the original RAS controls unchanged.
+for variant in lid lid-fine lid-half lid-fine-half; do
+  cp -R "$out/cavity" "$out/$variant"
+  cases+=("$variant")
 done
 for caseName in "${cases[@]}"; do
   base=${caseName%%-*}
@@ -83,6 +89,18 @@ for caseName in "${cases[@]}"; do
             grep -Eq 'nSubCycles +1;' system/fvSolution
             ;;
         esac
+        ;;
+      lid*)
+        # Grade towards +y. Last/first cell height = 0.01. Fourier is the
+        # default laminar closure without the tutorial RAS transport file.
+        foamDictionary constant/momentumTransport -entry simulationType -set laminar
+        rm constant/thermophysicalTransport
+        foamDictionary system/fvSolution -entry PIMPLE/nOuterCorrectors -set 3
+        rows=80
+        if [[ "$caseName" == *-fine* ]]; then rows=160; fi
+        sed -i "s/(20 20 1) simpleGrading (1 1 1)/(20 $rows 1) simpleGrading (1 0.01 1)/" system/blockMeshDict
+        control writeInterval 1
+        if [[ "$caseName" == *-half ]]; then control deltaT 0.00005; fi
         ;;
       fine) sed -i 's/(20 20 1)/(40 40 1)/' system/blockMeshDict ;;
       half)

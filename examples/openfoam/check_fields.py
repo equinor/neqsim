@@ -45,6 +45,11 @@ def step_count(case):
     return 20 if case.name.split("-")[-1] == "half" else 10
 
 
+def lid_rows(case):
+    """Count rows in the graded wall-normal refinement study."""
+    return 160 if "fine" in case.name.split("-") else 80
+
+
 def check(case):
     """Require real solver output, in-range absolute p and T, motion and phase closure."""
     base = case.name.partition("-")[0]
@@ -57,6 +62,8 @@ def check(case):
         if column
         else (1600 if case.name == "fine" else 400)
     )
+    if base == "lid":
+        count = 20 * lid_rows(case)
     folder = case / "0.001"
     log = (case / "log.foamRun").read_text()
     solver = "multiphaseEuler" if column else "fluid"
