@@ -11,9 +11,11 @@ import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.thermo.ThermodynamicModelSettings;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemNRTL;
 import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermo.system.SystemVanLaarActivitySRK;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
@@ -166,6 +168,28 @@ class PHflashNearCriticalTest {
     SystemInterface solids = flashed("SRK", SALES_GAS, 280.0, 50.0, false);
     solids.setSolidPhaseCheck("CO2");
     assertFalse(PHflashRecovery.supports(solids), "solid phase");
+  }
+
+  /** A cubic vapour phase does not qualify an EOS-GE system for cubic-only recovery. */
+  @Test
+  void eosGeModelsKeepTheirOwnEquilibriumAcceptance() {
+    SystemInterface acid = new SystemVanLaarActivitySRK(273.15, 1.0);
+    acid.addComponent("CO2", 10.0);
+    acid.addComponent("water", 0.70);
+    acid.addComponent("nitric acid", 0.15);
+    acid.addComponent("sulfuric acid", 0.15);
+    acid.createDatabase(true);
+    acid.setMixingRule("classic");
+    assertFalse(PHflashRecovery.supports(acid), "direct gamma-phi");
+    new ThermodynamicOperations(acid).TPflash();
+    assertFalse(PHflashRecovery.supports(acid), "flashed gamma-phi");
+
+    SystemNRTL hybrid = new SystemNRTL(300.0, 10.0);
+    hybrid.addComponent("methane", 0.9);
+    hybrid.addComponent("water", 0.1);
+    hybrid.setMixingRule("classic");
+    hybrid.enableHybridEosGeFlash();
+    assertFalse(PHflashRecovery.supports(hybrid), "hybrid EOS-GE");
   }
 
   /** Two phases with different fugacities are not an equilibrium, and two equal phases are one phase. */

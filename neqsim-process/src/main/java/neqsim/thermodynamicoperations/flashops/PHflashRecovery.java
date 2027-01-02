@@ -6,6 +6,7 @@ import neqsim.thermo.phase.PhaseCPAInterface;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhasePrEos;
 import neqsim.thermo.phase.PhaseSrkEos;
+import neqsim.thermo.system.EosGeFlashModel;
 import neqsim.thermo.system.SystemInterface;
 
 /**
@@ -82,12 +83,16 @@ final class PHflashRecovery {
 
   /**
    * Tell whether the equilibrium test and the repeated flashes apply to a fluid. They need neutral mixtures with an SRK
-   * or PR type of equation and only fluid phases. Association models do not reuse K-values between trials.
+   * or PR type of equation and only fluid phases. Association models do not reuse K-values between trials. EOS-GE
+   * systems own their phase equilibrium acceptance, even when their active vapour phase uses a cubic EOS.
    *
    * @param system fluid to inspect
    * @return true for a supported fluid
    */
   static boolean supports(SystemInterface system) {
+    if (system instanceof EosGeFlashModel) {
+      return false;
+    }
     PhaseInterface phase = system.getPhase(0);
     boolean cubic = (phase instanceof PhaseSrkEos || phase instanceof PhasePrEos)
         && !(phase instanceof PhaseCPAInterface);
