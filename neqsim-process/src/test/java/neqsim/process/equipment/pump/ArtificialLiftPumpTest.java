@@ -1,9 +1,13 @@
 package neqsim.process.equipment.pump;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.stream.Stream;
+import neqsim.process.processmodel.ProcessSystem;
+import neqsim.process.util.report.ProcessValidator;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 
@@ -64,6 +68,139 @@ class ArtificialLiftPumpTest {
     double hLow = pump.headRatioAt(0.5);
     double hHigh = pump.headRatioAt(2.0);
     assertTrue(hLow > hHigh, "head ratio must decrease with flow ratio");
+  }
+
+  /**
+   * The reported oil/water feed. The legacy pressure booster retains its previous flow and pressure, but exposes the
+   * estimated omitted motive flow and must not pass validation without a warning.
+   */
+  @Test
+  void testLegacyJetPumpDisclosesOmittedMotiveFluid() {
+    Stream suction = oilWaterFeed();
+    JetPump pump = new JetPump("JP", suction);
+    pump.setPowerFluidPressure(150.0);
+    pump.setPowerFluidDensity(1000.0);
+    pump.setOperatingFlowRatio(0.5);
+    pump.setNozzleArea(0.0008);
+    ProcessSystem process = new ProcessSystem();
+    process.add(suction);
+    process.add(pump);
+    process.run();
+    assertEquals(30000.0, pump.getOutletStream().getFlowRate("kg/hr"), 1e-6);
+    assertEquals(56.9121, pump.getDischargePressure(), 1e-4);
+    double expectedNozzleFlow = 0.97 * 0.0008 * Math.sqrt(2.0 * 140.0e5 / 1000.0);
+    assertEquals(expectedNozzleFlow, pump.getNozzleFlow(), 1e-12);
+    assertEquals(expectedNozzleFlow * 1000.0, pump.getEstimatedPowerFluidMassFlow(), 1e-9);
+    assertEquals(0.5 * expectedNozzleFlow, pump.getProducedRate("m3/sec"), 1e-12);
+    ProcessValidator validator = new ProcessValidator(process);
+    validator.validate();
+    assertTrue(validator.getIssues().stream()
+        .anyMatch(issue -> ProcessValidator.JET_PUMP_MOTIVE_NOT_CONNECTED.equals(issue.code)));
+  }
+
+  /**
+   * Separate high-pressure motive water and suction oil/water streams must both reach the same outlet with their actual
+   * component inventories and enthalpy. A changed motive flow must be used on the next process run.
+   */
+  @Test
+  void testJetPumpConservesBothFeeds() {
+    Stream suction = oilWaterFeed();
+    Stream motive = motiveFeed();
+    JetPump pump = new JetPump("JP", suction);
+    pump.setNozzleArea(0.0008);
+    pump.setPowerFluidStream(motive);
+    ProcessSystem process = new ProcessSystem();
+    process.add(suction);
+    process.add(motive);
+    process.add(pump);
+    for (double flow : new double[] {60000.0, 75000.0}) {
+      motive.setFlowRate(flow, "kg/hr");
+      process.run();
+      double expectedRatio = suction.getFlowRate("m3/sec") / motive.getFlowRate("m3/sec");
+      double head = pump.headRatioAt(expectedRatio);
+      assertEquals((10.0 + head * 150.0) / (1.0 + head), pump.getDischargePressure(), 1e-8);
+      assertEquals(pump.getDischargePressure(), pump.getOutletStream().getPressure("bara"), 1e-8);
+      assertEquals(30000.0 + flow, pump.getOutletStream().getFlowRate("kg/hr"), 1e-5);
+      assertEquals(0.0, pump.getMassBalance("kg/hr"), 1e-5);
+      assertEquals(0.0, pump.getPower(), 1e-12);
+      assertEquals(2, pump.getInletStreams().size());
+      SystemInterface outlet = pump.getOutletStream().getThermoSystem();
+      SystemInterface suctionFluid = suction.getThermoSystem();
+      SystemInterface motiveFluid = motive.getThermoSystem();
+      for (String component : new String[] {"n-heptane", "water"}) {
+        double expected = suctionFluid.getPhase(0).getComponent(component).getNumberOfmoles()
+            + motiveFluid.getPhase(0).getComponent(component).getNumberOfmoles();
+        assertEquals(expected, outlet.getPhase(0).getComponent(component).getNumberOfmoles(), 1e-8);
+      }
+      suctionFluid.init(2);
+      motiveFluid.init(2);
+      outlet.init(2);
+      double expectedEnthalpy = suctionFluid.getEnthalpy() + motiveFluid.getEnthalpy();
+      assertEquals(expectedEnthalpy, outlet.getEnthalpy(),
+          1e-6 * (Math.abs(suctionFluid.getEnthalpy()) + Math.abs(motiveFluid.getEnthalpy())));
+      assertEquals(10.0, suction.getPressure("bara"), 1e-10);
+      assertEquals(150.0, motive.getPressure("bara"), 1e-10);
+      ProcessValidator validator = new ProcessValidator(process);
+      validator.validate();
+      assertFalse(validator.getIssues().stream()
+          .anyMatch(issue -> ProcessValidator.JET_PUMP_MOTIVE_NOT_CONNECTED.equals(issue.code)
+              || issue.message.contains("Mass balance error")));
+    }
+    // The process validator must audit both ports, not silently skip this pump type.
+    pump.getOutletStream().setFlowRate(90000.0, "kg/hr");
+    ProcessValidator broken = new ProcessValidator(process);
+    broken.validate();
+    assertTrue(broken.getIssues().stream().anyMatch(issue -> "JP".equals(issue.location)
+        && issue.severity == ProcessValidator.Severity.ERROR && issue.message.contains("Mass balance error")));
+  }
+
+  /**
+   * A supplied power-fluid stream with no usable pressure cannot produce a successful jet-pump pressure boost.
+   */
+  @Test
+  void testJetPumpRejectsInvalidMotivePressure() {
+    Stream suction = oilWaterFeed();
+    Stream motive = motiveFeed();
+    motive.setPressure(5.0, "bara");
+    motive.run();
+    JetPump pump = new JetPump("JP", suction);
+    pump.setPowerFluidStream(motive);
+    assertThrows(IllegalArgumentException.class, pump::run);
+    assertThrows(IllegalArgumentException.class, () -> pump.setPowerFluidStream(suction));
+  }
+
+  /**
+   * Builds the issue's 70 mol% n-heptane and 30 mol% water suction stream.
+   *
+   * @return solved suction stream
+   */
+  private Stream oilWaterFeed() {
+    SystemInterface fluid = new SystemSrkEos(313.15, 10.0);
+    fluid.addComponent("n-heptane", 0.7);
+    fluid.addComponent("water", 0.3);
+    fluid.setMixingRule(2);
+    fluid.setMultiPhaseCheck(true);
+    Stream suction = new Stream("suction", fluid);
+    suction.setFlowRate(30000.0, "kg/hr");
+    suction.run();
+    return suction;
+  }
+
+  /**
+   * Builds a separate high-pressure water-rich power-fluid stream using the same thermodynamic model.
+   *
+   * @return solved motive stream
+   */
+  private Stream motiveFeed() {
+    SystemInterface fluid = new SystemSrkEos(303.15, 150.0);
+    fluid.addComponent("n-heptane", 0.01);
+    fluid.addComponent("water", 0.99);
+    fluid.setMixingRule(2);
+    fluid.setMultiPhaseCheck(true);
+    Stream motive = new Stream("motive", fluid);
+    motive.setFlowRate(60000.0, "kg/hr");
+    motive.run();
+    return motive;
   }
 
   /**

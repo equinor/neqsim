@@ -30,6 +30,7 @@ import neqsim.process.equipment.heatexchanger.HeatExchanger;
 import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.pipeline.AdiabaticPipe;
+import neqsim.process.equipment.pump.JetPump;
 import neqsim.process.equipment.pump.Pump;
 import neqsim.process.equipment.separator.GasScrubber;
 import neqsim.process.equipment.separator.Separator;
@@ -127,6 +128,8 @@ public class ProcessValidator implements Serializable {
   public static final String PUMP_CAVITATION = "PUMP_CAVITATION";
   /** Code for a negative or unknown suction margin on a pump without {@code checkNPSH}. */
   public static final String PUMP_NPSH_MARGIN = "PUMP_NPSH_MARGIN";
+  /** Code for a jet pump using the suction-only screening mode with unaccounted motive fluid. */
+  public static final String JET_PUMP_MOTIVE_NOT_CONNECTED = "JET_PUMP_MOTIVE_NOT_CONNECTED";
   /** Code for a component without ideal gas heat capacity. */
   public static final String MISSING_HEAT_CAPACITY = "MISSING_HEAT_CAPACITY";
   /** Code for dense CO2 with a density that differs from GERG-2008. */
@@ -500,6 +503,15 @@ public class ProcessValidator implements Serializable {
         found.add(new ValidationIssue(Severity.WARNING, unit.getName(),
             String.format(Locale.ROOT, "Pump %s gets %.2f mass%% gas at the inlet", unit.getName(), 100.0 * gas), gas,
             PUMP_GAS_INLET));
+      }
+      if (unit instanceof JetPump) {
+        JetPump jetPump = (JetPump) unit;
+        if (jetPump.getPowerFluidStream() == null) {
+          double estimate = jetPump.getEstimatedPowerFluidMassFlow();
+          found.add(new ValidationIssue(Severity.WARNING, unit.getName(), String.format(Locale.ROOT,
+              "Jet pump %s uses suction-only pressure screening; estimated motive flow %.3f kg/s is not included in the outlet. Connect a power-fluid stream for material and energy accounting.",
+              unit.getName(), estimate), estimate, JET_PUMP_MOTIVE_NOT_CONNECTED));
+        }
       }
     } else if (unit instanceof ThrottlingValve) {
       Map<String, Object> basis = ((ThrottlingValve) unit).getMechanicalDesign().getCurrentIecGasSizingBasis();
@@ -1275,10 +1287,9 @@ public class ProcessValidator implements Serializable {
         continue;
       }
 
-      // Only check equipment that should conserve mass (mixer, separator, splitter)
-      // Heaters/coolers also conserve mass
+      // Only check equipment that should conserve mass (including the two-feed jet pump).
       if (!(equip instanceof Mixer) && !(equip instanceof Separator) && !(equip instanceof Splitter)
-          && !(equip instanceof Heater)) {
+          && !(equip instanceof Heater) && !(equip instanceof JetPump)) {
         continue;
       }
 
