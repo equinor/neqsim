@@ -55,6 +55,44 @@ def lid_rows(case):
     return 160 if "fine" in case.name.split("-") else 80
 
 
+def column_history(log, case, phases):
+    """Compare incoming and outgoing residuals on the last pass of every step."""
+    variants = case.name.split("-")
+    outer = 6 if "outer" in variants else 3
+    if "tight" in variants:
+        token = variants[variants.index("tight") + 1]
+        outer = 9 if token == "fine" else int(token)
+    steps = re.split(r"^Time = ", log, flags=re.MULTILINE)[1:]
+    if len(steps) != step_count(case):
+        raise ValueError("Unexpected column step count")
+    fields = ["p_rgh", *("h" + phase for phase in phases)]
+    history = {name: [] for name in fields}
+    for step in steps:
+        passes = re.split(r"^PIMPLE: Iteration (\d+)$", step, flags=re.MULTILINE)
+        if list(map(int, passes[1::2])) != list(range(1, outer + 1)):
+            raise ValueError("Unexpected PIMPLE iteration history")
+        for name in fields:
+            matches = re.findall(
+                rf"Solving for {re.escape(name)}, Initial residual = ([^,]+), "
+                r"Final residual = ([^,]+), No Iterations",
+                passes[-1],
+            )
+            if len(matches) != 1:
+                raise ValueError(f"Expected one final-pass solve for {name}")
+            pair = tuple(map(float, matches[0]))
+            if not all(math.isfinite(x) and x >= 0 for x in pair):
+                raise ValueError(f"Invalid residual for {name}")
+            history[name].append(pair)
+    for name, values in history.items():
+        incoming, outgoing = zip(*values, strict=True)
+        print(
+            f"Last pass {name}: first incoming={incoming[0]:.8g} "
+            f"later peak incoming={max(incoming[1:]):.8g} "
+            f"peak outgoing={max(outgoing):.8g}"
+        )
+    return history
+
+
 def check(case):
     """Require real solver output, in-range absolute p and T, motion and phase closure."""
     base = case.name.partition("-")[0]
@@ -100,11 +138,7 @@ def check(case):
     if column:
         # Count actual iterations, since a dictionary edit can be ignored or
         # a convergence control can terminate the loop early.
-        variants = case.name.split("-")
-        outer = 9 if "tight" in variants else 6 if "outer" in variants else 3
-        iterations = re.findall(r"^PIMPLE: Iteration (\d+)$", log, re.MULTILINE)
-        if list(map(int, iterations)) != list(range(1, outer + 1)) * steps:
-            raise ValueError("Unexpected PIMPLE iteration history")
+        column_history(log, case, phases)
         worst = 0.0
         ranges = {"p": (50000, 500000)}
         ranges.update({"T" + phase: (280, 325) for phase in phases})
