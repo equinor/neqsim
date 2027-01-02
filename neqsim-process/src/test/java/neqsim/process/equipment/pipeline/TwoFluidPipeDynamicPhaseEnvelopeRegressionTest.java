@@ -454,10 +454,10 @@ class TwoFluidPipeDynamicPhaseEnvelopeRegressionTest {
   private static void refreshSteadyThermodynamics(TwoFluidPipe pipe) throws Exception {
     pipe.setIncludeMassTransfer(true);
     Method refresh = TwoFluidPipe.class.getDeclaredMethod("updateThermodynamicsWithCondensation", double.class,
-        double[].class, double[].class, double.class, double.class);
+        double[].class, double[].class, double.class, double.class, boolean.class);
     refresh.setAccessible(true);
     int sectionCount = sections(pipe).length;
-    refresh.invoke(pipe, INITIAL_MASS_FLOW, new double[sectionCount], new double[sectionCount], 0.0, 0.0);
+    refresh.invoke(pipe, INITIAL_MASS_FLOW, new double[sectionCount], new double[sectionCount], 0.0, 0.0, false);
   }
 
   private static SystemInterface localEquilibriumState(TwoFluidPipe pipe, TwoFluidSection section) {
