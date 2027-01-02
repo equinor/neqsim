@@ -5,7 +5,7 @@ import re
 import sys
 from pathlib import Path
 
-from check_fields import check, field
+from check_fields import check, column_mesh, field, step_count
 
 
 def table(path, key):
@@ -58,48 +58,77 @@ def inventory(folder, phase, count, density, enthalpy):
         )
         for i, m in enumerate(mass)
     )
-    return math.fsum(mass), energy
+    potential = 0.0
+    if phase:
+        # constant/g points down. In blockMesh order x varies fastest.
+        # The inlet is the zero of height and the outlet is at 1 m.
+        nx, ny = column_mesh(folder.parent)
+        potential = 9.81 * math.fsum(
+            m * ((i // nx + 0.5) / ny) for i, m in enumerate(mass)
+        )
+    return math.fsum(mass), energy, potential
 
 
 def flux(folder, phase, enthalpy):
-    """Sum signed mass and advective energy rates through the 25-face end patches."""
-    mass = energy = 0.0
+    """Sum signed mass and advective energy rates through the end patches."""
+    faces, _ = column_mesh(folder.parent)
+    mass = energy = potential = 0.0
     for patch in ("inlet", "outlet"):
-        rates = field(folder, "alphaRhoPhi" + phase, 25, 1, patch, False)
-        p = field(folder, "p", 25, 1, patch, False)
-        t = field(folder, "T" + phase, 25, 1, patch, False)
-        u = field(folder, "U" + phase, 25, 3, patch, False)
+        rates = field(folder, "alphaRhoPhi" + phase, faces, 1, patch, False)
+        p = field(folder, "p", faces, 1, patch, False)
+        t = field(folder, "T" + phase, faces, 1, patch, False)
+        u = field(folder, "U" + phase, faces, 3, patch, False)
         mass += math.fsum(rates)
+        if patch == "outlet":
+            potential = 9.81 * math.fsum(rates)
         energy += math.fsum(
             rate
             * (enthalpy(p[i], t[i]) + 0.5 * sum(v * v for v in u[3 * i : 3 * i + 3]))
             for i, rate in enumerate(rates)
         )
-    return mass, energy
+    return mass, energy, potential
 
 
 def audit(case):
     """Use every Euler step for open boundaries. Never extrapolate one final rate."""
     phases, count = check(case)
-    energy_change = 0.0
+    energy_change = gravity = datum = 0.0
+    steps = step_count(case)
+    dt = 0.001 / steps
     for phase in phases:
         path = case / "constant" / ("physicalProperties" + phase)
         rho, hs = table(path, "rho"), table(path, "hs")
-        m0, e0 = inventory(case / "0", phase, count, rho, hs)
-        m1, e1 = inventory(case / "0.001", phase, count, rho, hs)
+        m0, e0, g0 = inventory(case / "0", phase, count, rho, hs)
+        m1, e1, g1 = inventory(case / "0.001", phase, count, rho, hs)
         dm, de = m1 - m0, e1 - e0
         print(
             f"{case.name}{phase} initial kg={m0:.12g} delta kg={dm:.9g} delta J={de:.9g}"
         )
         if phase:
-            rates = [flux(case / f"{i / 10000:g}", phase, hs) for i in range(1, 11)]
-            dm += math.fsum(r[0] for r in rates) / 10000
-            de += math.fsum(r[1] for r in rates) / 10000
+            times = [case / f"{i * dt:g}" for i in range(1, steps + 1)]
+            rates = [flux(folder, phase, hs) for folder in times]
+            first_mass, _, _ = inventory(times[0], phase, count, rho, hs)
+            first = first_mass - m0 + dt * rates[0][0]
+            print(f"First step mass residual / initial mass = {first / m0:.8g}")
+            dm += dt * math.fsum(r[0] for r in rates)
+            de += dt * math.fsum(r[1] for r in rates)
+            gravity += g1 - g0 + dt * math.fsum(r[2] for r in rates)
+            # Subtracting a constant h0 from stored and transported energy
+            # changes the residual by -h0 times the signed mass error.
+            initial_t = field(case / "0", "T" + phase, count, verbose=False)
+            datum += hs(100000, initial_t[0]) * dm
         print(f"Signed mass residual / initial mass = {dm / m0:.8g}")
         if not phase and abs(dm / m0) > 1e-6:
             raise ValueError("Closed cavity mass drift exceeds 1 ppm")
         energy_change += de
     print(f"Energy change plus net advective export [J] = {energy_change:.9g}")
+
+    if phases[0]:
+        print(f"Potential energy change plus export [J] = {gravity:.9g}")
+        print(f"Mass residual times initial enthalpy [J] = {datum:.9g}")
+        print(
+            f"Re-referenced balance including gravity [J] = {energy_change + gravity - datum:.9g}"
+        )
 
 
 if __name__ == "__main__":

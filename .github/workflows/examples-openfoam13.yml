@@ -37,8 +37,8 @@ jobs:
           name: openfoam13-cases
           path: |
             target/openfoam13/cavity
-            target/openfoam13/column
-            target/openfoam13/three
+            target/openfoam13/column*
+            target/openfoam13/three*
             target/openfoam13/fine
             target/openfoam13/half
           if-no-files-found: warn

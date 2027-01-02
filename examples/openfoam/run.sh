@@ -16,12 +16,22 @@ cp "$out/column/constant/physicalProperties."{air,water} "$out/three/constant/"
 cp -R "$out/cavity" "$out/fine"
 cp -R "$out/cavity" "$out/half"
 scripts="$PWD/examples/openfoam"
-for caseName in cavity column fine half three; do
+cases=(cavity column fine half three)
+# Clone before meshing or modifying any fields. Each variant changes one
+# numerical setting, keeping the same Java dictionaries and final time.
+for base in column three; do
+  for variant in fine half outer single; do
+    cp -R "$out/$base" "$out/$base-$variant"
+    cases+=("$base-$variant")
+  done
+done
+for caseName in "${cases[@]}"; do
+  base=${caseName%%-*}
   (
     cd "$out/$caseName"
     # Leave the tutorial geometry and interphase models in place.
     # Use the enthalpy equation and a water temperature inside the sampled window.
-    if [[ "$caseName" == column || "$caseName" == three ]]; then
+    if [[ "$base" == column || "$base" == three ]]; then
       sed -i 's/"e\.\*"/"h.*"/' system/fvSolution
       grep -F '"h.*"' system/fvSolution
       # Both materials occupy each cell initially. This exercises two energy
@@ -30,7 +40,7 @@ for caseName in cavity column fine half three; do
       grep -Eq 'alpha.air +0.05;' system/setFieldsDict
       grep -Eq 'alpha.water +0.95;' system/setFieldsDict
       foamDictionary 0/T.water -entry internalField -set 'uniform 310'
-      if [[ "$caseName" == three ]]; then
+      if [[ "$base" == three ]]; then
         python3 "$scripts/three_fluids.py" .
       fi
     else
@@ -46,7 +56,26 @@ for caseName in cavity column fine half three; do
     control writeControl timeStep
     control writeInterval 10
     case "$caseName" in
-      column|three) control writeInterval 1 ;;
+      column*|three*)
+        control writeInterval 1
+        case "$caseName" in
+          *-half) control deltaT 0.00005 ;;
+          *-fine)
+            sed -i 's/(25 75 1)/(50 150 1)/' system/blockMeshDict
+            # The original box fills 53/75 rows. Preserve that volume
+            # (106/150 rows) instead of re-rounding the 0.701 m cutoff.
+            sed -i 's/0.701 /0.706666666667 /' system/setFieldsDict
+            ;;
+          *-outer)
+            sed -Ei 's/(nOuterCorrectors +)3;/\16;/' system/fvSolution
+            grep -Eq 'nOuterCorrectors +6;' system/fvSolution
+            ;;
+          *-single)
+            sed -Ei 's/(nSubCycles +)2;/\11;/' system/fvSolution
+            grep -Eq 'nSubCycles +1;' system/fvSolution
+            ;;
+        esac
+        ;;
       fine) sed -i 's/(20 20 1)/(40 40 1)/' system/blockMeshDict ;;
       half)
         control deltaT 0.00005
@@ -56,7 +85,7 @@ for caseName in cavity column fine half three; do
     blockMesh 2>&1 | tee log.blockMesh
     checkMesh 2>&1 | tee log.checkMesh
     grep -F 'Mesh OK' log.checkMesh
-    if [[ "$caseName" == column || "$caseName" == three ]]; then
+    if [[ "$base" == column || "$base" == three ]]; then
       setFields 2>&1 | tee log.setFields
     fi
     /usr/bin/time -f "wall_s=%e max_rss_KiB=%M" -o resources.txt foamRun 2>&1 | tee log.foamRun

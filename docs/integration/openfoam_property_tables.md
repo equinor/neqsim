@@ -143,7 +143,7 @@ hydrostatic and transient pressure changes. The initial gas fraction is
 0.05 below the 0.701 m interface and 0.95 above it, so both phase
 energies are defined throughout the starting mesh. The column uses sensible enthalpy for both phases.
 
-Each case runs ten 0.1 ms steps. Inspect `target/openfoam13` for solver
+Each baseline runs ten 0.1 ms steps. Inspect `target/openfoam13` for solver
 logs, tables and fields. The check rejects linear solves hitting 1,000
 iterations and requires finite internal fields, cavity heating, motion,
 in-range pressure and temperature, and bounded phase fractions summing to
@@ -186,7 +186,32 @@ change plus the time integral of signed outward alphaRhoPhi, normalized
 by initial phase mass. The energy diagnostic adds the corresponding
 advected sensible enthalpy and kinetic energy using patch values.
 End-step samples approximate the flux history. They can differ from
-the fluxes within phase subcycles and correctors. Gravity work, viscous
-work and conductive boundary fluxes are excluded. The enthalpy datum
-can amplify a mass residual in the energy diagnostic. Treat both
-column quantities as diagnostics pending refinement and flux validation.
+the fluxes within phase subcycles and correctors. Compare the first step with
+the full 1 ms interval to identify startup effects.
+
+### Column refinement and energy reference
+
+For both `column` and `three`, the script runs four variants independently.
+
+| Suffix | Change from baseline | Held fixed |
+| --- | --- | --- |
+| `-fine` | 25 × 75 to 50 × 150 cells | Filled volume, timestep |
+| `-half` | 100 to 50 microseconds | Mesh, duration |
+| `-outer` | Three to six PIMPLE outer corrections | Mesh, timestep |
+| `-single` | Two to one phase fraction subcycle | Mesh, timestep |
+
+The original 0.701 m selection includes 53 of 75 cell rows. On the
+fine mesh set the box edge at 53/75 m to include 106 of 150 rows.
+The checker verifies the initial phase distribution, then checks
+internal pressure, temperatures and phase closure at every saved time.
+
+Keep both energy diagnostics. The second adds gravitational potential
+energy (9.81 m/s² times height above the inlet, including outlet flux)
+and subtracts each phase's initial specific enthalpy at 100 kPa times
+its signed mass residual. This follows by shifting the enthalpy zero
+in both the inventory and the transported energy by the same constant.
+A conservative phase balance would make this shift immaterial. A smaller
+shifted residual alone cannot demonstrate conservation. Viscous work,
+conductive boundary fluxes and internal corrector histories remain
+unverified. These comparisons are specific to the uniform, single-block
+tutorial mesh and the original gravity direction.
