@@ -41,6 +41,7 @@ jobs:
     outputs:
       run_tests: ${{ steps.decision.outputs.run_tests }}
       run_slow_tests: ${{ steps.decision.outputs.run_slow_tests }}
+      test_matrix: ${{ steps.decision.outputs.test_matrix }}
       run_javadoc: ${{ steps.filter.outputs.run_javadoc }}
       run_documentation: ${{ steps.filter.outputs.documentation }}
     steps:
@@ -105,11 +106,14 @@ jobs:
           else
             echo "run_tests=false" >> "$GITHUB_OUTPUT"
           fi
-          # Slow-test shards run daily on schedule, on manual dispatch, or when opted in via the run-full-ci PR label.
+          # Slow-test shards and the Windows fast-test leg run daily on schedule,
+          # on manual dispatch, or when opted in via the run-full-ci PR label.
           if [[ "$EVENT_NAME" == "workflow_dispatch" || "$EVENT_NAME" == "schedule" || "$HAS_FULL_CI_LABEL" == "true" ]]; then
             echo "run_slow_tests=true" >> "$GITHUB_OUTPUT"
+            echo 'test_matrix={"include":[{"platform":"Ubuntu","os":"ubuntu-latest","verify_jacoco":true},{"platform":"Windows","os":"windows-latest","verify_jacoco":false}]}' >> "$GITHUB_OUTPUT"
           else
             echo "run_slow_tests=false" >> "$GITHUB_OUTPUT"
+            echo 'test_matrix={"include":[{"platform":"Ubuntu","os":"ubuntu-latest","verify_jacoco":true}]}' >> "$GITHUB_OUTPUT"
           fi
           if [[ "$JAVA_SOURCES_CHANGED" == "true" && -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]]; then
             if classification=$(python3 .github/scripts/java_source_change_filter.py --base "$BASE_SHA" --head "$HEAD_SHA"); then
@@ -199,14 +203,7 @@ jobs:
     timeout-minutes: 180
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - platform: Ubuntu
-            os: ubuntu-latest
-            verify_jacoco: true
-          - platform: Windows
-            os: windows-latest
-            verify_jacoco: false
+      matrix: ${{ fromJson(needs.changes.outputs.test_matrix || '{"include":[{"platform":"Ubuntu","os":"ubuntu-latest","verify_jacoco":true}]}') }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -219,22 +216,20 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
-      # Coverage is uploaded only from master pushes and manual dispatches, so
-      # pull-request fast tests skip JaCoCo on both platforms.
+      # Coverage runs only on daily nightly schedules and manual dispatches,
+      # so routine PRs and master pushes skip JaCoCo overhead.
       - name: Run fast tests and generate JaCoCo report
         if: >-
           ${{
             matrix.verify_jacoco &&
-            (github.event_name == 'workflow_dispatch' ||
-             (github.event_name == 'push' && github.ref == 'refs/heads/master'))
+            (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
           }}
         run: mvn -B -Pserver test -ntp -DskipITs -Dsurefire.forkCount=3
       - name: Run fast tests on Ubuntu without JaCoCo report
         if: >-
           ${{
             matrix.verify_jacoco &&
-            !(github.event_name == 'workflow_dispatch' ||
-              (github.event_name == 'push' && github.ref == 'refs/heads/master'))
+            !(github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
           }}
         run: mvn -B -Pserver test -ntp -DskipITs "-Djacoco.skip=true" -Dsurefire.forkCount=3
       - name: Run fast tests on Windows
@@ -272,7 +267,7 @@ jobs:
             replay_pid*.log
           if-no-files-found: ignore
       - name: Verify JaCoCo report exists
-        if: matrix.verify_jacoco && github.event_name == 'push' && github.ref == 'refs/heads/master'
+        if: matrix.verify_jacoco && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         run: |
           for report in neqsim-process/target/site/jacoco/jacoco.xml neqsim-mcp-server/target/site/jacoco/jacoco.xml; do
             if [ ! -s "$report" ]; then
@@ -282,7 +277,7 @@ jobs:
             echo "JaCoCo report found: $report"
           done
       - name: Upload jacoco coverage reports to Codecov
-        if: matrix.verify_jacoco && github.event_name == 'push' && github.ref == 'refs/heads/master'
+        if: matrix.verify_jacoco && github.event_name == 'schedule' && github.ref == 'refs/heads/master'
         uses: codecov/codecov-action@v7
         with:
           files: neqsim-process/target/site/jacoco/jacoco.xml,neqsim-mcp-server/target/site/jacoco/jacoco.xml
@@ -766,7 +761,7 @@ jobs:
               '',
               '### Reproduce',
               '- Run slow tests locally: `./mvnw -B -Pserver test -Dgroups=slow -DexcludedTestGroups=`',
-              '- Run full slow shards on a fix PR: add the `run-full-ci` label.',
+              '- Run full nightly matrix (Windows + slow shards) on a fix PR: add the `run-full-ci` label.',
               '',
               '_Auto-managed by `.github/workflows/core-run-build-test-and-javadoc.yml`. This issue updates with a comment if nightly stays red and closes automatically once nightly passes._',
             ].join('\n');
