@@ -179,7 +179,7 @@ uses sensible enthalpy minus pressure divided by density plus kinetic
 energy per kg. The closed cavity checks density against the solver
 within 10 ppm and mass drift within 1 ppm, loose numerical consistency
 limits compared with the original 12-digit output. It gains energy
-from the lid. The script does not integrate lid work or heat flux.
+from the lid. Only the separate laminar cases reconstruct wall fluxes.
 
 For the columns, keep every step. The mass residual is the inventory
 change plus the time integral of signed outward alphaRhoPhi, normalized
@@ -234,3 +234,73 @@ must stay below 0.1% and 0.5% respectively. These regression limits allow
 for pressure correction lag (below 0.03% in the original ten column
 runs) and dilute gas nonideality. The ideal check uses the same boundary
 pressure and cannot validate the pressure solution or interphase models.
+
+### Heat and work at the moving lid
+
+The original turbulent cavity has 5 or 2.5 mm cells. At 1 ms, the
+thermal penetration scale sqrt(k t / (rho Cp)) in the initial air
+is only about 0.15 mm. Use the separate laminar cases to examine
+startup. Compare each row at both timesteps, with three outer corrections
+and a 1 m/s lid at 305 K above air initially at 300 K and 100 kPa.
+
+| Wall-normal rows | 100 µs | 50 µs |
+| --- | --- | --- |
+| 80 | `lid` | `lid-half` |
+| 160 | `lid-fine` | `lid-fine-half` |
+
+The last row is 1% as thick as the first. The checker reads the mesh
+points, verifies the single block and weights inventory by cell volume.
+Repeat with `python3 examples/openfoam/balances.py target/openfoam13/lid-fine-half`.
+For each lid face and Euler step, multiply the area and timestep by
+the following inward fluxes, using wall properties and the distance
+d from the cell centre to the wall.
+
+- Heat flux in W/m² is k at the wall times (305 K − cell temperature) / d.
+- Mechanical power per area is wall viscosity times lid speed times
+  (lid speed − tangential cell speed) / d. The lid has no normal motion.
+
+For a constant-property half-space, the diffusion equation with a step
+B at the wall and zero initial disturbance has solution
+B erfc(y / (2 sqrt(D t))) at depth y. Differentiating at zero and
+integrating the resulting flux from zero to time t gives
+2 A C B sqrt(t / (π D)). For heat use conductivity C = k,
+B = 5 K and D = k / (rho Cp). For shear use dynamic viscosity C = mu,
+B = 1 m/s and D = mu / rho, then multiply the impulse by lid speed.
+Both use area A = 0.001 m² and properties at the initial state.
+
+Compare the reported ratios and both storage residuals in joules.
+The reference neglects compressibility, temperature dependence, return
+flow and end walls. Reconstructed end-step fluxes can differ from the
+solver's discrete energy equation, particularly its treatment of stress
+work. Positive heat and work are regression requirements. Neither
+agreement with the half-space scale nor a small residual alone proves
+energy closure. The next matrix isolates horizontal mesh sensitivity.
+
+On the 160-row mesh at 50 µs, compare `lid-fine-half` with
+`lid-outer-fine-half` (six outer corrections). Then compare that case
+with `lid-tight-fine-half` (six corrections and absolute linear
+tolerances of 1e-9 instead of 1e-5 or 1e-6). This reduces the requested
+absolute tolerances by at least three orders of magnitude. Relative
+stopping criteria are unchanged.
+Inspect achieved final residuals and iteration counts. A residual larger
+than the estimated lid work prevents resolving that term by subtraction.
+
+Keep six corrections, tight tolerances and 160 rows for all four cases.
+Here `wide` doubles the number of cells along the lid at fixed width.
+
+| Cells along lid | 50 µs | 25 µs |
+| --- | --- | --- |
+| 20 | `lid-tight-fine-half` | `lid-tight-fine-quarter` |
+| 40 | `lid-tight-wide-fine-half` | `lid-tight-wide-fine-quarter` |
+
+At 1 ms, average the two cells on either side of the vertical centreline
+at each height. Compare (T − 300 K) / 5 K and horizontal speed divided by
+1 m/s with the erfc profiles above using thermal and momentum diffusivity,
+respectively. The reported maximum absolute differences over all rows
+are fractions of the wall jumps. Depth is measured to each cell centre
+from the moving wall. This avoids corner singularities in the comparison,
+while the integrated heat and work still include every face.
+Compare columns of the matrix for timestep sensitivity and rows for
+horizontal sensitivity. Two resolutions cannot establish an order of
+convergence. The analytical profiles neglect the pressure response and
+return flow of the closed cavity.

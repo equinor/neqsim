@@ -41,8 +41,18 @@ def column_mesh(case):
 
 
 def step_count(case):
-    """All cases stop at 1 ms, with either 50 or 100 microsecond steps."""
-    return 20 if case.name.split("-")[-1] == "half" else 10
+    """All cases stop at 1 ms, with 25, 50 or 100 microsecond steps."""
+    return {"half": 20, "quarter": 40}.get(case.name.split("-")[-1], 10)
+
+
+def lid_columns(case):
+    """Double the number of faces along the lid independently of grading."""
+    return 40 if "wide" in case.name.split("-") else 20
+
+
+def lid_rows(case):
+    """Count rows in the graded wall-normal refinement study."""
+    return 160 if "fine" in case.name.split("-") else 80
 
 
 def check(case):
@@ -57,6 +67,8 @@ def check(case):
         if column
         else (1600 if case.name == "fine" else 400)
     )
+    if base == "lid":
+        count = lid_columns(case) * lid_rows(case)
     folder = case / "0.001"
     log = (case / "log.foamRun").read_text()
     solver = "multiphaseEuler" if column else "fluid"

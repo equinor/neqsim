@@ -1,4 +1,4 @@
-"""Control-volume diagnostics for the fixed, uniform Foundation 13 example meshes."""
+"""Control-volume diagnostics for the fixed Foundation 13 example meshes."""
 
 import math
 import re
@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 from check_fields import check, column_mesh, field, step_count
+from lid import cell_volumes, wall_inputs
 
 
 def table(path, key):
@@ -40,7 +41,10 @@ def inventory(folder, phase, count, density, enthalpy):
         field(folder, "alpha" + phase, count, verbose=False) if phase else [1.0] * count
     )
     # blockMeshDict dimensions in metres, one layer through the depth.
-    volume = (0.15 * 1 * 0.1 if phase else 0.1 * 0.1 * 0.01) / count
+    if folder.parent.name.startswith("lid"):
+        volumes = cell_volumes(folder.parent)
+    else:
+        volumes = [(0.015 if phase else 0.0001) / count] * count
     rho = list(map(density, p, t))
     if not phase and folder.name != "0":
         actual = field(folder, "rho", count, verbose=False)
@@ -48,7 +52,7 @@ def inventory(folder, phase, count, density, enthalpy):
         print(f"Maximum relative solver density mismatch {mismatch:.6g}")
         if mismatch > 1e-5:
             raise ValueError("Solver and independent density lookup disagree")
-    mass = [volume * a * r for a, r in zip(alpha, rho, strict=True)]
+    mass = [v * a * r for v, a, r in zip(volumes, alpha, rho, strict=True)]
     energy = math.fsum(
         m
         * (
@@ -161,6 +165,12 @@ def audit(case):
         energy_change += de
     print(f"Energy change plus net advective export [J] = {energy_change:.9g}")
 
+    if case.name.startswith("lid"):
+        heat, work = wall_inputs(case, table)
+        print(f"Storage minus heating [J] = {energy_change - heat:.9g}")
+        print(
+            f"Storage minus heating and lid work [J] = {energy_change - heat - work:.9g}"
+        )
     if phases[0]:
         print(f"Potential energy change plus export [J] = {gravity:.9g}")
         print(f"Mass residual times initial enthalpy [J] = {datum:.9g}")
