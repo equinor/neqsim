@@ -165,9 +165,9 @@ public class PVTRunner {
       throw new IllegalArgumentException("Specify each reservoir condition once");
     }
     double temperatureK = input.has("temperature_C") ? number(input.get("temperature_C"), "temperature_C") + 273.15
-        : input.has("temperature") ? parseTemperature(input.get("temperature")) : 373.15;
+        : input.has("temperature") ? FluidState.temperatureK(input.get("temperature")) : 373.15;
     double pressureBara = input.has("pressure_bara") ? number(input.get("pressure_bara"), "pressure_bara")
-        : input.has("pressure") ? parsePressure(input.get("pressure")) : 100.0;
+        : input.has("pressure") ? FluidState.pressureBara(input.get("pressure")) : 100.0;
     if (!Double.isFinite(temperatureK) || temperatureK <= 0 || !Double.isFinite(pressureBara) || pressureBara <= 0) {
       throw new IllegalArgumentException("Expected positive absolute temperature and pressure");
     }
@@ -847,60 +847,6 @@ public class PVTRunner {
       return new SystemUMRPRUMCEos(tempK, pBara);
     default:
       throw new IllegalArgumentException("Unknown thermodynamic model: " + model);
-    }
-  }
-
-  /**
-   * Parses a temperature specification from JSON.
-   *
-   * @param element the JSON element (number in K or object with value/unit)
-   * @return temperature in Kelvin
-   */
-  private static double parseTemperature(JsonElement element) {
-    if (element.isJsonPrimitive()) {
-      return element.getAsDouble();
-    }
-    JsonObject obj = element.getAsJsonObject();
-    double value = obj.get("value").getAsDouble();
-    String unit = obj.has("unit") ? obj.get("unit").getAsString() : "K";
-    switch (unit) {
-    case "C":
-      return value + 273.15;
-    case "F":
-      return (value - 32.0) * 5.0 / 9.0 + 273.15;
-    default:
-      return value;
-    }
-  }
-
-  /**
-   * Parses a pressure specification from JSON.
-   *
-   * @param element the JSON element (number in bara or object with value/unit)
-   * @return pressure in bara
-   */
-  private static double parsePressure(JsonElement element) {
-    if (element.isJsonPrimitive()) {
-      return element.getAsDouble();
-    }
-    JsonObject obj = element.getAsJsonObject();
-    double value = obj.get("value").getAsDouble();
-    String unit = obj.has("unit") ? obj.get("unit").getAsString() : "bara";
-    switch (unit) {
-    case "barg":
-      return value + 1.01325;
-    case "Pa":
-      return value / 100000.0;
-    case "kPa":
-      return value / 100.0;
-    case "MPa":
-      return value * 10.0;
-    case "psi":
-      return value / 14.696;
-    case "atm":
-      return value * 1.01325;
-    default:
-      return value;
     }
   }
 

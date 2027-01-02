@@ -410,14 +410,15 @@ required specs (enthalpy for PH, etc.), composition sum, equipment types, duplic
 
 This works for `runFlash`, `getPropertyTable`, `getPhaseEnvelope`, `runPipeline`, `runRelief`,
 `designUtilities`, `runFieldEconomics`, `runBioprocess`, `runSIL`, `runLOPA`, `runFlareNetwork`,
-`runWaterHammer`, `runChemistry` and `runFlowAssurance`. A water-hammer request through `runPipeline` is checked against the
-`runWaterHammer` schema. For uncovered requests, the `SCHEMA_OK` message states that field names outside the schema were not
+`runWaterHammer`, `runChemistry`, `runFlowAssurance`, `runPVT`, `calculateStandard` and `sizeEquipment`.
+A water-hammer request through `runPipeline` is checked against the `runWaterHammer` schema. For uncovered requests, the `SCHEMA_OK` message states that field names outside the schema were not
 checked; if the schema itself fails, `FIELD_CHECK_SKIPPED` makes the same limitation explicit.
 An unknown-field warning alone does not make `valid` false, but an actual schema violation, including a field
 forbidden by `additionalProperties: false`, is an error. Ambiguous field hints are omitted, especially for units
 such as absolute versus gauge pressure.
 `runPipeline`, `runRelief`, `designUtilities`, `runFieldEconomics`, `runBioprocess`, `runSIL`,
-`runLOPA`, `runFlareNetwork`, `runWaterHammer`, `runChemistry` and `runFlowAssurance` also give the warning in the result and lower a
+`runLOPA`, `runFlareNetwork`, `runWaterHammer`, `runChemistry`, `runFlowAssurance`, `runPVT`, `calculateStandard` and
+`sizeEquipment` also give the warning in the result and lower a
 passed quality gate to `warning`. `runProcess`, `runDynamic`, `compareProcesses` and `manageSession` do the same for
 the fields directly inside `fluid`; a session repeats it in every later reply with results. The gate of
 `compareProcesses` is the worst gate of its cases. For `runChemistry` the check does not tell that a known field
@@ -428,6 +429,13 @@ flow assurance analysis, also where they have no effect. An unknown model or an 
 For `asphalteneStability`, `CO2Corrosion`, `erosion` and `pipelineCooldown`, the alternative
 `temperature` and `pressure` values accept K, C, F, R and bara, barg, Pa, kPa, MPa, psi, psia, atm.
 Both psi and psia denote absolute pressure; bare values default to K and bara.
+
+`calculateStandard` and `sizeEquipment` also tell when a known field has no effect for the selected standard or
+equipment: `energyReferenceTemperature_C` with ISO 13443, or `orientation` for a compressor. An option of a standard
+that is written beside `standardConfig` gives the hint `standardConfig.maxBSW_volPercent`. `runPVT` and
+`calculateStandard` read `temperature` and `pressure` in the same units as above. An unknown unit, and an unknown
+`model` in `calculateStandard`, is an error. `runPVT` has no `temperatureUnit`: a number in `temperature` is always in
+K, and the extra unit gives a warning. Prefer `temperature_C` and `pressure_bara`.
 Unsupported units and nonfinite alternative condition values return an analysis error.
 `MISSING_CONDITION` tells when a flash uses a default temperature or pressure, and
 `UNKNOWN_TOOL` is an error for a tool name that does not exist.

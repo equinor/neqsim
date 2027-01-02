@@ -1221,22 +1221,20 @@ public final class SchemaCatalog {
         + "Supply this instead of components, model and mixingRule. The deck determines the EOS and interactions."));
     properties.put("mixingRule", stringProp("Mixing rule for the component-map route."));
 
-    properties.put("temperature_C", numberProp("Temperature in Celsius"));
-    properties.put("pressure_bara", numberProp("Pressure in bara"));
+    properties.put("temperature_C", numberProp("Temperature in Celsius; 100 C without a temperature"));
+    properties.put("pressure_bara", numberProp("Pressure in bara; 100 bara without a pressure"));
+    putStateWithUnit(properties);
 
-    Map<String, Object> config = new LinkedHashMap<String, Object>();
-    config.put("type", "object");
-    config.put("description", "Choose the settings for the requested experiment. Specify each field once.");
-    Map<String, Object> settings = new LinkedHashMap<String, Object>();
-    settings.put("pressures_bara", numberArraySchema("CME, CVD, differentialLiberation or viscosity. Positive absolute"
-        + " pressures in row order. Use strictly decreasing pressures for CVD and differentialLiberation."));
-    settings.put("stages", typedArraySchema("separatorTest or GOR. Each stage requires pressure_bara and exactly one"
-        + " of temperature_C or temperature_K."));
-    settings.put("injectionGas", objectProp("swellingTest injection gas composition by component"));
-    settings.put("cumulativeMolePercInjected", numberArraySchema(
-        "swellingTest cumulative mole percentages in" + " nondecreasing order, relative to original oil moles"));
-    config.put("properties", settings);
-    properties.put("experimentConfig", config);
+    properties.put("experimentConfig",
+        objectProp("Choose the settings for the requested experiment. Specify each field once.", pvtSettings()));
+    // The runner also reads the settings of the experiment beside experimentConfig.
+    String same = "Same as experimentConfig.";
+    properties.put("pressures_bara", numberArraySchema(same + "pressures_bara"));
+    properties.put("pressures", numberArraySchema(same + "pressures_bara"));
+    properties.put("stages", objectArraySchema(same + "stages", pvtStageFields()));
+    properties.put("separatorConditions", objectArraySchema(same + "stages", pvtStageFields()));
+    properties.put("injectionGas", objectProp(same + "injectionGas"));
+    properties.put("cumulativeMolePercInjected", numberArraySchema(same + "cumulativeMolePercInjected"));
 
     schema.put("properties", properties);
     schema.put("required", Collections.singletonList("experiment"));
@@ -1247,6 +1245,53 @@ public final class SchemaCatalog {
                     Map.of("required", List.of("model")), Map.of("required", List.of("mixingRule")))))));
 
     return GSON.toJson(schema);
+  }
+
+  /**
+   * Describes the settings of the PVT experiments, with the other names that the runner accepts.
+   *
+   * @return schema of each setting by name
+   */
+  private static Map<String, Object> pvtSettings() {
+    Map<String, Object> settings = new LinkedHashMap<String, Object>();
+    settings.put("pressures_bara", numberArraySchema("CME, CVD, differentialLiberation or viscosity. Positive absolute"
+        + " pressures in row order. Use strictly decreasing pressures for CVD and differentialLiberation."));
+    settings.put("stages", objectArraySchema("separatorTest or GOR. Each stage requires pressure_bara and exactly one"
+        + " of temperature_C or temperature_K.", pvtStageFields()));
+    settings.put("injectionGas", objectProp("swellingTest injection gas composition by component"));
+    settings.put("cumulativeMolePercInjected", numberArraySchema(
+        "swellingTest cumulative mole percentages in" + " nondecreasing order, relative to original oil moles"));
+    settings.put("pressures", numberArraySchema("Same as pressures_bara"));
+    settings.put("pressure_bara", numberArraySchema("Same as pressures_bara"));
+    settings.put("separatorConditions", objectArraySchema("Same as stages", pvtStageFields()));
+    return settings;
+  }
+
+  /**
+   * Describes one stage of a separator test or a GOR test.
+   *
+   * @return schema of each field by name
+   */
+  private static Map<String, Object> pvtStageFields() {
+    Map<String, Object> stage = new LinkedHashMap<String, Object>();
+    stage.put("pressure_bara", numberProp("Stage pressure in bara"));
+    stage.put("temperature_C", numberProp("Stage temperature in Celsius"));
+    stage.put("temperature_K", numberProp("Stage temperature in kelvin, instead of temperature_C"));
+    return stage;
+  }
+
+  /**
+   * Adds the temperature and the pressure as a value with a unit, which are read instead of {@code temperature_C} and
+   * {@code pressure_bara}.
+   *
+   * @param properties properties to extend
+   */
+  private static void putStateWithUnit(Map<String, Object> properties) {
+    properties.put("temperature", valueWithUnitSchema("Temperature, instead of temperature_C", "Temperature unit",
+        Arrays.asList("K", "C", "F", "R"), "K"));
+    properties.put("pressure",
+        valueWithUnitSchema("Pressure, instead of pressure_bara", "Pressure unit (psi and psia are absolute)",
+            Arrays.asList("bara", "barg", "Pa", "kPa", "MPa", "psi", "psia", "atm"), "bara"));
   }
 
   /**
@@ -1670,8 +1715,12 @@ public final class SchemaCatalog {
     components.put("additionalProperties", addProps);
     properties.put("components", components);
 
+    properties.put("model", enumProp("Thermodynamic model, default SRK. Other names are refused",
+        Arrays.asList("SRK", "PR", "CPA", "GERG2008", "PCSAFT", "UMRPRU")));
+    properties.put("mixingRule", stringProp("Mixing rule; the default follows the model"));
     properties.put("temperature_C", numberProp("Metering temperature (default: 15 C)"));
     properties.put("pressure_bara", numberProp("Metering pressure (default: 1.01325 bara)"));
+    putStateWithUnit(properties);
     Map<String, Object> isoOptions = new LinkedHashMap<String, Object>();
     isoOptions.put("volumeReferenceTemperature_C", numberProp("ISO 6976 volume reference (default: 15 C)"));
     isoOptions.put("energyReferenceTemperature_C", numberProp("ISO 6976 combustion reference (default: 15 C)"));
@@ -2956,7 +3005,9 @@ public final class SchemaCatalog {
 
     Map<String, Object> properties = new LinkedHashMap<String, Object>();
     properties.put("equipmentType", enumProp("Equipment type to size", Arrays.asList("separator", "compressor")));
-    properties.put("model", enumProp("Thermodynamic model", Arrays.asList("SRK", "PR", "CPA", "GERG2008")));
+    properties.put("model", enumProp("Thermodynamic model, default SRK",
+        Arrays.asList("SRK", "PR", "CPA", "GERG2008", "PCSAFT", "UMRPRU")));
+    properties.put("mixingRule", stringProp("Mixing rule; the default follows the model"));
     properties.put("temperature_C", numberProp("Operating temperature (C)"));
     properties.put("pressure_bara", numberProp("Operating pressure (bara)"));
 
@@ -2968,11 +3019,11 @@ public final class SchemaCatalog {
     components.put("additionalProperties", addProps);
     properties.put("components", components);
 
-    Map<String, Object> flowRate = new LinkedHashMap<String, Object>();
-    flowRate.put("type", "object");
-    flowRate.put("description",
-        "Flow rate with value and unit, such as kg/hr, kg/sec, tonnes/hr, Sm3/hr, MSm3/day or mole/sec");
-    properties.put("flowRate", flowRate);
+    Map<String, Object> flowFields = new LinkedHashMap<String, Object>();
+    flowFields.put("value", numberProp("Flow rate, above zero"));
+    flowFields.put("unit", stringProp("Unit, default kg/hr"));
+    properties.put("flowRate", objectProp(
+        "Flow rate with value and unit, such as kg/hr, kg/sec, tonnes/hr, Sm3/hr, MSm3/day or mole/sec", flowFields));
 
     properties.put("orientation", enumProp("Separator orientation", Arrays.asList("horizontal", "vertical")));
     properties.put("liquidRetentionTime_min", numberProp("Liquid retention time (minutes)"));

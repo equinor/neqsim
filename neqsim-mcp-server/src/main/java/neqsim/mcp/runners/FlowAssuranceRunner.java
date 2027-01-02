@@ -945,7 +945,7 @@ public class FlowAssuranceRunner {
       return input.get("temperature_C").getAsDouble();
     }
     if (input.has("temperature")) {
-      return parseTemperature(input.get("temperature")) - 273.15;
+      return FluidState.temperatureK(input.get("temperature")) - 273.15;
     }
     throw new IllegalArgumentException("temperature_C is needed");
   }
@@ -961,7 +961,7 @@ public class FlowAssuranceRunner {
       return input.get("pressure_bara").getAsDouble();
     }
     if (input.has("pressure")) {
-      return parsePressure(input.get("pressure"));
+      return FluidState.pressureBara(input.get("pressure"));
     }
     throw new IllegalArgumentException("pressure_bara is needed");
   }
@@ -1640,11 +1640,11 @@ public class FlowAssuranceRunner {
     String model = input.has("model") ? input.get("model").getAsString().toUpperCase(java.util.Locale.ROOT) : "SRK";
     double tempK = 288.15;
     if (input.has("temperature")) {
-      tempK = parseTemperature(input.get("temperature"));
+      tempK = FluidState.temperatureK(input.get("temperature"));
     }
     double pBara = 50.0;
     if (input.has("pressure")) {
-      pBara = parsePressure(input.get("pressure"));
+      pBara = FluidState.pressureBara(input.get("pressure"));
     }
     boolean hydrateMap = input.has("analysis") && "hydrateRiskMap".equals(input.get("analysis").getAsString());
     if (hydrateMap && "ECPA".equals(model)) {
@@ -1707,38 +1707,6 @@ public class FlowAssuranceRunner {
       throw new IllegalArgumentException("Unsupported model '" + model
           + "'. Use SRK, PR, CPA, GERG2008, PCSAFT or UMRPRU, or ECPA for hydrateRiskMap.");
     }
-  }
-
-  /**
-   * Parses a temperature specification from JSON.
-   *
-   * @param element the JSON element
-   * @return temperature in Kelvin
-   */
-  private static double parseTemperature(JsonElement element) {
-    // Use the same condition conversions as runFlash and runPipeline.
-    double temperatureK = FlashRunner.parseTemperature(element);
-    if (!Double.isFinite(temperatureK)) {
-      throw new IllegalArgumentException(
-          "Invalid temperature value or unit in " + element + ". Use a finite value in K, C, F or R");
-    }
-    return temperatureK;
-  }
-
-  /**
-   * Parses a pressure specification from JSON.
-   *
-   * @param element the JSON element
-   * @return pressure in bara
-   */
-  private static double parsePressure(JsonElement element) {
-    // psi and psia both denote absolute pressure, converted to bara by the shared parser.
-    double pressureBara = FlashRunner.parsePressure(element);
-    if (!Double.isFinite(pressureBara)) {
-      throw new IllegalArgumentException("Invalid pressure value or unit in " + element
-          + ". Use a finite value in bara, barg, Pa, kPa, MPa, psi, psia or atm");
-    }
-    return pressureBara;
   }
 
   /**

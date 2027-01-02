@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -26,13 +27,7 @@ import neqsim.standards.gasquality.Standard_ISO15112;
 import neqsim.standards.gasquality.Standard_ISO18453;
 import neqsim.standards.oilquality.Standard_ASTM_D6377;
 import neqsim.standards.oilquality.Standard_BSW;
-import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
-import neqsim.thermo.system.SystemPCSAFT;
-import neqsim.thermo.system.SystemPrEos;
-import neqsim.thermo.system.SystemSrkCPAstatoil;
-import neqsim.thermo.system.SystemSrkEos;
-import neqsim.thermo.system.SystemUMRPRUMCEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
@@ -215,20 +210,24 @@ public class StandardsRunner {
 
     SystemInterface fluid;
     try {
-      String model = input.has("model") ? input.get("model").getAsString().toUpperCase() : "SRK";
+      String model = input.has("model") ? input.get("model").getAsString().trim().toUpperCase(Locale.ROOT) : "SRK";
       double tempK = 288.15;
       double pBara = 1.01325;
+      if (input.has("temperature") && input.has("temperature_C")
+          || input.has("pressure") && input.has("pressure_bara")) {
+        throw new IllegalArgumentException("Specify the temperature and the pressure only once");
+      }
       if (input.has("temperature")) {
-        tempK = parseTemperature(input.get("temperature"));
+        tempK = FluidState.temperatureK(input.get("temperature"));
       } else if (input.has("temperature_C")) {
         tempK = input.get("temperature_C").getAsDouble() + 273.15;
       }
       if (input.has("pressure")) {
-        pBara = parsePressure(input.get("pressure"));
+        pBara = FluidState.pressureBara(input.get("pressure"));
       } else if (input.has("pressure_bara")) {
         pBara = input.get("pressure_bara").getAsDouble();
       }
-      fluid = createFluid(model, tempK, pBara);
+      fluid = FlashRunner.createFluid(model, tempK, pBara);
       JsonObject comps = input.getAsJsonObject("components");
       for (Map.Entry<String, JsonElement> entry : comps.entrySet()) {
         fluid.addComponent(entry.getKey(), entry.getValue().getAsDouble());
@@ -237,7 +236,7 @@ public class StandardsRunner {
       fluid.setMixingRule(mixingRule);
     } catch (Exception e) {
       return errorJson("FLUID_ERROR", "Failed to create fluid: " + e.getMessage(),
-          "Check component names and compositions");
+          "Check the component names, the composition, the model, and the units of temperature and pressure");
     }
 
     try {
@@ -669,90 +668,6 @@ public class StandardsRunner {
   // ═══════════════════════════════════════════════════════════════════════════
   // Utility methods (same as other runners)
   // ═══════════════════════════════════════════════════════════════════════════
-
-  /**
-   * Creates a fluid system for the given EOS model.
-   *
-   * @param model EOS model name
-   * @param tempK temperature in Kelvin
-   * @param pBara pressure in bara
-   * @return the fluid system
-   */
-  private static SystemInterface createFluid(String model, double tempK, double pBara) {
-    switch (model.toUpperCase()) {
-    case "PR":
-      return new SystemPrEos(tempK, pBara);
-    case "CPA":
-      return new SystemSrkCPAstatoil(tempK, pBara);
-    case "GERG2008":
-      return new SystemGERG2008Eos(tempK, pBara);
-    case "PCSAFT":
-      return new SystemPCSAFT(tempK, pBara);
-    case "UMRPRU":
-      return new SystemUMRPRUMCEos(tempK, pBara);
-    default:
-      return new SystemSrkEos(tempK, pBara);
-    }
-  }
-
-  /**
-   * Parses temperature from JSON element.
-   *
-   * @param element the JSON element
-   * @return temperature in Kelvin
-   */
-  private static double parseTemperature(JsonElement element) {
-    if (element.isJsonPrimitive()) {
-      return element.getAsDouble();
-    }
-    JsonObject obj = element.getAsJsonObject();
-    double value = obj.get("value").getAsDouble();
-    String unit = obj.has("unit") ? obj.get("unit").getAsString() : "K";
-    switch (unit) {
-    case "C":
-      return value + 273.15;
-    case "F":
-      return (value - 32.0) * 5.0 / 9.0 + 273.15;
-    case "K":
-      return value;
-    default:
-      throw new IllegalArgumentException("Unknown temperature unit " + unit + ". Use K, C or F");
-    }
-  }
-
-  /**
-   * Parses pressure from JSON element.
-   *
-   * @param element the JSON element
-   * @return pressure in bara
-   */
-  private static double parsePressure(JsonElement element) {
-    if (element.isJsonPrimitive()) {
-      return element.getAsDouble();
-    }
-    JsonObject obj = element.getAsJsonObject();
-    double value = obj.get("value").getAsDouble();
-    String unit = obj.has("unit") ? obj.get("unit").getAsString() : "bara";
-    switch (unit) {
-    case "barg":
-      return value + 1.01325;
-    case "Pa":
-      return value / 100000.0;
-    case "kPa":
-      return value / 100.0;
-    case "MPa":
-      return value * 10.0;
-    case "psi":
-      return value / 14.503774;
-    case "atm":
-      return value * 1.01325;
-    case "bara":
-      return value;
-    default:
-      throw new IllegalArgumentException(
-          "Unknown pressure unit " + unit + ". Use bara, barg, Pa, kPa, MPa, psi or atm");
-    }
-  }
 
   /**
    * Creates a standard error JSON string.

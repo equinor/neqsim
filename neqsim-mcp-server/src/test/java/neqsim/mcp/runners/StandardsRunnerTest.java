@@ -166,6 +166,23 @@ class StandardsRunnerTest {
         calculate("ISO12213", ISSUE_GAS, ",'pressure':{'value':70,'unit':'psig'}").get("status").getAsString());
   }
 
+  /** An unknown model gave the result of SRK, and a second temperature or pressure was ignored without a message. */
+  @Test
+  void unknownModelAndDoubleConditionsAreRefused() {
+    String model = calculate("ISO12213", ISSUE_GAS, ",'model':'GERG'").toString();
+    assertTrue(model.contains("Unknown model: GERG"), model);
+    assertEquals("success", calculate("ISO12213", ISSUE_GAS, ",'model':'gerg2008'").get("status").getAsString());
+    for (String twice : new String[] {",'temperature':300,'temperature_C':10", ",'pressure':70,'pressure_bara':60"}) {
+      String reply = calculate("ISO12213", ISSUE_GAS, twice).toString();
+      assertTrue(reply.contains("only once"), reply);
+    }
+    double psia = calculate("ISO12213", ISSUE_GAS, ",'temperature_C':10,'pressure':{'value':1015.264,'unit':'psia'}")
+        .getAsJsonObject("data").get("compressionFactor").getAsDouble();
+    double bara = calculate("ISO12213", ISSUE_GAS, ",'temperature_C':10,'pressure_bara':70").getAsJsonObject("data")
+        .get("compressionFactor").getAsDouble();
+    assertEquals(bara, psia, 1e-6);
+  }
+
   @Test
   void limitThatFailsIsShown() {
     JsonObject data = calculate("EN16726", ISSUE_GAS, "").getAsJsonObject("data");
