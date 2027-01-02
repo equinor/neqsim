@@ -371,7 +371,7 @@ public class DynamicRunner {
         riser.addResults(data, warnings);
       }
       scenario.addWarnings(warnings);
-      DynamicInput.warnUnusedFields(input, warnings);
+      DynamicInput.warnUnusedFields(input, definition, warnings);
       fluidWarnings.forEach(warnings::add);
       DynamicAntiSurge.addResults(definition, ssResponse, antiSurge, data, warnings);
       JsonObject capabilities = new JsonObject();

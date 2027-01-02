@@ -1773,7 +1773,7 @@ public class NeqSimTools {
   public String solveTask(@ToolArg(description = "JSON with: required non-blank 'task' (keyword-based description), "
       + "'fluid' (canonical model and composition), 'parameters' (runner-specific values), "
       + "optional 'process' (equipment definitions), and optional 'validate' "
-      + "(true/false, default true).") String taskJson) {
+      + "(true/false, default true). A field that no step reads gives a warning.") String taskJson) {
     String policyBlocked = enforceToolAccess("solveTask");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -1804,7 +1804,7 @@ public class NeqSimTools {
       + "pipeline, pvt, flow_assurance, reservoir, economics, dynamic, standards, "
       + "bioprocess. 'inletFrom' is '<step>.<unit>' or '<step>.<unit>.gasOut' and gives composition, "
       + "temperature, pressure and flow to a process, flash, pipeline, pvt, flow_assurance or standards step. "
-      + "Values in the step's own input always win.") String workflowJson) {
+      + "Values in the step's own input always win. A field that is not read gives a warning.") String workflowJson) {
     String policyBlocked = enforceToolAccess("composeWorkflow");
     if (policyBlocked != null) {
       return policyBlocked;

@@ -2880,8 +2880,14 @@ public final class SchemaCatalog {
     pid.put("maxOutput", numberProp("Optional upper bound, paired with minOutput"));
     pid.put("mode", enumProp("Controller operating mode", Arrays.asList("AUTO", "MANUAL")));
     pid.put("manualOutput", numberProp("Output in actuator units for MANUAL mode"));
-    pid.put("coolerDesign", objectProp(
-        "For cooler actuators specify massFlow_kg_h, inlet_K, outlet_K, coolant_K and optional paired actuatorTime_seconds and thermalTime_seconds"));
+    Map<String, Object> cooler = new LinkedHashMap<>();
+    cooler.put("massFlow_kg_h", numberProp("Design process flow in kg/h"));
+    cooler.put("inlet_K", numberProp("Design process inlet temperature in K"));
+    cooler.put("outlet_K", numberProp("Design process outlet temperature in K"));
+    cooler.put("coolant_K", numberProp("Design coolant temperature in K"));
+    cooler.put("actuatorTime_seconds", numberProp("Time constant of the actuator, paired with thermalTime_seconds"));
+    cooler.put("thermalTime_seconds", numberProp("Thermal time constant, paired with actuatorTime_seconds"));
+    pid.put("coolerDesign", objectProp("Design point, required for a cooler actuator", cooler));
     loop.put("properties", pid);
     loop.put("required",
         Arrays.asList("tag", "measurement", "source", "actuator", "setpoint", "kp", "ti_seconds", "reverseActing"));
@@ -2889,8 +2895,17 @@ public final class SchemaCatalog {
     fields.put("loops", loops);
     fields.put("alarms", alarmSchema());
     fields.put("trips", tripSchema());
-    fields.put("pressureProtection", typedArraySchema(
-        "PSDValve or HIPPSValve in valve, sensors [{tag,stream,highHigh_bara}], and voting for HIPPS (e.g. TWO_OUT_OF_THREE)."));
+    Map<String, Object> sensor = new LinkedHashMap<>();
+    sensor.put("tag", stringProp("Unique transmitter tag"));
+    sensor.put("stream", stringProp("Stream where the pressure is measured"));
+    sensor.put("highHigh_bara", numberProp("Trip pressure in bara"));
+    Map<String, Object> protection = new LinkedHashMap<>();
+    protection.put("valve", stringProp("Name of a PSDValve or HIPPSValve"));
+    protection.put("sensors", recordArraySchema("One sensor for a PSDValve, or several for a HIPPSValve", sensor));
+    protection.put("voting", stringProp("Voting for a HIPPSValve, for example TWO_OUT_OF_THREE"));
+    fields.put("pressureProtection", recordArraySchema(
+        "PSDValve or HIPPSValve in valve, sensors [{tag,stream,highHigh_bara}], and voting for HIPPS (e.g. TWO_OUT_OF_THREE).",
+        protection));
     philosophy.put("properties", fields);
     return philosophy;
   }
@@ -2977,22 +2992,33 @@ public final class SchemaCatalog {
     Map<String, Object> properties = new LinkedHashMap<String, Object>();
 
     Map<String, Object> processJson = new LinkedHashMap<String, Object>();
-    processJson.put("type", "object");
-    processJson.put("description", "Standard process JSON (same as run_process) used as steady-state starting point. "
+    processJson.put("type", Arrays.asList("object", "string"));
+    processJson.put("description", "Standard process JSON (same as run_process) used as steady-state starting point, "
+        + "or the modelId of a registered model. "
         + "For a coupled severe-slugging TwoFluidPipe, use the ordered feed, riser, choke, separator and two outlet "
         + "valves, with explicit mesh and severeSlugging properties. See the coupled-riser dynamic guide.");
     properties.put("processJson", processJson);
 
     properties.put("dynamicPreparation", objectProp(
-        "Optional autoSize, proposeControls, designFlowFactor, valveOpeningPercent, residenceTime_seconds, levelFraction and vesselBasis (AUTO or SIZED). Returns prepared processJson."));
-    Map<String, Object> events = new LinkedHashMap<String, Object>();
-    events.put("type", "array");
-    events.put("items", objectProp(
-        "time_seconds, unit, action close or property percentValveOpening with value and optional rampSeconds"));
-    properties.put("events", events);
+        "Optional autoSize, proposeControls, designFlowFactor, valveOpeningPercent, residenceTime_seconds, levelFraction and vesselBasis (AUTO or SIZED). Returns prepared processJson.",
+        dynamicPreparationFields()));
+    properties.put("events", recordArraySchema("Valve commands", valveEventFields()));
     Map<String, Object> boundarySchedule = objectProp(
         "Feed stream name in stream, increasing time_seconds starting at zero, and matching pressure_bara and/or massFlow_kg_h arrays. A list with one object {stream, time_seconds, massFlow_kg_h} for each point is also read. A flow is only used when no valve follows the feed; a valve decides the flow from the pressures. The reply gives actualMassFlow_kg_h. Linear interpolation sampled at integration boundaries.");
     boundarySchedule.put("type", Arrays.asList("object", "array"));
+    // The schedule is one object with lists, or a list with one object for each point. Both forms have these names.
+    Map<String, Object> lists = new LinkedHashMap<>();
+    lists.put("stream", stringProp("Name of the feed stream"));
+    lists.put("time_seconds", numberArraySchema("Increasing times in seconds, from zero"));
+    lists.put("pressure_bara", numberArraySchema("Pressure at each time"));
+    lists.put("massFlow_kg_h", numberArraySchema("Mass flow at each time"));
+    boundarySchedule.put("properties", lists);
+    Map<String, Object> point = new LinkedHashMap<>();
+    point.put("stream", stringProp("Name of the feed stream, needed in the first point"));
+    point.put("time_seconds", numberProp("Time in seconds"));
+    point.put("pressure_bara", numberProp("Pressure at this time"));
+    point.put("massFlow_kg_h", numberProp("Mass flow at this time"));
+    boundarySchedule.put("items", objectProp("One point of the schedule", point));
     properties.put("boundarySchedule", boundarySchedule);
     Map<String, Object> level = new LinkedHashMap<>();
     level.put("separator", stringProp("Name of a ThreePhaseSeparator"));
@@ -3012,12 +3038,53 @@ public final class SchemaCatalog {
     tuning.put("type", "object");
     tuning.put("description",
         "Optional inferred-loop tuning: pressure, level, flow or temperature objects containing kp and ti.");
+    Map<String, Object> controllerTypes = new LinkedHashMap<>();
+    for (String type : Arrays.asList("pressure", "level", "flow", "temperature")) {
+      Map<String, Object> gains = new LinkedHashMap<>();
+      gains.put("kp", numberProp("Proportional gain"));
+      gains.put("ti", numberProp("Integral time in seconds"));
+      controllerTypes.put(type, objectProp("Gains of the " + type + " controllers", gains));
+    }
+    tuning.put("properties", controllerTypes);
     properties.put("tuning", tuning);
 
     schema.put("properties", properties);
     schema.put("required", Arrays.asList("processJson", "duration_seconds", "timeStep_seconds"));
 
     return GSON.toJson(schema);
+  }
+
+  /**
+   * Describes the sizing that a dynamic run can do before it starts.
+   *
+   * @return fields of {@code dynamicPreparation}
+   */
+  private static Map<String, Object> dynamicPreparationFields() {
+    Map<String, Object> fields = new LinkedHashMap<>();
+    fields.put("autoSize", boolProp("Size vessels, valves and compressor speed that have no size; default false"));
+    fields.put("proposeControls", boolProp("Propose pressure and level loops for the separators; default false"));
+    fields.put("designFlowFactor", numberProp("Margin on the design flow, at least 1; default 1.1"));
+    fields.put("valveOpeningPercent", numberProp("Opening of a sized valve at the design flow; default 60"));
+    fields.put("residenceTime_seconds", numberProp("Liquid residence time, with vesselBasis AUTO"));
+    fields.put("levelFraction", numberProp("Design liquid level as a part of the diameter, below 1"));
+    fields.put("vesselBasis", enumProp("Source of the vessel size, default AUTO", Arrays.asList("AUTO", "SIZED")));
+    return fields;
+  }
+
+  /**
+   * Describes a valve command of a dynamic run.
+   *
+   * @return fields of an entry in {@code events}
+   */
+  private static Map<String, Object> valveEventFields() {
+    Map<String, Object> fields = new LinkedHashMap<>();
+    fields.put("time_seconds", numberProp("Start of the movement in seconds"));
+    fields.put("unit", stringProp("Name of an ESD, control or throttling valve"));
+    fields.put("action", enumProp("Close the valve. Give either action or property", Arrays.asList("close")));
+    fields.put("property", enumProp("Set an opening, together with value", Arrays.asList("percentValveOpening")));
+    fields.put("value", numberProp("New opening in percent"));
+    fields.put("rampSeconds", numberProp("Duration of the movement in seconds; default zero, which is a step"));
+    return fields;
   }
 
   /**

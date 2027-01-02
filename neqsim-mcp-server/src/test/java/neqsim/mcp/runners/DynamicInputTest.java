@@ -227,14 +227,29 @@ class DynamicInputTest {
    */
   @ParameterizedTest
   @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
-      "'setpoints':{} | 'setpoints' is not a field of runDynamic", "'controlPhilosophy':{} | Put it inside processJson",
-      "'tuning':{'presure':{'kp':1,'ti':1}} | 'tuning.presure' is not a known field",
-      "'boundarySchedule':{'stream':'feed','time_seconds':[0],'massFlow_kg_h':[60000],'temperature_C':[20]} | 'boundarySchedule.temperature_C' is not"})
+      "'setpoints':{} | Input 'setpoints' is not used by run_dynamic",
+      "'controlPhilosophy':{} | Put it inside processJson",
+      "'tuning':{'presure':{'kp':1,'ti':1}} | Input 'tuning.presure' is not used by run_dynamic. Did you mean 'pressure'?",
+      "'tuning':{'pressure':{'kp':1,'ti':50,'td':5}} | 'tuning.pressure.td' is not used",
+      "'dynamicPreparation':{'autoSize':true,'designFlowfactor':2.0} | Did you mean 'designFlowFactor'?",
+      "'boundarySchedule':{'stream':'feed','time_seconds':[0],'massFlow_kg_h':[60000],'temperature_C':[20]} | 'boundarySchedule.temperature_C' is not used"})
   void unusedFieldGivesAWarning(String extra, String warning) {
     JsonObject reply = separator(extra);
     assertEquals("success", reply.get("status").getAsString(), reply::toString);
     assertEquals("warning", gate(reply));
     assertTrue(warnings(reply).contains(warning), warnings(reply));
+  }
+
+  /** A misspelled field in the process definition is named too, although only the dynamic run reads the block. */
+  @Test
+  void unusedFieldInTheControlPhilosophyGivesAWarning() {
+    JsonObject reply = compressor(SURGE_LOOP.replace("'kp':30", "'kp':30,'td_second':5"), "");
+    assertEquals("success", reply.get("status").getAsString(), reply::toString);
+    assertEquals("warning", gate(reply));
+    assertTrue(
+        warnings(reply).contains(
+            "'controlPhilosophy.loops[0].td_second' is not used by run_dynamic." + " Did you mean 'td_seconds'?"),
+        warnings(reply));
   }
 
   /** A note in the request does not change the quality gate. */
