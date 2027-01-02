@@ -7,11 +7,22 @@ package neqsim.pvtsimulation.regression;
  * @version 1.0
  */
 public class CVDDataPoint {
+  /** Pressure measured at this depletion point, in bar. */
   private double pressure;
+
+  /** Measured liquid dropout as a percentage. */
   private double liquidDropout;
+
+  /** Gas compressibility factor measured at this point. */
   private double zFactor;
+
+  /** Temperature of this depletion point, in kelvin. */
   private double temperature;
+
+  /** Gas composition associated with this depletion point, when supplied. */
   private double[] gasComposition;
+
+  /** Cumulative moles produced, or NaN when not supplied. */
   private double cumulativeMolesProduced = Double.NaN;
 
   /**

@@ -23,6 +23,7 @@ import neqsim.process.equipment.tank.Tank;
  */
 public final class DexpiStreamUtils {
 
+  /** Prevents instantiation of this utility class. */
   private DexpiStreamUtils() {
   }
 

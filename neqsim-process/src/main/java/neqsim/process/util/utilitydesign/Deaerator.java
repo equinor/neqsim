@@ -62,10 +62,19 @@ public class Deaerator implements Serializable {
   private double ventFraction = 0.001;
 
   // Results
+  /** Calculated deaerator operating temperature in degrees Celsius. */
   private double deaeratorTempC = 0.0;
+
+  /** Calculated deaerator heat duty in kilowatts. */
   private double heatDutyKW = 0.0;
+
+  /** Calculated stripping-steam demand in kilograms per hour. */
   private double strippingSteamKgh = 0.0;
+
+  /** Calculated vent flow in kilograms per hour. */
   private double ventRateKgh = 0.0;
+
+  /** Whether the current result fields have been calculated. */
   private boolean calculated = false;
 
   /**
@@ -112,6 +121,9 @@ public class Deaerator implements Serializable {
     calculated = true;
   }
 
+  /**
+   * Calculates the deaerator results when they are not current.
+   */
   private void ensureCalculated() {
     if (!calculated) {
       calculate();

@@ -35,11 +35,22 @@ public enum BufferAmine {
   /** Natural logarithm of 10, for converting between ln K and pK. */
   private static final double LN10 = Math.log(10.0);
 
+  /** Full chemical name of the amine. */
   private final String fullName;
+
+  /** Constant coefficient in the amine equilibrium correlation. */
   private final double k1;
+
+  /** Reciprocal-temperature coefficient in the correlation. */
   private final double k2;
+
+  /** Logarithmic-temperature coefficient in the correlation. */
   private final double k3;
+
+  /** Linear-temperature coefficient in the correlation. */
   private final double k4;
+
+  /** Offset used to express the correlation on its declared composition basis. */
   private final double basisOffset;
 
   /**

@@ -7,14 +7,25 @@ import java.io.Serializable;
  * set-point, error and controller response enabling post-run performance analysis.
  *
  * @author esol
+ * @version 1.0
  */
 public class ControllerEvent implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1L;
 
+  /** Simulation time when the event was recorded. */
   private final double time;
+
+  /** Measured process value at the event time. */
   private final double measuredValue;
+
+  /** Active controller set point at the event time. */
   private final double setPoint;
+
+  /** Controller error at the event time. */
   private final double error;
+
+  /** Controller response recorded for the event. */
   private final double response;
 
   /**

@@ -116,12 +116,20 @@ public final class CalibratedFirstOrderHydrolysisDigestionModel extends FirstOrd
     return "anaerobic-digestion-calibrated-first-order-hydrolysis-v1";
   }
 
-  /** @return fitted maximum volatile-solids destruction fraction */
+  /**
+   * Returns the fitted maximum volatile-solids destruction fraction.
+   *
+   * @return maximum volatile-solids destruction fraction
+   */
   public double getMaximumVsDestruction() {
     return maximumVsDestruction;
   }
 
-  /** @return fitted hydrolysis rate in 1/day */
+  /**
+   * Returns the fitted hydrolysis rate.
+   *
+   * @return hydrolysis rate in inverse days
+   */
   public double getHydrolysisRatePerDay() {
     return hydrolysisRatePerDay;
   }
@@ -132,22 +140,38 @@ public final class CalibratedFirstOrderHydrolysisDigestionModel extends FirstOrd
     return evidenceReference;
   }
 
-  /** @return minimum calibrated hydraulic retention time in days */
+  /**
+   * Returns the minimum calibrated hydraulic retention time.
+   *
+   * @return minimum retention time in days
+   */
   public double getMinimumRetentionTimeDays() {
     return minimumRetentionTimeDays;
   }
 
-  /** @return maximum calibrated hydraulic retention time in days */
+  /**
+   * Returns the maximum calibrated hydraulic retention time.
+   *
+   * @return maximum retention time in days
+   */
   public double getMaximumRetentionTimeDays() {
     return maximumRetentionTimeDays;
   }
 
-  /** @return minimum calibrated temperature in Kelvin */
+  /**
+   * Returns the minimum calibrated temperature.
+   *
+   * @return minimum temperature in kelvin
+   */
   public double getMinimumTemperatureK() {
     return minimumTemperatureK;
   }
 
-  /** @return maximum calibrated temperature in Kelvin */
+  /**
+   * Returns the maximum calibrated temperature.
+   *
+   * @return maximum temperature in kelvin
+   */
   public double getMaximumTemperatureK() {
     return maximumTemperatureK;
   }

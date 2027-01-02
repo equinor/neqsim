@@ -72,11 +72,22 @@ public class AviffScreeningCalculator implements Serializable {
   private SupportArrangement supportArrangement = SupportArrangement.MEDIUM;
 
   // ====================== Results ======================
+  /** Calculated kinetic-energy contribution to the screening result. */
   private double kineticEnergy = 0.0;
+
+  /** Calculated fatigue-related vibration factor. */
   private double fatigueVibrationFactor = 0.0;
+
+  /** Correction factor applied to the fatigue screening result. */
   private double fatigueCorrectionFactor = 1.0;
+
+  /** Correction applied for the gas void fraction. */
   private double gvfCorrection = 1.0;
+
+  /** Estimated likelihood of failure from the screening calculation. */
   private double likelihoodOfFailure = 0.0;
+
+  /** Text category assigned to the estimated likelihood of failure. */
   private String likelihoodBand = "UNKNOWN";
 
   /**

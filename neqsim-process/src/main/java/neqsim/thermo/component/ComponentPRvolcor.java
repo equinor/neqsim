@@ -19,11 +19,21 @@ import neqsim.thermo.phase.PhaseVolumeTranslatedInterface;
 public class ComponentPRvolcor extends ComponentPR implements ComponentVolumeTranslatedInterface {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
+
+  /** Pure-component volume-translation parameter. */
   private double c;
+
+  /** Temperature derivative of the volume-translation parameter. */
   private double cT;
   // private double calcc;
+
+  /** Component-indexed volume-translation interaction parameters. */
   public double[] Cij = new double[ThermodynamicModelSettings.MAX_NUMBER_OF_COMPONENTS];
+
+  /** Calculated pure-component volume-translation parameter. */
   public double Ci = 0;
+
+  /** Temperature derivative of the calculated pure-component parameter. */
   private double CiT = 0;
 
   /**

@@ -26,12 +26,22 @@ import neqsim.process.processmodel.ProcessSystem;
  * @version 1.0
  */
 public final class CompressionProposal implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
+  /** Built compression process system. */
   private final ProcessSystem processSystem;
+
+  /** Number of compression stages in the proposal. */
   private final int stages;
+
+  /** Geometric pressure ratio assigned to each stage. */
   private final double perStagePressureRatio;
+
+  /** Human-readable rationale for the proposed arrangement. */
   private final String rationale;
+
+  /** Ordered names of the compressor stages. */
   private final List<String> stageNames;
 
   /**
