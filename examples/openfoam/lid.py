@@ -3,10 +3,9 @@
 import math
 import re
 
-from check_fields import field, lid_rows, step_count
+from check_fields import field, lid_columns, lid_rows, step_count
 
 AREA = 0.1 * 0.01  # width times depth [m²]
-NX = 20
 
 
 def cell_volumes(case):
@@ -16,13 +15,13 @@ def cell_volumes(case):
         tuple(map(float, line.split()))
         for line in re.findall(r"^\(([^()\n]+)\)$", points, re.MULTILINE)
     ]
-    rows = lid_rows(case)
-    if len(xyz) != 2 * (NX + 1) * (rows + 1):
+    nx, rows = lid_columns(case), lid_rows(case)
+    if len(xyz) != 2 * (nx + 1) * (rows + 1):
         raise ValueError("Unexpected graded mesh size")
-    y = [xyz[j * (NX + 1)][1] for j in range(rows + 1)]
+    y = [xyz[j * (nx + 1)][1] for j in range(rows + 1)]
     for i, point in enumerate(xyz):
-        layer, j = divmod(i // (NX + 1), rows + 1)
-        expected = (0.1 * (i % (NX + 1)) / NX, y[j], 0.01 * layer)
+        layer, j = divmod(i // (nx + 1), rows + 1)
+        expected = (0.1 * (i % (nx + 1)) / nx, y[j], 0.01 * layer)
         if not all(math.isclose(a, b) for a, b in zip(point, expected, strict=True)):
             raise ValueError("Unexpected cavity coordinates or ordering")
     dy = [y[j + 1] - y[j] for j in range(rows)]
@@ -33,7 +32,7 @@ def cell_volumes(case):
         or not math.isclose(dy[-1] / dy[0], 0.01, rel_tol=1e-6)
     ):
         raise ValueError("Invalid lid grading")
-    return [height * AREA / NX for height in dy for _ in range(NX)]
+    return [height * AREA / nx for height in dy for _ in range(nx)]
 
 
 def startup(area, duration, coefficient, diffusivity, jump):
@@ -44,6 +43,23 @@ def startup(area, duration, coefficient, diffusivity, jump):
     For shear, multiply the impulse by the imposed speed to get work.
     """
     return 2 * area * coefficient * jump * math.sqrt(duration / (math.pi * diffusivity))
+
+
+def profile_error(values, heights, nx, diffusion_length):
+    """Maximum deviation of a normalized centreline profile from a wall step.
+
+    Traverse cell centres from the lid downwards. Average the two columns
+    straddling the midplane, away from the discontinuity at each corner.
+    The local half-space reference uses sqrt(diffusivity * time) in metres.
+    """
+    depth = worst = 0.0
+    for row in reversed(range(len(heights))):
+        right = row * nx + nx // 2
+        measured = (values[right - 1] + values[right]) / 2
+        reference = math.erfc((depth + heights[row] / 2) / (2 * diffusion_length))
+        worst = max(worst, abs(measured - reference))
+        depth += heights[row]
+    return worst
 
 
 def wall_inputs(case, table):
@@ -67,8 +83,9 @@ def wall_inputs(case, table):
     work_ref = (
         startup(AREA, duration, viscosity, viscosity / rho, lid_speed) * lid_speed
     )
+    nx = lid_columns(case)
     volumes = cell_volumes(case)
-    distance = 0.5 * volumes[-1] * NX / AREA
+    distance = 0.5 * volumes[-1] * nx / AREA
     count = len(volumes)
     heat = work = 0.0
     for i in range(1, steps + 1):
@@ -78,15 +95,15 @@ def wall_inputs(case, table):
         u = field(folder, "U", count, 3, verbose=False)
         if not (50000 < min(p) <= max(p) < 500000 and 280 < min(t) <= max(t) < 325):
             raise ValueError(f"Outside material grid at {folder}")
-        tw = field(folder, "T", NX, 1, "movingWall", False)
-        uw = field(folder, "U", NX, 3, "movingWall", False)
-        if tw != [305] * NX or uw != [1, 0, 0] * NX:
+        tw = field(folder, "T", nx, 1, "movingWall", False)
+        uw = field(folder, "U", nx, 3, "movingWall", False)
+        if tw != [305] * nx or uw != [1, 0, 0] * nx:
             raise ValueError("Unexpected lid driving conditions")
         # Zero normal pressure gradient. Use the last row of cells adjacent
         # to the wall and the backward Euler end-step state on each face.
-        weight = AREA / NX * duration / steps / distance
-        for face in range(NX):
-            j = count - NX + face
+        weight = AREA / nx * duration / steps / distance
+        for face in range(nx):
+            j = count - nx + face
             speed = uw[3 * face]
             heat += weight * kappa(p[j], tw[face]) * (tw[face] - t[j])
             work += weight * mu(p[j], tw[face]) * (speed - u[3 * j]) * speed
@@ -97,4 +114,14 @@ def wall_inputs(case, table):
         )
         if not value > 0:
             raise ValueError(f"Expected positive {name}")
+    # Use the final saved fields, normalized by the imposed wall jumps.
+    heights = [v * nx / AREA for v in volumes[::nx]]
+    temperature = [(value - 300) / 5 for value in t]
+    velocity = [value / lid_speed for value in u[::3]]
+    for name, values, diffusivity in (
+        ("T", temperature, k / (rho * cp)),
+        ("Ux", velocity, viscosity / rho),
+    ):
+        error = profile_error(values, heights, nx, math.sqrt(diffusivity * duration))
+        print(f"{name} centreline max deviation / wall jump = {error:.8g}")
     return heat, work

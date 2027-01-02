@@ -274,7 +274,7 @@ flow and end walls. Reconstructed end-step fluxes can differ from the
 solver's discrete energy equation, particularly its treatment of stress
 work. Positive heat and work are regression requirements. Neither
 agreement with the half-space scale nor a small residual alone proves
-energy closure. Horizontal mesh sensitivity remains separate.
+energy closure. The next matrix isolates horizontal mesh sensitivity.
 
 On the 160-row mesh at 50 µs, compare `lid-fine-half` with
 `lid-outer-fine-half` (six outer corrections). Then compare that case
@@ -284,3 +284,23 @@ absolute tolerances by at least three orders of magnitude. Relative
 stopping criteria are unchanged.
 Inspect achieved final residuals and iteration counts. A residual larger
 than the estimated lid work prevents resolving that term by subtraction.
+
+Keep six corrections, tight tolerances and 160 rows for all four cases.
+Here `wide` doubles the number of cells along the lid at fixed width.
+
+| Cells along lid | 50 µs | 25 µs |
+| --- | --- | --- |
+| 20 | `lid-tight-fine-half` | `lid-tight-fine-quarter` |
+| 40 | `lid-tight-wide-fine-half` | `lid-tight-wide-fine-quarter` |
+
+At 1 ms, average the two cells on either side of the vertical centreline
+at each height. Compare (T − 300 K) / 5 K and horizontal speed divided by
+1 m/s with the erfc profiles above using thermal and momentum diffusivity,
+respectively. The reported maximum absolute differences over all rows
+are fractions of the wall jumps. Depth is measured to each cell centre
+from the moving wall. This avoids corner singularities in the comparison,
+while the integrated heat and work still include every face.
+Compare columns of the matrix for timestep sensitivity and rows for
+horizontal sensitivity. Two resolutions cannot establish an order of
+convergence. The analytical profiles neglect the pressure response and
+return flow of the closed cavity.

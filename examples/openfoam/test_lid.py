@@ -7,13 +7,22 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from lid import cell_volumes, startup, wall_inputs
+from lid import cell_volumes, profile_error, startup, wall_inputs
 
 
 class LidTest(unittest.TestCase):
     def test_step_integral(self):
         # Unit diffusivity, duration pi, unit jump and coefficient.
         self.assertAlmostEqual(startup(1, math.pi, 1, 1, 1), 2)
+
+    def test_centreline(self):
+        # Bottom to top, with centres 2 m and 0.5 m below the lid.
+        # Unequal centre values average to the reference. Ignore end walls.
+        bottom, top = math.erfc(1), math.erfc(0.25)
+        values = [9, bottom, bottom, 9, 9, top - 0.1, top + 0.1, 9]
+        self.assertAlmostEqual(profile_error(values, [2, 1], 4, 1), 0)
+        values[1] += 0.4
+        self.assertAlmostEqual(profile_error(values, [2, 1], 4, 1), 0.2)
 
     def test_wall_quadrature(self):
         with tempfile.TemporaryDirectory() as root:
