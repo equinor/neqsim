@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -590,28 +591,28 @@ public class ProcessRunner {
     } else if (solvedIssue != null && !simulationFailed && !balanceFailed && !unitsUnsolved) {
       summary = solvedIssue.get("message").getAsString();
     }
-    JsonObject unusedFluidField = firstUnusedFluidField(validationIssues);
-    if (unusedFluidField != null && solvedIssue == null && !simulationFailed && !balanceFailed && !unitsUnsolved) {
-      summary = unusedFluidField.get("message").getAsString();
+    JsonObject unusedField = firstUnusedField(validationIssues);
+    if (unusedField != null && solvedIssue == null && !simulationFailed && !balanceFailed && !unitsUnsolved) {
+      summary = unusedField.get("message").getAsString();
     }
     boolean failed = simulationFailed || balanceFailed || solvedIssueFailed || productsEstimated;
     String verdict = failed ? "failed"
-        : unitsUnsolved || solvedIssue != null || unusedFluidField != null ? "warning" : "passed";
+        : unitsUnsolved || solvedIssue != null || unusedField != null ? "warning" : "passed";
     ApiEnvelope.applyStandardFields(simObj, "runProcess", provenance, validation,
         ApiEnvelope.qualityGate(verdict, summary, true));
   }
 
   /**
-   * Finds the first warning about a fluid field that was ignored before the calculation.
+   * Finds the first warning about a field that was ignored before the calculation.
    *
    * @param validationIssues all validation findings
-   * @return the first unused fluid field issue, or null
+   * @return the first issue about an unused field, or null
    */
-  private static JsonObject firstUnusedFluidField(JsonArray validationIssues) {
+  private static JsonObject firstUnusedField(JsonArray validationIssues) {
     if (validationIssues != null) {
       for (JsonElement element : validationIssues) {
         JsonObject issue = element.getAsJsonObject();
-        if (isUnusedFluidField(issue)) {
+        if (isUnusedField(issue)) {
           return issue;
         }
       }
@@ -620,13 +621,14 @@ public class ProcessRunner {
   }
 
   /**
-   * Identifies a pre-flight unused fluid field warning that should lower a passed gate.
+   * Identifies a pre-flight warning about an unused field that should lower a passed gate.
    *
    * @param issue validation finding
-   * @return true for unknown fluid fields
+   * @return true for an unknown field of a fluid, a block, an area or the top of the definition
    */
-  private static boolean isUnusedFluidField(JsonObject issue) {
-    return issue.has("code") && "UNKNOWN_PROCESS_FLUID_FIELD".equals(issue.get("code").getAsString());
+  private static boolean isUnusedField(JsonObject issue) {
+    return issue.has("code") && Set.of("UNKNOWN_PROCESS_FLUID_FIELD", Validator.UNKNOWN_PROCESS_FIELD)
+        .contains(issue.get("code").getAsString());
   }
 
   /**
@@ -2258,7 +2260,7 @@ public class ProcessRunner {
       response.add("validationIssues", validationIssues);
       for (JsonElement element : validationIssues) {
         JsonObject issue = element.getAsJsonObject();
-        if (isUnusedFluidField(issue)) {
+        if (isUnusedField(issue)) {
           if (!response.has("warnings")) {
             response.add("warnings", new JsonArray());
           }

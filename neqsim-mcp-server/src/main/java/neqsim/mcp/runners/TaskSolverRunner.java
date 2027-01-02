@@ -11,6 +11,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.catalog.InputFieldCheck;
+import neqsim.mcp.catalog.ProcessFieldCheck;
 import neqsim.mcp.model.ApiEnvelope;
 
 /**
@@ -473,6 +475,13 @@ public final class TaskSolverRunner {
     // Include process definition if available
     if (originalInput.has("process")) {
       stepInput.add("process", originalInput.get("process"));
+    }
+    if ("process".equals(step.runner)) {
+      // The fluid and the parameters are for all steps. StepFieldCheck names the fields that no step reads, so the
+      // process runner gets only its own fields and does not warn about those of another step.
+      for (InputFieldCheck.UnusedField field : ProcessFieldCheck.findAtTop(stepInput)) {
+        stepInput.remove(field.name());
+      }
     }
 
     // Include previous results for context

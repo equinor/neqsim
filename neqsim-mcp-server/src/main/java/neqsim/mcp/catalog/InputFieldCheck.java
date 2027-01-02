@@ -41,9 +41,6 @@ public final class InputFieldCheck {
   /** Field of the dynamic simulation tool that holds the process definition. */
   private static final String PROCESS_JSON = "processJson";
 
-  /** Blocks of a process definition that only a dynamic run reads. */
-  private static final List<String> DYNAMIC_BLOCKS = List.of("controlPhilosophy", "highPressureTrip");
-
   /** Names of a fluid field that a process definition reads besides the ones in its schema. */
   private static final Set<String> FLUID_ALIASES = Set.of("temperature_C", "pressure_bara");
 
@@ -202,26 +199,10 @@ public final class InputFieldCheck {
     if (definition != null && definition.isJsonObject()) {
       JsonObject process = definition.getAsJsonObject();
       List<UnusedField> inside = new ArrayList<>(findDefinitionFluidFields(process));
-      inside.addAll(findDynamicBlockFields(process));
+      inside.addAll(ProcessFieldCheck.find(process));
       for (UnusedField field : inside) {
-        unused.add(new UnusedField(PROCESS_JSON + "." + field.path(), field.name(), field.suggestion()));
-      }
-    }
-    return unused;
-  }
-
-  /**
-   * Finds unread fields in the blocks of a process definition that only a dynamic run reads.
-   *
-   * @param definition process definition
-   * @return unused fields in the control philosophy and in the high-pressure trip
-   */
-  private static List<UnusedField> findDynamicBlockFields(JsonObject definition) {
-    JsonObject blocks = schemaOf("run_process").getAsJsonObject("properties");
-    List<UnusedField> unused = new ArrayList<>();
-    for (String block : DYNAMIC_BLOCKS) {
-      if (definition.has(block)) {
-        collect(blocks.getAsJsonObject(block), definition.get(block), block, Collections.emptySet(), unused);
+        unused.add(
+            new UnusedField(PROCESS_JSON + "." + field.path(), field.name(), field.suggestion(), field.selected()));
       }
     }
     return unused;
@@ -238,12 +219,13 @@ public final class InputFieldCheck {
   public static List<String> dynamicWarnings(JsonObject request, JsonObject definition) {
     List<UnusedField> unused = new ArrayList<>();
     collect(schemaOf(DYNAMIC), request, "", Collections.emptySet(), unused);
-    unused.addAll(findDynamicBlockFields(definition));
-    List<String> warnings = new ArrayList<>();
+    unused.addAll(ProcessFieldCheck.find(definition));
+    // antiSurgeSystems beside the process definition is copied into it, so its fields are found twice.
+    Set<String> warnings = new LinkedHashSet<>();
     for (UnusedField field : unused) {
       warnings.add(defaultWarning(field, DYNAMIC));
     }
-    return warnings;
+    return new ArrayList<>(warnings);
   }
 
   /**
@@ -324,7 +306,7 @@ public final class InputFieldCheck {
    * @param toolName snake_case tool name
    * @return input schema
    */
-  private static JsonObject schemaOf(String toolName) {
+  static JsonObject schemaOf(String toolName) {
     return SCHEMAS.computeIfAbsent(toolName,
         name -> JsonParser.parseString(SchemaCatalog.getSchema(name, "input")).getAsJsonObject());
   }
@@ -363,6 +345,17 @@ public final class InputFieldCheck {
       }
     }
     return unused;
+  }
+
+  /**
+   * Tells whether a process definition has a field that is not read, in its fluids, its blocks, its areas or at the
+   * top.
+   *
+   * @param definition process definition
+   * @return true when at least one field is not read
+   */
+  public static boolean hasUnusedProcessFields(JsonObject definition) {
+    return !findDefinitionFluidFields(definition).isEmpty() || !ProcessFieldCheck.find(definition).isEmpty();
   }
 
   /**
@@ -543,7 +536,7 @@ public final class InputFieldCheck {
    * @param alsoKnown fields that the runner reads here, besides the ones in the schema
    * @param unused list that receives the findings
    */
-  private static void collect(JsonObject schema, JsonElement instance, String path, Set<String> alsoKnown,
+  static void collect(JsonObject schema, JsonElement instance, String path, Set<String> alsoKnown,
       List<UnusedField> unused) {
     if (instance.isJsonArray() && schema.has("items") && schema.get("items").isJsonObject()) {
       JsonArray items = instance.getAsJsonArray();
