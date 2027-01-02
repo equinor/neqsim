@@ -304,3 +304,30 @@ Compare columns of the matrix for timestep sensitivity and rows for
 horizontal sensitivity. Two resolutions cannot establish an order of
 convergence. The analytical profiles neglect the pressure response and
 return flow of the closed cavity.
+
+### Native wall fluxes and the energy equation
+
+The graded cases load Foundation 13 `wallHeatFlux` and `wallShearStress`
+through `system/functions`. Replay with `python3 examples/openfoam/balances.py
+<case-directory>`. Older archives without that dictionary report only the
+gradient estimates. Instrumented runs require both fields at every step.
+
+In [unityLewisFourier::q and divq](https://github.com/OpenFOAM/OpenFOAM-13/blob/18870c24d21c/src/ThermophysicalTransportModels/fluid/laminar/unityLewisFourier/unityLewisFourier.C),
+the heat flux uses the normal sensible enthalpy gradient multiplied by
+−k/Cp for this single-phase enthalpy case. The
+[heat field](https://github.com/OpenFOAM/OpenFOAM-13/blob/18870c24d21c/src/functionObjects/field/wallHeatFlux/wallHeatFlux.C)
+reports its negative, positive into the fluid. The
+[stress field](https://github.com/OpenFOAM/OpenFOAM-13/blob/18870c24d21c/src/functionObjects/field/wallShearStress/wallShearStress.C)
+reports −devTau. Multiply its x component in Pa by the imposed 1 m/s.
+Sum both powers per area over equal lid faces and multiply by the Euler
+step duration. Fixed walls do no work. Their heat flux must be within
+1e-6 W/m² of zero on every face.
+
+The [fluid energy predictor](https://github.com/OpenFOAM/OpenFOAM-13/blob/18870c24d21c/applications/modules/fluid/thermophysicalPredictor.C)
+contains heat transport, kinetic energy and pressure work. It has no
+explicit viscous stress power term. For this rigid sealed cavity compare
+the change in internal plus kinetic energy with native heat alone, then
+subtract the native lid work separately to assess the physical balance.
+The fields sample the transport models after correction. They do not
+capture the exact coefficients or intermediate states of the assembled
+linear system. Neither residual alone establishes discrete closure.

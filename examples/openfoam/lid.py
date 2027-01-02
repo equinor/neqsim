@@ -62,6 +62,24 @@ def profile_error(values, heights, nx, diffusion_length):
     return worst
 
 
+def native_inputs(folder, nx, rows, speed):
+    """Return inward heat and shear power [W] on the closed cavity.
+
+    Foundation 13 wallHeatFlux and wallShearStress store -q and -devTau
+    on the boundary. Only the lid moves, along +x. The bottom and sides
+    form one insulated patch with unequal face areas, so check each face.
+    """
+    heat = field(folder, "wallHeatFlux", nx, 1, "movingWall", False)
+    stress = field(folder, "wallShearStress", nx, 3, "movingWall", False)
+    fixed = field(folder, "wallHeatFlux", nx + 2 * rows, 1, "fixedWalls", False)
+    # Allow roundoff well below the resolution of the wall work estimate.
+    # 1e-6 W/m² over 0.003 m² for 1 ms contributes at most 3e-12 J.
+    if max(map(abs, fixed)) > 1e-6:
+        raise ValueError(f"Unexpected fixed wall heat flux at {folder}")
+    area = AREA / nx
+    return area * math.fsum(heat), area * speed * math.fsum(stress[::3])
+
+
 def wall_inputs(case, table):
     """Reconstruct positive-inward molecular heat and tangential work in joules."""
     log = (case / "log.foamRun").read_text()
@@ -88,6 +106,9 @@ def wall_inputs(case, table):
     distance = 0.5 * volumes[-1] * nx / AREA
     count = len(volumes)
     heat = work = 0.0
+    # Pre-instrumentation archives have no system/functions dictionary.
+    native = (case / "system/functions").is_file()
+    model_heat = model_work = 0.0
     for i in range(1, steps + 1):
         folder = case / f"{duration * i / steps:g}"
         p = field(folder, "p", count, verbose=False)
@@ -99,6 +120,10 @@ def wall_inputs(case, table):
         uw = field(folder, "U", nx, 3, "movingWall", False)
         if tw != [305] * nx or uw != [1, 0, 0] * nx:
             raise ValueError("Unexpected lid driving conditions")
+        if native:
+            q, power = native_inputs(folder, nx, lid_rows(case), lid_speed)
+            model_heat += q * duration / steps
+            model_work += power * duration / steps
         # Zero normal pressure gradient. Use the last row of cells adjacent
         # to the wall and the backward Euler end-step state on each face.
         weight = AREA / nx * duration / steps / distance
@@ -124,4 +149,15 @@ def wall_inputs(case, table):
     ):
         error = profile_error(values, heights, nx, math.sqrt(diffusivity * duration))
         print(f"{name} centreline max deviation / wall jump = {error:.8g}")
-    return heat, work
+    if native:
+        for name, measured, estimate in (
+            ("heat", model_heat, heat),
+            ("work", model_work, work),
+        ):
+            print(
+                f"Native {name} [J] = {measured:.10g}, ratio to estimate = {measured / estimate:.9g}"
+            )
+            if not math.isfinite(measured) or measured <= 0:
+                raise ValueError(f"Unexpected integrated native {name}")
+        return heat, work, model_heat, model_work
+    return heat, work, None, None

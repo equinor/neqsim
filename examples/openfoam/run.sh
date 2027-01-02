@@ -96,6 +96,18 @@ for caseName in "${cases[@]}"; do
         # default laminar closure without the tutorial RAS transport file.
         foamDictionary constant/momentumTransport -entry simulationType -set laminar
         rm constant/thermophysicalTransport
+        # Foundation 13 writes both model fields on every saved time.
+        test ! -e system/functions
+        cat > system/functions <<'EOF'
+FoamFile
+{
+    format ascii;
+    class dictionary;
+    object functions;
+}
+#includeFunc wallHeatFlux
+#includeFunc wallShearStress
+EOF
         # At fixed resolution isolate correction count, then linear tolerances.
         outer=3
         if [[ "$caseName" == lid-outer-* || "$caseName" == lid-tight-* ]]; then outer=6; fi

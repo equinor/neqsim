@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from lid import cell_volumes, profile_error, startup, wall_inputs
+from lid import cell_volumes, native_inputs, profile_error, startup, wall_inputs
 
 
 class LidTest(unittest.TestCase):
@@ -23,6 +23,28 @@ class LidTest(unittest.TestCase):
         self.assertAlmostEqual(profile_error(values, [2, 1], 4, 1), 0)
         values[1] += 0.4
         self.assertAlmostEqual(profile_error(values, [2, 1], 4, 1), 0.2)
+
+    def test_native_powers(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root)
+            flux = folder / "wallHeatFlux"
+            data = (
+                "movingWall { value nonuniform List<scalar> 2(-2 6); }"
+                "fixedWalls { value uniform 0; }"
+            )
+            flux.write_text(data)
+            stress = folder / "wallShearStress"
+            stress.write_text(
+                "movingWall { value nonuniform List<vector> 2((2 8 7) (4 9 6)); }"
+            )
+            # Mean heat 2 W/m², mean x traction 3 Pa, speed 2 m/s.
+            self.assertEqual(native_inputs(folder, 2, 3, 2), (0.002, 0.006))
+            flux.write_text(data.replace("uniform 0;", "uniform 0.1;"))
+            with self.assertRaisesRegex(ValueError, "fixed wall"):
+                native_inputs(folder, 2, 3, 2)
+            stress.unlink()
+            with self.assertRaises(FileNotFoundError):
+                native_inputs(folder, 2, 3, 2)
 
     def test_wall_quadrature(self):
         with tempfile.TemporaryDirectory() as root:
@@ -65,7 +87,22 @@ class LidTest(unittest.TestCase):
                 )
             # Keep synthetic ratios out of the native solver report.
             with contextlib.redirect_stdout(io.StringIO()):
-                heat, work = wall_inputs(case, lambda path, key: lambda p, t: 1.0)
+                heat, work, q, w = wall_inputs(case, lambda path, key: lambda p, t: 1.0)
+                self.assertEqual((q, w), (None, None))
+                (case / "system").mkdir()
+                (case / "system/functions").touch()
+                for i in range(1, 11):
+                    folder = case / f"{i * 0.0001:g}"
+                    (folder / "wallHeatFlux").write_text(
+                        f"movingWall {{ value uniform {i}; }}"
+                        "fixedWalls { value uniform 0; }"
+                    )
+                    (folder / "wallShearStress").write_text(
+                        f"movingWall {{ value uniform ({2 * i} 0 0); }}"
+                    )
+                _, _, q, w = wall_inputs(case, lambda path, key: lambda p, t: 1.0)
+                self.assertAlmostEqual(q, 5.5e-6, places=14)
+                self.assertAlmostEqual(w, 11e-6, places=14)
                 refined = case.rename(case.parent / "lid-outer-fine-half")
                 with self.assertRaisesRegex(ValueError, "correction history"):
                     wall_inputs(refined, None)
