@@ -1144,14 +1144,16 @@ public class NeqSimTools {
       + "Supports: hydrateRiskMap (hydrate onset and margin at each station), "
       + "hydrateDose (free-water CPA), waxAppearance (WAT), asphalteneStability (De Boer and SARA screening), "
       + "CO2Corrosion (corrosion rate), scalePrediction, erosion, "
-      + "pipelineCooldown (temperature profile during shutdown), and "
+      + "pipelineCooldown (temperature profile during shutdown), "
+      + "shutInRestart (transient shut-in and restart of a pipe, with wax and hydrate crossings), "
+      + "waterPhaseBoundaries (temperatures where liquid water, ice and hydrate form), demulsifierDoseOptimization and "
       + "emulsionViscosity calculation. Essential for pipeline design and operation.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Run flow assurance", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runFlowAssurance(@ToolArg(description = "JSON specification with: 'components' (composition map), "
       + "'model' (SRK/PR/CPA; ECPA for hydrateRiskMap with explicit charge-balanced ions), "
       + "'temperature_C', 'pressure_bara', "
       + "'analysis' (hydrateRiskMap, hydrateDose, waxAppearance, asphalteneStability, CO2Corrosion, "
-      + "scalePrediction, erosion, pipelineCooldown, emulsionViscosity, "
-      + "demulsifierDoseOptimization). For hydrateRiskMap use a single pressure_bara and temperature_C "
+      + "scalePrediction, erosion, pipelineCooldown, shutInRestart, emulsionViscosity, "
+      + "demulsifierDoseOptimization, waterPhaseBoundaries). For hydrateRiskMap use a single pressure_bara and temperature_C "
       + "or ordered profilePoints with km, pressure_bara and temperature_C. Include water and any "
       + "inhibitor in components on the same mole basis. Do not use analysisConfig for this map. "
       + "Verify the returned feed, model and mixingRule before comparing margins. "
@@ -1171,6 +1173,13 @@ public class NeqSimTools {
       + "ambientTemperature_C and optional targetTemperature_C at the top level or in thermal-only analysisConfig; "
       + "Aliases overallUValue_Wm2K, wallThickness_mm and insulationThickness_mm are accepted; duplicates and unknown thermal fields are refused. "
       + "The model is a lumped screening curve; use a resolved model if its time constant is below five minutes. "
+      + "For shutInRestart supply components, temperature_C and pressure_bara of the inlet, flow_kg_s, length_m, "
+      + "internalDiameter_m, sections (3 to 100), ambientTemperature_C, overallUValue_W_m2K, shutIn_s, restart_s, "
+      + "restart_kg_s, restartPressure_bara, sample_s and wax_C at the top level, not in a pipe object. Optional are "
+      + "hydrate_C (without it the hydrate temperature is calculated at each section), depressurizeTo_bara, "
+      + "wallThickness_m, wallDensity_kg_m3 and wallHeatCapacity_J_kgK. All missing fields are named in one error. "
+      + "For waterPhaseBoundaries supply components with water and pressure_bara, and optionally tbpFractions and "
+      + "plusFraction; the model is CPA with mixing rule 10. "
       + "Assumed input is listed in warnings.") String flowAssuranceJson) {
     String policyBlocked = enforceToolAccess("runFlowAssurance");
     if (policyBlocked != null) {

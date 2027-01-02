@@ -89,7 +89,8 @@ final class FlowAssuranceFields {
     fields.get("pipelineCooldown").add("analysisConfig");
     add(fields, "shutInRestart", "flow_kg_s", "length_m", "internalDiameter_m", "sections", "ambientTemperature_C",
         "overallUValue_W_m2K", "wallThickness_m", "wallDensity_kg_m3", "wallHeatCapacity_J_kgK", "shutIn_s",
-        "depressurizeTo_bara", "restart_s", "restart_kg_s", "restartPressure_bara", "sample_s", "wax_C", "hydrate_C");
+        "depressurizeTo_bara", "restart_s", "restart_kg_s", "restartPressure_bara", "sample_s", "wax_C", "hydrate_C",
+        "diameter_m", "heatTransferCoefficient_W_m2K", "surfaceTemperature_C");
     add(fields, "emulsionViscosity", "oilViscosity_cP", "waterViscosity_cP", "waterCut", "inversionWaterCut",
         "emulsionModel");
     add(fields, "demulsifierDoseOptimization", "untreatedOIW_mgL", "waterRate_m3_h", "minimumDosePpm", "maximumDosePpm",

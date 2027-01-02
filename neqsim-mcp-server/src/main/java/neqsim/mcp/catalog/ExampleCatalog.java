@@ -329,6 +329,35 @@ public final class ExampleCatalog {
         + "    \"water\": 0.05\n" + "  },\n" + "  \"analysis\": \"hydrateRiskMap\"\n" + "}";
   }
 
+  /**
+   * Returns a shut-in and restart example with all required fields.
+   *
+   * @return JSON string for FlowAssuranceRunner.run()
+   */
+  public static String flowAssuranceShutInRestart() {
+    return """
+        {
+          "analysis": "shutInRestart",
+          "model": "SRK",
+          "components": {"methane": 0.95, "n-heptane": 0.05},
+          "temperature_C": 50.0,
+          "pressure_bara": 90.0,
+          "flow_kg_s": 5.0,
+          "length_m": 2000.0,
+          "internalDiameter_m": 0.2,
+          "sections": 10,
+          "ambientTemperature_C": 4.0,
+          "overallUValue_W_m2K": 5.0,
+          "shutIn_s": 600.0,
+          "restart_s": 300.0,
+          "restart_kg_s": 5.0,
+          "restartPressure_bara": 85.0,
+          "sample_s": 150.0,
+          "hydrate_C": 15.0,
+          "wax_C": 30.0
+        }""";
+  }
+
   // ========== Standards Examples ==========
 
   /**
@@ -998,7 +1027,7 @@ public final class ExampleCatalog {
     } else if ("pvt".equals(category)) {
       return Arrays.asList("cme-oil", "saturation-pressure", "cvd", "swelling", "separator-test");
     } else if ("flow-assurance".equals(category)) {
-      return Arrays.asList("hydrate-risk");
+      return Arrays.asList("hydrate-risk", "shut-in-restart");
     } else if ("standards".equals(category)) {
       return Arrays.asList("iso6976-gas");
     } else if ("pipeline".equals(category)) {
@@ -1180,6 +1209,9 @@ public final class ExampleCatalog {
     } else if ("flow-assurance".equals(category)) {
       if ("hydrate-risk".equals(name)) {
         return flowAssuranceHydrate();
+      }
+      if ("shut-in-restart".equals(name)) {
+        return flowAssuranceShutInRestart();
       }
     } else if ("standards".equals(category)) {
       if ("iso6976-gas".equals(name)) {
@@ -1369,6 +1401,8 @@ public final class ExampleCatalog {
     // Flow assurance examples
     Map<String, String> faExamples = new LinkedHashMap<String, String>();
     faExamples.put("hydrate-risk", "Hydrate risk map for wet gas at 100 bara using CPA");
+    faExamples.put("shut-in-restart",
+        "Shut-in and restart of a 2 km pipe, with profiles and wax and hydrate crossings");
     catalog.put("flow-assurance", faExamples);
 
     // Standards examples

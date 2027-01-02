@@ -1,5 +1,7 @@
 package neqsim.mcp.runners;
 
+import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -14,6 +16,12 @@ import neqsim.thermo.system.SystemInterface;
  * @version 1.0
  */
 final class PipeShutdownStudy {
+  /**
+   * A restart pressure this much above the pressure in the shut-in pipe gives a warning. Smaller differences are
+   * normal, because the pressure falls a little when the fluid cools.
+   */
+  private static final double BACKFLOW_PRESSURE_RATIO = 1.01;
+
   /** Utility class. */
   private PipeShutdownStudy() {
   }
@@ -37,11 +45,12 @@ final class PipeShutdownStudy {
   /**
    * Run a finite study with a specified wet feed, including any inhibitor in the mole composition.
    *
-   * @param input JSON study
+   * @param input JSON study, checked by {@link ShutInRestartInput}
    * @param fluid configured feed
+   * @param warnings list to extend when the restart fills the pipe from the outlet
    * @return time-stamped profiles and first sampled crossings
    */
-  static JsonObject run(JsonObject input, SystemInterface fluid) {
+  static JsonObject run(JsonObject input, SystemInterface fluid, List<String> warnings) {
     int sections = input.get("sections").getAsInt();
     double sample = read(input, "sample_s", 0);
     double shut = read(input, "shutIn_s", 0);
@@ -112,6 +121,7 @@ final class PipeShutdownStudy {
     }
     for (int stage = 0; stage < 2; stage++) {
       if (stage == 1) {
+        addBackflowWarning(pipe, restartPressure, warnings);
         pipe.openOutlet(restartPressure, "bara");
         pipe.setInletMassFlow(restartFlow);
         pipe.setInletBoundaryCondition(TwoFluidPipe.BoundaryCondition.CONSTANT_FLOW);
@@ -135,6 +145,26 @@ final class PipeShutdownStudy {
       }
     }
     return data;
+  }
+
+  /**
+   * Warn when the restart pressure is above the pressure in the shut-in pipe. The outlet is an open boundary without a
+   * check valve, so the pipe is then filled from downstream until it has the restart pressure.
+   *
+   * @param pipe pipe at the end of the shut-in
+   * @param restartPressure outlet pressure in the restart, in bara
+   * @param warnings list to extend
+   */
+  private static void addBackflowWarning(TwoFluidPipe pipe, double restartPressure, List<String> warnings) {
+    double[] pressure = pipe.getPressureProfile();
+    double outletPressure = pressure[pressure.length - 1] / 1e5;
+    if (restartPressure > BACKFLOW_PRESSURE_RATIO * outletPressure) {
+      warnings.add(String.format(Locale.ROOT,
+          "restartPressure_bara is %.2f bara, but the shut-in pipe has %.2f bara at the outlet. Fluid flows back into "
+              + "the pipe from downstream until the pressures are equal, because the model has no check valve. Use a "
+              + "restart pressure at or below the pipe pressure if the outlet valve opens only for forward flow",
+          restartPressure, outletPressure));
+    }
   }
 
   /**

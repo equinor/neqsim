@@ -207,6 +207,10 @@ MCP `hydrateDose`: `maxKgPerKgWater` is the total dose, including inhibitor alre
 When it does not give the margin, the error `DOSE_LIMIT_TOO_LOW` has the hydrate temperature reached and `shortfall_C` in
 `partialData`; `maxKgPerKgWater` there is the limit, not a dose that works. Older servers say only `not bracketed`.
 
+MCP `runFlowAssurance` `shutInRestart` runs one pipe through shut-in and restart. Start from `getExample` (`flow-assurance`,
+`shut-in-restart`); one `INPUT_ERROR` names all missing fields. A `restartPressure_bara` above the pipe pressure fills the
+pipe from the outlet, and a warning says so. Older servers give no such warning and name one missing field at a time.
+
 MCP `runFlowAssurance` `CO2Corrosion` uses CO2 and H2S of the gas phase of `components` and needs
 `flowVelocity_m_s`. `CO2MoleFraction` and `H2SMoleFraction` replace the values of the gas phase.
 `pipelineCooldown` and `erosion` take density and heat capacity from `components`. Read `warnings`: it
