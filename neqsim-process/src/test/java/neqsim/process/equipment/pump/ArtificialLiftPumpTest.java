@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import neqsim.process.dynamics.DynamicCapability;
+import neqsim.process.dynamics.DynamicCapabilityResolver;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.util.report.ProcessValidator;
@@ -237,5 +239,20 @@ class ArtificialLiftPumpTest {
     pump.run(null);
     assertTrue(pump.getPolishedRodLoad() > 0.0, "polished-rod load must be positive");
     assertEquals(60.0, pump.getOutletStream().getPressure("bara"), 1.0e-6);
+  }
+
+  /** Connecting a motive stream restricts the jet pump to algebraic evaluation until disconnected. */
+  @Test
+  void testJetPumpDynamicCapabilityFollowsFeedConfiguration() {
+    JetPump pump = new JetPump("JP", oilWaterFeed());
+    assertEquals(DynamicCapability.DYNAMIC_LUMPED, DynamicCapabilityResolver.resolve(pump));
+
+    pump.setPowerFluidStream(motiveFeed());
+    assertEquals(DynamicCapability.ALGEBRAIC, DynamicCapabilityResolver.resolve(pump));
+    pump.setCalculateSteadyState(false);
+    assertThrows(UnsupportedOperationException.class, () -> pump.runTransient(1.0, java.util.UUID.randomUUID()));
+
+    pump.setPowerFluidStream(null);
+    assertEquals(DynamicCapability.DYNAMIC_LUMPED, DynamicCapabilityResolver.resolve(pump));
   }
 }
