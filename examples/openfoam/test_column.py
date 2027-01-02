@@ -6,11 +6,55 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from balances import check_end_rows, patch_heat, shifted_step
+from balances import (
+    check_end_rows,
+    face_power,
+    gravity_power,
+    patch_heat,
+    shifted_step,
+    vertical_weights,
+    work_step,
+)
 from check_fields import column_history, step_count
 
 
 class ColumnTest(unittest.TestCase):
+    def test_face_transport(self):
+        with TemporaryDirectory() as directory:
+            mesh = Path(directory)
+            (mesh / "owner").write_text("5\n(\n0 0 3 2 0\n)")
+            (mesh / "neighbour").write_text("4\n(\n1 2 1 3\n)")
+            weights = vertical_weights(mesh, 2, 2)
+            self.assertEqual(weights, [0, 1, -1, 0])
+            # Two parallel 1 kg/s streams traverse both half cells and
+            # the internal face. Reversing the flow reverses the power.
+            for sign in (1, -1):
+                rates = [4, sign, -sign, 6]
+                power = face_power(weights, rates, -2 * sign, 2 * sign, 2)
+                self.assertAlmostEqual(power, 19.62 * sign)
+            (mesh / "neighbour").write_text("4\n(\n3 2 1 3\n)")
+            with self.assertRaises(ValueError):
+                vertical_weights(mesh, 2, 2)
+
+    def test_gravity_power(self):
+        # Equal counterflow speeds with unequal masses. Horizontal velocities
+        # and a cell without this phase contribute no gravitational power.
+        self.assertAlmostEqual(
+            gravity_power([2, 3, 0], [5, 2, 6, 1, -2, 0, 0, 10, 0]), 19.62
+        )
+        with self.assertRaises(ValueError):
+            gravity_power([1, 2], [1, 2, 3])
+
+    def test_gravity_replacement(self):
+        # A 2 kg parcel rises 0.25 m in half a second at 0.5 m/s.
+        # Its mechanical energy loss equals the increase in potential.
+        power = gravity_power([2], [0, 0.5, 0])
+        self.assertAlmostEqual(work_step(0, 4.905, 0, power, 0.5), 0)
+        # For steady throughflow of 1 kg/s up a 1 m column, account
+        # for exported potential instead. Never add the two estimates.
+        self.assertAlmostEqual(work_step(0, 0, 9.81, power, 0.5), 0)
+        self.assertAlmostEqual(work_step(2, -1, 3, 4, 0.5), -0.5)
+
     def test_linear_temperature_profile(self):
         # dT/dy = 4 K/m with half a cell to each end and uniform k=2 W/(m K).
         # A phase covering 25% of 0.015 m² transports 0.03 W towards -y.

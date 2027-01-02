@@ -309,6 +309,45 @@ A zero-iteration exit alone does not establish energy convergence.
 Output precision affects file size and wall time, so compare costs at
 the same precision.
 
+### Compare gravity terms at fixed output precision
+
+For both `column` and `three`, compare `-tight-15-digits-fine-half`,
+`-tight-15-digits-fine-quarter` and `-tight-15-digits-fine-eighth`.
+These use 50, 25 and 12.5 µs respectively at 17 digits, 15 outer passes
+and a pressure tolerance of 1e-8. Replay each with `balances.py`.
+In the [12.5 µs comparison](https://github.com/equinor/neqsim/actions/runs/53293185262)
+changing output from 12 to 17 digits reduced the absolute sum of the
+two-fluid step errors from 401 to 17 µJ at the same pressure iteration
+count. Rounding water temperature matters because of its large heat capacity.
+
+The following local control-volume identity gives an independent estimate
+of the gravity contribution. Multiply mass continuity by height times
+9.81 m/s² and integrate over the fixed column. For conserved mass, the
+rate of change of potential energy plus outward potential flux equals
+the integral of density times 9.81 times upward velocity over phase volume.
+Thus one can replace potential storage and export by **subtracting** the
+work done by gravity, `dt * sum(-9.81 * m * Uy)`, from the internal plus
+kinetic balance. Here `m = alpha * rho * V` in kg and `Uy` in m/s are
+evaluated at the saved end of each step. Do not include both terms.
+
+The audit retains both balances and reports the signed and absolute
+sums of their stepwise differences. It uses identical datum shifts and
+end heat estimates in both. A difference can reflect mass residuals,
+face versus cell velocities or the timing of corrections. Saved states
+cannot reproduce the exact source used during a linear solve. A smaller
+residual in one form does not establish physical accuracy.
+
+To separate continuity from the velocity reconstruction, multiply each
+cell mass residual by 9.81 times its centre height and sum. For an
+internal mass rate F (kg/s) from owner to neighbour the two outward
+terms combine to `9.81 * F * (y_owner - y_neighbour)`. Equivalently,
+subtract the potential gain along each face from storage plus export.
+Use the saved `alphaRhoPhi` and mesh connectivity. The signed rise is
+zero across horizontal motion and ±one row height across vertical motion.
+Outward flow travels −half a row at the inlet and +half at the outlet.
+The remaining difference is face transport minus the cell estimate.
+Add signed contributions step by step before taking absolute values.
+
 ### Heat through the column ends
 
 The fixed inlet temperature can remove heat even when advection carries
