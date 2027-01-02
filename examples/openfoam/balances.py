@@ -166,7 +166,15 @@ def audit(case):
     print(f"Energy change plus net advective export [J] = {energy_change:.9g}")
 
     if case.name.startswith("lid"):
-        heat, work = wall_inputs(case, table)
+        heat, work, model_heat, model_work = wall_inputs(case, table)
+        if model_heat is not None:
+            # Foundation 13 fluid/thermophysicalPredictor.C includes divq
+            # but no explicit viscous stress power in the energy predictor.
+            residual = energy_change - model_heat
+            print(f"Storage minus native heat [J] = {residual:.10g}")
+            print(
+                f"Storage minus native heat and work [J] = {residual - model_work:.10g}"
+            )
         print(f"Storage minus heating [J] = {energy_change - heat:.9g}")
         print(
             f"Storage minus heating and lid work [J] = {energy_change - heat - work:.9g}"
