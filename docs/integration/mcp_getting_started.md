@@ -214,7 +214,7 @@ Equipment that is used outside its duty is reported in the same way:
 | `COMPRESSOR_PRESSURE_DROP` | The compressor lowers the pressure | `failed` |
 | `EXPANDER_PRESSURE_RISE` | The expander raises the pressure | `failed` |
 | `COMPRESSOR_DISCHARGE_TEMPERATURE` | Above 180 °C | `warning` |
-| `COMPRESSOR_OUTSIDE_MAP` | In surge, past the choke line, or outside the speeds of its map | `warning` |
+| `COMPRESSOR_OUTSIDE_MAP` | In surge, past the choke line, or more than 0.1 % outside the speeds of its map. A map with one speed line covers only that speed | `warning` |
 | `COMPRESSOR_PRESSURE_NOT_MET` | With a map and a fixed speed, the delivered pressure is more than 0.5 % from the `outletPressure` that was set. Use `solveSpeed: true` to meet the pressure. When the point is also outside the map, the gate summary gives both findings | `warning` |
 | `COMPRESSOR_NEAR_SURGE` | Less than 10 % above the surge flow. A note only | not changed |
 | `COOLER_HEATS`, `HEATER_COOLS` | The duty has the wrong sign | `warning` |

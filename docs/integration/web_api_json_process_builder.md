@@ -1019,6 +1019,10 @@ balances. The stabiliser overhead and anti-surge returns are internal streams.
 The equipment section includes vessel geometry, liquid holdup and wetted area, cooler
 duty and outlet temperature, valve Cv, Kv and travel, and compressor chart and surge
 diagnostics. Travel utilization is opening divided by the configured maximum opening.
+For a compressor with a map, `chartExtrapolated` is `true` when the suction flow is outside
+the curves at the current speed, and `speedExtrapolated` when the speed is outside the speed
+lines. Check both, because a speed far outside the map can still have a flow inside the
+extended curves.
 
 For a transient, pass the same object in `processJson`. This command creates the complete
 `runDynamic` input from the example, including a five-second feed disturbance.

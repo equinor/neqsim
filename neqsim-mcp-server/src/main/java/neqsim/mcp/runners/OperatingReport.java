@@ -263,6 +263,26 @@ final class OperatingReport {
   }
 
   /**
+   * Tells whether the operating point is outside the data of the map. The flow and the speed have their own flag,
+   * because a speed far outside the map still has a flow inside the curves that the fan laws give for that speed. Both
+   * are independent of a surge curve. A flag that can not be decided is left out instead of reported as false.
+   *
+   * @param row result of the compressor
+   * @param compressor solved compressor with an active map
+   */
+  private static void addMapRangeFlags(JsonObject row, Compressor compressor) {
+    row.addProperty("speedExtrapolated", compressor.isSpeedExtrapolated());
+    try {
+      String flowStatus = compressor.getChartFlowStatus();
+      if (!"NO_CHART".equals(flowStatus)) {
+        row.addProperty("chartExtrapolated", flowStatus.startsWith("EXTRAPOLATED"));
+      }
+    } catch (RuntimeException ex) {
+      logger.debug("Could not compare the flow of {} with its map", compressor.getName(), ex);
+    }
+  }
+
+  /**
    * Reads quantities used to review the separation and recompression train.
    *
    * @param unit equipment in the final flowsheet
@@ -275,9 +295,11 @@ final class OperatingReport {
       boolean active = compressor.getCompressorChart().isUseCompressorChart();
       row.addProperty("chartActive", active);
       row.addProperty("surgeCycleCount", compressor.getAntiSurge().getSurgeCycleCount());
+      if (active) {
+        addMapRangeFlags(row, compressor);
+      }
       if (active && compressor.getCompressorChart().getSurgeCurve() != null
           && compressor.getCompressorChart().getSurgeCurve().isActive()) {
-        row.addProperty("chartExtrapolated", compressor.isChartExtrapolated());
         double distance = compressor.getValidatedDistanceToSurge();
         if (Double.isFinite(distance)) {
           row.addProperty("distanceToSurge", distance);

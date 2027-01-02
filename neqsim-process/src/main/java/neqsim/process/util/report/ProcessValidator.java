@@ -2,7 +2,6 @@ package neqsim.process.util.report;
 
 import java.io.Serializable;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -21,6 +20,7 @@ import neqsim.process.equipment.heatexchanger.AirCooler;
 import neqsim.process.equipment.ejector.Ejector;
 import neqsim.process.equipment.electrolyzer.Electrolyzer;
 import neqsim.process.equipment.compressor.Compressor;
+import neqsim.process.equipment.compressor.CompressorChartInterface;
 import neqsim.process.equipment.expander.Expander;
 import neqsim.process.equipment.expander.TurboExpanderCompressor;
 import neqsim.process.equipment.energy.UtilityEnergyBus;
@@ -807,16 +807,32 @@ public class ProcessValidator implements Serializable {
       found.add(new ValidationIssue(Severity.WARNING, compressor.getName(),
           point + " is past the choke line of its map", toChoke, COMPRESSOR_OUTSIDE_MAP));
     }
-    double[] speeds = compressor.getCompressorChart().getSpeeds();
-    if (speeds != null && speeds.length > 1) {
-      double lowest = Arrays.stream(speeds).min().getAsDouble();
-      double highest = Arrays.stream(speeds).max().getAsDouble();
-      if (compressor.getSpeed() > 1.0001 * highest || compressor.getSpeed() < 0.9999 * lowest) {
-        found.add(new ValidationIssue(Severity.WARNING, compressor.getName(),
-            String.format(Locale.ROOT, "%s is outside the speeds of its map, %.0f to %.0f rpm", point, lowest, highest),
-            compressor.getSpeed(), COMPRESSOR_OUTSIDE_MAP));
-      }
+    checkCompressorSpeed(compressor, point, found);
+  }
+
+  /**
+   * Compares the speed with the speed lines of the map. Head and efficiency at another speed come from the fan laws and
+   * not from the data, also when the map has only one line. {@link Compressor#isSpeedExtrapolated()} decides, so that
+   * this finding and the flag of the compressor always agree. Its tolerance also covers the rounding of a solved speed.
+   *
+   * @param compressor solved compressor with a map
+   * @param point description of the operating point for the message
+   * @param found list to extend
+   */
+  private static void checkCompressorSpeed(Compressor compressor, String point, List<ValidationIssue> found) {
+    CompressorChartInterface map = compressor.getCompressorChart();
+    double[] speedLines = map.getSpeeds();
+    if (speedLines == null || speedLines.length == 0 || !compressor.isSpeedExtrapolated()) {
+      return;
     }
+    double lowest = map.getMinSpeedCurve();
+    double highest = map.getMaxSpeedCurve();
+    String message = lowest < highest
+        ? String.format(Locale.ROOT, "%s is outside the speeds of its map, %.0f to %.0f rpm", point, lowest, highest)
+        : String.format(Locale.ROOT, "%s runs at %.3f times the only speed of its map, %.0f rpm", point,
+            compressor.getSpeed() / highest, highest);
+    found.add(new ValidationIssue(Severity.WARNING, compressor.getName(), message, compressor.getSpeed(),
+        COMPRESSOR_OUTSIDE_MAP));
   }
 
   /**
