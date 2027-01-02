@@ -264,13 +264,66 @@ class PTPhaseEnvelopeOpenDewLineTest {
     assertTrue(pressures[pressures.length - 1] > 980.0);
   }
 
-  /** Without a light gas a dew line that reaches the limit is still an error. */
+  /**
+   * Fluids without hydrogen, helium or neon where the line does not close below 1000 bara (NeqSim-Colab issue 918).
+   * These were an error. The cricondentherm is complete, and flashes confirm it and the line at the limit.
+   *
+   * @param model equation of state
+   * @param mixture component names and moles
+   * @param cricondentherm expected cricondentherm in K
+   * @param criticalPoints number of critical points below the limit
+   */
+  @ParameterizedTest
+  @CsvSource({"SRK, nitrogen 0.50 methane 0.43 ethane 0.04 propane 0.02 n-hexane 0.01, 303.485, 0",
+      "SRK, nitrogen 0.685 CO2 0.1622, 224.389, 0", "PR, nitrogen 0.9 nC10 0.1, 534.300, 0",
+      "SRK, methane 0.95 nC10 0.05, 470.490, 0", "PR, H2S 0.2387 methane 0.7613, 270.695, 0",
+      "SRK, H2S 0.2443 ethane 0.1063 i-pentane 0.0455 methane 0.2021 nitrogen 0.3595 propane 0.0423, 325.320, 2"})
+  void dewLineAlsoRisesWithoutALightGas(String model, String mixture, double cricondentherm, int criticalPoints) {
+    for (boolean bubbleFirst : new boolean[] {false, true}) {
+      PTPhaseEnvelopeMichelsen envelope = trace(fluid(model, mixture, 300.0, 50.0), bubbleFirst);
+      assertTrue(envelope.isDewLineOpen());
+      assertFalse(envelope.isEnvelopeClosed());
+      assertFalse(envelope.isTopMissing());
+      assertEquals(criticalPoints, envelope.getNumberOfCriticalPoints());
+      assertTrue(Double.isNaN(envelope.getCricondenBar()[1]));
+      assertEquals(cricondentherm, envelope.getCricondenTherm()[0], 0.05);
+      assertCricondentherm(model, mixture, envelope);
+      double cut = envelope.getOpenDewLineTemperature();
+      assertEquals(2, phases(model, mixture, cut - 3.0, 990.0));
+      assertEquals(1, phases(model, mixture, cut + 3.0, 990.0));
+      // The bubble line of the cold liquid is given from both starting sides.
+      assertTrue(Arrays.stream(envelope.getBubblePointPressures()).filter(Double::isFinite).count() > 10);
+    }
+  }
+
+  /**
+   * The jump across a steep critical point covers more than 100 bar and ends above the limit. The critical point lies
+   * below the limit, so it is reported, and the line beyond it is the open one.
+   */
   @Test
-  void nitrogenIsStillAnError() {
-    SystemInterface gas = fluid("SRK", "nitrogen 0.50 methane 0.43 ethane 0.04 propane 0.02 n-hexane 0.01", 288.15,
-        1.01325);
-    PTPhaseEnvelopeMichelsen envelope = new PTPhaseEnvelopeMichelsen(gas, null, 1.0 - 1.0e-10, 1.0, false);
-    assertThrows(IllegalStateException.class, envelope::run);
+  void criticalPointJustBelowTheLimitIsFound() {
+    String mixture = "methane 0.3315 n-hexane 0.1227 nitrogen 0.5457";
+    for (boolean bubbleFirst : new boolean[] {false, true}) {
+      PTPhaseEnvelopeMichelsen envelope = trace(fluid("PR", mixture, 300.0, 50.0), bubbleFirst);
+      assertEquals(1, envelope.getNumberOfCriticalPoints());
+      double[] critical = envelope.get("criticalPoint1");
+      assertEquals(923.0, critical[1], 2.0);
+      assertTrue(envelope.isBubbleLineOpen());
+      assertFalse(envelope.isDewLineOpen());
+      assertEquals(critical[0], envelope.getOpenBubbleLineTemperature(), 1e-9);
+      assertTrue(Double.isNaN(envelope.getCricondenBar()[1]));
+      assertCricondentherm("PR", mixture, envelope);
+    }
+  }
+
+  /** A limit near the cricondentherm cannot tell a rising line from an ordinary one, with nitrogen as with hydrogen. */
+  @Test
+  void lowPressureLimitWithNitrogenIsStillAnError() {
+    PTPhaseEnvelopeMichelsen envelope = new PTPhaseEnvelopeMichelsen(fluid("PR", "nitrogen 0.9 nC10 0.1", 300.0, 50.0),
+        null, 1.0 - 1.0e-10, 1.0, false);
+    envelope.setMaxPressure(400.0);
+    assertThrows(PTPhaseEnvelopeMichelsen.TraceLimitException.class, envelope::run);
     assertFalse(envelope.isDewLineOpen());
+    assertTrue(Double.isNaN(envelope.getCricondenTherm()[0]));
   }
 }

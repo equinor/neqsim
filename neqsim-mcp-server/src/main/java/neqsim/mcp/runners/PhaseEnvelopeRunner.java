@@ -297,8 +297,9 @@ public class PhaseEnvelopeRunner {
   private static String describeOpenDewLine(PTPhaseEnvelopeMichelsen tracer) {
     return String.format(java.util.Locale.ROOT,
         "The dew line rises to the pressure limit of the calculation, so the envelope does not close. This happens with "
-            + "much hydrogen, helium or neon. The line was cut at the limit, at %.1f °C. The cricondentherm is on the "
-            + "calculated part, but there is no critical point, bubble line or cricondenbar below the limit.",
+            + "much hydrogen, helium, neon or nitrogen, and with a little heavy oil or much H2S in methane. The line was "
+            + "cut at the limit, at %.1f °C. The cricondentherm is on the calculated part, but there is no cricondenbar "
+            + "below the limit, because the two-phase region goes on above it.",
         tracer.getOpenDewLineTemperature() - 273.15);
   }
 

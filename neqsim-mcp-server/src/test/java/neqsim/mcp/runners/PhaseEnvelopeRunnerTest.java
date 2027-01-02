@@ -117,7 +117,7 @@ class PhaseEnvelopeRunnerTest {
    */
   @ParameterizedTest
   @ValueSource(strings = {"""
-      {"model":"SRK","components":{"nitrogen":0.50,"methane":0.43,"ethane":0.04,"propane":0.02,"n-hexane":0.01}}
+      {"model":"PR","components":{"H2S":0.5254,"methane":0.4746}}
       """})
   void returnsDiagnosticPointsForTruncatedEnvelope(String input) {
     JsonObject response = JsonParser.parseString(PhaseEnvelopeRunner.run(input)).getAsJsonObject();
@@ -143,7 +143,7 @@ class PhaseEnvelopeRunnerTest {
         dewPoints++;
       }
     }
-    assertTrue(dewPoints >= 50, "The initial dew branch should remain available for diagnosis");
+    assertTrue(dewPoints >= 20, "The initial dew branch should remain available for diagnosis");
   }
 
   /**
@@ -240,12 +240,12 @@ class PhaseEnvelopeRunnerTest {
         0.05);
   }
 
-  /** When the gas itself has no closed envelope, the error keeps the aqueous dew line beside the diagnostic points. */
+  /** When the trace of the gas itself fails, the error keeps the aqueous dew line beside the diagnostic points. */
   @Test
   void failedEnvelopeKeepsTheAqueousDewLine() {
     JsonObject response = JsonParser
-        .parseString(PhaseEnvelopeRunner.run("{\"model\":\"SRK\",\"components\":{\"nitrogen\":0.50,\"methane\":0.43,"
-            + "\"ethane\":0.04,\"propane\":0.02,\"n-hexane\":0.01,\"water\":0.01}}"))
+        .parseString(PhaseEnvelopeRunner
+            .run("{\"model\":\"PR\",\"components\":{\"H2S\":0.5254,\"methane\":0.4746," + "\"water\":0.01}}"))
         .getAsJsonObject();
     assertEquals("error", response.get("status").getAsString());
     assertEquals("failed", response.getAsJsonObject("qualityGate").get("verdict").getAsString());
@@ -318,8 +318,8 @@ class PhaseEnvelopeRunnerTest {
   }
 
   /**
-   * With much hydrogen the dew line itself rises to the pressure limit (NeqSim-Colab issue 839). The points and the
-   * cricondentherm are returned with a warning, and no cricondenbar or critical point is claimed.
+   * With much hydrogen or nitrogen the dew line itself rises to the pressure limit (NeqSim-Colab issues 839 and 918).
+   * The points and the cricondentherm are returned with a warning, and no cricondenbar or critical point is claimed.
    *
    * @param components gas composition as JSON
    * @param cricondentherm expected cricondentherm in degrees Celsius, from the issue
@@ -327,14 +327,15 @@ class PhaseEnvelopeRunnerTest {
   @ParameterizedTest
   @CsvSource(delimiter = '|', value = {
       "{'hydrogen':0.60,'methane':0.20,'ethane':0.10,'propane':0.07,'n-butane':0.03} | 29.4",
+      "{'nitrogen':0.50,'methane':0.43,'ethane':0.04,'propane':0.02,'n-hexane':0.01} | 30.3",
       "{'hydrogen':0.55,'methane':0.25,'CO':0.08,'nitrogen':0.05,'ethylene':0.04,'CO2':0.03} | -77.7"}, quoteCharacter = '`')
-  void muchHydrogenGivesTheOpenDewLineWithAWarning(String components, double cricondentherm) {
+  void openDewLineIsReturnedWithAWarning(String components, double cricondentherm) {
     JsonObject result = JsonParser
         .parseString(PhaseEnvelopeRunner.run("{'model':'SRK','components':" + components + "}")).getAsJsonObject();
 
     assertEquals("success", result.get("status").getAsString(), result::toString);
     assertEquals("warning", result.getAsJsonObject("qualityGate").get("verdict").getAsString());
-    assertTrue(result.getAsJsonArray("warnings").get(0).getAsString().contains("no critical point"));
+    assertTrue(result.getAsJsonArray("warnings").get(0).getAsString().contains("dew line rises"));
     JsonObject data = result.getAsJsonObject("data");
     assertTrue(data.get("dewLineOpen").getAsBoolean());
     assertFalse(data.get("bubbleLineOpen").getAsBoolean());

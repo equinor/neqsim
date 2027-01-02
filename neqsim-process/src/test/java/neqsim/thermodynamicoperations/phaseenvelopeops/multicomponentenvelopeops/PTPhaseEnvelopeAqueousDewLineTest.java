@@ -269,15 +269,28 @@ class PTPhaseEnvelopeAqueousDewLineTest {
     assertEquals(cricondentherm, envelope.getCricondenTherm()[0], 1e-6);
   }
 
-  /** When the gas itself has no closed envelope below the limit, the error stays and the aqueous line is kept. */
+  /** When the trace of the gas itself fails, the error stays and the aqueous line is kept. */
   @Test
   void aqueousLineIsKeptWhenTheGasHasNoEnvelope() {
-    String gas = "nitrogen 0.50 methane 0.43 ethane 0.04 propane 0.02 n-hexane 0.01 water 0.01";
-    PTPhaseEnvelopeMichelsen envelope = new PTPhaseEnvelopeMichelsen(fluid("SRK", gas, 288.15, 1.01325), null,
+    String gas = "H2S 0.5254 methane 0.4746 water 0.01";
+    PTPhaseEnvelopeMichelsen envelope = new PTPhaseEnvelopeMichelsen(fluid("PR", gas, 288.15, 1.01325), null,
         1.0 - 1.0e-10, 1.0, false);
     assertThrows(PTPhaseEnvelopeMichelsen.TraceLimitException.class, envelope::run);
     assertTrue(Double.isNaN(envelope.getCricondenTherm()[0]));
     assertTrue(envelope.getAqueousDewLinePressures().length > 50);
+  }
+
+  /** The dew line of the dry gas can rise to the limit beside the aqueous dew line. Both are then returned. */
+  @Test
+  void openDewLineOfTheDryGasIsReturnedBesideTheAqueousLine() {
+    String gas = "nitrogen 0.50 methane 0.43 ethane 0.04 propane 0.02 n-hexane 0.01";
+    PTPhaseEnvelopeMichelsen dry = trace(fluid("SRK", gas, 288.15, 1.01325), false);
+    PTPhaseEnvelopeMichelsen wet = trace(fluid("SRK", gas + " water 0.01", 288.15, 1.01325), false);
+    assertTrue(dry.isDewLineOpen());
+    assertTrue(wet.isDewLineOpen());
+    assertTrue(wet.isAqueousDewLineSeparated());
+    assertEquals(dry.getCricondenTherm()[0], wet.getCricondenTherm()[0], 0.01);
+    assertTrue(wet.getAqueousDewLinePressures().length > 50);
   }
 
   /** With one other component there is no envelope to trace apart from the aqueous line, so it stays an error. */
