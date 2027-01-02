@@ -10,9 +10,11 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.google.gson.GsonBuilder;
@@ -345,6 +347,37 @@ public class Stream extends ProcessEquipmentBaseClass
     return null;
   }
 
+  /** A port can be owned by both adjacent units. Only a single read-only capture pass may share its snapshot. */
+  private static final ThreadLocal<IdentityHashMap<Stream, TransientState>> CAPTURED_STREAMS = new ThreadLocal<>();
+
+  /**
+   * Captures a group of participants at the same instant, copying each concrete stream once by object identity.
+   * Equipment can reach the same stream through different ports. Each owner retains a complete checkpoint and restore
+   * still clones the stored fluid. Distinct streams with equal values must remain independent.
+   *
+   * <p>
+   * Use only for synchronous, read-only snapshot collection. Never run a step, dispatch events or mutate a stream
+   * inside the supplier. Nested captures start a separate group and exceptions discard the unfinished group.
+   * </p>
+   *
+   * @param <T> aggregate checkpoint type
+   * @param capture read-only collection of participant checkpoints
+   * @return the checkpoints collected by the supplier
+   */
+  public static <T> T captureWithSharedStreamStates(Supplier<T> capture) {
+    IdentityHashMap<Stream, TransientState> previous = CAPTURED_STREAMS.get();
+    CAPTURED_STREAMS.set(new IdentityHashMap<>());
+    try {
+      return capture.get();
+    } finally {
+      if (previous == null) {
+        CAPTURED_STREAMS.remove();
+      } else {
+        CAPTURED_STREAMS.set(previous);
+      }
+    }
+  }
+
   /** {@inheritDoc} */
   @Override
   public TransientState captureTransientState() {
@@ -352,7 +385,8 @@ public class Stream extends ProcessEquipmentBaseClass
     if (coverageIssue != null) {
       throw new IllegalStateException("Cannot capture stream '" + getName() + "': " + coverageIssue);
     }
-    return new TransientState(this);
+    IdentityHashMap<Stream, TransientState> shared = CAPTURED_STREAMS.get();
+    return shared == null ? new TransientState(this) : shared.computeIfAbsent(this, TransientState::new);
   }
 
   /** {@inheritDoc} */

@@ -6768,18 +6768,8 @@ public class ProcessSystem extends SimulationBaseClass {
     TransientTransactionCoverage coverage = getTransientTransactionCoverage(additionalEventStateIdentities);
     coverage.assertComplete();
     List<ProcessElementInterface> elements = getUniqueTransientElements();
-    List<TransientParticipantCheckpoint> participantCheckpoints = new ArrayList<TransientParticipantCheckpoint>(
-        elements.size());
-    for (ProcessElementInterface element : elements) {
-      TransientStateParticipant<?> participant = (TransientStateParticipant<?>) element;
-      Serializable snapshot = captureParticipantSnapshot(participant);
-      String stateIdentity = normalizeTransientStateIdentity(participant.getTransientStateIdentity());
-      if (stateIdentity == null) {
-        throw new IllegalStateException(
-            "Transient state identity changed to null or empty while capturing " + describeTransientElement(element));
-      }
-      participantCheckpoints.add(new TransientParticipantCheckpoint(participant, stateIdentity, snapshot));
-    }
+    List<TransientParticipantCheckpoint> participantCheckpoints = Stream
+        .captureWithSharedStreamStates(() -> captureParticipants(elements));
 
     RecycleController capturedRecycleController = recycleController;
     RecycleController.Snapshot recycleControllerSnapshot = capturedRecycleController == null ? null
@@ -6927,6 +6917,28 @@ public class ProcessSystem extends SimulationBaseClass {
       return null;
     }
     return identity.trim();
+  }
+
+  /**
+   * Collects all participant states in calculation order before any event or trial mutation.
+   *
+   * @param elements unique process elements with validated checkpoint coverage
+   * @return one complete checkpoint for each participant
+   */
+  private static List<TransientParticipantCheckpoint> captureParticipants(List<ProcessElementInterface> elements) {
+    List<TransientParticipantCheckpoint> participantCheckpoints = new ArrayList<TransientParticipantCheckpoint>(
+        elements.size());
+    for (ProcessElementInterface element : elements) {
+      TransientStateParticipant<?> participant = (TransientStateParticipant<?>) element;
+      Serializable snapshot = captureParticipantSnapshot(participant);
+      String stateIdentity = normalizeTransientStateIdentity(participant.getTransientStateIdentity());
+      if (stateIdentity == null) {
+        throw new IllegalStateException(
+            "Transient state identity changed to null or empty while capturing " + describeTransientElement(element));
+      }
+      participantCheckpoints.add(new TransientParticipantCheckpoint(participant, stateIdentity, snapshot));
+    }
+    return participantCheckpoints;
   }
 
   /**
