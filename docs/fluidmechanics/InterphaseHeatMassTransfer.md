@@ -524,7 +524,19 @@ Where the two bulk fluids are miscible at first contact (no mixture of them spli
 the critical pressure of the mixing line) no interface equilibrium exists. The coupled
 route then fails, or converges to an interface with identical phases on its two sides and
 a meaningless flux. A caller must test for miscibility and treat that state separately;
-`FilmInterphaseTransfer` does (mode `MISCIBLE`).
+`FilmInterphaseTransfer` does (mode `MISCIBLE`), and `PipelineEvaporationStudy` stops with a warning.
+
+**Start from a given interface (2027-01-02).** At the mean temperature of the two bulk phases, a volatile liquid in
+warm gas can have no tie line at all: evaporation cools the interface below both of them.
+`NonEquilibriumFluidBoundary.setCoupledFilmStart(interfaceState, molarFluxes)` therefore sets another start, such as the
+converged interface of the previous position, or a tie line from `findTieLineOnMixingLine(temperature)`. A null state
+restores the default start.
+
+**Finite-flux correction (2027-01-02).** The coupled route calculates
+$\mathbf{\Xi}=\mathbf{\Phi}\,e^{\mathbf{\Phi}}\,(e^{\mathbf{\Phi}}-\mathbf{I})^{-1}$ as a full matrix function, with a
+scaled series and repeated doubling. The segregated route keeps its eigenvalue form, which uses only the real part of a
+conjugate pair. Both are equal for real eigenvalues. The real-part form jumps by some percent where two eigenvalues
+merge into a pair, and that jump stopped the line search for ethane droplets at 40 bara.
 
 ### 5.3 Numerical Stability
 

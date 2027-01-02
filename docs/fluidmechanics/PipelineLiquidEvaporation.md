@@ -85,8 +85,41 @@ for droplets and to the liquid for bubbles or a wall film. The step is halved un
 temperature change meet their configured limits.
 If the smallest permitted trial still exceeds either estimated limit, the march stops at the last accepted
 state, sets the completion flag to false, and returns a warning with the rejected step and its estimates.
-An unfinished profile is diagnostic. This numerical safeguard does not qualify the closure or establish
-whether a stable two-phase interface exists for volatile feeds near the critical region.
+An unfinished profile is diagnostic.
+
+### Interface solution and volatile liquids at high pressure
+
+Interface composition, interface temperature, component fluxes and heat fluxes are solved together with the
+[coupled Newton solution](InterphaseHeatMassTransfer.md#residual-based-gasoil-option) of the film model. A result is used
+only when all equations have converged. Each position starts from the interface of the previous position. The first
+position starts from tie lines on the mixing line between the two bulk phases. They are searched from 50 K below the
+liquid temperature up to halfway to the gas temperature, because evaporation cools the interface below both phases.
+
+Read the warnings of the result. They separate these cases:
+
+- **No interface:** "No interface with two different phases was found". The gas and the liquid can be miscible, and then
+  there is no evaporation through an interface. The march stops at the last accepted state.
+- **Several solutions:** close to the critical point the film equations can have more than one solution. The one with the
+  smallest fluxes is used. Treat the distance as uncertain.
+- **No convergence:** the march stops at the last accepted state. Ions and chemical reactions are not covered by the
+  coupled solution. For such fluids the older segregated iteration is used, and its result is accepted only if it
+  converged.
+
+Example: 4.5 t/h ethane droplets in 90 t/h sales gas at 30 °C (SRK), 0.30 m pipe, 10.74 m/s, 99 % evaporated. The
+liquid starts at -20 °C at 20 bara and at 5 °C at the other pressures.
+
+| Pressure (bara) | Droplet diameter (µm) | Largest ethane flux (mol/(m² s)) | Completion distance (m) | Result |
+|---|---|---|---|---|
+| 20 | 500 | 8.6 | 5.8 | complete |
+| 40 | 100 | 23 | 0.44 | complete |
+| 40 | 500 | 11 | 4.3 | complete |
+| 40 | 1000 | 7.7 | 10.8 | complete |
+| 70 | 500 | 11 | 3.4 | complete, with the warning about several solutions |
+| 100 | 500 | - | - | stopped at the inlet: no interface |
+
+An independent Ranz-Marshall estimate with Stefan flow gives 15 and 22 mol/(m² s) for the first position of the 500 µm
+droplets at 20 and 40 bara, where the film model without the Abramzon-Sirignano correction gives 10 and 15. These are
+calculations. No measured evaporation of ethane droplets at these pressures was compared.
 
 No TP flash is run between steps. A TP flash would impose instantaneous phase equilibrium and erase the finite-rate
 question being solved.
@@ -219,7 +252,7 @@ for the intended engineering decision.
 |---|---|---|
 | Component conservation | Equal-and-opposite inventory update; reported molar residual | Floating-point tolerance |
 | Energy conservation | Separate phase enthalpy targets; reported overall residual | Accuracy of enthalpy and heat-transfer closure |
-| Interface equilibrium | EOS fugacity equality | EOS and binary-interaction parameters; validate VLE first |
+| Interface equilibrium | EOS fugacity equality, converged to 1e-8 in log fugacity, with two different phases | EOS and binary-interaction parameters; validate VLE first |
 | Multicomponent diffusion | Krishna Maxwell-Stefan matrices with thermodynamic and finite-flux corrections | Binary diffusivity model and conditioning at trace composition |
 | Droplet coefficients | Equation-level Ranz-Marshall, Kronig-Brink, and Abramzon-Sirignano tests | Isolated-sphere assumptions; no breakup or coalescence |
 | Bubble coefficients | Ranz-Marshall/Kronig-Brink with explicit local relative speed | Spherical dilute-bubble assumption; no swarm or contamination correction |

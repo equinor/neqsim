@@ -34,6 +34,8 @@ The existing `FluidBoundaryInterface` exposes:
 |---|---|
 | `setCoupledMassHeatTransferEnabled(boolean)` | `false`; opt-in simultaneous residual-based mass/heat solution in `KrishnaStandartFilmModel` |
 | `isCoupledMassHeatTransferEnabled()` | Reports the selected local numerical route |
+| `NonEquilibriumFluidBoundary.setCoupledFilmStart(SystemInterface, double[])` | `null`; two-phase start and start fluxes for the coupled solution |
+| `FluidBoundary.findTieLineOnMixingLine(double)` | Tie line between the bulk phases at a temperature in K, or `null` |
 
 Set both mass and heat calculation enabled before using the option. Other boundary
 implementations reject enabling an unsupported route. The coupled route currently

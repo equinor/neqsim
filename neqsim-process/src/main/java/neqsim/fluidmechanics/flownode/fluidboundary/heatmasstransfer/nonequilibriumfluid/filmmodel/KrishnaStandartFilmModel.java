@@ -4,6 +4,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.ejml.data.DMatrixRMaj;
 import org.ejml.dense.row.CommonOps_DDRM;
+import org.ejml.dense.row.MatrixFeatures_DDRM;
 import org.ejml.dense.row.factory.LinearSolverFactory_DDRM;
 import org.ejml.interfaces.linsol.LinearSolverDense;
 import neqsim.fluidmechanics.flownode.FlowNodeInterface;
@@ -35,6 +36,10 @@ public class KrishnaStandartFilmModel extends
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(KrishnaStandartFilmModel.class);
   private static final OjAlgoLinearAlgebra ALGEBRA = new OjAlgoLinearAlgebra();
+  /** Largest row sum for which the series of the finite-flux correction is evaluated directly. */
+  private static final double SERIES_NORM_LIMIT = 0.5;
+  /** Terms after which that series has converged to double precision. */
+  private static final int SERIES_TERMS = 14;
   private transient boolean complexSpectrumWarningLogged;
   /** Opt-in numerical route; the historical segregated route remains the default. */
   private boolean coupledMassHeatTransferEnabled;
@@ -367,7 +372,64 @@ public class KrishnaStandartFilmModel extends
   }
 
   /**
-   * initCorrections.
+   * Calculates the finite-flux correction Phi * exp(Phi) * (exp(Phi) - I)^-1 as a full matrix function.
+   *
+   * <p>
+   * The expression equals the inverse of M(-Phi), where M(A) = (exp(A) - I) * A^-1 = I + A/2! + A^2/3! + ... has no
+   * singularity at zero flux. The series is summed for a matrix that is halved until its row sums are at most 0.5. The
+   * result is then doubled back with M(2A) = (exp(A) + I) * M(A) / 2 and exp(2A) = exp(A)^2.
+   * </p>
+   *
+   * <p>
+   * No eigenvectors are needed, and the result is a smooth function of the fluxes. The coupled Newton solution depends
+   * on that. The real-part approximation of {@link #calcRedCorrectionMatrix(int)} gives the same values for real
+   * eigenvalues, but it jumps by some percent where two of them merge into a conjugate pair, and the line search stops
+   * at the jump.
+   * </p>
+   *
+   * @param phi square finite-flux matrix
+   * @return finite-flux correction matrix, the identity for zero flux
+   * @throws IllegalStateException if the flux is too large for a finite correction
+   */
+  static double[][] finiteFluxCorrection(double[][] phi) {
+    int dimension = phi.length;
+    DMatrixRMaj scaled = new DMatrixRMaj(phi);
+    double norm = CommonOps_DDRM.elementMaxAbs(scaled) * dimension;
+    int doublings = norm > SERIES_NORM_LIMIT ? Math.getExponent(norm / SERIES_NORM_LIMIT) + 1 : 0;
+    CommonOps_DDRM.scale(-Math.scalb(1.0, -doublings), scaled);
+
+    DMatrixRMaj identity = CommonOps_DDRM.identity(dimension);
+    DMatrixRMaj mean = identity.copy();
+    DMatrixRMaj term = identity.copy();
+    DMatrixRMaj product = new DMatrixRMaj(dimension, dimension);
+    for (int order = 1; order <= SERIES_TERMS; order++) {
+      CommonOps_DDRM.mult(1.0 / (order + 1), term, scaled, product);
+      term.setTo(product);
+      CommonOps_DDRM.addEquals(mean, term);
+    }
+    DMatrixRMaj exponential = new DMatrixRMaj(dimension, dimension);
+    CommonOps_DDRM.mult(scaled, mean, exponential);
+    CommonOps_DDRM.addEquals(exponential, identity);
+    DMatrixRMaj sum = new DMatrixRMaj(dimension, dimension);
+    for (int doubling = 0; doubling < doublings; doubling++) {
+      CommonOps_DDRM.add(exponential, identity, sum);
+      CommonOps_DDRM.mult(0.5, sum, mean, product);
+      mean.setTo(product);
+      CommonOps_DDRM.mult(exponential, exponential, product);
+      exponential.setTo(product);
+    }
+
+    DMatrixRMaj correction = new DMatrixRMaj(dimension, dimension);
+    if (MatrixFeatures_DDRM.hasUncountable(mean) || !CommonOps_DDRM.invert(mean, correction)
+        || MatrixFeatures_DDRM.hasUncountable(correction)) {
+      throw new IllegalStateException("Finite-flux correction is not finite; largest flux factor=" + norm);
+    }
+    return toArray(correction);
+  }
+
+  /**
+   * Calculates the finite-flux correction. The coupled solution uses the full matrix function; the segregated solution
+   * keeps its eigenvalue correlation.
    *
    * @param phase a int
    */
@@ -379,6 +441,10 @@ public class KrishnaStandartFilmModel extends
       for (int component = 0; component < n; component++) {
         rateCorrectionMatrix[phase][component][component] = 1.0;
       }
+      return;
+    }
+    if (coupledMassHeatTransferEnabled) {
+      rateCorrectionMatrix[phase] = finiteFluxCorrection(phiMatrix);
       return;
     }
     calcRedPhiMatrix(phase);
