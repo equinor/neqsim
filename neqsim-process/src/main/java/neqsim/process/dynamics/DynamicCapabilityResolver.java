@@ -45,6 +45,7 @@ import neqsim.process.equipment.pipeline.TwoFluidPipe;
 import neqsim.process.equipment.pipeline.WaterHammerPipe;
 import neqsim.process.equipment.pipeline.twophasepipe.TransientPipe;
 import neqsim.process.equipment.powergeneration.gasturbine.GasTurbineUnit;
+import neqsim.process.equipment.pump.JetPump;
 import neqsim.process.equipment.pump.Pump;
 import neqsim.process.equipment.reactor.IronSulfideOxidationSource;
 import neqsim.process.equipment.reservoir.SimpleReservoir;
@@ -125,6 +126,10 @@ public final class DynamicCapabilityResolver {
     }
 
     Class<?> transientOwner = getTransientImplementationClass(element);
+    // With a motive feed JetPump only permits algebraic re-evaluation at each timestep.
+    if (transientOwner == JetPump.class && ((JetPump) element).getPowerFluidStream() != null) {
+      return DynamicCapability.ALGEBRAIC;
+    }
     DynamicCapability audited = resolveAuditedBuiltInClass(transientOwner);
     if (audited != null) {
       return audited;
@@ -170,6 +175,11 @@ public final class DynamicCapabilityResolver {
         Splitter.class, MembraneSeparator.class, AdiabaticPipe.class, Recycle.class, RecycleFlowCoordinator.class,
         FlareHeaderNetwork.class)) {
       return DynamicCapability.ALGEBRAIC;
+    }
+
+    // The single-feed implementation delegates to Pump, including its speed and pressure dynamics.
+    if (type == JetPump.class) {
+      return DynamicCapability.DYNAMIC_LUMPED;
     }
 
     if (isOneOf(type, Separator.class, ThreePhaseSeparator.class, Tank.class, MountainCavern.class,

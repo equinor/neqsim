@@ -461,8 +461,8 @@ String json      = opt.toJson();
 
 ## Artificial-Lift Pumps
 
-Two downhole artificial-lift pumps extend the standard `Pump` equipment. Both set the outlet stream
-pressure and then delegate the thermodynamic boost to the base `Pump.run()`.
+Two downhole artificial-lift pumps extend the standard `Pump` equipment. The beam pump and the
+legacy single-feed jet-pump screening mode delegate the thermodynamic boost to `Pump.run()`.
 
 ### Jet pump
 
@@ -475,6 +475,21 @@ $$
 
 where $p_s$, $p_d$, $p_n$ are suction, discharge and nozzle (power-fluid) pressures, and the
 discharge pressure follows $p_d = (p_s + H\,p_n)/(1 + H)$.
+
+For steady-state material and energy accounting, connect a separate, already specified power-fluid
+stream with `setPowerFluidStream(powerFluidStream)`. The two actual inlet volumetric flow rates
+determine M (suction / motive), the motive stream supplies its own pressure and composition, and
+the discharge is an adiabatic mixture of both streams at the calculated pressure, with no shaft
+power added. Both feeds must have positive flow, a common thermodynamic model and consistent
+mixing rules; the motive pressure must exceed suction pressure. This is a prescribed-flow
+performance calculation, not a nozzle-capacity or cavitation solver. The estimated nozzle
+volumetric rate (`getNozzleFlow()`, actual m3/s) and mass flow
+(`getEstimatedPowerFluidMassFlow()`, kg/s) are diagnostics, not imposed feed rates.
+
+The original one-feed interface below remains a pressure-only screening calculation: it does not
+add any power fluid to the discharge or represent a complete jet-pump energy balance. The process
+validator reports `JET_PUMP_MOTIVE_NOT_CONNECTED` for that mode. Do not use the suction-only outlet
+for a complete process material balance.
 
 ```java
 JetPump jp = new JetPump("JP-1", suctionStream);
