@@ -24,7 +24,7 @@ cases=(cavity column fine half three)
 for base in column three; do
   for variant in fine half outer single outer-fine outer-half outer-fine-half tight-fine-half \
       tight-12-fine-half tight-15-fine-half tight-15-fine-quarter tight-15-fine-eighth \
-      tight-15-digits-fine-eighth tight-15-digits-pressure-fine-eighth; do
+      tight-15-digits-fine-half tight-15-digits-fine-quarter tight-15-digits-fine-eighth tight-15-digits-pressure-fine-eighth; do
     cp -R "$out/$base" "$out/$base-$variant"
     cases+=("$base-$variant")
   done

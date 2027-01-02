@@ -32,6 +32,20 @@ def table(path, key):
     return interpolate
 
 
+def gravity_power(mass, velocity):
+    """Power supplied by gravity [W] at a saved column state, y positive up."""
+    # Local derivation: sum F dot U with F = m (0, -9.81, 0) in newtons.
+    return -9.81 * math.fsum(
+        m * uy for m, uy in zip(mass, velocity[1::3], strict=True)
+    )
+
+
+def work_step(residual, storage, export, power, dt):
+    """Replace gravitational storage [J] and export [W] by body work [W]."""
+    # Positive work supplies energy, so subtract it from the balance.
+    return residual - storage - dt * (export + power)
+
+
 def inventory(folder, phase, count, density, enthalpy):
     """Integrate mass and sensible internal plus kinetic energy, u = hs - p/rho."""
     p = field(folder, "p", count, verbose=False)
@@ -70,7 +84,7 @@ def inventory(folder, phase, count, density, enthalpy):
         potential = 9.81 * math.fsum(
             m * ((i // nx + 0.5) / ny) for i, m in enumerate(mass)
         )
-    return math.fsum(mass), energy, potential
+    return math.fsum(mass), energy, potential, gravity_power(mass, u) if phase else 0.0
 
 
 def inlet_error(phase, rates, pressure, temperature, velocity, density):
@@ -128,8 +142,8 @@ def flux(folder, phase, enthalpy, density):
 
 def shifted_step(before, after, rates, dt, h0):
     """Apply the same phase datum to storage and outward flux in one Euler step."""
-    m0, e0, g0 = before
-    m1, e1, g1 = after
+    m0, e0, g0 = before[:3]
+    m1, e1, g1 = after[:3]
     mass, energy, potential = rates[:3]
     return (
         (e1 - e0) + (g1 - g0) + dt * (energy + potential) - h0 * (m1 - m0 + dt * mass)
@@ -147,6 +161,33 @@ def patch_heat(cell, face, alpha, conductivity, rows):
             raise ValueError("Invalid boundary fraction or conductivity")
         terms.append(a * k * (tf - tc))
     return math.fsum(terms) * area * 2 * rows
+
+
+def vertical_weights(mesh, nx, ny):
+    """Cell-centre rise in row units along each owner-to-neighbour face."""
+    def labels(name):
+        data = (mesh / name).read_text().split("\n(\n", 1)[1].split(")", 1)[0]
+        return list(map(int, data.split()))
+
+    owner, neighbour = labels("owner"), labels("neighbour")
+    if len(neighbour) != nx * (ny - 1) + ny * (nx - 1):
+        raise ValueError("Unexpected internal face count")
+    weights = []
+    for a, b in zip(owner[:len(neighbour)], neighbour, strict=True):
+        dx, dy = b % nx - a % nx, b // nx - a // nx
+        if min(a, b) < 0 or max(a, b) >= nx * ny or abs(dx) + abs(dy) != 1:
+            raise ValueError("Unexpected column connectivity")
+        weights.append(dy)
+    return weights
+
+
+def face_power(weights, rates, inlet, outlet, rows):
+    """Potential gain rate [W] from transport between adjacent cell centres."""
+    # Weight cell continuity by g*y. Internal flux F from a to b then
+    # contributes g*(yb-ya)*F to the gain. For outward patch rates the
+    # centre-to-face rise is -dy/2 at the inlet and +dy/2 at the outlet.
+    internal = math.fsum(w * r for w, r in zip(weights, rates, strict=True))
+    return 9.81 * (internal + 0.5 * (outlet - inlet)) / rows
 
 
 def check_end_rows(case):
@@ -192,11 +233,16 @@ def audit(case):
     # coupling study. All column runs retain the endpoint comparison.
     trace = "tight" in case.name.split("-") and bool(phases[0])
     residuals = [0.0] * steps
+    work_residuals = [0.0] * steps
+    continuity = [0.0] * steps
+    if trace:
+        nx, ny = column_mesh(case)
+        weights = vertical_weights(case / "constant/polyMesh", nx, ny)
     for phase in phases:
         path = case / "constant" / ("physicalProperties" + phase)
         rho, hs = table(path, "rho"), table(path, "hs")
-        m0, e0, g0 = inventory(case / "0", phase, count, rho, hs)
-        m1, e1, g1 = inventory(case / "0.001", phase, count, rho, hs)
+        m0, e0, g0, _ = inventory(case / "0", phase, count, rho, hs)
+        m1, e1, g1, _ = inventory(case / "0.001", phase, count, rho, hs)
         dm, de = m1 - m0, e1 - e0
         print(
             f"{case.name}{phase} initial kg={m0:.12g} delta kg={dm:.9g} delta J={de:.9g}"
@@ -237,7 +283,21 @@ def audit(case):
                         if i == 0
                         else inventory(times[i], phase, count, rho, hs)
                     )
-                    residuals[i] += shifted_step(previous, state, rates[i], dt, h0)
+                    step = shifted_step(previous, state, rates[i], dt, h0)
+                    residuals[i] += step
+                    work_residuals[i] += work_step(
+                        step, state[2] - previous[2], rates[i][2], state[3], dt
+                    )
+                    # Isolate the height-weighted continuity residual from
+                    # the difference between face and cell transport.
+                    internal = field(
+                        times[i], "alphaRhoPhi" + phase, len(weights), verbose=False
+                    )
+                    outlet_rate = rates[i][2] / 9.81
+                    gain = face_power(
+                        weights, internal, rates[i][0] - outlet_rate, outlet_rate, ny
+                    )
+                    continuity[i] += state[2] - previous[2] + dt * (rates[i][2] - gain)
                     previous = state
         print(f"Signed mass residual / initial mass = {dm / m0:.8g}")
         if not phase and abs(dm / m0) > 1e-6:
@@ -274,6 +334,34 @@ def audit(case):
             if abs(math.fsum(residuals) - shifted) > 1e-7:
                 raise ValueError("Step and endpoint balances disagree")
             errors = [r - q for r, q in zip(residuals, end_energy, strict=True)]
+            # Use identical phase sums, datum and end heat for both forms.
+            work_errors = [
+                r - q for r, q in zip(work_residuals, end_energy, strict=True)
+            ]
+            differences = [
+                a - b for a, b in zip(errors, work_errors, strict=True)
+            ]
+            print(
+                f"Gravity storage plus export minus work-form term [J] = "
+                f"{math.fsum(differences):.9g} absolute sum [J] = "
+                f"{math.fsum(map(abs, differences)):.9g}"
+            )
+            print(
+                f"Body work form after Fourier correction: signed [J] = "
+                f"{math.fsum(work_errors):.9g} absolute sum [J] = "
+                f"{math.fsum(map(abs, work_errors)):.9g}"
+            )
+            transport = [
+                d - c for d, c in zip(differences, continuity, strict=True)
+            ]
+            for label, terms in (
+                ("Height-weighted continuity", continuity),
+                ("Face minus cell transport", transport),
+            ):
+                print(
+                    f"{label} [J] = {math.fsum(terms):.9g} "
+                    f"absolute sum [J] = {math.fsum(map(abs, terms)):.9g}"
+                )
             peak = max(range(steps), key=lambda i: abs(errors[i]))
             print(
                 f"After Fourier correction: absolute sum [J] = {math.fsum(map(abs, errors)):.9g} "
