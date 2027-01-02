@@ -220,6 +220,7 @@ public class ConvergenceDiagnostics implements Serializable {
    * Status of a single Recycle unit.
    */
   public static class RecycleStatus implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1L;
 
     /** Recycle unit name. */
@@ -276,6 +277,7 @@ public class ConvergenceDiagnostics implements Serializable {
    * Status of a single Adjuster unit.
    */
   public static class AdjusterStatus implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1L;
 
     /** Adjuster unit name. */
@@ -311,11 +313,16 @@ public class ConvergenceDiagnostics implements Serializable {
    * Complete diagnostic report for a process system.
    */
   public static class DiagnosticReport implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1L;
 
+    /** Whether all recycle and adjuster units converged. */
     private final boolean allConverged;
+    /** Diagnostic statuses for recycle units. */
     private final List<RecycleStatus> recycleStatuses;
+    /** Diagnostic statuses for adjuster units. */
     private final List<AdjusterStatus> adjusterStatuses;
+    /** Suggested actions for units that did not converge. */
     private final List<String> suggestions;
 
     /**

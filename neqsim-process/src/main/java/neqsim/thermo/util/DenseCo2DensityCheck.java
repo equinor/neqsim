@@ -36,6 +36,7 @@ import neqsim.thermo.util.gerg.ReferenceFluidMapping;
  * @version 1.0
  */
 public final class DenseCo2DensityCheck {
+  /** Logger for density-comparison diagnostics. */
   private static final Logger logger = LogManager.getLogger(DenseCo2DensityCheck.class);
 
   /** Smallest difference from GERG-2008 that is reported, as a fraction. */
@@ -55,10 +56,15 @@ public final class DenseCo2DensityCheck {
 
   /** Density of one phase from its own model and from GERG-2008. */
   public static final class Comparison {
+    /** Name of the equation-of-state model being compared. */
     private final String modelName;
+    /** Comparison temperature in kelvin. */
     private final double temperature;
+    /** Comparison pressure in pascals. */
     private final double pressure;
+    /** Density predicted by the model in kg/m3. */
     private final double density;
+    /** Density predicted by GERG-2008 in kg/m3. */
     private final double referenceDensity;
 
     /**

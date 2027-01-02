@@ -32,16 +32,22 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  */
 public class CompressorDepositProfile {
 
+  /** Logger for compressor deposit-profile calculations. */
   private static final Logger logger = LogManager.getLogger(CompressorDepositProfile.class);
 
   /**
    * Per-impeller deposition result.
    */
   public static class StageDeposit {
+    /** One-based impeller index. */
     private final int stage;
+    /** Local stage pressure in bara. */
     private final double pressureBara;
+    /** Local stage temperature in Celsius. */
     private final double temperatureC;
+    /** Solid drop-out rate at the local conditions in kg/hr. */
     private final double solidRateKgHr;
+    /** Whether a solid phase is present at the local conditions. */
     private final boolean supersaturated;
 
     /**
@@ -108,6 +114,9 @@ public class CompressorDepositProfile {
     }
   }
 
+  /**
+   * Prevents creation of utility-class instances.
+   */
   private CompressorDepositProfile() {
   }
 

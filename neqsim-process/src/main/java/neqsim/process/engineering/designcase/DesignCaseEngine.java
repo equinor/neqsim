@@ -10,6 +10,9 @@ import neqsim.process.processmodel.ProcessSystem;
 
 /** Executes design cases on isolated process copies and selects governing metric values. */
 public final class DesignCaseEngine {
+  /**
+   * Prevents creation of utility-class instances.
+   */
   private DesignCaseEngine() {
   }
 
@@ -77,16 +80,37 @@ public final class DesignCaseEngine {
     return new EngineeringDesignEnvelope(metrics, results, governing);
   }
 
-  /** Executes the enhanced isolated case runner and returns fingerprints and convergence evidence. */
+  /**
+   * Executes the enhanced isolated case runner and returns fingerprints and convergence evidence.
+   *
+   * @param baseProcess base process to copy for each case
+   * @param caseSet design cases to execute
+   * @param options execution and result-propagation options
+   * @return report containing case outcomes, fingerprints, and convergence evidence
+   */
   public static EngineeringCaseRunReport runDetailed(ProcessSystem baseProcess, EngineeringCaseSet caseSet,
       EngineeringCaseRunOptions options) {
     return EngineeringCaseRunner.run(baseProcess, caseSet, options);
   }
 
+  /**
+   * Gets a useful failure description from an exception.
+   *
+   * @param ex exception raised while executing a case
+   * @return exception message, or its class name when no message is available
+   */
   private static String failureMessage(Exception ex) {
     return ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage();
   }
 
+  /**
+   * Determines whether a candidate metric value governs over the current value.
+   *
+   * @param direction metric governing direction
+   * @param candidate candidate metric value
+   * @param current current governing metric value
+   * @return {@code true} when the candidate governs
+   */
   private static boolean governs(EngineeringMetric.GoverningDirection direction, double candidate, double current) {
     if (direction == EngineeringMetric.GoverningDirection.MINIMUM) {
       return candidate < current;

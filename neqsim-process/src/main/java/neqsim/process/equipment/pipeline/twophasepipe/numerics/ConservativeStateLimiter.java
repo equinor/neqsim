@@ -4,8 +4,12 @@ package neqsim.process.equipment.pipeline.twophasepipe.numerics;
  * Conservative state limiters for transient two-fluid numerics.
  */
 public final class ConservativeStateLimiter {
+  /** Threshold used when checking whether a cell has a positive mass inventory. */
   private static final double EPS = 1e-12;
 
+  /**
+   * Prevents creation of utility-class instances.
+   */
   private ConservativeStateLimiter() {
   }
 
@@ -66,6 +70,12 @@ public final class ConservativeStateLimiter {
     }
   }
 
+  /**
+   * Checks whether any conservative state entry is not finite.
+   *
+   * @param state conservative cell state
+   * @return {@code true} if any entry is non-finite
+   */
   private static boolean hasNonFinite(double[] state) {
     for (double value : state) {
       if (!Double.isFinite(value)) {
@@ -75,6 +85,12 @@ public final class ConservativeStateLimiter {
     return false;
   }
 
+  /**
+   * Restores a finite fallback state, or replaces non-finite entries with zero.
+   *
+   * @param state state to repair in place
+   * @param fallback previous state to restore when it is finite
+   */
   private static void restoreFiniteFallback(double[] state, double[] fallback) {
     if (fallback != null) {
       int n = Math.min(state.length, fallback.length);
@@ -103,6 +119,14 @@ public final class ConservativeStateLimiter {
     }
   }
 
+  /**
+   * Redistributes positive phase mass proportionally and adjusts momentum to preserve phase velocity.
+   *
+   * @param state conservative cell state to update
+   * @param massCount number of phase-mass entries
+   * @param totalMass total mass before limiting
+   * @param positiveMass sum of positive phase masses before limiting
+   */
   private static void redistributePositiveMass(double[] state, int massCount, double totalMass, double positiveMass) {
     double massScale = totalMass / positiveMass;
 
@@ -123,6 +147,13 @@ public final class ConservativeStateLimiter {
     }
   }
 
+  /**
+   * Checks whether a fallback contains finite, nonnegative phase masses with a positive total.
+   *
+   * @param fallback previous conservative state
+   * @param massCount number of phase-mass entries
+   * @return {@code true} if the fallback has positive finite mass
+   */
   private static boolean fallbackHasPositiveMass(double[] fallback, int massCount) {
     if (fallback == null || fallback.length < massCount) {
       return false;
@@ -138,6 +169,12 @@ public final class ConservativeStateLimiter {
     return totalMass > EPS;
   }
 
+  /**
+   * Zeros all phase masses and their corresponding momentum entries.
+   *
+   * @param state conservative cell state to update
+   * @param massCount number of phase-mass entries
+   */
   private static void zeroMassAndMomentum(double[] state, int massCount) {
     for (int i = 0; i < massCount; i++) {
       state[i] = 0.0;

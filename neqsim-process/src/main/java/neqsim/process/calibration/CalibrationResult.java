@@ -15,13 +15,20 @@ import java.util.Map;
  * @version 1.0
  */
 public class CalibrationResult implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
+  /** Whether calibration completed successfully. */
   private final boolean success;
+  /** Calibrated parameter values, or {@code null} when calibration failed. */
   private final Map<String, Double> parameters;
+  /** Root mean square error, or {@link Double#NaN} when calibration failed. */
   private final double rmse;
+  /** Number of solver iterations performed. */
   private final int iterations;
+  /** Number of samples used in calibration. */
   private final int samplesUsed;
+  /** Failure description, or {@code null} when calibration succeeded. */
   private final String errorMessage;
 
   /**

@@ -14,12 +14,19 @@ public class ComponentElectrolyteCPA extends ComponentModifiedFurstElectrolyteEo
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Flag indicating whether CPA association calculations are enabled. */
   int cpaon = 1;
+  /** Current CPA association-site fractions. */
   double[] xsite = new double[0];
+  /** Derivatives of CPA site fractions with respect to component mole amounts. */
   double[][] xsitedni = new double[0][0];
+  /** Previous CPA association-site fractions. */
   double[] xsiteOld = new double[0];
+  /** Derivative of CPA site fractions with respect to volume. */
   double[] xsitedV = new double[0];
+  /** Derivative of CPA site fractions with respect to temperature. */
   double[] xsitedT = new double[0];
+  /** Temperature derivative of the site-fraction temperature derivative. */
   double[] xsitedTdT = new double[0];
 
   /**

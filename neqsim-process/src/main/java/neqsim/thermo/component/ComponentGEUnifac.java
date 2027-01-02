@@ -26,12 +26,19 @@ public class ComponentGEUnifac extends ComponentGEUniquac {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(ComponentGEUnifac.class);
 
+  /** UNIFAC groups and their counts for this component. */
   ArrayList<UNIFACgroup> unifacGroups = new ArrayList<UNIFACgroup>();
+  /** Cached array view of the component's UNIFAC groups. */
   UNIFACgroup[] unifacGroupsArray = new UNIFACgroup[0];
+  /** Component group activity-coefficient contributions. */
   double[] lnGammakComp = null;
+  /** Mixture group activity-coefficient contributions. */
   double[] lnGammakMix = null;
+  /** UNIFAC surface-area parameter for the component. */
   double Q = 0.0;
+  /** UNIFAC volume parameter for the component. */
   double R = 0.0;
+  /** Number of UNIFAC subgroups supported by this implementation. */
   int numberOfUnifacSubGroups = 133;
 
   /**

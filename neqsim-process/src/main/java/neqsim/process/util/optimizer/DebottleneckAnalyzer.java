@@ -46,22 +46,29 @@ import neqsim.process.processmodel.ProcessSystem;
  * @version 1.0
  */
 public class DebottleneckAnalyzer implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(DebottleneckAnalyzer.class);
 
+  /** Process system to inspect for capacity constraints. */
   private final ProcessSystem processSystem;
+  /** Utilization fraction at which an equipment status becomes a warning. */
   private double warningThreshold = 0.85;
+  /** Utilization fraction at which an equipment status becomes critical. */
   private double criticalThreshold = 0.95;
 
+  /** Equipment results ranked by maximum utilization after analysis. */
   private final List<EquipmentStatus> rankedEquipment = new ArrayList<>();
+  /** Whether the current equipment results reflect the latest analysis inputs. */
   private boolean analyzed = false;
 
   /**
    * Status report for a single piece of equipment.
    */
   public static class EquipmentStatus implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1L;
 
     /** Equipment name. */
