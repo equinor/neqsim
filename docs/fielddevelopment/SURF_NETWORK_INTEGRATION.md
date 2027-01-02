@@ -130,9 +130,19 @@ are fixed by the inlet face even when the first cell centre is offset. The
 two-fluid closure still computes in-situ holdup and slip. The CO₂ regressions
 check static enthalpy flux when the first section coincides with the inlet, and
 switch the same export edge from Beggs-Brill to two-fluid in both declarations
-to check the inlet enthalpy and first-section phase rates. They do not qualify
-offset-cell or downstream energy closure, transient initialization, or
-cross-model profile accuracy.
+to check the inlet enthalpy and first-section phase rates.
+
+With equilibrium mass transfer and the steady thermal model enabled, an
+adiabatic route with an owned pure gas/liquid PH inlet uses PH at each cell
+centre and at the physical outlet face. The target is the inlet-face static
+enthalpy minus the change in gravitational potential; kinetic-energy changes
+are not included. The pressure and slip still come from the existing
+two-fluid solver. The synthetic rising CO₂ spool checks the phase-flux
+enthalpy at every cell centre over two meshes and three inlet pressures, and
+checks the face stream separately. The same canonical export edge also checks
+the equilibrium mode in both declarations. This is not an energy closure for
+frozen phase rates, diabatic routes or multicomponent inlets, and it does not
+qualify transient initialization or cross-model profile accuracy.
 
 ### Tested Java example
 
