@@ -3,8 +3,8 @@
 Workflow YAML files must remain directly in [workflows/](workflows/): GitHub Actions
 does not discover workflows in category subdirectories. Use lowercase, kebab-case
 filenames with the category prefix below, followed by a readable slug of the
-workflow's Actions display name. For example, `core-codeql-security-analysis.yml`
-maps to the display name `CodeQL Security Analysis`.
+workflow's Actions display name. For example, `core-static-analysis-and-code-health.yml`
+maps to the display name `[Core] Static Analysis and Code Health`.
 
 Mirror the category prefix and filename description in the Actions display name.
 Keep job IDs and job-level required check names stable when changing display
@@ -16,7 +16,6 @@ that a workflow invokes an LLM.
 | Workflow | Actions Display Name | Events | Responsibility |
 |---|---|---|---|
 | [core-run-build-test-and-javadoc.yml](workflows/core-run-build-test-and-javadoc.yml) | [Core] Build, Test, and Javadoc | Push, PR, manual | Java 21 tests on Ubuntu/Windows, Javadoc, numerical contracts, eight slow-test shards, coverage, and retained Surefire reports. Documentation-only changes run the audited documentation JUnit inventory separately, not the full fast or slow suites. Java changes (including comments), build inputs and runtime/test resources still run the full suites; mixed changes run both. Markdown fixtures within runtime/test resources are test inputs, not documentation-only changes. The Java classifier remains advisory because source-text contracts also depend on Java comments. The Java 21 fast-test matrix has a 180-minute job budget for coverage overhead and hosted-runner variation; both platforms use three surefire forks, and JaCoCo coverage runs only on master pushes and manual dispatches. Preserves four legacy slow-test check contexts; fast matrix failures do not cancel other platforms. Also retains agent benchmark and agent-skill checks. |
-| [core-codeql-security-analysis.yml](workflows/core-codeql-security-analysis.yml) | [Core] CodeQL Security Analysis | Push, PR, schedule | Java security and quality analysis. |
 | [core-pre-commit-checks.yml](workflows/core-pre-commit-checks.yml) | [Core] Pre-commit Checks | PR, manual | Check-only contributor quality gate; on PRs an independent job also produces a formatting patch artifact. Neither job commits or pushes changes. |
 | [core-safety-source-term-contract.yml](workflows/core-safety-source-term-contract.yml) | [Core] Safety Source-Term Contract | PR, manual | Java and Python release-source-term contract validation. |
 | [core-engineering-diagram-performance.yml](workflows/core-engineering-diagram-performance.yml) | [Core] Engineering Diagram Performance | PR, manual | Java diagram benchmark and Python performance-budget validation. |
@@ -28,6 +27,11 @@ that a workflow invokes an LLM.
 The core workflow also builds both distributions with JDK 21 and runs a packaged
 TP-flash smoke test on the Java 17 runtime. These smoke tests do not replace the
 full test suites.
+
+CodeQL security analysis (Java/Kotlin, Python, and GitHub Actions) is managed by
+GitHub's dynamic CodeQL Default Setup (`dynamic/github-code-scanning/codeql`)
+rather than a repository YAML workflow. Do not add a duplicate CodeQL workflow
+file while Default Setup remains enabled.
 
 The [documentation JUnit inventory](scripts/documentation-junit-tests.txt) lists
 the classes audited for repository documentation reads, plus documentation-example
@@ -163,7 +167,7 @@ separate changes, not part of this naming migration.
 
 ## Validation of stacked pull requests
 
-The core build/test/Javadoc, pre-commit, CodeQL and documentation-search workflows
+The core build/test/Javadoc, pre-commit and documentation-search workflows
 run for pull requests targeting any branch, including feature branches used for
 stacked changes. Push-triggered publication and master coverage remain restricted
 to their existing targets. Required check names and permissions are unchanged.
