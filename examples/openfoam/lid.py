@@ -53,7 +53,8 @@ def wall_inputs(case, table):
     if "Selecting turbulence model type laminar" not in log or "Fourier" not in log:
         raise ValueError("Expected laminar momentum and Fourier heat transport")
     iterations = re.findall(r"^PIMPLE: Iteration (\d+)$", log, re.MULTILINE)
-    if list(map(int, iterations)) != [1, 2, 3] * steps:
+    outer = 6 if case.name.startswith(("lid-outer-", "lid-tight-")) else 3
+    if list(map(int, iterations)) != list(range(1, outer + 1)) * steps:
         raise ValueError("Unexpected lid correction history")
     material = case / "constant/physicalProperties"
     kappa, mu = table(material, "kappa"), table(material, "mu")

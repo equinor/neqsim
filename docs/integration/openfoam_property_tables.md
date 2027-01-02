@@ -275,3 +275,12 @@ solver's discrete energy equation, particularly its treatment of stress
 work. Positive heat and work are regression requirements. Neither
 agreement with the half-space scale nor a small residual alone proves
 energy closure. Horizontal mesh sensitivity remains separate.
+
+On the 160-row mesh at 50 µs, compare `lid-fine-half` with
+`lid-outer-fine-half` (six outer corrections). Then compare that case
+with `lid-tight-fine-half` (six corrections and absolute linear
+tolerances of 1e-9 instead of 1e-5 or 1e-6). This reduces the requested
+absolute tolerances by at least three orders of magnitude. Relative
+stopping criteria are unchanged.
+Inspect achieved final residuals and iteration counts. A residual larger
+than the estimated lid work prevents resolving that term by subtraction.

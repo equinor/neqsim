@@ -1,5 +1,7 @@
 """Exercise geometric weights and wall quadrature without a solver installation."""
 
+import contextlib
+import io
 import math
 import tempfile
 import unittest
@@ -52,7 +54,13 @@ class LidTest(unittest.TestCase):
                     f"internalField uniform ({0.08 * i} 0 0);\n"
                     "movingWall { value uniform (1 0 0); }"
                 )
-            heat, work = wall_inputs(case, lambda path, key: lambda p, t: 1.0)
+            # Keep synthetic ratios out of the native solver report.
+            with contextlib.redirect_stdout(io.StringIO()):
+                heat, work = wall_inputs(case, lambda path, key: lambda p, t: 1.0)
+                refined = case.rename(case.parent / "lid-outer-fine-half")
+                with self.assertRaisesRegex(ValueError, "correction history"):
+                    wall_inputs(refined, None)
+                refined.rename(case)
             factor = 0.001 * 0.001 * 2 / (y[-1] - y[-2])
             self.assertAlmostEqual(heat, factor * 2.8, places=7)
             self.assertAlmostEqual(work, factor * 0.56, places=7)

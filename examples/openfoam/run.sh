@@ -27,7 +27,7 @@ for base in column three; do
   done
 done
 # Separate laminar matrix: keep the original RAS controls unchanged.
-for variant in lid lid-fine lid-half lid-fine-half; do
+for variant in lid lid-fine lid-half lid-fine-half lid-outer-fine-half lid-tight-fine-half; do
   cp -R "$out/cavity" "$out/$variant"
   cases+=("$variant")
 done
@@ -95,7 +95,15 @@ for caseName in "${cases[@]}"; do
         # default laminar closure without the tutorial RAS transport file.
         foamDictionary constant/momentumTransport -entry simulationType -set laminar
         rm constant/thermophysicalTransport
-        foamDictionary system/fvSolution -entry PIMPLE/nOuterCorrectors -set 3
+        # At fixed resolution isolate correction count, then linear tolerances.
+        outer=3
+        if [[ "$caseName" == lid-outer-* || "$caseName" == lid-tight-* ]]; then outer=6; fi
+        if [[ "$caseName" == lid-tight-* ]]; then
+          # Tighten the absolute tolerance on all three tutorial solver groups.
+          sed -Ei '/tolerance +1e-0[56];/s/1e-0[56];/1e-09;/' system/fvSolution
+          test "$(grep -Ec 'tolerance +1e-09;' system/fvSolution)" = 3
+        fi
+        foamDictionary system/fvSolution -entry PIMPLE/nOuterCorrectors -set "$outer"
         rows=80
         if [[ "$caseName" == *-fine* ]]; then rows=160; fi
         sed -i "s/(20 20 1) simpleGrading (1 1 1)/(20 $rows 1) simpleGrading (1 0.01 1)/" system/blockMeshDict
