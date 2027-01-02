@@ -1,13 +1,16 @@
 package neqsim.process.equipment.pipeline;
 
+import java.io.Serializable;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.process.dynamics.TransientStateParticipant;
 import neqsim.process.equipment.pipeline.twophasepipe.EntrainmentDeposition;
 import neqsim.process.equipment.pipeline.twophasepipe.PipeSection.FlowRegime;
+import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -52,7 +55,8 @@ import neqsim.util.validation.ValidationResult;
  * @author NeqSim development team
  * @version 1.0
  */
-public class CompositionalLinePackPipe extends Pipeline {
+public class CompositionalLinePackPipe extends Pipeline
+    implements TransientStateParticipant<CompositionalLinePackPipe.TransientState> {
   private static final long serialVersionUID = 1000;
   /** Logger. */
   private static final Logger logger = LogManager.getLogger(CompositionalLinePackPipe.class);
@@ -248,6 +252,388 @@ public class CompositionalLinePackPipe extends Pipeline {
   private int reducedStepCount;
   /** Last internal time step, s. */
   private double lastTimeStep;
+
+  /** Stable owner key, assigned lazily for lines loaded from older cases. */
+  private UUID transientStateIdentity;
+
+  /** {@inheritDoc} */
+  @Override
+  public synchronized String getTransientStateIdentity() {
+    if (transientStateIdentity == null) {
+      transientStateIdentity = UUID.randomUUID();
+    }
+    return "equipment:compositional-line-pack:" + transientStateIdentity;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public synchronized String getTransientStateCoverageIssue() {
+    if (getClass() != CompositionalLinePackPipe.class) {
+      return "line subclass must account for its additional state";
+    }
+    if (!initialized) {
+      return "initialize the line before opening a transient transaction";
+    }
+    String issue = getBaseTransientStateCoverageIssue();
+    if (issue != null) {
+      return issue;
+    }
+    if (getNumberOfFittings() != 0 || hasPipelineConstraintState() || pipe != null) {
+      return "fittings, constraints, thermowells and external flow systems need separate coverage";
+    }
+    if (!(inStream instanceof Stream inlet) || !(outStream instanceof Stream outlet)
+        || inlet.getThermoSystem() == outlet.getThermoSystem()) {
+      return "line requires independent inlet and outlet streams";
+    }
+    issue = inlet.getTransientStateCoverageIssue();
+    return issue == null ? outlet.getTransientStateCoverageIssue() : issue;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public synchronized TransientState captureTransientState() {
+    String issue = getTransientStateCoverageIssue();
+    if (issue != null) {
+      throw new IllegalStateException("Cannot capture line " + getName() + " (" + issue + ")");
+    }
+    return new TransientState(this);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public synchronized void restoreTransientState(TransientState state) {
+    if (!getTransientStateIdentity().equals(state.owner)) {
+      throw new IllegalArgumentException("Snapshot belongs to another line");
+    }
+    if (!(inStream instanceof Stream inlet) || !(outStream instanceof Stream outlet)
+        || !state.inletId.equals(inlet.getTransientStateIdentity())
+        || !state.outletId.equals(outlet.getTransientStateIdentity())) {
+      throw new IllegalStateException("Line connections changed during the trial");
+    }
+    restoreBaseTransientState(state.base);
+    inlet.restoreTransientState(state.inlet);
+    outlet.restoreTransientState(state.outlet);
+    // A checkpoint can be used for several retries. Never expose its arrays to the next flux update.
+    numberOfSections = state.numberOfSections;
+    sectionElevations = state.sectionElevations.clone();
+    wallHeatCapacityEnabled = state.wallHeatCapacityEnabled;
+    steelDensity = state.steelDensity;
+    steelHeatCapacity = state.steelHeatCapacity;
+    liquidTransportModel = state.liquidTransportModel;
+    entrainmentEnabled = state.entrainmentEnabled;
+    liquidSlipFactor = state.liquidSlipFactor;
+    liquidGravityDriftVelocity = state.liquidGravityDriftVelocity;
+    cflNumber = state.cflNumber;
+    maxTimeStep = state.maxTimeStep;
+    refreshPressureTolerance = state.refreshPressureTolerance;
+    refreshTemperatureTolerance = state.refreshTemperatureTolerance;
+    refreshPressureToleranceNear = state.refreshPressureToleranceNear;
+    refreshTemperatureToleranceNear = state.refreshTemperatureToleranceNear;
+    refreshCompositionTolerance = state.refreshCompositionTolerance;
+    outletMassFlowRate = state.outletMassFlowRate;
+    outletMassFlowRateSpecified = state.outletMassFlowRateSpecified;
+    work = state.work.clone();
+    nc = state.nc;
+    molarMass = state.molarMass.clone();
+    c3plus = state.c3plus.clone();
+    dx = state.dx;
+    area = state.area;
+    sectionVolume = state.sectionVolume;
+    wallHeatCapacity = state.wallHeatCapacity;
+    initialized = state.initialized;
+    time = state.time;
+    mass = copyRows(state.mass);
+    energy = state.energy.clone();
+    massFlux = state.massFlux.clone();
+    pressure = state.pressure.clone();
+    temperature = state.temperature.clone();
+    flashPressure = state.flashPressure.clone();
+    flashTemperature = state.flashTemperature.clone();
+    flashMolarVolume = state.flashMolarVolume.clone();
+    flashMolarEnergy = state.flashMolarEnergy.clone();
+    dvdP = state.dvdP.clone();
+    dvdT = state.dvdT.clone();
+    dudP = state.dudP.clone();
+    dudT = state.dudT.clone();
+    dhdP = state.dhdP.clone();
+    dhdT = state.dhdT.clone();
+    flashComposition = copyRows(state.flashComposition);
+    phaseCount = state.phaseCount.clone();
+    jacobianAge = state.jacobianAge.clone();
+    propertyTime = state.propertyTime.clone();
+    liquidMoleFraction = state.liquidMoleFraction.clone();
+    liquidMass = state.liquidMass.clone();
+    liquidVolume = state.liquidVolume.clone();
+    mixtureDensity = state.mixtureDensity.clone();
+    liquidDensity = state.liquidDensity.clone();
+    soundSpeed = state.soundSpeed.clone();
+    viscosity = state.viscosity.clone();
+    transportedEnthalpy = state.transportedEnthalpy.clone();
+    liquidEnthalpy = state.liquidEnthalpy.clone();
+    drained = state.drained.clone();
+    gasDensity = state.gasDensity.clone();
+    liquidViscosity = state.liquidViscosity.clone();
+    interfacialTension = state.interfacialTension.clone();
+    liquidFaceVelocity = state.liquidFaceVelocity.clone();
+    entrainedFraction = state.entrainedFraction.clone();
+    transportedMassFraction = copyRows(state.transportedMassFraction);
+    liquidMassFraction = copyRows(state.liquidMassFraction);
+    gasMoleFraction = copyRows(state.gasMoleFraction);
+    liquidMoleFractions = copyRows(state.liquidMoleFractions);
+    inletMassFraction = state.inletMassFraction.clone();
+    inletEnthalpy = state.inletEnthalpy;
+    inletMassFlowRate = state.inletMassFlowRate;
+    initialMass = state.initialMass;
+    initialEnergy = state.initialEnergy;
+    initialComponentMass = state.initialComponentMass.clone();
+    cumulativeIn = state.cumulativeIn;
+    cumulativeOut = state.cumulativeOut;
+    cumulativeHeat = state.cumulativeHeat;
+    cumulativeEnergyIn = state.cumulativeEnergyIn;
+    cumulativeEnergyOut = state.cumulativeEnergyOut;
+    cumulativeLiquidOut = state.cumulativeLiquidOut;
+    cumulativeComponentIn = state.cumulativeComponentIn.clone();
+    cumulativeComponentOut = state.cumulativeComponentOut.clone();
+    flashCount = state.flashCount;
+    reducedStepCount = state.reducedStepCount;
+    lastTimeStep = state.lastTimeStep;
+    length = state.length;
+    diameter = state.diameter;
+    roughness = state.roughness;
+    wallThickness = state.wallThickness;
+    surfaceTemperature = state.surfaceTemperature;
+    heatTransferCoefficient = state.heatTransferCoefficient;
+    adiabatic = state.adiabatic;
+    // The flash driver must bind to the restored fluid. Both helpers are recreated lazily.
+    workOps = null;
+    entrainment = null;
+  }
+
+  /**
+   * Copies a section-by-component field, including its mutable rows.
+   *
+   * @param values field to detach
+   * @return independent field
+   */
+  private static double[][] copyRows(double[][] values) {
+    double[][] result = new double[values.length][];
+    for (int i = 0; i < values.length; i++) {
+      result[i] = values[i].clone();
+    }
+    return result;
+  }
+
+  /**
+   * Reusable checkpoint of an initialized line on a fixed process graph. Unlike {@link BalanceSnapshot}, it includes
+   * momentum, section flash references and property ages. Reconstructing these from total inventories would change the
+   * next substep and the timing of thermodynamic refreshes.
+   *
+   * @author NeqSim development team
+   * @version 1.0
+   */
+  public static final class TransientState implements Serializable {
+    private static final long serialVersionUID = 1L;
+    private final String owner;
+    private final ProcessEquipmentTransientState base;
+    private final String inletId;
+    private final String outletId;
+    private final Stream.TransientState inlet;
+    private final Stream.TransientState outlet;
+    private final int numberOfSections;
+    private final double[] sectionElevations;
+    private final boolean wallHeatCapacityEnabled;
+    private final double steelDensity;
+    private final double steelHeatCapacity;
+    private final LiquidTransportModel liquidTransportModel;
+    private final boolean entrainmentEnabled;
+    private final double liquidSlipFactor;
+    private final double liquidGravityDriftVelocity;
+    private final double cflNumber;
+    private final double maxTimeStep;
+    private final double refreshPressureTolerance;
+    private final double refreshTemperatureTolerance;
+    private final double refreshPressureToleranceNear;
+    private final double refreshTemperatureToleranceNear;
+    private final double refreshCompositionTolerance;
+    private final double outletMassFlowRate;
+    private final boolean outletMassFlowRateSpecified;
+    private final SystemInterface work;
+    private final int nc;
+    private final double[] molarMass;
+    private final boolean[] c3plus;
+    private final double dx;
+    private final double area;
+    private final double sectionVolume;
+    private final double wallHeatCapacity;
+    private final boolean initialized;
+    private final double time;
+    private final double[][] mass;
+    private final double[] energy;
+    private final double[] massFlux;
+    private final double[] pressure;
+    private final double[] temperature;
+    private final double[] flashPressure;
+    private final double[] flashTemperature;
+    private final double[] flashMolarVolume;
+    private final double[] flashMolarEnergy;
+    private final double[] dvdP;
+    private final double[] dvdT;
+    private final double[] dudP;
+    private final double[] dudT;
+    private final double[] dhdP;
+    private final double[] dhdT;
+    private final double[][] flashComposition;
+    private final int[] phaseCount;
+    private final int[] jacobianAge;
+    private final double[] propertyTime;
+    private final double[] liquidMoleFraction;
+    private final double[] liquidMass;
+    private final double[] liquidVolume;
+    private final double[] mixtureDensity;
+    private final double[] liquidDensity;
+    private final double[] soundSpeed;
+    private final double[] viscosity;
+    private final double[] transportedEnthalpy;
+    private final double[] liquidEnthalpy;
+    private final double[] drained;
+    private final double[] gasDensity;
+    private final double[] liquidViscosity;
+    private final double[] interfacialTension;
+    private final double[] liquidFaceVelocity;
+    private final double[] entrainedFraction;
+    private final double[][] transportedMassFraction;
+    private final double[][] liquidMassFraction;
+    private final double[][] gasMoleFraction;
+    private final double[][] liquidMoleFractions;
+    private final double[] inletMassFraction;
+    private final double inletEnthalpy;
+    private final double inletMassFlowRate;
+    private final double initialMass;
+    private final double initialEnergy;
+    private final double[] initialComponentMass;
+    private final double cumulativeIn;
+    private final double cumulativeOut;
+    private final double cumulativeHeat;
+    private final double cumulativeEnergyIn;
+    private final double cumulativeEnergyOut;
+    private final double cumulativeLiquidOut;
+    private final double[] cumulativeComponentIn;
+    private final double[] cumulativeComponentOut;
+    private final long flashCount;
+    private final int reducedStepCount;
+    private final double lastTimeStep;
+    private final double length;
+    private final double diameter;
+    private final double roughness;
+    private final double wallThickness;
+    private final double surfaceTemperature;
+    private final double heatTransferCoefficient;
+    private final boolean adiabatic;
+
+    /**
+     * Captures both material boundaries and the complete finite-volume state under the pipe lock.
+     *
+     * @param source initialized line
+     */
+    private TransientState(CompositionalLinePackPipe source) {
+      owner = source.getTransientStateIdentity();
+      base = source.captureBaseTransientState();
+      inletId = ((Stream) source.inStream).getTransientStateIdentity();
+      outletId = ((Stream) source.outStream).getTransientStateIdentity();
+      inlet = ((Stream) source.inStream).captureTransientState();
+      outlet = ((Stream) source.outStream).captureTransientState();
+      numberOfSections = source.numberOfSections;
+      sectionElevations = source.sectionElevations.clone();
+      wallHeatCapacityEnabled = source.wallHeatCapacityEnabled;
+      steelDensity = source.steelDensity;
+      steelHeatCapacity = source.steelHeatCapacity;
+      liquidTransportModel = source.liquidTransportModel;
+      entrainmentEnabled = source.entrainmentEnabled;
+      liquidSlipFactor = source.liquidSlipFactor;
+      liquidGravityDriftVelocity = source.liquidGravityDriftVelocity;
+      cflNumber = source.cflNumber;
+      maxTimeStep = source.maxTimeStep;
+      refreshPressureTolerance = source.refreshPressureTolerance;
+      refreshTemperatureTolerance = source.refreshTemperatureTolerance;
+      refreshPressureToleranceNear = source.refreshPressureToleranceNear;
+      refreshTemperatureToleranceNear = source.refreshTemperatureToleranceNear;
+      refreshCompositionTolerance = source.refreshCompositionTolerance;
+      outletMassFlowRate = source.outletMassFlowRate;
+      outletMassFlowRateSpecified = source.outletMassFlowRateSpecified;
+      work = source.work.clone();
+      nc = source.nc;
+      molarMass = source.molarMass.clone();
+      c3plus = source.c3plus.clone();
+      dx = source.dx;
+      area = source.area;
+      sectionVolume = source.sectionVolume;
+      wallHeatCapacity = source.wallHeatCapacity;
+      initialized = source.initialized;
+      time = source.time;
+      mass = copyRows(source.mass);
+      energy = source.energy.clone();
+      massFlux = source.massFlux.clone();
+      pressure = source.pressure.clone();
+      temperature = source.temperature.clone();
+      flashPressure = source.flashPressure.clone();
+      flashTemperature = source.flashTemperature.clone();
+      flashMolarVolume = source.flashMolarVolume.clone();
+      flashMolarEnergy = source.flashMolarEnergy.clone();
+      dvdP = source.dvdP.clone();
+      dvdT = source.dvdT.clone();
+      dudP = source.dudP.clone();
+      dudT = source.dudT.clone();
+      dhdP = source.dhdP.clone();
+      dhdT = source.dhdT.clone();
+      flashComposition = copyRows(source.flashComposition);
+      phaseCount = source.phaseCount.clone();
+      jacobianAge = source.jacobianAge.clone();
+      propertyTime = source.propertyTime.clone();
+      liquidMoleFraction = source.liquidMoleFraction.clone();
+      liquidMass = source.liquidMass.clone();
+      liquidVolume = source.liquidVolume.clone();
+      mixtureDensity = source.mixtureDensity.clone();
+      liquidDensity = source.liquidDensity.clone();
+      soundSpeed = source.soundSpeed.clone();
+      viscosity = source.viscosity.clone();
+      transportedEnthalpy = source.transportedEnthalpy.clone();
+      liquidEnthalpy = source.liquidEnthalpy.clone();
+      drained = source.drained.clone();
+      gasDensity = source.gasDensity.clone();
+      liquidViscosity = source.liquidViscosity.clone();
+      interfacialTension = source.interfacialTension.clone();
+      liquidFaceVelocity = source.liquidFaceVelocity.clone();
+      entrainedFraction = source.entrainedFraction.clone();
+      transportedMassFraction = copyRows(source.transportedMassFraction);
+      liquidMassFraction = copyRows(source.liquidMassFraction);
+      gasMoleFraction = copyRows(source.gasMoleFraction);
+      liquidMoleFractions = copyRows(source.liquidMoleFractions);
+      inletMassFraction = source.inletMassFraction.clone();
+      inletEnthalpy = source.inletEnthalpy;
+      inletMassFlowRate = source.inletMassFlowRate;
+      initialMass = source.initialMass;
+      initialEnergy = source.initialEnergy;
+      initialComponentMass = source.initialComponentMass.clone();
+      cumulativeIn = source.cumulativeIn;
+      cumulativeOut = source.cumulativeOut;
+      cumulativeHeat = source.cumulativeHeat;
+      cumulativeEnergyIn = source.cumulativeEnergyIn;
+      cumulativeEnergyOut = source.cumulativeEnergyOut;
+      cumulativeLiquidOut = source.cumulativeLiquidOut;
+      cumulativeComponentIn = source.cumulativeComponentIn.clone();
+      cumulativeComponentOut = source.cumulativeComponentOut.clone();
+      flashCount = source.flashCount;
+      reducedStepCount = source.reducedStepCount;
+      lastTimeStep = source.lastTimeStep;
+      length = source.length;
+      diameter = source.diameter;
+      roughness = source.roughness;
+      wallThickness = source.wallThickness;
+      surfaceTemperature = source.surfaceTemperature;
+      heatTransferCoefficient = source.heatTransferCoefficient;
+      adiabatic = source.adiabatic;
+    }
+  }
 
   /**
    * Creates the pipe.

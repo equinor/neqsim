@@ -277,6 +277,28 @@ The reference audits material, component and first-law residuals on each half st
 synchronized independent areas and one accepted interval. It does not establish adaptive accuracy over
 an entire operating cycle, distributed pipe rollback or speedup from parallel execution.
 
+**Distributed delivery during an adaptive retry**
+
+Initialize a concrete `CompositionalLinePackPipe` with `run()` or `initializeUniform` before starting
+a transaction. Use independent concrete inlet and outlet streams. Keep the process graph, components
+and design fixed. Subclasses, fittings, attached flow systems, thermowells and external constraint
+state need separate coverage. A delivery event can call `line.setOutletMassFlowRate(0.0)` with
+`line.getTransientStateIdentity()` as its transactional owner. A separate controller or scheduler
+must account for its own state.
+
+Use `getBalanceSnapshot()` for accounting. To repeat a rejected trial the transaction also restores
+section compositions and energies (including wall storage), face momentum, phase and property caches,
+the working fluid, internal time and substep history, delivered fluid and integrated boundary transfers.
+Reinitializing from a pressure profile loses that history. Each checkpoint stores data proportional to
+the section count times the component count. Ordinary forward steps do not take this snapshot.
+
+`LargePlantTransientBalanceTest.eightTrainLinePackRetry` adds a 10 km, 0.3 m bore, four-section
+line with a 0.5 s internal step limit per area. The pressure pulse coincides with a delivery stop.
+The additional error signal is delivery pressure with a 0.001 bar absolute tolerance. Compare the
+accepted profiles, components, heat and energy against two independently audited half steps, then
+restore nominal delivery for 0.5 s and compare again. This checks one retry and restart in independent
+areas. Coupled pressure networks, long adaptive trajectories and parallel speed remain outside this test.
+
 A concrete `Pump` can roll back a pressure-controlled liquid transfer with independent inlet and outlet
 streams and a local calculated `shaftPower` port. Keep design data, performance curves and connections
 fixed. Chart operation, cavitation and NPSH checks, specified power or temperature, attached controllers,
