@@ -82,14 +82,23 @@ class UMRPRUPhaseEnvelopeRegressionTest {
   }
 
   @ParameterizedTest
-  @CsvSource({"cumene,0.005", "cumene,0.01", "cumene,0.05", "toluene,0.01"})
-  void truncatedAromaticTraceCannotReportExtrema(String component, double fraction) {
+  @CsvSource({"cumene,0.005,352.718", "cumene,0.01,375.306", "cumene,0.05,446.139", "toluene,0.01,336.527"})
+  void openAromaticDewLineGivesTheCricondenthermOnly(String component, double fraction, double cricondentherm) {
     ThermodynamicOperations ops = new ThermodynamicOperations(gas("NEW", component, fraction));
-    IllegalStateException failure = assertThrows(IllegalStateException.class, ops::calcPTphaseEnvelope);
-    assertTrue(failure.getMessage().contains("limit"));
+    ops.calcPTphaseEnvelope();
     PTPhaseEnvelopeMichelsen envelope = (PTPhaseEnvelopeMichelsen) ops.getOperation();
     assertTrue(!envelope.isEnvelopeClosed());
-    assertTrue(Arrays.stream(ops.get("cricondentherm")).allMatch(Double::isNaN));
+    assertTrue(envelope.isDewLineOpen());
+    double[] therm = ops.get("cricondentherm");
+    assertEquals(cricondentherm, therm[0], 0.05);
+    for (double offset : new double[] {-0.5, 0.5}) {
+      SystemInterface state = gas("NEW", component, fraction);
+      state.setTemperature(therm[0] + offset);
+      state.setPressure(therm[1]);
+      state.setMultiPhaseCheck(true);
+      new ThermodynamicOperations(state).TPflash();
+      assertEquals(offset < 0.0 ? 2 : 1, state.getNumberOfPhases());
+    }
     assertTrue(Arrays.stream(ops.get("cricondenbar")).allMatch(Double::isNaN));
     for (String branch : new String[] {"dew", "bub"}) {
       double[] temperatures = ops.get(branch + "T");

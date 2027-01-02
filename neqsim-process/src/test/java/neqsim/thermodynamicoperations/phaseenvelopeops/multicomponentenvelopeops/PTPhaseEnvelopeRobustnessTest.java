@@ -200,7 +200,12 @@ public class PTPhaseEnvelopeRobustnessTest {
     fluid.setMixingRule("classic");
 
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-    assertPressureLimitedEnvelope(ops);
+    ops.calcPTphaseEnvelope();
+    PTPhaseEnvelopeMichelsen envelope = (PTPhaseEnvelopeMichelsen) ops.getOperation();
+    assertTrue(envelope.isDewLineOpen());
+    assertTrue(!envelope.isEnvelopeClosed());
+    assertEquals(470.49, ops.get("cricondentherm")[0], 0.05);
+    assertTrue(Double.isNaN(ops.get("cricondenbar")[1]));
     double[] dewT = ops.get("dewT");
 
     assertNotNull(dewT, "CH4/nC10 should have dew curve");
@@ -956,29 +961,6 @@ public class PTPhaseEnvelopeRobustnessTest {
     envelope.setMaxPressure(60.0);
     assertThrows(IllegalStateException.class, envelope::run);
     assertTrue(!envelope.isBubbleLineOpen());
-  }
-
-  /** Check the explicit failure contract while retaining finite, converged diagnostic segments. */
-  private void assertPressureLimitedEnvelope(ThermodynamicOperations ops) {
-    IllegalStateException failure = assertThrows(IllegalStateException.class, ops::calcPTphaseEnvelope);
-    assertTrue(failure.getMessage().contains("limit"));
-    assertTrue(!((PTPhaseEnvelopeMichelsen) ops.getOperation()).isEnvelopeClosed());
-    assertTrue(Arrays.stream(ops.get("cricondenbar")).allMatch(Double::isNaN));
-    assertTrue(Arrays.stream(ops.get("cricondentherm")).allMatch(Double::isNaN));
-    for (String branch : new String[] {"dew", "bub"}) {
-      double[] temperatures = ops.get(branch + "T");
-      double[] pressures = ops.get(branch + "P");
-      assertEquals(temperatures.length, pressures.length);
-      assertTrue(Arrays.stream(temperatures).filter(Double::isFinite).count() > 3);
-      for (int i = 0; i < temperatures.length; i++) {
-        if (Double.isNaN(temperatures[i])) {
-          assertTrue(Double.isNaN(pressures[i]));
-        } else {
-          assertTrue(Double.isFinite(temperatures[i]) && temperatures[i] > 0.0);
-          assertTrue(Double.isFinite(pressures[i]) && pressures[i] > 0.0 && pressures[i] <= 1000.0);
-        }
-      }
-    }
   }
 
   /**

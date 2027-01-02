@@ -50,9 +50,9 @@ hundredths of a second. PC-SAFT traces with numerical second derivatives and is 
 
 **Open envelopes.** Some mixtures have no closed envelope: below the temperature where the light component can
 form a second liquid, the bubble curve continues as a liquid-liquid boundary that rises with falling temperature
-(methane with 20 % n-heptane on SRK is an example, below about 140 K). The trace follows that boundary to the pressure
-limit and `calcPTphaseEnvelope()` throws `IllegalStateException`; the traced segments remain available from the
-operation.
+(methane with 20 % n-heptane on SRK is an example, below about 140 K). The dew curve can rise in the same way. The trace
+follows the curve to the pressure limit and returns what is complete below it; see "Open bubble line" and "Open dew
+line" below.
 
 ### Retaining the initial dew branch
 
@@ -111,18 +111,23 @@ complete. The cricondenbar is the highest pressure before the line turns up, so 
 temperature. It is `NaN` when the line rises all the way from the critical point, for example with 20 % hydrogen.
 
 The same happens in fluids that split into two liquids at low temperature, such as 70 % methane with 30 % n-decane, or a
-hydrocarbon liquid with much nitrogen. The line is then followed to the pressure limit, which must be at least twice
-the highest dew point pressure. The rising part is a boundary between two liquids. It can lie inside another two-phase
-region, so confirm a point on it with a flash with `setMultiPhaseCheck(true)`. A line that reaches the pressure limit on
-the dew side, before a critical point, still throws, except for gases with much hydrogen, helium or neon.
+hydrocarbon liquid with much nitrogen. The line is then followed to the pressure limit. The limit must be more than
+twice the highest dew point pressure, or both the limit and the critical pressure more than twice the pressure at the
+cricondentherm. The rising part is a boundary between two liquids. It can lie inside another two-phase region, so confirm
+a point on it with a flash with `setMultiPhaseCheck(true)`. It can also still close far above the limit, as nitrogen with
+n-hexadecane does.
 
 **Open dew line.** With more hydrogen the critical point moves up fast. For a natural gas with SRK it is at 240 bara
 with 30 % hydrogen, 580 bara with 40 % and 790 bara with 42 %. From about 45 % the dew line itself rises to the default
 limit of 1,000 bara. This is the normal case for refinery gas, recycle gas and coke oven gas. The dew line up to the
 limit and the cricondentherm are then returned, `isDewLineOpen()` is true, `getOpenDewLineTemperature()` tells where the
-line was cut, and `isEnvelopeClosed()` is false. There is no critical point, bubble line or cricondenbar below the limit,
-so the cricondenbar is `NaN`. The pressure limit must be more than twice the pressure at the cricondentherm. With a lower
-limit the trace still throws.
+line was cut, and `isEnvelopeClosed()` is false. The cricondenbar is `NaN`, because there are two phases above the limit.
+The pressure limit must be more than twice the pressure at the cricondentherm. With a lower limit the trace still throws.
+
+Hydrogen is not needed for this. With SRK the dew line also rises to 1,000 bara for 95 % methane with 5 % n-decane
+(cricondentherm 470.5 K at 105 bara), and for a gas with 50 % nitrogen, 43 % methane, 4 % ethane, 2 % propane and 1 %
+n-hexane (303.5 K at 66 bara). Methane with much hydrogen sulfide, and CO₂ with much nitrogen, do the same. Such a fluid
+also has a bubble line at low temperature, which is given as far as it could be traced.
 
 **Water, methanol and glycol.** These components condense as an aqueous liquid of their own. Its dew line usually rises
 to the pressure limit and does not lead to the critical point of the gas, and 10 ppm of MEG is enough. The envelope is
@@ -159,8 +164,9 @@ Branch getters refer to the physical dew and bubble curves regardless of
 which side starts the trace. Remove any manual getter-swapping workaround.
 
 Some aromatic UMR-PRU feeds and SRK mixtures with a large volatility contrast
-can reach the default 1,000 bara pressure limit before the trace closes.
-Treat the partial segments as diagnostic data. A numerically closed trace
+reach the default 1,000 bara pressure limit before the trace closes. They then
+have an open dew or bubble line with a complete cricondentherm. When the trace
+throws, treat the partial segments as diagnostic data. A numerically closed trace
 alone does not validate model parameters against experiments. For a dew
 temperature at one pressure, use `dewPointTemperatureFlash()` directly.
 

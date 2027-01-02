@@ -96,8 +96,9 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   private static final double JUMP_BREAK_FACTOR = 3.0;
   /**
    * Multiple of the highest dew point pressure that the pressure limit must have before a bubble line that reaches the
-   * limit is called open. With a lower limit the line can still turn down again just above it. With a light gas the dew
-   * line itself rises very high, and the pressure at the highest dew point temperature is used instead.
+   * limit is called open. With a lower limit the line can still turn down again just above it. With a light gas, much
+   * nitrogen or a little heavy oil in methane the dew line itself rises very high, and the pressure at the highest dew
+   * point temperature is used instead.
    */
   private static final double OPEN_LINE_PRESSURE_RATIO = 2.0;
   /**
@@ -307,9 +308,9 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   /**
    * Tells if the bubble line rises towards low temperature and does not close. This is normal for mixtures with
    * hydrogen, helium or neon, and for mixtures that split into two liquids at low temperature, such as methane with
-   * n-decane or a hydrocarbon liquid with much nitrogen. The dew line, the critical point and the cricondentherm are
-   * complete. The cricondenbar is the highest pressure before the last rise, and NaN when the bubble line rises all the
-   * way from the critical point.
+   * n-decane or a hydrocarbon liquid with much nitrogen. The line can still close far above the pressure limit. The dew
+   * line, the critical point and the cricondentherm are complete. The cricondenbar is the highest pressure before the
+   * last rise, and NaN when the bubble line rises all the way from the critical point.
    *
    * @return true if the bubble line was cut while it was rising
    */
@@ -327,10 +328,12 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   }
 
   /**
-   * Tells if the dew line rises to the pressure limit without reaching a critical point. This is normal for mixtures
-   * with more than about 40 % hydrogen or much helium or neon. The dew line up to the limit and the cricondentherm are
-   * complete. There is no critical point, bubble line or cricondenbar below the limit, so the cricondenbar is NaN. A
-   * higher limit can still find a critical point.
+   * Tells if the dew line rises to the pressure limit without closing. This is normal for mixtures with more than about
+   * 40 % hydrogen or much helium, neon or nitrogen, and for methane with a few percent of a heavy component or much
+   * hydrogen sulfide. The dew line up to the limit and the cricondentherm are complete. The cricondenbar is NaN,
+   * because there are two phases above the highest traced pressure. Usually there is no critical point below the limit;
+   * a higher limit can still find one. A bubble line at low temperature, where the whole fluid is liquid, is given as
+   * far as it could be traced.
    *
    * @return true if the dew line was cut at the pressure limit while it was rising
    */
@@ -568,8 +571,7 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
 
   /** Clear previous results so a failed repeat cannot expose an earlier envelope or extrema. */
   private void clearResults() {
-    reachedTraceLimit = false;
-    traceLimitDetails = "";
+    clearTraceLimit();
     stoppedAtDewTurn = false;
     openBubbleLineTemperature = Double.NaN;
     openDewLineTemperature = Double.NaN;
@@ -767,6 +769,25 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
         double currentT = system.getTemperature();
         double currentP = system.getPressure();
 
+        // === Critical point passage ===
+        // The solver lands beside a critical point and jumps to the mirrored state, so a passage is known exactly
+        // rather than inferred from K-values near unity. Both branches end in the interpolated critical point. The jump
+        // can cover more than 100 bar where the envelope is steep, so it is handled before the pressure limit: the
+        // critical point can lie below the limit when the landing point does not.
+        if (nonLinSolver.hasCrossedCriticalPoint()
+            && Math.min(currentP, nonLinSolver.getCriticalPressure()) <= maxPressure) {
+          nonLinSolver.npCrit = np;
+          nonLinSolver.etterCP = true;
+          double criticalT = nonLinSolver.getCriticalTemperature();
+          double criticalP = nonLinSolver.getCriticalPressure();
+          if (pass == 1 && findCriticalPoint(criticalT, criticalP) != null) {
+            // The first pass reached this critical point from the other side, so the branch beyond it is stored.
+            addCriticalPoint(criticalT, criticalP, false, 0.0);
+            break;
+          }
+          addCriticalPoint(criticalT, criticalP, true, nonLinSolver.getCriticalJumpFraction());
+        }
+
         // === Bubble line that rises towards low temperature ===
         // The line past the critical point can rise without end. Everything before the rise is complete, so this is a
         // result and not a failed trace. The pressure limit must be well above the dew line to tell it from a normal
@@ -782,42 +803,33 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
         bubbleLineFalls = onBubbleLine && currentP < previousP;
         if (rises && (hasLightGas && cools && currentT < minOpenLineTemperature
             || currentP > maxPressure && (maxPressure > OPEN_LINE_PRESSURE_RATIO * maximumDewPressure()
-                || hasLightGas && isFarAboveCricondentherm(criticalPoints.get(0)[1])))) {
-          openBubbleLineTemperature = previousT;
+                || isFarAboveCricondentherm(criticalPoints.get(0)[1])))) {
+          // The last stored point is the critical point itself when the jump across it ends above the limit.
+          openBubbleLineTemperature = bubblePointTemperatures.get(bubblePointTemperatures.size() - 1);
           useCricondenBarBeforeRise(barBeforeRise);
           needRestart = false;
           break;
         }
         // === Dew line that rises to the pressure limit ===
-        // With much hydrogen there is no critical point below the limit. The cricondentherm has been passed at a much
-        // lower pressure, so the part up to the limit is a result.
-        if (currentP > maxPressure && isDewPhase && criticalPoints.isEmpty() && hasLightGas
-            && isFarAboveCricondentherm(maxPressure)) {
+        // With much hydrogen or nitrogen, or a little heavy oil in methane, the line has not closed at the limit. The
+        // cricondentherm has been passed at a much lower pressure, so the part up to the limit is a result. Usually no
+        // critical point has been found. After two critical points the line is a dew line again and can also rise.
+        if (currentP > maxPressure && isDewPhase && isFarAboveCricondentherm(maxPressure)) {
           openDewLineTemperature = previousT;
-          useCricondenBarBeforeRise(null);
-          needRestart = false;
+          clearTraceLimit();
+          // Nitrogen or methane with a heavier component also has a bubble line, at low temperature. A light gas has
+          // none, because it does not condense at the start pressure.
+          needRestart = pass == 0 && !hasLightGas;
+          break;
+        }
+        if (currentP > maxPressure && isDewLineOpen()) {
+          // The dew line and the cricondentherm are complete. This pass only adds the bubble line at low temperature.
           break;
         }
         if (currentP > maxPressure) {
           recordTraceLimit("pressure ceiling " + maxPressure + " bara");
           needRestart = pass == 0 || needRestart;
           break;
-        }
-
-        // === Critical point passage ===
-        // The solver lands beside a critical point and jumps to the mirrored state, so a passage is known exactly
-        // rather than inferred from K-values near unity. Both branches end in the interpolated critical point.
-        if (nonLinSolver.hasCrossedCriticalPoint()) {
-          nonLinSolver.npCrit = np;
-          nonLinSolver.etterCP = true;
-          double criticalT = nonLinSolver.getCriticalTemperature();
-          double criticalP = nonLinSolver.getCriticalPressure();
-          if (pass == 1 && findCriticalPoint(criticalT, criticalP) != null) {
-            // The first pass reached this critical point from the other side, so the branch beyond it is stored.
-            addCriticalPoint(criticalT, criticalP, false, 0.0);
-            break;
-          }
-          addCriticalPoint(criticalT, criticalP, true, nonLinSolver.getCriticalJumpFraction());
         }
 
         // A reversal in the PT projection of Michelsen continuation does not establish K = 1 or loss of stability.
@@ -913,6 +925,10 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
         cricondenBarY = cricondenBarYFirst;
       }
     }
+    if (isDewLineOpen()) {
+      // The dew line goes on above the limit, so the highest traced pressure is no cricondenbar.
+      useCricondenBarBeforeRise(null);
+    }
 
     if (dewPointTemperatures.stream().noneMatch(Double::isFinite)
         && bubblePointTemperatures.stream().noneMatch(Double::isFinite)) {
@@ -945,6 +961,12 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
     if (!traceLimitDetails.contains(detail)) {
       traceLimitDetails += (traceLimitDetails.isEmpty() ? "" : "; ") + detail;
     }
+  }
+
+  /** Forgets a limit of an earlier pass, because the envelope turned out to be complete up to that limit. */
+  private void clearTraceLimit() {
+    reachedTraceLimit = false;
+    traceLimitDetails = "";
   }
 
   /**
@@ -1014,9 +1036,10 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   }
 
   /**
-   * Checks if a pressure on the envelope of a fluid with a light gas is so high that the line can be called open. An
-   * ordinary gas has its critical point and cricondenbar close to the pressure of the cricondentherm. Where the dew
-   * line goes on to more than twice that pressure, the light gas keeps the line rising.
+   * Checks if a pressure on the envelope is so high that the line can be called open. An ordinary gas has its critical
+   * point and cricondenbar close to the pressure of the cricondentherm. Where the dew line goes on to more than twice
+   * that pressure, the line has become the boundary between two dense fluids, for example nitrogen and oil, and the
+   * cricondentherm lies far behind.
    *
    * @param pressure pressure of the critical point, or the pressure limit when there is no critical point, in bara
    * @return true if both the pressure and the pressure limit are more than {@link #OPEN_LINE_PRESSURE_RATIO} times the

@@ -148,15 +148,27 @@ class PTPhaseEnvelopeOpenBubbleLineTest {
     assertTrue(envelope.isBubbleLineOpen());
   }
 
-  /** A line that reaches the limit on the dew side has no critical point and is not a finished envelope. */
-  @Test
-  void openDewLineIsStillAnError() {
-    PTPhaseEnvelopeMichelsen envelope = new PTPhaseEnvelopeMichelsen(
-        fluid("SRK", "nitrogen 0.685 CO2 0.1622", 300.0, 50.0), null, 1.0 - 1.0e-10, 1.0, false);
-    IllegalStateException failure = assertThrows(IllegalStateException.class, envelope::run);
-    assertTrue(failure.getMessage().contains("dew trace"));
-    assertFalse(envelope.isBubbleLineOpen());
-    assertEquals(0, envelope.getNumberOfCriticalPoints());
+  /**
+   * The critical point and the dew line lie above half the pressure limit. The critical pressure is more than twice the
+   * pressure at the cricondentherm, which shows that the bubble line beyond it is open. These were an error.
+   *
+   * @param model equation of state
+   * @param mixture component names and moles
+   * @param criticalPressure critical pressure in bara
+   */
+  @ParameterizedTest
+  @CsvSource({"SRK, n-butane 0.2551 nitrogen 0.7449, 517", "SRK, CO2 0.9042 nC10 0.0958, 582",
+      "PR, H2S 0.1001 n-butane 0.1013 nitrogen 0.6953 propane 0.1033, 564"})
+  void bubbleLineOpensFromAHighCriticalPoint(String model, String mixture, double criticalPressure) {
+    for (boolean bubbleFirst : new boolean[] {false, true}) {
+      PTPhaseEnvelopeMichelsen envelope = trace(fluid(model, mixture, 300.0, 50.0), bubbleFirst);
+      assertTrue(envelope.isBubbleLineOpen());
+      assertFalse(envelope.isDewLineOpen());
+      assertEquals(criticalPressure, envelope.get("criticalPoint1")[1], 1.0);
+      double[] therm = envelope.getCricondenTherm();
+      assertEquals(2, phases(model, mixture, therm[0] - 0.5, therm[1]));
+      assertEquals(1, phases(model, mixture, therm[0] + 0.5, therm[1]));
+    }
   }
 
   /** An ordinary gas is unchanged: a closed envelope with both extrema. */

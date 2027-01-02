@@ -131,8 +131,9 @@ liquid-liquid branch to obtain closure. When the bubble line rises to low temper
 trace does not throw. This happens with hydrogen, helium or neon, and with fluids that split into two liquids, such as
 methane/nC10. The bubble line is open (`PTPhaseEnvelopeMichelsen.isBubbleLineOpen()`), the cricondentherm is complete, and the cricondenbar is the
 highest pressure before the line rises again at low temperature (`NaN` when it never falls). Report it with that note.
-With more than about 40 % hydrogen the dew line itself rises to the pressure limit. Then `isDewLineOpen()` is true, the
-cricondentherm is complete, and there is no critical point, bubble line or cricondenbar below the limit.
+With more than about 40 % hydrogen, much nitrogen, much H2S in methane, or a few percent of heavy oil in methane the dew
+line itself rises to the pressure limit. Then `isDewLineOpen()` is true, the cricondentherm is complete, and there is no
+cricondenbar below the limit.
 With water, methanol, ethanol or a glycol, check `isAqueousDewLineSeparated()`. When it is true, the envelope and its
 extrema are for the fluid without `getSeparatedComponents()`, and the aqueous dew line is in
 `getAqueousDewLineTemperatures()`/`getAqueousDewLinePressures()`. Report both: liquid can form far outside the envelope.
@@ -196,6 +197,7 @@ rather than `System.out` or `System.err`.
 | `IllegalStateException` "reached its pressure or point limit" although the dew curve and critical point look complete | NeqSim 3.32.0 or older with an asymmetric mixture such as methane/n-heptane, or a pressure limit below twice the highest dew point pressure. The bubble curve continues as a liquid-liquid boundary that rises to the pressure limit | Newer code returns the envelope with `isBubbleLineOpen()` true; else raise `setMaxPressure`, or read the segments from `ops.getOperation()` |
 | `IllegalStateException` or a cricondenbar equal to the critical pressure for gas with 40 % hydrogen or more | NeqSim release before `isDewLineOpen()`. The critical pressure is not a cricondenbar there; two phases exist above it | Use code with `isDewLineOpen()`; else use the dew points for the cricondentherm only and report no cricondenbar |
 | `IllegalStateException`, or a cricondentherm far from that of the dry gas, with water, methanol or glycol in the fluid | NeqSim release before `isAqueousDewLineSeparated()`. The trace followed the aqueous dew line; CO2 with 10 ppm water gave -37.6 °C instead of 29.7 °C without a warning | Use code with `isAqueousDewLineSeparated()`; else remove these components from a clone for the envelope, and calculate the aqueous dew point at fixed pressures |
+| `IllegalStateException` "reached its pressure or point limit ... on dew trace" for nitrogen-rich gas or methane with a few percent of heavy oil | NeqSim code where `isDewLineOpen()` covers only hydrogen, helium and neon (4.0.0-alpha.2 or older) | Use newer code; else read the dew points from `ops.getOperation()`. The highest temperature is the cricondentherm when it lies at less than half the pressure limit |
 | `isBubbleLineOpen()` is true without hydrogen, helium or neon | The rising part of the bubble curve is a liquid-liquid boundary, and it can lie inside another two-phase region | Confirm with a `TPflash` with `setMultiPhaseCheck(true)` on either side of the boundary; report the cricondenbar only when it is finite |
 | Envelope with GERG-2008 or EOS-CG takes seconds, or PC-SAFT fails at the first point | NeqSim release before the analytical multi-fluid derivatives and the PC-SAFT derivative fix | Run on the source checkout classes |
 | Gap between dew and bubble curves at the critical point | NeqSim release without the controlled critical-point passage (for example the PyPI JAR) | Upgrade to a release that includes it, or in a source checkout run on its classes (`devtools/neqsim_dev_setup.py`); the curves then share the critical point |

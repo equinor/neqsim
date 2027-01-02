@@ -254,10 +254,16 @@ continuation branch, throws and leaves extrema unavailable; the cutoff is not a
 computed cricondenbar. The exception is a bubble line that rises towards low
 temperature after the critical point, with the pressure limit at least twice the
 highest dew point pressure. That line has no end, so the trace is returned with
-`isBubbleLineOpen()` true. With hydrogen, helium or neon the dew line itself can rise to several hundred bara, and the
-pressure at the highest dew point temperature is used for this check instead: both the critical pressure and the limit
-must be more than twice as high. If such a fluid has no critical point below the limit, the trace is returned with
-`isDewLineOpen()` true, the cricondentherm, and no cricondenbar.
+`isBubbleLineOpen()` true. The dew line itself can rise to several hundred bara, with hydrogen, much nitrogen or a few
+percent of a heavy component in methane. The pressure at the highest dew point temperature is then used for this check:
+both the critical pressure and the limit must be more than twice as high. An ordinary envelope closes near the pressure
+of its cricondentherm, so a line that is still rising at twice that pressure has left the cricondentherm behind. If the
+dew line reaches the limit in this way, the trace is returned with `isDewLineOpen()` true, the cricondentherm, and no
+cricondenbar. A second pass from the bubble side then adds the bubble line at low temperature, except with hydrogen,
+helium or neon, which do not condense at the start pressure.
+
+The jump across a steep critical point can cover more than 100 bar. The critical point is therefore recorded before the
+pressure limit is checked, so that one just below the limit is not lost when the jump ends above it.
 
 After 15 failed backtrack attempts, an `IllegalStateException` signals failure to `PTPhaseEnvelopeMichelsen`, which then either terminates the current tracing pass or starts a second pass from the opposite end.
 
