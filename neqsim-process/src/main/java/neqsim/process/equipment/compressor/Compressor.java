@@ -4,6 +4,7 @@ import java.awt.Container;
 import java.awt.FlowLayout;
 import java.io.IOException;
 import java.io.ObjectInputStream;
+import java.io.Serializable;
 import java.text.DecimalFormat;
 import java.text.FieldPosition;
 import java.util.ArrayList;
@@ -23,6 +24,7 @@ import org.apache.logging.log4j.Logger;
 import com.google.gson.GsonBuilder;
 import neqsim.physicalproperties.PhysicalPropertyType;
 import neqsim.process.design.AutoSizeable;
+import neqsim.process.dynamics.TransientStateParticipant;
 import neqsim.process.electricaldesign.compressor.CompressorElectricalDesign;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.TwoPortEquipment;
@@ -30,6 +32,7 @@ import neqsim.process.equipment.capacity.CapacityConstrainedEquipment;
 import neqsim.process.equipment.capacity.CapacityConstraint;
 import neqsim.process.equipment.capacity.StandardConstraintType;
 import neqsim.process.equipment.stream.EnergyBus;
+import neqsim.process.equipment.stream.EnergyPort;
 import neqsim.process.equipment.stream.EnergyPortDirection;
 import neqsim.process.equipment.stream.EnergyPortMode;
 import neqsim.process.equipment.stream.EnergyStream;
@@ -54,8 +57,8 @@ import neqsim.util.ExcludeFromJacocoGeneratedReport;
  * @author esol
  * @version $Id: $Id
  */
-public class Compressor extends TwoPortEquipment
-    implements CompressorInterface, StateVectorProvider, CapacityConstrainedEquipment, AutoSizeable {
+public class Compressor extends TwoPortEquipment implements CompressorInterface,
+    TransientStateParticipant<Compressor.Snapshot>, StateVectorProvider, CapacityConstrainedEquipment, AutoSizeable {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
   /** Logger object for class. */
@@ -141,6 +144,9 @@ public class Compressor extends TwoPortEquipment
 
   /** Serializes steady, transient and measured-endpoint calculations on this compressor. */
   private transient Object operatingPointLock = new Object();
+
+  /** Allocated on first use so older serialized compressors can participate without migration. */
+  private UUID transientStateIdentity;
 
   /**
    * Restores transient synchronization state and defaults for older serialized compressors.
@@ -3079,6 +3085,323 @@ public class Compressor extends TwoPortEquipment
    */
   public void setUseEnergyEfficiencyChart(boolean useEnergyEfficiencyChart) {
     this.useEnergyEfficiencyChart = useEnergyEfficiencyChart;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public String getTransientStateIdentity() {
+    synchronized (operatingPointLock) {
+      if (transientStateIdentity == null) {
+        transientStateIdentity = UUID.randomUUID();
+      }
+      return "equipment:compressor:" + transientStateIdentity;
+    }
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public String getTransientStateCoverageIssue() {
+    synchronized (operatingPointLock) {
+      if (getClass() != Compressor.class) {
+        return "Compressor subclasses must cover their additional state";
+      }
+      if (!getCalculateSteadyState() || useCompressionRatio || useOutTemperature || usePolytropicCalc || calcPressureOut
+          || powerSet || solveSpeed || speedReplayHead != null || !hasOnlyInternalCalculatedEnergyPort("shaftPower")) {
+        return "Compressor requires algebraic pressure control with isentropic efficiency and calculated shaft work";
+      }
+      if (compressorChart == null || compressorChart.getClass() != CompressorChart.class
+          || compressorChart.isUseCompressorChart() || useEnergyEfficiencyChart || guideVaneChart != null
+          || chartLibrary != null || antiSurge == null || antiSurge.isActive() || propertyProfile.isActive()) {
+        return "Compressor maps, anti-surge control and property profiles require separate transaction support";
+      }
+      if (thermalModel != null || mechanicalLosses != null || driver != null || driverCurve != null
+          || operatingHistory != null || startupProfile != null || shutdownProfile != null || depositModel != null
+          || (eventListeners != null && !eventListeners.isEmpty())) {
+        return "Attached machine models, history and event listeners require independent checkpoints";
+      }
+      String issue = getBaseTransientStateCoverageIssue(false, true);
+      if (issue != null) {
+        return issue;
+      }
+      if (!(inStream instanceof Stream) || !(outStream instanceof Stream)) {
+        return "Compressor requires concrete inlet and outlet streams";
+      }
+      for (StreamInterface port : new StreamInterface[] {inStream, outStream}) {
+        issue = ((Stream) port).getTransientStateCoverageIssue();
+        if (issue != null) {
+          return "Compressor stream " + port.getName() + ": " + issue;
+        }
+      }
+      if (inStream.getThermoSystem() == outStream.getThermoSystem()) {
+        return "Compressor requires independent inlet and outlet fluids";
+      }
+      if (thermoSystem != null && thermoSystem != outStream.getThermoSystem()) {
+        return "Compressor calculation state is detached from the discharge";
+      }
+      return null;
+    }
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public Snapshot captureTransientState() {
+    synchronized (operatingPointLock) {
+      String issue = getTransientStateCoverageIssue();
+      if (issue != null) {
+        throw new IllegalStateException(issue);
+      }
+      return new Snapshot(this);
+    }
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void restoreTransientState(Snapshot state) {
+    synchronized (operatingPointLock) {
+      if (state == null || !getTransientStateIdentity().equals(state.owner)) {
+        throw new IllegalArgumentException("Snapshot belongs to another compressor");
+      }
+      if (!(inStream instanceof Stream) || !(outStream instanceof Stream)
+          || !state.inletId.equals(((Stream) inStream).getTransientStateIdentity())
+          || !state.outletId.equals(((Stream) outStream).getTransientStateIdentity())
+          || !hasOnlyInternalCalculatedEnergyPort("shaftPower")
+          || !state.shaftId.equals(getEnergyPort("shaftPower").getParticipantId())) {
+        throw new IllegalStateException("Compressor connections changed during trial");
+      }
+      restoreBaseTransientState(state.base);
+      ((Stream) inStream).restoreTransientState(state.inlet);
+      ((Stream) outStream).restoreTransientState(state.outlet);
+      // The discharge and the reported operating point must still share the same fluid after rollback.
+      thermoSystem = state.initialized ? outStream.getThermoSystem() : null;
+      EnergyPort shaft = getEnergyPort("shaftPower");
+      shaft.setRequestedPower(state.requestedPower);
+      shaft.setDuty(state.duty);
+      outTemperature = state.outTemperature;
+      useOutTemperature = state.useOutTemperature;
+      compressionRatio = state.compressionRatio;
+      actualCompressionRatio = state.actualCompressionRatio;
+      useCompressionRatio = state.useCompressionRatio;
+      dH = state.dH;
+      inletEnthalpy = state.inletEnthalpy;
+      solveSpeed = state.solveSpeed;
+      speedSolveConverged = state.speedSolveConverged;
+      outsideChartWarned = state.outsideChartWarned;
+      wrongDirectionWarned = state.wrongDirectionWarned;
+      speedSolvePressureResidual = state.speedSolvePressureResidual;
+      pressure = state.pressure;
+      requestedOutletPressure = state.requestedOutletPressure;
+      requestedOutletPressureUnit = state.requestedOutletPressureUnit;
+      speed = state.speed;
+      speedUnspecified = state.speedUnspecified;
+      isentropicEfficiency = state.isentropicEfficiency;
+      polytropicEfficiency = state.polytropicEfficiency;
+      usePolytropicCalc = state.usePolytropicCalc;
+      powerSet = state.powerSet;
+      calcPressureOut = state.calcPressureOut;
+      polytropicHead = state.polytropicHead;
+      alternateEfficiency = state.alternateEfficiency;
+      polytropicFluidHead = state.polytropicFluidHead;
+      polytropicHeadMeter = state.polytropicHeadMeter;
+      polytropicExponent = state.polytropicExponent;
+// A target may have changed since the last flash. Rebuilding the cache from current inputs
+// would incorrectly mark that pending pressure change as solved.
+      lastInletTemperature = state.lastInletTemperature;
+      lastInletPressure = state.lastInletPressure;
+      lastInletFlowRate = state.lastInletFlowRate;
+      lastInletComposition = state.lastInletComposition == null ? null : state.lastInletComposition.clone();
+      lastOutletPressure = state.lastOutletPressure;
+      lastPressureUnit = state.lastPressureUnit;
+      lastPolytropicMethod = state.lastPolytropicMethod;
+      lastMinimumSpeed = state.lastMinimumSpeed;
+      lastMaximumSpeed = state.lastMaximumSpeed;
+      lastLimitSpeed = state.lastLimitSpeed;
+      lastSpeed = state.lastSpeed;
+      lastCompressionRatio = state.lastCompressionRatio;
+      lastOutTemperature = state.lastOutTemperature;
+      lastIsentropicEfficiency = state.lastIsentropicEfficiency;
+      lastPolytropicEfficiency = state.lastPolytropicEfficiency;
+      lastPower = state.lastPower;
+      lastNumberOfCompressorCalcSteps = state.lastNumberOfCompressorCalcSteps;
+      lastUseOutTemperature = state.lastUseOutTemperature;
+      lastUseCompressionRatio = state.lastUseCompressionRatio;
+      lastUsePolytropicCalc = state.lastUsePolytropicCalc;
+      lastPowerSet = state.lastPowerSet;
+      lastCalcPressureOut = state.lastCalcPressureOut;
+      lastSolveSpeed = state.lastSolveSpeed;
+      lastUseCompressorChart = state.lastUseCompressorChart;
+      lastUseEnergyEfficiencyChart = state.lastUseEnergyEfficiencyChart;
+      lastUseRigorousPolytropicMethod = state.lastUseRigorousPolytropicMethod;
+      lastUseGERG2008 = state.lastUseGERG2008;
+      lastUseLeachman = state.lastUseLeachman;
+      lastUseVega = state.lastUseVega;
+      lastControlSettings = state.lastControlSettings == null ? null : state.lastControlSettings.clone();
+      lastChartContent = state.lastChartContent;
+      transientCalculationMode = state.transientCalculationMode;
+      designPolytropicEfficiency = state.designPolytropicEfficiency;
+      pressureUnit = state.pressureUnit;
+    }
+  }
+
+  /**
+   * Checkpoint for fixed connections and pressure-specified algebraic compression. The live streams and shaft port stay
+   * connected while their contents, operating point and flash inputs are restored together.
+   *
+   * @author Even Solbraa
+   * @version 1.0
+   */
+  public static final class Snapshot implements Serializable {
+    private static final long serialVersionUID = 1L;
+    private final String owner;
+    private final ProcessEquipmentTransientState base;
+    private final String inletId;
+    private final String outletId;
+    private final Stream.TransientState inlet;
+    private final Stream.TransientState outlet;
+    private final boolean initialized;
+    private final String shaftId;
+    private final double requestedPower;
+    private final double duty;
+    private final double outTemperature;
+    private final boolean useOutTemperature;
+    private final double compressionRatio;
+    private final double actualCompressionRatio;
+    private final boolean useCompressionRatio;
+    private final double dH;
+    private final double inletEnthalpy;
+    private final boolean solveSpeed;
+    private final boolean speedSolveConverged;
+    private final boolean outsideChartWarned;
+    private final boolean wrongDirectionWarned;
+    private final double speedSolvePressureResidual;
+    private final double pressure;
+    private final Double requestedOutletPressure;
+    private final String requestedOutletPressureUnit;
+    private final double speed;
+    private final boolean speedUnspecified;
+    private final double isentropicEfficiency;
+    private final double polytropicEfficiency;
+    private final boolean usePolytropicCalc;
+    private final boolean powerSet;
+    private final boolean calcPressureOut;
+    private final double polytropicHead;
+    private final Double alternateEfficiency;
+    private final double polytropicFluidHead;
+    private final double polytropicHeadMeter;
+    private final double polytropicExponent;
+    private final double lastInletTemperature;
+    private final double lastInletPressure;
+    private final double lastInletFlowRate;
+    private final double[] lastInletComposition;
+    private final double lastOutletPressure;
+    private final String lastPressureUnit;
+    private final String lastPolytropicMethod;
+    private final double lastMinimumSpeed;
+    private final double lastMaximumSpeed;
+    private final boolean lastLimitSpeed;
+    private final double lastSpeed;
+    private final double lastCompressionRatio;
+    private final double lastOutTemperature;
+    private final double lastIsentropicEfficiency;
+    private final double lastPolytropicEfficiency;
+    private final double lastPower;
+    private final int lastNumberOfCompressorCalcSteps;
+    private final boolean lastUseOutTemperature;
+    private final boolean lastUseCompressionRatio;
+    private final boolean lastUsePolytropicCalc;
+    private final boolean lastPowerSet;
+    private final boolean lastCalcPressureOut;
+    private final boolean lastSolveSpeed;
+    private final boolean lastUseCompressorChart;
+    private final boolean lastUseEnergyEfficiencyChart;
+    private final boolean lastUseRigorousPolytropicMethod;
+    private final boolean lastUseGERG2008;
+    private final boolean lastUseLeachman;
+    private final boolean lastUseVega;
+    private final double[] lastControlSettings;
+    private final int lastChartContent;
+    private final TransientCalculationMode transientCalculationMode;
+    private final double designPolytropicEfficiency;
+    private final String pressureUnit;
+
+    /**
+     * Captures both boundaries even when the upstream feed has no separate entry in the process.
+     *
+     * @param unit compressor locked for the duration of capture
+     */
+    private Snapshot(Compressor unit) {
+      owner = unit.getTransientStateIdentity();
+      base = unit.captureBaseTransientState();
+      inletId = ((Stream) unit.inStream).getTransientStateIdentity();
+      outletId = ((Stream) unit.outStream).getTransientStateIdentity();
+      inlet = ((Stream) unit.inStream).captureTransientState();
+      outlet = ((Stream) unit.outStream).captureTransientState();
+      initialized = unit.thermoSystem != null;
+      EnergyPort shaft = unit.getEnergyPort("shaftPower");
+      shaftId = shaft.getParticipantId();
+      requestedPower = shaft.getRequestedPower();
+      duty = shaft.getDuty();
+      outTemperature = unit.outTemperature;
+      useOutTemperature = unit.useOutTemperature;
+      compressionRatio = unit.compressionRatio;
+      actualCompressionRatio = unit.actualCompressionRatio;
+      useCompressionRatio = unit.useCompressionRatio;
+      dH = unit.dH;
+      inletEnthalpy = unit.inletEnthalpy;
+      solveSpeed = unit.solveSpeed;
+      speedSolveConverged = unit.speedSolveConverged;
+      outsideChartWarned = unit.outsideChartWarned;
+      wrongDirectionWarned = unit.wrongDirectionWarned;
+      speedSolvePressureResidual = unit.speedSolvePressureResidual;
+      pressure = unit.pressure;
+      requestedOutletPressure = unit.requestedOutletPressure;
+      requestedOutletPressureUnit = unit.requestedOutletPressureUnit;
+      speed = unit.speed;
+      speedUnspecified = unit.speedUnspecified;
+      isentropicEfficiency = unit.isentropicEfficiency;
+      polytropicEfficiency = unit.polytropicEfficiency;
+      usePolytropicCalc = unit.usePolytropicCalc;
+      powerSet = unit.powerSet;
+      calcPressureOut = unit.calcPressureOut;
+      polytropicHead = unit.polytropicHead;
+      alternateEfficiency = unit.alternateEfficiency;
+      polytropicFluidHead = unit.polytropicFluidHead;
+      polytropicHeadMeter = unit.polytropicHeadMeter;
+      polytropicExponent = unit.polytropicExponent;
+      lastInletTemperature = unit.lastInletTemperature;
+      lastInletPressure = unit.lastInletPressure;
+      lastInletFlowRate = unit.lastInletFlowRate;
+      lastInletComposition = unit.lastInletComposition == null ? null : unit.lastInletComposition.clone();
+      lastOutletPressure = unit.lastOutletPressure;
+      lastPressureUnit = unit.lastPressureUnit;
+      lastPolytropicMethod = unit.lastPolytropicMethod;
+      lastMinimumSpeed = unit.lastMinimumSpeed;
+      lastMaximumSpeed = unit.lastMaximumSpeed;
+      lastLimitSpeed = unit.lastLimitSpeed;
+      lastSpeed = unit.lastSpeed;
+      lastCompressionRatio = unit.lastCompressionRatio;
+      lastOutTemperature = unit.lastOutTemperature;
+      lastIsentropicEfficiency = unit.lastIsentropicEfficiency;
+      lastPolytropicEfficiency = unit.lastPolytropicEfficiency;
+      lastPower = unit.lastPower;
+      lastNumberOfCompressorCalcSteps = unit.lastNumberOfCompressorCalcSteps;
+      lastUseOutTemperature = unit.lastUseOutTemperature;
+      lastUseCompressionRatio = unit.lastUseCompressionRatio;
+      lastUsePolytropicCalc = unit.lastUsePolytropicCalc;
+      lastPowerSet = unit.lastPowerSet;
+      lastCalcPressureOut = unit.lastCalcPressureOut;
+      lastSolveSpeed = unit.lastSolveSpeed;
+      lastUseCompressorChart = unit.lastUseCompressorChart;
+      lastUseEnergyEfficiencyChart = unit.lastUseEnergyEfficiencyChart;
+      lastUseRigorousPolytropicMethod = unit.lastUseRigorousPolytropicMethod;
+      lastUseGERG2008 = unit.lastUseGERG2008;
+      lastUseLeachman = unit.lastUseLeachman;
+      lastUseVega = unit.lastUseVega;
+      lastControlSettings = unit.lastControlSettings == null ? null : unit.lastControlSettings.clone();
+      lastChartContent = unit.lastChartContent;
+      transientCalculationMode = unit.transientCalculationMode;
+      designPolytropicEfficiency = unit.designPolytropicEfficiency;
+      pressureUnit = unit.pressureUnit;
+    }
   }
 
   /** {@inheritDoc} */

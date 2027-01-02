@@ -258,6 +258,25 @@ During the outage the outlet temperature approaches 80 °C with a 10 s time cons
 after six seconds is 45 × (1 − exp(−6/10)) K. The duty measures the process enthalpy change. This model
 has no separate utility inventory or wall energy ledger.
 
+A concrete `Compressor` in algebraic dispatch (`setCalculateSteadyState(true)`) can participate in
+pressure-specified, isentropic-efficiency trials with an internal calculated shaft port. The gas path has
+no storage in this mode. The vessel owns the inventory. Keep both material connections, design, capacity
+rules and model configuration fixed. Pressure and efficiency commands, previous flash inputs, work, head,
+both fluids, clock and calculation identity roll back together. A pending pressure command can differ
+from the accepted discharge pressure. Use a new UUID for each physical step. This contract excludes map
+and speed solves, anti-surge control, attached controllers and drivers, external power, polytropic or
+temperature specifications, machine history, thermal and loss models and subclasses.
+
+`LargePlantTransientBalanceTest.eightTrainAdaptiveRetry` checks the base train before the distributed
+line-pack extension. Each train uses its own process area. After 1 s at 10 kg/s the feed rises to
+10.5 kg/s and an event increments requested discharge pressure by 2 bar from 70 bara. The controller
+continues sampling export pressure while discharge pressure is held during the trial. A 2 s proposal
+is compared with two half steps using a separate signal for each of the twelve participants. After
+rejection, the accepted state must match a fresh train run through two steps of half the accepted duration.
+The reference audits material, component and first-law residuals on each half step. The test covers
+synchronized independent areas and one accepted interval. It does not establish adaptive accuracy over
+an entire operating cycle, distributed pipe rollback or speedup from parallel execution.
+
 A concrete `Pump` can roll back a pressure-controlled liquid transfer with independent inlet and outlet
 streams and a local calculated `shaftPower` port. Keep design data, performance curves and connections
 fixed. Chart operation, cavitation and NPSH checks, specified power or temperature, attached controllers,
