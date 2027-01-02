@@ -21,6 +21,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import neqsim.mcp.runners.FlowAssuranceRunner;
 import neqsim.mcp.runners.Validator;
 import neqsim.mcp.runners.VfpTableRunner;
@@ -549,14 +550,19 @@ class SchemaCatalogTest {
         "run_flow_assurance",
         List.of(Path.of("neqsim-mcp-server/src/main/java/neqsim/mcp/runners/PipeShutdownStudy.java"),
             Path.of("neqsim-mcp-server/src/main/java/neqsim/mcp/runners/WaterAnalysisInput.java")),
-        "run_reservoir", List.of(Path.of("neqsim-mcp-server/src/main/java/neqsim/mcp/runners/VfpTableRunner.java")));
+        "run_reservoir", List.of(Path.of("neqsim-mcp-server/src/main/java/neqsim/mcp/runners/VfpTableRunner.java")),
+        "run_dynamic",
+        Stream
+            .of("DynamicInput", "DynamicPreparation", "DynamicValveEvents", "DynamicInitialLevels",
+                "DynamicBoundaryScenario", "DynamicControlPhilosophy", "DynamicAlarmsAndTrips")
+            .map(name -> Path.of("neqsim-mcp-server/src/main/java/neqsim/mcp/runners/" + name + ".java")).toList());
 
     /** Tools with sources that also read many of their own results, so only calls on input objects count. */
     private static final Set<String> READS_RESULTS = Set.of("run_water_hammer", "run_chemistry");
 
     /** Names that the sources of one tool read from their own results, and never from the tool input. */
     private static final Map<String, Set<String>> OWN_RESULTS = Map.of("run_pvt", Set.of("stockTankOilVolume_m3"),
-        "calculate_standard",
+        "run_dynamic", Set.of("name"), "calculate_standard",
         Set.of("componentsNotDefinedByStandard", "componentsWithoutHeatingValue", "density_kg_m3"), "run_reservoir",
         Set.of("data", "errors", "validation", "deckRoundTripMaxAbsError_bara", "providerFailures",
             "productionStopped_years"),
@@ -580,7 +586,7 @@ class SchemaCatalogTest {
         Map.entry("run_chemistry", "ChemistryRunner"), Map.entry("run_flow_assurance", "FlowAssuranceRunner"),
         Map.entry("run_pvt", "PVTRunner"), Map.entry("calculate_standard", "StandardsRunner"),
         Map.entry("size_equipment", "EquipmentSizingRunner"), Map.entry("run_reservoir", "ReservoirRunner"),
-        Map.entry("run_risk_matrix", "RiskMatrixRunner"));
+        Map.entry("run_risk_matrix", "RiskMatrixRunner"), Map.entry("run_dynamic", "DynamicRunner"));
 
     /** Names that the runners read from their own reply or from a solved process, and never from the tool input. */
     private static final Set<String> NOT_INPUT = Set.of("status", "warnings", "properties", "conditions", "overall",
@@ -599,6 +605,14 @@ class SchemaCatalogTest {
     private static final Pattern INPUT_READ = Pattern
         .compile("(?:\\b(?:d|i|bool|hasValue|number|getString|readArray|requiredFinitePositive)\\(\\w+, "
             + "|\\b(?:input|boundary|valve|loss|segment|event)\\.(?:has|get|getAsJsonObject|getAsJsonArray)\\()\"(\\w+)\"");
+
+    /**
+     * A field read in the sources of the dynamic run, such as event.has("x") or number(event, "x"). These sources also
+     * read equipment properties and results, so only the objects of the request and of its control blocks count.
+     */
+    private static final Pattern DYNAMIC_READ = Pattern.compile("\\b(?:\\w+\\()?"
+        + "(?:config|design|entry|event|gains|input|loop|options|philosophy|point|schedule|system|trip)"
+        + "(?:, |\\.(?:has|get|getAsJson\\w+)\\()\"(\\w+)\"");
 
     /** The names after the object and the default in getDoubleAny, which reads the first name that is present. */
     private static final Pattern FIRST_OF = Pattern.compile("\"(\\w+)\"(?=(?:,\\s*\"\\w+\")*\\))");
@@ -657,7 +671,8 @@ class SchemaCatalogTest {
           }
         }
       }
-      Pattern pattern = READS_RESULTS.contains(tool) ? INPUT_READ : FIELD_READ;
+      boolean dynamic = "run_dynamic".equals(tool);
+      Pattern pattern = dynamic ? DYNAMIC_READ : READS_RESULTS.contains(tool) ? INPUT_READ : FIELD_READ;
       Matcher matcher = pattern.matcher(source);
       while (matcher.find()) {
         read.add(matcher.group(1));
@@ -673,6 +688,15 @@ class SchemaCatalogTest {
       read.removeAll(OWN_RESULTS.getOrDefault(tool, Set.of()));
       Set<String> known = new TreeSet<>();
       collectNames(JsonParser.parseString(SchemaCatalog.getSchema(tool, "input")), known);
+      if (dynamic) {
+        // The control blocks are a part of the process definition.
+        JsonObject process = JsonParser.parseString(SchemaCatalog.getSchema("run_process", "input")).getAsJsonObject()
+            .getAsJsonObject("properties");
+        for (String block : List.of("controlPhilosophy", "highPressureTrip")) {
+          known.add(block);
+          collectNames(process.get(block), known);
+        }
+      }
       read.removeAll(known);
       assertEquals(Set.of(), read, "Fields that " + tool + " reads, but that are not in its schema");
     }
@@ -1159,11 +1183,48 @@ class SchemaCatalogTest {
       }
     }
 
+    /**
+     * validateInput finds a misspelled field in every block that only a dynamic run reads.
+     *
+     * @param block extra field of the request, or of the process definition when it starts with an exclamation mark
+     * @param message expected part of the warning
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+        "'events':[{'time_seconds':4,'unit':'PCV','property':'percentValveOpening','value':0,'ramp_seconds':10}]"
+            + " | 'events[0].ramp_seconds' is not used by run_dynamic. Did you mean 'rampSeconds'?",
+        "'boundarySchedule':[{'stream':'feed','time_seconds':0,'massFlow_kg_hr':9}] | 'boundarySchedule[0].massFlow_kg_hr'",
+        "!'controlPhilosophy':{'loops':[{'td_second':5}]} | 'processJson.controlPhilosophy.loops[0].td_second'",
+        "!'controlPhilosophy':{'loops':[{'coolerDesign':{'coolant_C':5}}]} | loops[0].coolerDesign.coolant_C'",
+        "!'controlPhilosophy':{'pressureProtection':[{'vote':'ONE_OUT_OF_TWO'}]} | pressureProtection[0].vote'",
+        "!'highPressureTrip':{'blowdownValv':'BDV'} | Did you mean 'blowdownValve'?",
+        "!'fluid':{'pressur':50} | 'processJson.fluid.pressur'"})
+    void dynamicBlocksAreChecked(String block, String message) {
+      boolean inProcess = block.startsWith("!");
+      String json = ("{'processJson':{'process':[]" + (inProcess ? "," + block.substring(1) : "")
+          + "},'duration_seconds':60,'timeStep_seconds':1" + (inProcess ? "" : "," + block) + "}").replace('\'', '"');
+      String unknown = issues(validate("run_dynamic", json), "UNKNOWN_FIELD");
+      assertTrue(unknown.contains(message), unknown);
+      assertEquals(1, unknown.lines().count(), unknown);
+    }
+
+    /** A dynamic run also takes the modelId of a registered model, and a correct request has no remark. */
+    @Test
+    void correctDynamicRequestsAreValid() {
+      String request = "{\"processJson\":\"model-1\",\"duration_seconds\":60,\"timeStep_seconds\":1,"
+          + "\"boundarySchedule\":{\"stream\":\"feed\",\"time_seconds\":[0,60],\"massFlow_kg_h\":[100,50]},"
+          + "\"dynamicPreparation\":{\"autoSize\":true,\"vesselBasis\":\"AUTO\"}}";
+      JsonObject reply = validate("run_dynamic", request);
+      assertTrue(reply.get("valid").getAsBoolean(), reply.toString());
+      assertEquals("", issues(reply, "UNKNOWN_FIELD"));
+      assertFalse(issues(reply, "SCHEMA_OK").isEmpty(), reply.toString());
+    }
+
     /** A tool with an incomplete schema would get false warnings. */
     @Test
     void leavesOutInputThatItCanNotJudge() {
-      assertEquals(List.of(), find("run_dynamic", "{\"anything\":1}"));
-      String message = issues(validate("run_dynamic", "{\"components\":{\"methane\":1.0},\"anything\":1}"),
+      assertEquals(List.of(), find("compare_processes", "{\"anything\":1}"));
+      String message = issues(validate("compare_processes", "{\"components\":{\"methane\":1.0},\"anything\":1}"),
           "SCHEMA_OK");
       assertTrue(message.isEmpty() || message.contains("were not checked"), message);
     }

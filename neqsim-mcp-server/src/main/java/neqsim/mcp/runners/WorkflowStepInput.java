@@ -61,6 +61,11 @@ final class WorkflowStepInput {
       baseName = reference;
     }
 
+    if ("dynamic".equals(runner)) {
+      // The fluid of a dynamic run is a part of its process definition, so the shared fluid has no place in the input.
+      copy(own, input);
+      return;
+    }
     if ("process".equals(runner)) {
       buildProcessInput(own, base, reference != null);
     } else {
@@ -272,6 +277,9 @@ final class WorkflowStepInput {
       removeQuantity(input, "pressure");
     }
     override(input, own);
+    if (own.has("eos") && !own.has("model")) {
+      input.add("model", own.get("eos"));
+    }
     boolean hydrateMap = own.has("analysis") && "hydrateRiskMap".equals(own.get("analysis").getAsString());
     if ("flow_assurance".equals(runner)) {
       addNumber("temperature", "temperature_C", "C");

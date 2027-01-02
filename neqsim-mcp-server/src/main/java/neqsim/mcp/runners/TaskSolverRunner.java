@@ -85,6 +85,10 @@ public final class TaskSolverRunner {
       // Step 2: Build execution plan
       List<PlanStep> plan = buildPlan(taskType);
 
+      Map<String, String> runnerOfStep = new LinkedHashMap<String, String>();
+      plan.forEach(step -> runnerOfStep.put(step.name, step.runner));
+      List<String> fieldWarnings = StepFieldCheck.taskWarnings(input, runnerOfStep);
+
       // Step 3: Execute each step
       List<StepResult> stepResults = new ArrayList<StepResult>();
       JsonObject carryForward = new JsonObject();
@@ -143,7 +147,7 @@ public final class TaskSolverRunner {
       }
 
       // Step 5: Build structured report
-      return buildTaskReport(task, taskType, plan, stepResults, carryForward, validationReport,
+      return buildTaskReport(task, taskType, plan, stepResults, fieldWarnings, carryForward, validationReport,
           System.currentTimeMillis() - startTime);
 
     } catch (Exception e) {
@@ -195,7 +199,8 @@ public final class TaskSolverRunner {
       JsonObject carryForward = new JsonObject();
       Map<String, WorkflowStepInput.Solved> solved = new LinkedHashMap<String, WorkflowStepInput.Solved>();
       JsonArray warnings = new JsonArray();
-      boolean gateWarning = false;
+      List<String> fieldWarnings = StepFieldCheck.workflowWarnings(input);
+      boolean gateWarning = !fieldWarnings.isEmpty();
 
       if (input.has("fluid")) {
         carryForward.add("fluid", input.get("fluid"));
@@ -218,7 +223,8 @@ public final class TaskSolverRunner {
                 + "earlier steps " + solved.keySet() + ". Use 'inletFrom' to start from one of their streams.");
             gateWarning = true;
           }
-          output = executeWorkflowStep(ps, stepInput.getInput(), solved);
+          output = StepFieldCheck.checkWorkflowStep(runnerName, stepDef,
+              executeWorkflowStep(ps, stepInput.getInput(), solved));
         } catch (IllegalArgumentException ex) {
           output = errorJson("INLET_FROM_ERROR", ex.getMessage());
         }
@@ -248,6 +254,8 @@ public final class TaskSolverRunner {
           break;
         }
       }
+
+      addUnreported(fieldWarnings, warnings);
 
       // Build response
       JsonObject response = new JsonObject();
@@ -281,6 +289,23 @@ public final class TaskSolverRunner {
 
     } catch (Exception e) {
       return errorJson("WORKFLOW_ERROR", "Workflow execution failed: " + e.getMessage());
+    }
+  }
+
+  /**
+   * Adds the warnings about unread fields of the whole request. A field that the runner of a step has already named is
+   * left out, since a misspelled field of the shared fluid is also seen by a process step.
+   *
+   * @param fieldWarnings warnings about unread fields, each with the quoted path of the field
+   * @param warnings warnings of the reply
+   */
+  private static void addUnreported(List<String> fieldWarnings, JsonArray warnings) {
+    String reported = warnings.toString();
+    for (String warning : fieldWarnings) {
+      String path = warning.substring(warning.indexOf('\''), warning.indexOf('\'', warning.indexOf('\'') + 1) + 1);
+      if (!reported.contains(path)) {
+        warnings.add(warning);
+      }
     }
   }
 
@@ -421,7 +446,8 @@ public final class TaskSolverRunner {
     }
     if (fluid != null) {
       stepInput.add("fluid", fluid.deepCopy());
-      if (fluid.isJsonObject()) {
+      // The fluid of a dynamic run is in its process definition, so its fields have no place in the request.
+      if (fluid.isJsonObject() && !"dynamic".equals(step.runner)) {
         for (Map.Entry<String, JsonElement> entry : fluid.getAsJsonObject().entrySet()) {
           stepInput.add(entry.getKey(), entry.getValue().deepCopy());
         }
@@ -436,8 +462,8 @@ public final class TaskSolverRunner {
       }
     }
 
-    // Include step-specific overrides
-    if (originalInput.has(step.name)) {
+    // Include step-specific overrides. The switch 'validate' has the same name as the validation step.
+    if (originalInput.has(step.name) && !originalInput.get(step.name).isJsonPrimitive()) {
       JsonObject overrides = originalInput.getAsJsonObject(step.name);
       for (Map.Entry<String, JsonElement> entry : overrides.entrySet()) {
         stepInput.add(entry.getKey(), entry.getValue());
@@ -586,13 +612,14 @@ public final class TaskSolverRunner {
    * @param taskType the classified type
    * @param plan the execution plan
    * @param results the step results
+   * @param fieldWarnings warnings about fields that no step reads
    * @param carryForward the combined data
    * @param validationReport the validation report JSON, or null
    * @param totalTimeMs total execution time
    * @return the complete report JSON
    */
   private static String buildTaskReport(String task, String taskType, List<PlanStep> plan, List<StepResult> results,
-      JsonObject carryForward, String validationReport, long totalTimeMs) {
+      List<String> fieldWarnings, JsonObject carryForward, String validationReport, long totalTimeMs) {
 
     JsonObject report = new JsonObject();
     report.addProperty("task", task);
@@ -614,6 +641,7 @@ public final class TaskSolverRunner {
         result.appendWarnings(warnings);
       }
     }
+    addUnreported(fieldWarnings, warnings);
     report.addProperty("status", failure == null ? "success" : "error");
     report.addProperty("success", failure == null);
     report.add("warnings", warnings);

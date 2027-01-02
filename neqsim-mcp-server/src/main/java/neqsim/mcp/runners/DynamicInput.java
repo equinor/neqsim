@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import neqsim.mcp.catalog.InputFieldCheck;
 
 /**
  * Reads the blocks of a runDynamic request and reports a wrong JSON shape with the field name and the right shape.
@@ -20,11 +21,6 @@ import java.util.List;
  * @version 1.0
  */
 final class DynamicInput {
-  /** Fields that runDynamic reads beside the process definition. */
-  private static final List<String> FIELDS = Collections
-      .unmodifiableList(Arrays.asList("processJson", "duration_seconds", "timeStep_seconds", "tuning",
-          "boundarySchedule", "events", "initialLevels", "dynamicPreparation", "antiSurgeSystems"));
-
   /** Fields that belong in the process definition, where they are read. */
   private static final List<String> PROCESS_FIELDS = Collections
       .unmodifiableList(Arrays.asList("controlPhilosophy", "highPressureTrip"));
@@ -155,45 +151,21 @@ final class DynamicInput {
   }
 
   /**
-   * Names every field that the run does not read.
+   * Names every field that the run does not read, in the request and in the blocks of the process definition that only
+   * a dynamic run reads.
    *
    * @param input request
+   * @param definition process definition that the run uses
    * @param warnings receives one text for each field
    */
-  static void warnUnusedFields(JsonObject input, JsonArray warnings) {
-    for (String field : input.keySet()) {
-      if (PROCESS_FIELDS.contains(field)) {
+  static void warnUnusedFields(JsonObject input, JsonObject definition, JsonArray warnings) {
+    JsonObject request = input.deepCopy();
+    for (String field : PROCESS_FIELDS) {
+      if (request.remove(field) != null) {
         warnings.add("'" + field + "' was not used, because it stands beside processJson. Put it inside processJson.");
-      } else if (!FIELDS.contains(field) && !NOTES.contains(field)) {
-        warnings.add("'" + field + "' is not a field of runDynamic and was not used. The fields are "
-            + String.join(", ", FIELDS) + ".");
       }
     }
-    if (input.has("tuning")) {
-      warnUnused(input.getAsJsonObject("tuning"), "tuning", TUNING_FIELDS, warnings);
-    }
-    if (input.has("boundarySchedule")) {
-      List<String> known = new ArrayList<String>(SCHEDULE_SERIES);
-      known.add("stream");
-      warnUnused(input.getAsJsonObject("boundarySchedule"), "boundarySchedule", known, warnings);
-    }
-  }
-
-  /**
-   * Names the unread fields of one block.
-   *
-   * @param block block to check
-   * @param label name of the block
-   * @param known fields that are read
-   * @param warnings receives one text for each field
-   */
-  private static void warnUnused(JsonObject block, String label, List<String> known, JsonArray warnings) {
-    for (String field : block.keySet()) {
-      if (!known.contains(field) && !NOTES.contains(field)) {
-        warnings.add("'" + label + "." + field + "' is not a known field and was not used. The fields are "
-            + String.join(", ", known) + ".");
-      }
-    }
+    InputFieldCheck.dynamicWarnings(request, definition).forEach(warnings::add);
   }
 
   /**

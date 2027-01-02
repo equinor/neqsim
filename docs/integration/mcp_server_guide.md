@@ -410,8 +410,8 @@ required specs (enthalpy for PH, etc.), composition sum, equipment types, duplic
 
 This works for `runFlash`, `getPropertyTable`, `getPhaseEnvelope`, `runPipeline`, `runRelief`,
 `designUtilities`, `runFieldEconomics`, `runBioprocess`, `runSIL`, `runLOPA`, `runFlareNetwork`,
-`runWaterHammer`, `runChemistry`, `runFlowAssurance`, `runPVT`, `calculateStandard`, `sizeEquipment`, `runReservoir`
-and `runRiskMatrix`.
+`runWaterHammer`, `runChemistry`, `runFlowAssurance`, `runPVT`, `calculateStandard`, `sizeEquipment`, `runReservoir`,
+`runRiskMatrix` and `runDynamic`.
 A water-hammer request through `runPipeline` is checked against the `runWaterHammer` schema. For uncovered requests, the `SCHEMA_OK` message states that field names outside the schema were not
 checked; if the schema itself fails, `FIELD_CHECK_SKIPPED` makes the same limitation explicit.
 An unknown-field warning alone does not make `valid` false, but an actual schema violation, including a field
@@ -420,7 +420,9 @@ such as absolute versus gauge pressure.
 `runPipeline`, `runRelief`, `designUtilities`, `runFieldEconomics`, `runBioprocess`, `runSIL`,
 `runLOPA`, `runFlareNetwork`, `runWaterHammer`, `runChemistry`, `runFlowAssurance`, `runPVT`, `calculateStandard`,
 `sizeEquipment`, `runReservoir` and `runRiskMatrix` also give the warning in the result and lower a
-passed quality gate to `warning`. `runProcess`, `runDynamic`, `compareProcesses` and `manageSession` do the same for
+passed quality gate to `warning`. `runDynamic` does this for every block of the request, such as `events`, `tuning` and
+`dynamicPreparation`, and for `controlPhilosophy` and `highPressureTrip` inside `processJson`. The entries of
+`antiSurgeSystems` are not covered. `runProcess`, `runDynamic`, `compareProcesses` and `manageSession` do the same for
 the fields directly inside `fluid`; a session repeats it in every later reply with results. The gate of
 `compareProcesses` is the worst gate of its cases. For `runChemistry` the check does not tell that a known field
 belongs to another `analysis`; the schema descriptions name the analyses that read each field. `runFlowAssurance` does
@@ -441,6 +443,13 @@ K, and the extra unit gives a warning. Prefer `temperature_C` and `pressure_bara
 `runReservoir` tells when a known field belongs to another `action`, such as `simulationYears` with `subsea`. The
 material balance takes the models SRK, PR and CPA, and lift tables take SRK and PR. Another `model` or `wellType` is an
 error. Give the simulated time as `simulationYears` or as the number of steps in `timeSteps`, not both.
+
+`composeWorkflow` and `solveTask` check the input of each step in the same way, and name the step in the warning. They
+also warn about an unknown name at the top of the request, beside `input` in a step (`inlet_from` instead of `inletFrom`),
+and in the shared `fluid`. Every step of a task gets all `parameters`, so a parameter gives a warning only when no step of
+the plan reads it. The runners read `temperatureUnit` and `pressureUnit` only as arguments of `runFlash` and similar tools.
+In a step, write `"temperature": {"value": 25, "unit": "C"}`; a separate unit gives a warning.
+
 Unsupported units and nonfinite alternative condition values return an analysis error.
 `MISSING_CONDITION` tells when a flash uses a default temperature or pressure, and
 `UNKNOWN_TOOL` is an error for a tool name that does not exist.

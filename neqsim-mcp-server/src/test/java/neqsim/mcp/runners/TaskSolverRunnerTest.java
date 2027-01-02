@@ -581,4 +581,117 @@ class TaskSolverRunnerTest {
         .getAsJsonObject();
     assertEquals("dehydration", teg.get("taskType").getAsString());
   }
+
+  /** Shared fluid of the cases with a misspelled field. */
+  private static final String DRY_GAS = "{'model':'SRK','temperature':300.0,'pressure':80.0,"
+      + "'components':{'methane':0.9,'ethane':0.1}}";
+  /** Pipeline input, in the form of a step or of task parameters. */
+  private static final String LINE = "'length_m':50000,'diameter_m':0.3,'flowRate':{'value':100000,'unit':'kg/hr'}";
+
+  /**
+   * Runs a task.
+   *
+   * @param fields fields of the task with single quotes
+   * @return parsed response
+   */
+  private static JsonObject task(String fields) {
+    return JsonParser.parseString(TaskSolverRunner.solveTask(("{" + fields + "}").replace('\'', '"')))
+        .getAsJsonObject();
+  }
+
+  private static String verdict(JsonObject reply) {
+    return reply.getAsJsonObject("qualityGate").get("verdict").getAsString();
+  }
+
+  /**
+   * A misspelled field gives a warning with its place, also outside the input of a step.
+   *
+   * @param fluid shared fluid
+   * @param step step that reads a default instead
+   * @param message expected part of the warnings
+   */
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+      DRY_GAS + "|{'runner':'pipeline','name':'s','input':{" + LINE
+          + ",'roughnes_m':0.0005}}|Input 'roughnes_m' is not used by run_pipeline. Did you mean 'roughness_m'?",
+      DRY_GAS + "|{'runner':'flash','name':'s','input':{'temperature':250,'temperatureUnit':'C'}}|'temperatureUnit'",
+      DRY_GAS + "|{'runner':'flash','name':'s','input':{'fluid':{'pressur':50}}}|'fluid.pressur' is not used",
+      DRY_GAS + "|{'runner':'flash','name':'s','inputs':{}}|'steps[0].inputs' is not used by compose_workflow",
+      DRY_GAS + "|{'runner':'flash','name':'s','inlet_from':'x','input':{}}|Did you mean 'inletFrom'?",
+      "{'temperature':300,'pressur':80,'components':{'methane':1.0}}|{'runner':'flash','name':'s'}|'fluid.pressur'"})
+  void composedWorkflowNamesMisspelledFields(String fluid, String step, String message) {
+    JsonObject result = workflow(fluid, step);
+    assertEquals("success", result.get("status").getAsString(), result.toString());
+    assertEquals("warning", verdict(result));
+    assertTrue(result.getAsJsonArray("warnings").toString().contains(message), result.get("warnings").toString());
+  }
+
+  /** The shared fluid has no place in a dynamic step, so it must not give a warning there. */
+  @Test
+  void sharedFluidGivesNoWarningInADynamicStep() {
+    String request = "{'duration_seconds':4,'timeStep_seconds':2,'processJson':{'fluid':" + DRY_GAS
+        + ",'process':[{'type':'Stream','name':'feed','properties':{'flowRate':[60000.0,'kg/hr']}},"
+        + "{'type':'Separator','name':'V','inlet':'feed','properties':{'internalDiameter':2.0,'separatorLength':5.0}}]}}";
+    JsonObject result = workflow(DRY_GAS,
+        "{'runner':'flash','name':'feed'},{'runner':'dynamic','name':'run','input':" + request + "}");
+    assertEquals("success", result.get("status").getAsString(), result.toString());
+    assertEquals("passed", verdict(result), result.get("warnings").toString());
+    JsonObject misspelled = workflow(DRY_GAS,
+        "{'runner':'dynamic','name':'run','input':" + request.replace("'timeStep_seconds'", "'timeStep_second'") + "}");
+    String warnings = misspelled.getAsJsonArray("warnings").toString();
+    assertTrue(warnings.contains("'timeStep_second' is not used by run_dynamic"), warnings);
+    assertEquals(2, misspelled.getAsJsonArray("warnings").size(), warnings);
+  }
+
+  /** The equation of state can be given as eos in every step, as in the shared fluid. */
+  @Test
+  void eosOfAStepReplacesTheSharedModel() {
+    String line = "{'runner':'pipeline','name':'line','input':{" + LINE + ",'%s':'PR'}}";
+    JsonObject eos = workflow(DRY_GAS, String.format(line, "eos"));
+    JsonObject model = workflow(DRY_GAS, String.format(line, "model"));
+    assertEquals("passed", verdict(eos), eos.get("warnings").toString());
+    assertEquals(data(model, 0).get("outletPressure_bara").getAsDouble(),
+        data(eos, 0).get("outletPressure_bara").getAsDouble(), 1e-9);
+  }
+
+  /** A parameter goes to all steps of the plan, so only a name that no step reads is a mistake. */
+  @Test
+  void solvedTaskNamesParametersThatNoStepReads() {
+    String start = "'task':'Pipeline pressure drop','fluid':" + DRY_GAS + ",'parameters':{" + LINE;
+    String right = task(start + ",'roughness_m':0.0005}").getAsJsonArray("warnings").toString();
+    assertFalse(right.contains("is not used"), right);
+
+    String parameter = task(start + ",'roughnes_m':0.0005}").getAsJsonArray("warnings").toString();
+    assertTrue(parameter.contains("'parameters.roughnes_m' is not used by solve_task. Did you mean 'roughness_m'?"),
+        parameter);
+    String nested = task(start + ",'pipe':{'roughnes_m':0.0005}}").getAsJsonArray("warnings").toString();
+    assertTrue(nested.contains("roughnes_m"), nested);
+    String ownBlock = task(start + "},'pipeline_simulation':{'roughnes_m':0.0005}").getAsJsonArray("warnings")
+        .toString();
+    assertTrue(ownBlock.contains("'pipeline_simulation.roughnes_m' is not used"), ownBlock);
+  }
+
+  /** The warning is also there when the misspelled name makes the task fail. */
+  @Test
+  void failedTaskNamesAMisspelledBlock() {
+    JsonObject reply = task("'task':'PVT study','fluid':" + DRY_GAS + ",'paramters':{'experiment':'CCE'}");
+    assertEquals("error", reply.get("status").getAsString());
+    assertTrue(reply.getAsJsonArray("warnings").toString().contains("Did you mean 'parameters'?"), reply.toString());
+  }
+
+  /**
+   * The documented switch has the name of a step in the compression plan, which stopped the task with a cast error.
+   *
+   * @param validate value of the switch
+   */
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+  void validateSwitchWorksForAPlanWithAValidationStep(boolean validate) {
+    JsonObject reply = task("'task':'Compress gas','validate':" + validate + ",'fluid':" + DRY_GAS
+        + ",'process':[{'type':'Stream','name':'feed','properties':{'flowRate':[60000.0,'kg/hr']}},"
+        + "{'type':'Compressor','name':'K','inlet':'feed','properties':{'outletPressure':120.0}}]");
+    assertEquals("success", reply.get("status").getAsString(), reply.toString());
+    assertFalse(reply.getAsJsonArray("warnings").toString().contains("is not used"), reply.get("warnings").toString());
+    assertEquals(validate, reply.has("validation"));
+  }
 }

@@ -35,11 +35,23 @@ import neqsim.mcp.runners.FlatArguments;
  * @version 1.0
  */
 public final class InputFieldCheck {
+  /** Name of the dynamic simulation tool. */
+  private static final String DYNAMIC = "run_dynamic";
+
+  /** Field of the dynamic simulation tool that holds the process definition. */
+  private static final String PROCESS_JSON = "processJson";
+
+  /** Blocks of a process definition that only a dynamic run reads. */
+  private static final List<String> DYNAMIC_BLOCKS = List.of("controlPhilosophy", "highPressureTrip");
+
+  /** Names of a fluid field that a process definition reads besides the ones in its schema. */
+  private static final Set<String> FLUID_ALIASES = Set.of("temperature_C", "pressure_bara");
+
   /** Tools with an input schema that lists every field the runner reads. */
   static final Set<String> COMPLETE_SCHEMAS = Set.of("run_flash", "get_property_table", "get_phase_envelope",
       "run_pipeline", "run_water_hammer", "run_chemistry", "run_relief", "design_utilities", "run_field_economics",
       "run_bioprocess", "run_sil", "run_lopa", "run_flare_network", "run_flow_assurance", "run_pvt",
-      "calculate_standard", "size_equipment", "run_reservoir", "run_risk_matrix");
+      "calculate_standard", "size_equipment", "run_reservoir", "run_risk_matrix", DYNAMIC);
 
   /** Notes that callers add for themselves. They never change a calculation, so they give no warning. */
   private static final Set<String> NOTES = Set.of("name", "id", "tag", "description", "comment", "title", "note",
@@ -119,10 +131,42 @@ public final class InputFieldCheck {
    * @return unused fields in the order of the input, empty when there are none or when the tool is not covered
    */
   public static List<UnusedField> find(String toolName, JsonObject arguments) {
+    return find(toolName, arguments, FlatArguments.toRunnerInput(arguments), Collections.emptySet());
+  }
+
+  /**
+   * Finds the fields that the runner of a tool does not read when it gets this input directly, without the conversion
+   * of flat MCP arguments. A separate unit, such as {@code temperatureUnit}, is then not read.
+   *
+   * @param toolName snake_case tool name
+   * @param input runner input
+   * @param alsoKnown top-level fields that the caller of the runner reads itself
+   * @return unused fields in the order of the input, empty when there are none or when the tool is not covered
+   */
+  public static List<UnusedField> findInRunnerInput(String toolName, JsonObject input, Set<String> alsoKnown) {
+    List<UnusedField> unused = new ArrayList<>(find(toolName, input, input, alsoKnown));
+    unused.removeIf(field -> field.path().equals(field.name()) && alsoKnown.contains(field.name()));
+    return unused;
+  }
+
+  /**
+   * Finds the fields that a tool does not read.
+   *
+   * @param toolName snake_case tool name
+   * @param arguments input as the caller sent it
+   * @param runnerInput the same input in the form that the runner gets
+   * @param suggested top-level fields that can be suggested besides the ones in the schema
+   * @return unused fields in the order of the input
+   */
+  private static List<UnusedField> find(String toolName, JsonObject arguments, JsonObject runnerInput,
+      Set<String> suggested) {
     if (!covers(toolName)) {
       return Collections.emptyList();
     }
     List<UnusedField> unused = new ArrayList<>();
+    if (DYNAMIC.equals(toolName)) {
+      return findDynamicFields(arguments);
+    }
     if (HAMMER.equals(toolName) || PIPELINE.equals(toolName) && isWaterHammer(arguments)) {
       // The pipeline tool hands this input over, so the fields of the water hammer tool count. The field that selects
       // the analysis has done its work by then.
@@ -134,12 +178,113 @@ public final class InputFieldCheck {
       return findSelectedFields(toolName, arguments);
     }
     JsonObject schema = schemaOf(toolName);
-    JsonObject input = withoutUsedUnits(arguments, FlatArguments.toRunnerInput(arguments));
-    Set<String> alsoKnown = PIPELINE.equals(toolName)
-        ? schema.getAsJsonObject("properties").getAsJsonObject("pipe").getAsJsonObject("properties").keySet()
-        : Collections.emptySet();
+    JsonObject input = withoutUsedUnits(arguments, runnerInput);
+    Set<String> alsoKnown = new LinkedHashSet<>(suggested);
+    if (PIPELINE.equals(toolName)) {
+      alsoKnown
+          .addAll(schema.getAsJsonObject("properties").getAsJsonObject("pipe").getAsJsonObject("properties").keySet());
+    }
     collect(schema, input, "", alsoKnown, unused);
     return unused;
+  }
+
+  /**
+   * Finds the fields that a dynamic run does not read, in the request and in a process definition inside it. The units
+   * of the process are not checked here, because the process builder refuses an unknown equipment property.
+   *
+   * @param request input of the dynamic tool
+   * @return unused fields with their path in the request
+   */
+  private static List<UnusedField> findDynamicFields(JsonObject request) {
+    List<UnusedField> unused = new ArrayList<>();
+    collect(schemaOf(DYNAMIC), request, "", Collections.emptySet(), unused);
+    JsonElement definition = request.get(PROCESS_JSON);
+    if (definition != null && definition.isJsonObject()) {
+      JsonObject process = definition.getAsJsonObject();
+      List<UnusedField> inside = new ArrayList<>(findDefinitionFluidFields(process));
+      inside.addAll(findDynamicBlockFields(process));
+      for (UnusedField field : inside) {
+        unused.add(new UnusedField(PROCESS_JSON + "." + field.path(), field.name(), field.suggestion()));
+      }
+    }
+    return unused;
+  }
+
+  /**
+   * Finds unread fields in the blocks of a process definition that only a dynamic run reads.
+   *
+   * @param definition process definition
+   * @return unused fields in the control philosophy and in the high-pressure trip
+   */
+  private static List<UnusedField> findDynamicBlockFields(JsonObject definition) {
+    JsonObject blocks = schemaOf("run_process").getAsJsonObject("properties");
+    List<UnusedField> unused = new ArrayList<>();
+    for (String block : DYNAMIC_BLOCKS) {
+      if (definition.has(block)) {
+        collect(blocks.getAsJsonObject(block), definition.get(block), block, Collections.emptySet(), unused);
+      }
+    }
+    return unused;
+  }
+
+  /**
+   * Describes the unread fields of a request and of its process definition for the reply of a dynamic run. The
+   * definition is a separate argument, because a request can also name a registered model.
+   *
+   * @param request input of the dynamic tool
+   * @param definition process definition that the run uses
+   * @return one warning for each field, empty when all are read
+   */
+  public static List<String> dynamicWarnings(JsonObject request, JsonObject definition) {
+    List<UnusedField> unused = new ArrayList<>();
+    collect(schemaOf(DYNAMIC), request, "", Collections.emptySet(), unused);
+    unused.addAll(findDynamicBlockFields(definition));
+    List<String> warnings = new ArrayList<>();
+    for (UnusedField field : unused) {
+      warnings.add(defaultWarning(field, DYNAMIC));
+    }
+    return warnings;
+  }
+
+  /**
+   * Finds unknown fields at one level of a request that has no schema of its own, such as the step of a workflow.
+   *
+   * @param input object to check
+   * @param path path of the object in the request, empty at the top
+   * @param known fields that are read
+   * @return unknown fields, without free notes such as {@code description}
+   */
+  public static List<UnusedField> findUnknown(JsonObject input, String path, Set<String> known) {
+    List<UnusedField> unused = new ArrayList<>();
+    for (String name : input.keySet()) {
+      if (!known.contains(name) && !NOTES.contains(name)) {
+        unused.add(new UnusedField(path.isEmpty() ? name : path + "." + name, name,
+            suggest(name, new JsonObject(), known, input)));
+      }
+    }
+    return unused;
+  }
+
+  /**
+   * Names the fields at the top level of a tool input.
+   *
+   * @param toolName snake_case tool name
+   * @return field names in the schema
+   */
+  public static Set<String> topLevelFields(String toolName) {
+    return schemaOf(toolName).getAsJsonObject("properties").keySet();
+  }
+
+  /**
+   * Names the fields of a fluid definition.
+   *
+   * @return field names in the schema of a process, and the other names that are read
+   */
+  public static Set<String> fluidFields() {
+    Set<String> names = new LinkedHashSet<>(schemaOf("run_process").getAsJsonObject("properties")
+        .getAsJsonObject("fluid").getAsJsonObject("properties").keySet());
+    names.addAll(FLUID_ALIASES);
+    return names;
   }
 
   /**
@@ -193,21 +338,31 @@ public final class InputFieldCheck {
    */
   public static List<String> processFluidWarnings(JsonObject definition) {
     List<String> warnings = new ArrayList<>();
-    if (definition.has("areas") && definition.get("areas").isJsonObject()) {
-      for (Map.Entry<String, JsonElement> area : definition.getAsJsonObject("areas").entrySet()) {
-        if (area.getValue().isJsonObject()) {
-          for (UnusedField field : findProcessFluidFields(area.getValue().getAsJsonObject())) {
-            String path = "areas." + area.getKey() + "." + field.path();
-            warnings.add(defaultWarning(new UnusedField(path, field.name(), field.suggestion()), "run_process"));
-          }
-        }
-      }
-      return warnings;
-    }
-    for (UnusedField field : findProcessFluidFields(definition)) {
+    for (UnusedField field : findDefinitionFluidFields(definition)) {
       warnings.add(defaultWarning(field, "run_process"));
     }
     return warnings;
+  }
+
+  /**
+   * Finds every unread field in the fluids of a process definition.
+   *
+   * @param definition process definition, with one area or with {@code areas}
+   * @return unused fields with their path in the definition
+   */
+  private static List<UnusedField> findDefinitionFluidFields(JsonObject definition) {
+    if (!definition.has("areas") || !definition.get("areas").isJsonObject()) {
+      return findProcessFluidFields(definition);
+    }
+    List<UnusedField> unused = new ArrayList<>();
+    for (Map.Entry<String, JsonElement> area : definition.getAsJsonObject("areas").entrySet()) {
+      if (area.getValue().isJsonObject()) {
+        for (UnusedField field : findProcessFluidFields(area.getValue().getAsJsonObject())) {
+          unused.add(new UnusedField("areas." + area.getKey() + "." + field.path(), field.name(), field.suggestion()));
+        }
+      }
+    }
+    return unused;
   }
 
   /**
@@ -217,7 +372,7 @@ public final class InputFieldCheck {
    * @param toolName name of the tool
    * @return warning text
    */
-  private static String defaultWarning(UnusedField field, String toolName) {
+  public static String defaultWarning(UnusedField field, String toolName) {
     return field.message(toolName) + " A default value may be used instead.";
   }
 
@@ -232,7 +387,7 @@ public final class InputFieldCheck {
     JsonObject properties = schemaOf("run_process").getAsJsonObject("properties").getAsJsonObject("fluid")
         .getAsJsonObject("properties");
     List<UnusedField> unused = new ArrayList<>();
-    collectFluidFields(process.get("fluid"), "fluid", properties, Set.of("temperature_C", "pressure_bara"), unused);
+    collectFluidFields(process.get("fluid"), "fluid", properties, FLUID_ALIASES, unused);
     if (process.has("fluids") && process.get("fluids").isJsonObject()) {
       for (Map.Entry<String, JsonElement> named : process.getAsJsonObject("fluids").entrySet()) {
         collectFluidFields(named.getValue(), "fluids." + named.getKey(), properties, Collections.emptySet(), unused);
@@ -274,7 +429,19 @@ public final class InputFieldCheck {
    * @return reply with warnings, or the same text when there is nothing to add
    */
   public static String addWarnings(String toolName, String inputJson, String reply) {
-    List<UnusedField> unused = findInText(toolName, inputJson);
+    return addFieldWarnings(toolName, findInText(toolName, inputJson), reply);
+  }
+
+  /**
+   * Adds a warning for fields that are already found to the reply of a tool, in the same way as
+   * {@link #addWarnings(String, String, String)}.
+   *
+   * @param toolName snake_case tool name
+   * @param unused fields that were not read
+   * @param reply reply of the runner
+   * @return reply with warnings, or the same text when there is nothing to add
+   */
+  public static String addFieldWarnings(String toolName, List<UnusedField> unused, String reply) {
     if (unused.isEmpty()) {
       return reply;
     }
