@@ -66,6 +66,11 @@ public class PHflash extends Flash {
    */
   static final int BRACKET_TAKEOVER_ITERATIONS = 20;
 
+  /**
+   * Number of consecutive trials at the same temperature, all with a too large residual, that ends the iteration.
+   */
+  private static final int FROZEN_TEMPERATURE_TRIALS = 10;
+
   /** Number of Newton iterations used by the latest {@link #solveQ()} call. */
   private int lastIterationCount = 0;
 
@@ -144,6 +149,13 @@ public class PHflash extends Flash {
    * relaxed tolerance is checked against the returned state; improving iterations retain the nominal stop criterion.
    * </p>
    *
+   * <p>
+   * A trial flash near a critical point can miss the second phase or stop before the phases are in equilibrium. Its
+   * enthalpy is then wrong and can push a temperature bound past the solution. For neutral SRK and PR mixtures a failed
+   * iteration is therefore repeated by {@link PHflashRecovery}, and so is an iteration that closes the enthalpy on a
+   * state that is not an equilibrium.
+   * </p>
+   *
    * @return a double
    */
   public double solveQ() {
@@ -172,6 +184,10 @@ public class PHflash extends Flash {
     // pure-fluid iteration and its separate saturation recovery in ThermodynamicOperations.
     boolean mixture = system.getNumberOfComponents() > 1;
     boolean tightlyConverged = false;
+    boolean recoverable = PHflashRecovery.supports(system);
+    int phasesAtStart = system.getNumberOfPhases();
+    boolean phaseNumberChanged = false;
+    int frozenTrials = 0;
 
     do {
       if (Math.abs(error) > Math.abs(errorOld) && factor > 0.1 && correctFactor) {
@@ -259,6 +275,11 @@ public class PHflash extends Flash {
       errorOld = error;
       error = calcdQdT();
       updateTemperatureBracket(bracket, system.getTemperature(), error);
+      phaseNumberChanged |= system.getNumberOfPhases() != phasesAtStart;
+      // The two bounds have met without a solution between them. More trials repeat the same state.
+      boolean temperatureFrozen = Math.abs(nyTemp / oldTemp - 1.0) < 1.0e-13
+          && Math.abs(error) > STALL_RELATIVE_ENTHALPY_TOLERANCE;
+      frozenTrials = temperatureFrozen ? frozenTrials + 1 : 0;
 
       if (error > 0 && system.getTemperature() > maxTemperature) {
         maxTemperature = system.getTemperature();
@@ -278,11 +299,23 @@ public class PHflash extends Flash {
       // inside its own iteration can accept a single sufficiently small residual instead.
       tightlyConverged = singleResidualTolerance > 0.0 && iterations >= 3 && Math.abs(error) < singleResidualTolerance;
     } while (((Math.abs(error) + Math.abs(errorOld)) > 1e-8 || iterations < 3) && iterations < 200 && !stalled
-        && !tightlyConverged);
+        && !tightlyConverged && !(recoverable && frozenTrials >= FROZEN_TEMPERATURE_TRIALS));
     lastIterationCount = iterations;
-    if (!Double.isFinite(error) || (!stalled && !tightlyConverged && Math.abs(error) > 1e-8)) {
+    boolean enthalpyClosed = Double.isFinite(error) && (stalled || tightlyConverged || Math.abs(error) <= 1e-8);
+    boolean converged = enthalpyClosed;
+    if (recoverable && !(enthalpyClosed && isConfirmedState(phaseNumberChanged))) {
+      if (new PHflashRecovery(system, this::calcdQdT).solve()) {
+        return system.getTemperature();
+      }
+      converged = false;
+      error = calcdQdT();
+    }
+    if (!converged) {
       String message = "PHflash did not converge after " + iterations + " iterations: relative enthalpy residual = "
           + error + describeLastState();
+      if (enthalpyClosed) {
+        message += ". A state with the specified enthalpy was found, but its phases are not in equilibrium";
+      }
       if (Double.isFinite(error) && findsThirdFluidPhase()) {
         message += ". A separate TP flash at the last trial temperature and pressure found gas, oil and aqueous phases."
             + " Enable setMultiPhaseCheck(true) on the feed before the inlet flash and recompute the inlet enthalpy.";
@@ -290,6 +323,41 @@ public class PHflash extends Flash {
       throw new ConvergenceException(message);
     }
     return 1.0 / nyTemp;
+  }
+
+  /**
+   * Check that the state that closed the enthalpy is an equilibrium.
+   *
+   * <p>
+   * Two phases must have equal fugacities, which costs no extra flash. One phase can be metastable when other trials
+   * gave two phases, and two equal phases are one phase in disguise. Only then, the state is flashed once more from
+   * K-values that do not depend on the earlier trials.
+   * </p>
+   *
+   * @param phaseNumberChanged whether the trials gave different numbers of phases
+   * @return true when the present state is confirmed
+   */
+  private boolean isConfirmedState(boolean phaseNumberChanged) {
+    if (!PHflashRecovery.isEquilibrated(system)) {
+      return false;
+    }
+    boolean onePhaseInDoubt = PHflashRecovery.hasOneDistinctPhase(system)
+        && (phaseNumberChanged || system.getNumberOfPhases() == 2);
+    if (!onePhaseInDoubt) {
+      return true;
+    }
+    boolean warmStart = ThermodynamicModelSettings.isUseWarmStartKValues();
+    try {
+      ThermodynamicModelSettings.setUseWarmStartKValues(false);
+      // A new operation, because the used one also keeps its iteration history from the earlier trials.
+      new TPflash(system).run();
+      system.init(2);
+    } finally {
+      ThermodynamicModelSettings.setUseWarmStartKValues(warmStart);
+    }
+    // The separate flash can also select the other density root, which has another enthalpy.
+    double tolerance = Math.max(singleResidualTolerance, STALL_RELATIVE_ENTHALPY_TOLERANCE);
+    return PHflashRecovery.hasOneDistinctPhase(system) && Math.abs(calcdQdT()) <= tolerance;
   }
 
   /**

@@ -174,6 +174,14 @@ of the iteration budget outside the accepted tolerance raises
 `PHflash.ConvergenceException` (an `IllegalStateException`). A failed
 iteration can modify the fluid. Restore the inlet before a fresh calculation.
 
+Near a critical point, a trial flash can miss the second phase or stop before the
+phases are in equilibrium. Its wrong enthalpy can then move a temperature bound past
+the solution. For neutral SRK and PR mixtures without solids, `PHflash(H)` checks that
+the accepted state has equal fugacities in both phases. A state that fails this check,
+and an iteration that does not converge, are solved again with trial flashes that do
+not depend on each other. The more stable result is kept at each temperature. If this
+also fails, `PHflash.ConvergenceException` is raised.
+
 The simple TEG absorber can retry a rejected two-phase PH calculation from
 its saved mixing state with the three-phase check enabled. The Beggs and Brill
 pipe retains its analytical temperature estimate when PH rejects an increment.
