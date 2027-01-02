@@ -154,9 +154,9 @@ EOF
     if [[ "$base" == column || "$base" == three ]]; then
       setFields 2>&1 | tee log.setFields
     fi
-    /usr/bin/time -f "wall_s=%e max_rss_KiB=%M" -o resources.txt foamRun 2>&1 | tee log.foamRun
+    /usr/bin/time -f "wall_s=%e max_rss_KiB=%M" -o resources.txt foamRun 2>&1 | tee log.foamRun | tail -n 20
     cat resources.txt
     grep -E '^End[[:space:]]*$' log.foamRun
   )
-  python3 examples/openfoam/balances.py "$out/$caseName"
+  python3 examples/openfoam/balances.py "$out/$caseName" 2>&1 | tee "$out/$caseName/log.balance"
 done

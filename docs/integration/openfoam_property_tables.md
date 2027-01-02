@@ -150,6 +150,19 @@ in-range pressure and temperature, and bounded phase fractions summing to
 one within 1e-6. This short test covers solver integration. It cannot
 establish flow convergence, model accuracy or steady holdup.
 
+### Downloading solver evidence
+
+In the OpenFOAM Actions run, start with `openfoam13-diagnostics`.
+Each completed case has the full `log.foamRun`, mesh logs, `resources.txt`
+and `log.balance`. Only the final 20 solver lines stream to the job log.
+A failed case can have a partial set of files. Check the job result and
+the solver's final `End` line before interpreting the balance.
+
+For replay, extract `openfoam13-cavities`, `openfoam13-two-fluid` or
+`openfoam13-three-fluid` into `target/openfoam13`. Each includes the
+complete case directories for its family. Older runs bundled all three
+in `openfoam13-cases` and may require regenerating the balance output.
+
 ### Inventory, resolution and three-fluid checks
 
 The same command runs two single-variable cavity comparisons at 1 ms.
