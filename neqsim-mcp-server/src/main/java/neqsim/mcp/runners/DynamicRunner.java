@@ -274,6 +274,7 @@ public class DynamicRunner {
       DynamicControlPhilosophy philosophy = new DynamicControlPhilosophy(process, helper, definition);
       DynamicLoops loops = new DynamicLoops(process, helper.getControllers(), definition);
       DynamicAntiSurgeLoops antiSurge = DynamicAntiSurge.connect(process, definition, ssResponse);
+      DynamicRiserCoupling riser = DynamicRiserCoupling.connect(process, definition);
       DynamicValveEvents events = new DynamicValveEvents(process,
           input.has("events") ? input.getAsJsonArray("events") : new JsonArray(), timeGrid);
       timeGrid = events.times();
@@ -285,6 +286,9 @@ public class DynamicRunner {
       antiSurge.record(0.0);
       DynamicVesselHistory vessels = new DynamicVesselHistory(process, preparation != null || input.has("events"));
       vessels.record();
+      if (riser != null) {
+        riser.sampleState();
+      }
 
       // --- Run transient ---
       int steps = timeGrid.length - 1;
@@ -311,9 +315,15 @@ public class DynamicRunner {
       for (int step = 1; step <= steps; step++) {
         double t = timeGrid[step];
         java.util.UUID stepId = java.util.UUID.randomUUID();
+        if (riser != null) {
+          riser.beforeStep();
+        }
         process.runTransient(t - previousTime, stepId);
         if (!stepId.equals(process.getCalculationIdentifier())) {
           throw new IllegalStateException("Transient step was interrupted at " + previousTime + " s");
+        }
+        if (riser != null) {
+          riser.afterStep(t - previousTime);
         }
         previousTime = t;
         reachedTime = t;
@@ -324,6 +334,9 @@ public class DynamicRunner {
         loops.record();
         antiSurge.record(t);
         vessels.record();
+        if (riser != null) {
+          riser.sampleState();
+        }
         timeArr.add(t);
         for (java.util.Map.Entry<String, MeasurementDeviceInterface> entry : transmitters.entrySet()) {
           series.get(entry.getKey()).add(entry.getValue().getMeasuredValue());
@@ -354,6 +367,9 @@ public class DynamicRunner {
 
       JsonObject seriesObj = new JsonObject();
       JsonArray warnings = philosophy.recycleWarnings();
+      if (riser != null) {
+        riser.addResults(data, warnings);
+      }
       scenario.addWarnings(warnings);
       DynamicInput.warnUnusedFields(input, warnings);
       fluidWarnings.forEach(warnings::add);
@@ -435,6 +451,7 @@ public class DynamicRunner {
       // The steady-state solve explains a definition that is not valid JSON.
       return processJson;
     }
+    DynamicRiserCoupling.checkDefinition(input, definition);
     DynamicControlPhilosophy.checkShape(definition);
     if (definition.has("highPressureTrip")) {
       DynamicBoundaryScenario.checkTrip(definition);

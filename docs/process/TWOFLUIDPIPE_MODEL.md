@@ -1853,6 +1853,13 @@ Limits:
   only used by the next steady `run()`.
 - The limits of the connection without a choke, above, also apply here.
 
+The same native receiving-choke connection can be constructed from a bounded
+single-feed `runDynamic` process JSON, with explicit mesh, choke sizing and
+receiver control philosophy. See the
+[coupled riser input and mass-balance contract](../../neqsim-mcp-server/docs/API_REFERENCE.md#coupled-severe-slugging-riser-choke-and-receiver-in-rundynamic).
+This does not extend the physical qualification or the whole-plant component
+and energy accounting of the native model.
+
 #### Riser with an inlet choke
 
 A dynamic `ThrottlingValve` before a severe-slugging pipe calculates its flow from the pressure of its outlet stream. The

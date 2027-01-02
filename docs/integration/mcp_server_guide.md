@@ -764,6 +764,12 @@ Severe slugging of a flowline and riser runs with a `severeSlugging` object inst
 screening, the cycle (period, pressure swing, liquid surge) and the mass balance. See the
 [API reference](../../neqsim-mcp-server/docs/API_REFERENCE.md#severe-slugging-with-twofluid).
 
+For a native coupled riser with a topside choke and pressure/level-controlled
+receiver, use `runDynamic` with the ordered six-unit train, explicit geometry
+and `severeSlugging` pipe properties. See the
+[coupled riser JSON example and balance limitations](../../neqsim-mcp-server/docs/API_REFERENCE.md#coupled-severe-slugging-riser-choke-and-receiver-in-rundynamic).
+The fixed-outlet `runPipeline` study remains separate.
+
 The synthetic wellhead-choke/riser/inlet-separator replay is selected with
 `analysis: "wellToTopsideSlugControl"`. The response contains both open-loop
 and regulated metrics plus sampled time series. Use the committed input in

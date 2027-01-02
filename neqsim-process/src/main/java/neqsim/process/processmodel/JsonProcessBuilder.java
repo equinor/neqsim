@@ -3002,6 +3002,16 @@ public class JsonProcessBuilder {
    * @param properties the properties JSON object
    */
   private void applyProperties(ProcessEquipmentInterface equipment, JsonObject properties) {
+    if (equipment instanceof neqsim.process.equipment.pipeline.TwoFluidPipe && properties.has("severeSlugging")) {
+      try {
+        JsonSevereSluggingPipe.configure((neqsim.process.equipment.pipeline.TwoFluidPipe) equipment, properties);
+      } catch (RuntimeException ex) {
+        errors.add(new SimulationResult.ErrorDetail("INVALID_SEVERE_SLUGGING_CONFIGURATION",
+            "Invalid severe-slugging pipe '" + equipment.getName() + "': " + ex.getMessage(), equipment.getName(),
+            "Supply explicit pipe diameter, initial outlet pressure, section lengths, face elevations and gas volume."));
+      }
+      return;
+    }
     // Properties that are handled by dedicated logic (not generic reflection)
     java.util.Set<String> handledProps = new java.util.HashSet<>(
         java.util.Arrays.asList("splitFactors", "flowRates", "flowUnit", "adjustedEquipment", "adjustedVariable",
