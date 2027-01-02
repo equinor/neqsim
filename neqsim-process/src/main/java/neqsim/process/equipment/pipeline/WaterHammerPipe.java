@@ -1338,9 +1338,13 @@ public class WaterHammerPipe extends Pipeline {
     for (int i = 0; i < numberOfNodes; i++) {
       double x = i * segmentLength;
       head[i] = upstreamHead - headLossPerMeter * x - elevationPerMeter * x;
-      if (!Double.isFinite(head[i]) || head[i] <= 0.0) {
-        throw new IllegalArgumentException(
-            "Initial absolute acoustic pressure must be positive and finite along the line");
+      if (!Double.isFinite(head[i])) {
+        throw new IllegalArgumentException("Initial absolute acoustic pressure must be finite along the line");
+      }
+      if (head[i] <= 0.0) {
+        throw new StartPressureException(
+            "Initial absolute acoustic pressure must be positive and finite along the line", inletPressure,
+            elevationChange * fluidDensity * GRAVITY, headLossPerMeter * length * fluidDensity * GRAVITY);
       }
       flow[i] = volumeFlow;
       referenceHead[i] = head[i];
@@ -1370,8 +1374,12 @@ public class WaterHammerPipe extends Pipeline {
         valveOpening = valveBoundary.getOpening(0.0);
       }
       double deltaH = downstreamHead - valveBackPressureBara * 1.0e5 / (fluidDensity * GRAVITY);
-      if (volumeFlow <= 0.0 || deltaH <= 0.0) {
+      if (volumeFlow <= 0.0) {
         throw new IllegalArgumentException("Initialize a forward-flow open valve above receiver pressure");
+      }
+      if (deltaH <= 0.0) {
+        throw new StartPressureException("Initialize a forward-flow open valve above receiver pressure", inletPressure,
+            elevationChange * fluidDensity * GRAVITY, headLossPerMeter * length * fluidDensity * GRAVITY);
       }
       if (liftCheckValve != null) {
         liftCheckValve.validateInitial(deltaH * fluidDensity * GRAVITY, volumeFlow, fluidDensity);
@@ -2090,8 +2098,11 @@ public class WaterHammerPipe extends Pipeline {
     String detail = pressure < waterVaporPressurePa
         ? " below water vapor pressure " + waterVaporPressurePa + " Pa. Column separation is not modeled."
         : "";
-    return new IllegalStateException("Invalid acoustic " + location + "; interval not accepted at t=" + time + " s, x="
-        + position + " m, absolute pressure=" + pressure + " Pa" + detail);
+    String message = "Invalid acoustic " + location + "; interval not accepted at t=" + time + " s, x=" + position
+        + " m, absolute pressure=" + pressure + " Pa" + detail;
+    // A trial is also rejected for a value that is not a number. That is a numerical failure, not a low pressure.
+    return Double.isFinite(pressure) && pressure <= 0.0 ? new LowPressureException(message, time, position)
+        : new IllegalStateException(message);
   }
 
   /**
@@ -2250,6 +2261,111 @@ public class WaterHammerPipe extends Pipeline {
         maxPressureEnvelope[i] = pressureProfile[i];
         minPressureEnvelope[i] = pressureProfile[i];
       }
+    }
+  }
+
+  /**
+   * Tells that the inlet pressure cannot carry the flow to the outlet before the transient starts.
+   *
+   * <p>
+   * The pressure along the line is the inlet pressure minus static head and friction. The parts are kept, so that a
+   * caller can say how much pressure is missing and why.
+   * </p>
+   */
+  public static final class StartPressureException extends IllegalArgumentException {
+    /** Serialization version UID. */
+    private static final long serialVersionUID = 1L;
+    /** Absolute inlet pressure in Pa. */
+    private final double inletPressure;
+    /** Static head from inlet to outlet in Pa, negative for a falling line. */
+    private final double staticHead;
+    /** Friction loss from inlet to outlet in Pa. */
+    private final double frictionLoss;
+
+    /**
+     * Creates the exception.
+     *
+     * @param message description of the failure
+     * @param inletPressure absolute inlet pressure in Pa
+     * @param staticHead static head from inlet to outlet in Pa, negative for a falling line
+     * @param frictionLoss friction loss from inlet to outlet in Pa
+     */
+    private StartPressureException(String message, double inletPressure, double staticHead, double frictionLoss) {
+      super(message);
+      this.inletPressure = inletPressure;
+      this.staticHead = staticHead;
+      this.frictionLoss = frictionLoss;
+    }
+
+    /**
+     * Gets the inlet pressure.
+     *
+     * @return absolute inlet pressure in Pa
+     */
+    public double getInletPressure() {
+      return inletPressure;
+    }
+
+    /**
+     * Gets the static head of the whole line.
+     *
+     * @return static head from inlet to outlet in Pa, negative for a falling line
+     */
+    public double getStaticHead() {
+      return staticHead;
+    }
+
+    /**
+     * Gets the friction loss of the whole line.
+     *
+     * @return friction loss from inlet to outlet in Pa
+     */
+    public double getFrictionLoss() {
+      return frictionLoss;
+    }
+  }
+
+  /**
+   * Tells that the absolute pressure would fall to zero or below during the transient. The liquid column separates
+   * before that, which this model does not describe.
+   */
+  public static final class LowPressureException extends IllegalStateException {
+    /** Serialization version UID. */
+    private static final long serialVersionUID = 1L;
+    /** End of the rejected time step in seconds. */
+    private final double time;
+    /** Distance from the inlet in m. */
+    private final double position;
+
+    /**
+     * Creates the exception.
+     *
+     * @param message description of the rejected state
+     * @param time end of the rejected time step in seconds
+     * @param position distance from the inlet in m
+     */
+    private LowPressureException(String message, double time, double position) {
+      super(message);
+      this.time = time;
+      this.position = position;
+    }
+
+    /**
+     * Gets the time of the rejected state.
+     *
+     * @return end of the rejected time step in seconds
+     */
+    public double getTime() {
+      return time;
+    }
+
+    /**
+     * Gets the place of the rejected state.
+     *
+     * @return distance from the inlet in m
+     */
+    public double getPosition() {
+      return position;
     }
   }
 }

@@ -198,6 +198,21 @@ point at the line temperature, for pure water and for liquids without water. `FA
 the first time and the position. Column separation is not modelled, so a pressure peak from
 the closing vapour pocket is not in the result. Mixtures with water are `NOT_EVALUATED`.
 
+**When the study stops with an error.** `message` says what happened, and `remediation` says
+what to change. Two physical limits have advice with numbers:
+
+- *The flow cannot reach the outlet before the event.* Static head, friction and the pressure
+  behind the valve together are more than the inlet pressure. The needed inlet pressure is
+  given. It is a lower limit, because the valve also needs a pressure drop and the event
+  lowers the pressure further.
+- *The absolute pressure fell to zero.* The liquid column separates at the given place and
+  time, which is not modelled. A higher inlet pressure, a lower flow rate or a slower valve
+  can avoid it.
+
+For other errors `remediation` can be missing; `message` then holds all that is known. In
+Java, `WaterHammerPipe` throws `StartPressureException` and `LowPressureException` with the
+same numbers; `runTransient` has the second one as the cause of its exception.
+
 For documentation-led studies, `stidRoute.segments` can replace the single `pipe`
 object. The facade aggregates a serial route into an equivalent line and adds
 minor-loss equivalent length when fittings or valves are supplied with K values.

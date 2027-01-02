@@ -1,7 +1,7 @@
 ---
 name: neqsim-water-hammer
 description: "Water hammer and liquid hammer screening workflow for NeqSim. USE WHEN: evaluating fast valve closures, pump trips, check-valve slam, hydraulic surge, STID/P&ID route extraction, tagreader event windows, or MCP runWaterHammer studies. Covers WaterHammerPipe, WaterHammerStudy, STID route geometry, tagreader field-data overrides, pressure envelopes, Joukowsky checks, and screening limitations."
-last_verified: "2026-12-27"
+last_verified: "2027-01-02"
 ---
 
 # Water Hammer and Liquid Hammer Screening
@@ -86,6 +86,9 @@ and ESD handoff; this boundary adds no independent scheduler or solver.
    `partialResults.coveredThrough_s` horizon. The partial pressure envelope and
    outlet series are useful for diagnosing the stop. For a forward pump, check the
    curve against the changing incident characteristic before qualifying the continuation.
+   On `status: error`, follow `remediation`: it gives the needed inlet pressure when static head and friction are too
+   high, or the place and time of column separation. If it is missing, read `message`. Servers up to 4.0.0-alpha.2
+   answer "Provide components, ...", also when all inputs are given: ignore that text there and read `message`.
 6. Recommend detailed surge analysis when peak pressure approaches design
    pressure, the route has varying diameters/branches, vapor cavities are likely,
    or support loads/stress checks are required.

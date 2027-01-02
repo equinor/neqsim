@@ -7,6 +7,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -340,6 +342,163 @@ class WaterHammerStudyTest {
     for (String unit : new String[] {"kg/hr", "kg/sec", "m3/hr"}) {
       JsonObject summary = run(String.format(input, unit)).getAsJsonObject("inputSummary");
       assertEquals(118000.0, summary.get("flowRate_kg_hr").getAsDouble(), 0.1, unit);
+    }
+  }
+
+  /**
+   * The water line of EvenSol/NeqSim-Colab#1152: 2000 m of 0.25 m with 144 t/h.
+   *
+   * @param pressure inlet pressure in bara
+   * @param elevation outlet elevation above the inlet in m
+   * @param extra JSON members that are added to the input, each with a comma in front
+   * @return study result
+   */
+  private static JsonObject climbingLine(double pressure, double elevation, String extra) {
+    return run("""
+        {"components":{"water":1.0},"temperature_C":20,"pressure_bara":%s,
+         "flowRate":{"value":144000,"unit":"kg/hr"},"designPressure_bara":40,
+         "pipe":{"length_m":2000,"diameter_m":0.25,"wallThickness_m":0.008,"roughness_m":4.5e-5,"elevation_m":%s},
+         "simulationTime_s":20%s}
+        """.formatted(pressure, elevation, extra));
+  }
+
+  /**
+   * Reads the advice of a failed study.
+   *
+   * @param result study result
+   * @return remediation text
+   */
+  private static String remediation(JsonObject result) {
+    assertEquals("error", result.get("status").getAsString());
+    String text = result.get("remediation").getAsString();
+    assertFalse(text.contains("Provide components"), text);
+    return text;
+  }
+
+  /**
+   * Reads the needed inlet pressure from the advice.
+   *
+   * @param text remediation text
+   * @return pressure in bara
+   */
+  private static double neededPressure(String text) {
+    Matcher matcher = Pattern.compile("needs more than ([0-9.]+) bara").matcher(text);
+    assertTrue(matcher.find(), text);
+    return Double.parseDouble(matcher.group(1));
+  }
+
+  @Test
+  void tooMuchStaticHeadGivesTheNeededInletPressure() {
+    String text = remediation(climbingLine(20.0, 300.0, ""));
+
+    // 998.2 kg/m3 * 9.81 m/s2 * 300 m = 29.38 bar. The density of SRK water is a little different.
+    Matcher head = Pattern.compile("static head is ([0-9.]+) bar").matcher(text);
+    assertTrue(head.find(), text);
+    assertEquals(29.38, Double.parseDouble(head.group(1)), 0.5);
+    assertTrue(text.contains("which has 20.00 bara"), text);
+    assertTrue(text.contains("Raise the inlet pressure, or reduce the elevation"), text);
+
+    // The advice is right: the same line without an event starts just above this pressure and not just below it.
+    double needed = neededPressure(text);
+    assertEquals("success", climbingLine(needed + 0.1, 300.0, ",\"eventSchedule\":[]").get("status").getAsString());
+    assertEquals("error", climbingLine(needed - 0.1, 300.0, ",\"eventSchedule\":[]").get("status").getAsString());
+  }
+
+  /** The outlet is above zero pressure but below the pressure behind the valve, so the flow cannot pass the valve. */
+  @Test
+  void pressureBehindTheValveIsPartOfTheNeededPressure() {
+    JsonObject result = climbingLine(20.0, 100.0, ",\"fieldData\":{\"valveBackPressure_bara\":15}");
+    String text = remediation(result);
+
+    assertTrue(result.get("message").getAsString().contains("above receiver pressure"));
+    assertTrue(text.contains("behind the valve is 15.00 bara"), text);
+    assertEquals("success",
+        climbingLine(neededPressure(text) + 0.1, 100.0, ",\"valveBackPressure_bara\":15,\"eventSchedule\":[]")
+            .get("status").getAsString());
+  }
+
+  @Test
+  void tooMuchFrictionIsNotBlamedOnTheElevation() {
+    String text = remediation(climbingLine(3.0, 0.0, ",\"flowRate\":{\"value\":900000,\"unit\":\"kg/hr\"}"));
+
+    assertTrue(text.contains("static head is 0.000 bar"), text);
+    assertTrue(text.contains("reduce the flow rate or the friction"), text);
+  }
+
+  @Test
+  void columnSeparationIsExplainedWithTimeAndPlace() {
+    JsonObject result = climbingLine(20.0, 120.0, "");
+    String text = remediation(result);
+
+    assertTrue(result.get("message").getAsString().contains("absolute pressure=-"));
+    assertTrue(text.contains("column separates"), text);
+    assertTrue(text.contains("1987 m from the inlet at 3.38 s"), text);
+    assertTrue(text.contains("the elevation"), text);
+    // Two of the proposed changes: a higher inlet pressure and a slower valve.
+    assertEquals("success", climbingLine(35.0, 120.0, "").get("status").getAsString());
+    assertEquals("success", climbingLine(20.0, 120.0, ",\"closureTime_s\":15").get("status").getAsString());
+  }
+
+  @Test
+  void columnSeparationInALevelLineIsNotBlamedOnTheElevation() {
+    String text = remediation(climbingLine(8.0, 0.0, ""));
+
+    assertTrue(text.contains("column separates"), text);
+    assertFalse(text.contains("elevation"), text);
+  }
+
+  /** A pump study keeps its accepted results, and its advice names the pump and not the valve alone. */
+  @Test
+  void columnSeparationAfterAPumpSlowdownNamesThePump() {
+    JsonObject result = run("""
+        {"temperature_C":20,"flowRate":{"value":40.0,"unit":"kg/sec"},
+         "pipe":{"length_m":1500,"diameter_m":0.25,"numberOfNodes":101,"waveSpeed_m_s":1200,"elevation_m":%s},
+         "upstreamBoundary":"PUMP","downstreamBoundary":"RESERVOIR","eventSchedule":[],"simulationTime_s":4,
+         "pumpBoundary":{"referenceSpeed_rpm":1500,"flow_m3_hr":[0,72,144,216],"head":[180,170,140,90],
+           "efficiency_percent":[60,75,78,70],"headUnit":"meter","minimumSpeed_rpm":150,"maximumSpeed_rpm":1650,
+           "time_s":[0,0.2,4],"actualSpeed_rpm":[1500,1000,1000],"suctionPressure_bara":8.0,
+           "provenance":"synthetic"}}
+        """.formatted(215.0));
+    String text = remediation(result);
+
+    assertTrue(result.has("partialResults"));
+    assertTrue(text.contains("pump speed"), text);
+  }
+
+  @Test
+  void pumpThatCannotLiftTheLiquidNamesThePump() {
+    JsonObject result = JsonParser.parseString(WaterHammerStudy.run("""
+        {"temperature_C":20,"flowRate":{"value":40.0,"unit":"kg/sec"},
+         "pipe":{"length_m":1500,"diameter_m":0.25,"waveSpeed_m_s":1200,"elevation_m":400},
+         "upstreamBoundary":"PUMP","downstreamBoundary":"RESERVOIR","eventSchedule":[],"simulationTime_s":1,
+         "pumpBoundary":{"referenceSpeed_rpm":1500,"flow_m3_hr":[0,72,144,216],"head":[180,170,140,90],
+           "efficiency_percent":[60,75,78,70],"headUnit":"meter","minimumSpeed_rpm":150,"maximumSpeed_rpm":1650,
+           "time_s":[0,1],"actualSpeed_rpm":[1500,1500],"suctionPressure_bara":8.0,"provenance":"synthetic"}}
+        """)).getAsJsonObject();
+    String text = remediation(result);
+
+    assertTrue(text.contains("Raise the suction pressure or the pump head"), text);
+    assertFalse(text.contains("behind the valve"), text);
+  }
+
+  /** Without advice that fits, the message stands alone. */
+  @Test
+  void otherFailuresGiveNoRemediation() {
+    JsonObject result = climbingLine(20.0, 0.0, ",\"model\":\"UNKNOWN\"");
+
+    assertEquals("error", result.get("status").getAsString());
+    assertTrue(result.get("message").getAsString().contains("Unknown model"));
+    assertFalse(result.has("remediation"));
+  }
+
+  @Test
+  void emptyAndMalformedInputSayWhatToGive() {
+    for (String empty : new String[] {null, " "}) {
+      assertTrue(JsonParser.parseString(WaterHammerStudy.run(empty)).getAsJsonObject().get("remediation").getAsString()
+          .startsWith("Provide components"));
+    }
+    for (String malformed : new String[] {"[1]", "{\"pipe\":"}) {
+      assertTrue(remediation(run(malformed)).contains("well-formed JSON object"));
     }
   }
 }

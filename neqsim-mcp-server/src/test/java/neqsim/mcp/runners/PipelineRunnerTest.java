@@ -148,6 +148,20 @@ class PipelineRunnerTest {
     assertEquals("water_hammer_screening", obj.get("studyType").getAsString());
   }
 
+  /** A line that is too high for its inlet pressure has all inputs, so the advice must name the pressure. */
+  @Test
+  void waterHammerRemediationNamesTheStaticHead() {
+    JsonObject input = JsonParser.parseString(ExampleCatalog.waterHammerValveClosure()).getAsJsonObject();
+    input.getAsJsonObject("pipe").addProperty("elevation_m", 2000.0);
+
+    JsonObject reply = JsonParser.parseString(WaterHammerRunner.run(input.toString())).getAsJsonObject();
+
+    assertEquals("error", reply.get("status").getAsString());
+    String remediation = reply.get("remediation").getAsString();
+    assertTrue(remediation.contains("static head"), remediation);
+    assertTrue(remediation.contains("Raise the inlet pressure"), remediation);
+  }
+
   @Test
   void testTwoFluidReturnsTypedFullProfile() {
     JsonObject input = twoFluidInput();

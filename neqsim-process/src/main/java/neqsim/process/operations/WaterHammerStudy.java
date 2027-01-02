@@ -12,6 +12,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import neqsim.process.equipment.pipeline.WaterHammerPipe;
 import neqsim.process.equipment.pipeline.AcousticLiftCheckValve;
@@ -55,6 +56,9 @@ public final class WaterHammerStudy {
       "startOpening", "startOpeningFraction", "endOpening", "endOpeningFraction", "name", "tag", "description",
       "source");
 
+  /** Advice for a study without any input. */
+  private static final String INPUT_REMEDIATION = "Provide components, temperature/pressure, flowRate, and pipe or route geometry.";
+
   /**
    * Largest accepted difference between the given start pressure and the pump curve, as a fraction of the pump head.
    */
@@ -76,22 +80,111 @@ public final class WaterHammerStudy {
    * @return JSON result with pressure surge metrics, time series, envelopes, and warnings
    */
   public static String run(String studyJson) {
-    JsonObject root = new JsonObject();
+    if (studyJson == null || studyJson.trim().isEmpty()) {
+      return GSON.toJson(errorResult("Water-hammer input JSON cannot be null or empty", INPUT_REMEDIATION));
+    }
+    JsonObject input;
     try {
-      if (studyJson == null || studyJson.trim().isEmpty()) {
-        throw new IllegalArgumentException("Water-hammer input JSON cannot be null or empty");
-      }
-      JsonObject input = JsonParser.parseString(studyJson).getAsJsonObject();
+      input = JsonParser.parseString(studyJson).getAsJsonObject();
+    } catch (JsonParseException | IllegalStateException e) {
+      return GSON.toJson(errorResult(e.getMessage(), "Give the input as one well-formed JSON object."));
+    }
+    try {
       return GSON.toJson(run(input));
     } catch (Exception e) {
-      root.addProperty("status", "error");
-      root.addProperty("message", e.getMessage());
-      root.addProperty("remediation",
-          e instanceof PumpStartException
-              ? "Change pressure_bara, flowRate or suctionPressure_bara, or leave out pressure_bara."
-              : "Provide components, temperature/pressure, flowRate, and pipe or route geometry.");
-      return GSON.toJson(root);
+      return GSON.toJson(errorResult(e.getMessage(), findRemediation(e, input)));
     }
+  }
+
+  /**
+   * Builds the reply of a study that gave no result.
+   *
+   * @param message what went wrong
+   * @param remediation what the user can do, or null when only the message is known to be right
+   * @return error reply, without the remediation field when there is no advice
+   */
+  private static JsonObject errorResult(String message, String remediation) {
+    JsonObject result = new JsonObject();
+    result.addProperty("status", "error");
+    result.addProperty("message", message);
+    if (remediation != null) {
+      result.addProperty("remediation", remediation);
+    }
+    return result;
+  }
+
+  /**
+   * Finds advice that fits the failure.
+   *
+   * <p>
+   * The pipe wraps a rejected time step in a second exception, so the causes are searched too. There is no general
+   * advice for the other failures: a wrong one sends the user to inputs that are right, and the message says more.
+   * </p>
+   *
+   * @param failure failure of the study
+   * @param input parsed study input
+   * @return advice, or null when the failure is of another kind
+   */
+  private static String findRemediation(Throwable failure, JsonObject input) {
+    for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+      if (cause instanceof PumpStartException) {
+        return "Change pressure_bara, flowRate or suctionPressure_bara, or leave out pressure_bara.";
+      }
+      if (cause instanceof WaterHammerPipe.StartPressureException) {
+        return describeStartPressure((WaterHammerPipe.StartPressureException) cause, input);
+      }
+      if (cause instanceof WaterHammerPipe.LowPressureException) {
+        return describeLowPressure((WaterHammerPipe.LowPressureException) cause, input);
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Explains which inlet pressure the line needs before the event.
+   *
+   * <p>
+   * The needed pressure is static head plus friction plus the pressure behind the outlet valve. It is a lower limit:
+   * the valve needs a pressure drop to pass the flow, and the event lowers the pressure further.
+   * </p>
+   *
+   * @param failure failure with the pressure parts
+   * @param input parsed study input
+   * @return advice with pressures in bar
+   */
+  private static String describeStartPressure(WaterHammerPipe.StartPressureException failure, JsonObject input) {
+    double staticHeadBar = failure.getStaticHead() / 1.0e5;
+    double frictionBar = failure.getFrictionLoss() / 1.0e5;
+    boolean endsInValve = "VALVE".equalsIgnoreCase(getString(input, "downstreamBoundary", "VALVE"));
+    double receiverBar = endsInValve ? readValveBackPressure(input) : 0.0;
+    String receiver = endsInValve
+        ? String.format(Locale.ROOT, ", and the pressure behind the valve is %.4g bara", receiverBar)
+        : "";
+    return String.format(Locale.ROOT,
+        "The flow cannot reach the outlet before the event: the static head is %.4g bar and the friction %.4g bar%s. "
+            + "This needs more than %.4g bara at the inlet, which has %.4g bara. Raise %s, or reduce %s.",
+        staticHeadBar, frictionBar, receiver, staticHeadBar + frictionBar + receiverBar,
+        failure.getInletPressure() / 1.0e5,
+        input.has("pumpBoundary") ? "the suction pressure or the pump head" : "the inlet pressure",
+        staticHeadBar > frictionBar ? "the elevation" : "the flow rate or the friction");
+  }
+
+  /**
+   * Explains a transient that stopped because the pressure fell to zero.
+   *
+   * @param failure failure with time and place
+   * @param input parsed study input
+   * @return advice that fits the source of the transient
+   */
+  private static String describeLowPressure(WaterHammerPipe.LowPressureException failure, JsonObject input) {
+    String slower = input.has("pumpBoundary") ? "make the change of the pump speed or the valve slower"
+        : "make the valve movement slower";
+    boolean climbs = readGeometry(input, new ArrayList<String>()).elevationChangeMeters > 0.0;
+    return String.format(Locale.ROOT,
+        "The absolute pressure fell to zero %.0f m from the inlet at %.3g s. The liquid column separates there, which is "
+            + "not modelled. Raise the inlet pressure, reduce the flow rate%s, or %s. If the line must run like this, "
+            + "use a surge program with column separation.",
+        failure.getPosition(), failure.getTime(), climbs ? " or the elevation" : "", slower);
   }
 
   /**
@@ -453,8 +546,11 @@ public final class WaterHammerStudy {
           + "and check-valve closure require a qualified boundary model.");
     }
     result.add("warnings", toJsonArray(warnings));
-    result.addProperty("remediation", "Inspect the rejected interval, refine within the declared physical domain and "
-        + "qualify any missing continuation. Earlier accepted substeps remain accepted; this is not global rollback.");
+    String remediation = findRemediation(failure, input);
+    result.addProperty("remediation",
+        remediation != null ? remediation
+            : "Inspect the rejected interval, refine within the declared physical domain and qualify any missing "
+                + "continuation. Earlier accepted substeps remain accepted; this is not global rollback.");
     return result;
   }
 
@@ -513,6 +609,17 @@ public final class WaterHammerStudy {
   private static double readWaveSpeed(JsonObject input) {
     return getDoubleAny(getObject(input, "pipe", "pipeline"),
         getDoubleAny(input, Double.NaN, "waveSpeed_m_s", "waveSpeed"), "waveSpeed_m_s", "waveSpeed");
+  }
+
+  /**
+   * Reads the pressure behind the outlet valve.
+   *
+   * @param input parsed JSON input
+   * @return absolute pressure in bara, 1 when it is not given
+   */
+  private static double readValveBackPressure(JsonObject input) {
+    return getDoubleAny(getObject(input, "fieldData", "tagreader", "tags"),
+        getDoubleAny(input, 1.0, "valveBackPressure_bara"), "valveBackPressure_bara");
   }
 
   /**
@@ -719,8 +826,7 @@ public final class WaterHammerStudy {
     }
     pipe.setUpstreamBoundary(getString(input, "upstreamBoundary", "RESERVOIR"));
     pipe.setDownstreamBoundary(getString(input, "downstreamBoundary", "VALVE"));
-    pipe.setValveBackPressure(
-        getDoubleAny(fieldData, getDoubleAny(input, 1.0, "valveBackPressure_bara"), "valveBackPressure_bara"));
+    pipe.setValveBackPressure(readValveBackPressure(input));
     pipe.setValveOpening(getDoubleAny(fieldData, getDoubleAny(input, 1.0, "valveOpening", "initialValveOpening"),
         "valveOpening", "initialValveOpening"));
     if (input.has("pumpBoundary")) {
