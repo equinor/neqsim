@@ -33,6 +33,7 @@
 	<properties>
 		<revision>4.0.0-alpha.2</revision>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+		<maven.compiler.release>17</maven.compiler.release>
 	</properties>
 	<modules>
 		<module>neqsim-process/pom.xml</module>

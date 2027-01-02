@@ -13,7 +13,7 @@
 	<properties>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<!-- Build tooling only (SpotBugs 4.10 needs Java 11+); the NeqSim core targets Java 17. -->
-		<maven.compiler.release>11</maven.compiler.release>
+		<maven.compiler.release>17</maven.compiler.release>
 		<spotbugs.version>4.10.5</spotbugs.version>
 	</properties>
 
