@@ -13,12 +13,22 @@ public class ComponentPCSAFTa extends ComponentPCSAFT implements ComponentCPAInt
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Enables the CPA association contribution for this component. */
   int cpaon = 1;
+
   /** Association-site fraction derivatives with respect to component mole numbers. */
   private double[][] xsitedni = new double[0][0];
+
+  /** Current association-site fractions. */
   double[] xsite = new double[0];
+
+  /** Association-site fractions from the preceding calculation. */
   double[] xsiteOld = new double[0];
+
+  /** Association-site fraction derivatives with respect to volume. */
   double[] xsitedV = new double[0];
+
+  /** Association-site fraction derivatives with respect to temperature. */
   double[] xsitedT = new double[0];
 
   /**

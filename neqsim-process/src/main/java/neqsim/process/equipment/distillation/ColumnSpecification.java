@@ -95,13 +95,24 @@ public class ColumnSpecification implements Serializable {
     BOTTOM
   }
 
+  /** Kind of column operating target represented by this specification. */
   private final SpecificationType type;
+
+  /** Product end of the column to which the specification applies. */
   private final ProductLocation location;
+
+  /** Desired value of the selected specification. */
   private final double targetValue;
+
+  /** Component associated with a component-specific target, when applicable. */
   private final String componentName;
   /** Unit used to interpret a product-flow target; null only in legacy serialized objects. */
   private final String targetUnit;
+
+  /** Allowed deviation from the target value. */
   private double tolerance = DEFAULT_TOLERANCE;
+
+  /** Maximum number of iterations used to satisfy the specification. */
   private int maxIterations = DEFAULT_MAX_ITERATIONS;
 
   /**

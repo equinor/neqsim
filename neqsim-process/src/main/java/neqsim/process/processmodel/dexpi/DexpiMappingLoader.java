@@ -30,14 +30,22 @@ import neqsim.process.equipment.EquipmentEnum;
  * @version 1.0
  */
 public final class DexpiMappingLoader {
+  /** Logger for mapping-resource diagnostics. */
   private static final Logger logger = LogManager.getLogger(DexpiMappingLoader.class);
 
+  /** Classpath resource containing the default equipment mappings. */
   private static final String EQUIPMENT_RESOURCE = "neqsim/process/processmodel/dexpi_equipment_mapping.properties";
+
+  /** Classpath resource containing the default piping-component mappings. */
   private static final String PIPING_RESOURCE = "neqsim/process/processmodel/dexpi_piping_component_mapping.properties";
 
+  /** Cached equipment mapping loaded from the configured resource or defaults. */
   private static volatile Map<String, EquipmentEnum> cachedEquipmentMapping;
+
+  /** Cached piping mapping loaded from the configured resource or defaults. */
   private static volatile Map<String, EquipmentEnum> cachedPipingMapping;
 
+  /** Prevents instantiation of this utility class. */
   private DexpiMappingLoader() {
   }
 

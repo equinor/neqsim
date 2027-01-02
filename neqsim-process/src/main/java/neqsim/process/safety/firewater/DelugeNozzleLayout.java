@@ -36,8 +36,14 @@ public class DelugeNozzleLayout implements Serializable {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
-  /** Deluge nozzle characteristic. */
+  /**
+   * Nozzle discharge and installation limits used by the layout screening.
+   *
+   * @author NeqSim
+   * @version 1.0
+   */
   public static class Nozzle implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
 
     /** Nozzle designation. */
@@ -122,10 +128,19 @@ public class DelugeNozzleLayout implements Serializable {
     return new Nozzle("HC (generic high capacity)", 79.0, 3.5, 3.7, 1.0);
   }
 
+  /** Area to be protected by the nozzle layout, in square meters. */
   private final double protectedAreaM2;
+
+  /** Required water application density, in liters per minute per square meter. */
   private final double requiredDensityLpmPerM2;
+
+  /** Nozzle characteristic used to size the layout. */
   private final Nozzle nozzle;
+
+  /** Operating pressure used for nozzle-flow calculations, in barg. */
   private double operatingPressureBarg = 5.0;
+
+  /** Fraction of nominal nozzle coverage credited by the screening. */
   private double coverageEfficiency = 1.0;
 
   /**

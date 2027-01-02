@@ -21,8 +21,13 @@ import java.util.Set;
  * @version 1.0
  */
 public final class AqueousTracerState implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+
+  /** Shared immutable state containing no tracer identities. */
   private static final AqueousTracerState EMPTY = new AqueousTracerState(Collections.<String, Amount>emptyMap());
+
+  /** Immutable tracer amounts keyed by their exact identities. */
   private final Map<String, Amount> tracers;
 
   /**
@@ -268,8 +273,13 @@ public final class AqueousTracerState implements Serializable {
    * @version 1.0
    */
   public static final class Amount implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
+
+    /** Extensive tracer mass on the fluid material basis. */
     private final double massKg;
+
+    /** Original measurement or assumption references for this amount. */
     private final Set<String> sources;
 
     /**

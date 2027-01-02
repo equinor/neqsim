@@ -30,11 +30,19 @@ import neqsim.process.ml.StateVector;
  * @version 1.0
  */
 public class CompressorAgent extends ProcessAgent {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
+  /** Compressor controlled by this agent. */
   private final Compressor compressor;
+
+  /** Current compressor speed as a fraction of the agent's speed range. */
   private double currentSpeedFraction = 0.5;
+
+  /** Minimum compressor speed used by the agent. */
   private double minSpeed = 3000;
+
+  /** Maximum compressor speed used by the agent. */
   private double maxSpeed = 12000;
 
   /**
@@ -50,6 +58,9 @@ public class CompressorAgent extends ProcessAgent {
     initializeSpaces();
   }
 
+  /**
+   * Initializes the observation and action spaces exposed by this agent.
+   */
   private void initializeSpaces() {
     // Observation space
     observationNames = new String[] {"inlet_pressure", "outlet_pressure", "compression_ratio", "surge_fraction",
