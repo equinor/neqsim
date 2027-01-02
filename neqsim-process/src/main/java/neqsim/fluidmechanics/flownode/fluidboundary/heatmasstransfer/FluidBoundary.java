@@ -140,12 +140,13 @@ public abstract class FluidBoundary implements FluidBoundaryInterface, java.io.S
   }
 
   /**
-   * Search the mixing line between the two bulk phases for a mixture that splits in two phases.
+   * Search the mixing line between the two bulk phases for a mixture that splits in two phases. The bulk phases are not
+   * changed.
    *
    * @param temperature flash temperature in K
    * @return flashed two-phase system with gas and liquid on a tie line, or null when no tested mixture splits
    */
-  private SystemInterface findTieLineOnMixingLine(double temperature) {
+  public SystemInterface findTieLineOnMixingLine(double temperature) {
     int count = bulkSystem.getPhase(0).getNumberOfComponents();
     for (double liquidShare : MIXING_LINE_LIQUID_SHARES) {
       try {

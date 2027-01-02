@@ -38,6 +38,11 @@ public abstract class NonEquilibriumFluidBoundary
   protected DMatrixRMaj uMassTransold;
   protected DMatrixRMaj Xgij;
 
+  /** Interface state from which the coupled solution starts, or null to start from a flash of the bulk phases. */
+  private transient SystemInterface coupledFilmStart;
+  /** Component molar fluxes that belong to {@link #coupledFilmStart}, in mol/(m2 s); null starts without transfer. */
+  private transient double[] coupledFilmStartFluxes;
+
   public double[][] molFractionDifference;
 
   /**
@@ -594,7 +599,7 @@ public abstract class NonEquilibriumFluidBoundary
     double savedTotalFlux = totalFlux;
     double[] savedHeatFlux = interphaseHeatFlux.clone();
     try {
-      initInterphaseSystem();
+      initialiseCoupledFilm();
       setuMassTrans();
       double[] state = new double[neq + 1];
       System.arraycopy(uMassTrans.getData(), 0, state, 0, neq);
@@ -699,6 +704,45 @@ public abstract class NonEquilibriumFluidBoundary
       totalFlux = savedTotalFlux;
       interphaseHeatFlux = savedHeatFlux;
       throw failure;
+    }
+  }
+
+  /**
+   * Sets the interface from which the next coupled solutions start.
+   *
+   * <p>
+   * The Newton solution needs a start with two different phases. The default start flashes the bulk phases at their
+   * mean temperature, which gives one phase when a volatile liquid meets a warm gas. A tie line at another temperature,
+   * or the interface of the previous position in a pipe, is then a better start. The converged result does not depend
+   * on the start unless the equations have several solutions.
+   * </p>
+   *
+   * @param interfaceState two-phase interface with the component order of the bulk, or null for the default start
+   * @param molarFluxes component fluxes from gas to liquid in mol/(m2 s), or null to start without transfer
+   * @throws IllegalArgumentException if the state has fewer than two phases or a size does not fit the bulk
+   */
+  public void setCoupledFilmStart(SystemInterface interfaceState, double[] molarFluxes) {
+    int components = bulkSystem.getNumberOfComponents();
+    if (interfaceState != null
+        && (interfaceState.getNumberOfPhases() < 2 || interfaceState.getNumberOfComponents() != components)) {
+      throw new IllegalArgumentException("the interface start needs two phases and the components of the bulk");
+    }
+    if (molarFluxes != null && molarFluxes.length != components) {
+      throw new IllegalArgumentException("one start flux per component is required");
+    }
+    coupledFilmStart = interfaceState == null ? null : interfaceState.clone();
+    coupledFilmStartFluxes = interfaceState == null || molarFluxes == null ? null : molarFluxes.clone();
+  }
+
+  /** Puts the interface and the fluxes in their start state for the coupled solution. */
+  private void initialiseCoupledFilm() {
+    if (coupledFilmStart == null) {
+      initInterphaseSystem();
+      return;
+    }
+    interphaseSystem = coupledFilmStart.clone();
+    for (int component = 0; component < bulkSystem.getNumberOfComponents(); component++) {
+      nFlux.set(component, 0, coupledFilmStartFluxes == null ? 0.0 : coupledFilmStartFluxes[component]);
     }
   }
 

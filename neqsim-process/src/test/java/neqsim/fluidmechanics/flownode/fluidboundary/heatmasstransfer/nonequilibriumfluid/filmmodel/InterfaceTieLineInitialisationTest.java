@@ -1,10 +1,13 @@
 package neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfer.nonequilibriumfluid.filmmodel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfer.FluidBoundary;
 import neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfer.FluidBoundaryInterface;
+import neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfer.nonequilibriumfluid.NonEquilibriumFluidBoundary;
 import neqsim.fluidmechanics.flownode.twophasenode.twophasepipeflownode.StratifiedFlowNode;
 import neqsim.fluidmechanics.geometrydefinitions.pipe.PipeData;
 import neqsim.thermo.phase.PhaseType;
@@ -79,6 +82,54 @@ class InterfaceTieLineInitialisationTest {
     assertTrue(ratio < 0.5, "n-heptane equilibrium ratio at the interface " + ratio);
     assertTrue(boundary.getInterphaseMolarFlux(heavy) < 0.0,
         "n-heptane must leave the oil, flux " + boundary.getInterphaseMolarFlux(heavy));
+  }
+
+  /** A start interface must fit the bulk, and the converged interface does not depend on the start that is used. */
+  @Test
+  void coupledSolutionFromAGivenTieLineEqualsTheDefaultSolution() {
+    NonEquilibriumFluidBoundary standard = film(bulk(120.0, 0.01));
+    standard.solve();
+    NonEquilibriumFluidBoundary started = film(bulk(120.0, 0.01));
+    SystemInterface tieLine = started.findTieLineOnMixingLine(267.15);
+    assertNotNull(tieLine);
+    assertThrows(IllegalArgumentException.class, () -> started.setCoupledFilmStart(tieLine, new double[2]));
+    SystemInterface onePhase = tieLine.clone();
+    onePhase.setNumberOfPhases(1);
+    assertThrows(IllegalArgumentException.class, () -> started.setCoupledFilmStart(onePhase, null));
+
+    started.setCoupledFilmStart(tieLine, null);
+    started.solve();
+    assertEquals(standard.getInterphaseSystem().getTemperature(), started.getInterphaseSystem().getTemperature(),
+        1.0e-5);
+    for (int component = 0; component < NAMES.length; component++) {
+      double expected = standard.getInterphaseMolarFlux(component);
+      assertEquals(expected, started.getInterphaseMolarFlux(component), 1.0e-6 * Math.abs(expected) + 1.0e-9,
+          NAMES[component]);
+    }
+  }
+
+  /**
+   * Create a stratified film with the coupled solution.
+   *
+   * @param bulk gas and oil
+   * @return film model that is ready to solve
+   */
+  private static NonEquilibriumFluidBoundary film(SystemInterface bulk) {
+    PipeData pipe = new PipeData(1.0, 4.5e-5);
+    pipe.setNodeLength(1.0);
+    StratifiedFlowNode node = new StratifiedFlowNode(bulk, pipe);
+    node.setPhaseFraction(0, 0.995);
+    node.setPhaseFraction(1, 0.005);
+    node.setVelocity(0, 2.0);
+    node.setVelocity(1, 0.3);
+    node.init();
+    NonEquilibriumFluidBoundary boundary = (NonEquilibriumFluidBoundary) node.getFluidBoundary();
+    boundary.setMassTransferCalc(true);
+    boundary.setHeatTransferCalc(true);
+    boundary.useFiniteFluxCorrection(true);
+    boundary.useThermodynamicCorrections(true);
+    boundary.setCoupledMassHeatTransferEnabled(true);
+    return boundary;
   }
 
   /**

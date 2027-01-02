@@ -144,7 +144,7 @@ For a mechanistic hydrocyclone case, use the water-treatment class with an inlet
 - The default discharge threshold is a code default, not a complete permit. Monthly weighted monitoring and conservative analyzer readings are evidence models, not laboratory certification.
 - The `watertreatment.Hydrocyclone` and `separator.Hydrocyclone` names refer to different classes. State the package whenever you select one.
 - `SolidsSeparator` split fractions must be within 0 and 1. Filter performance-curve points require matching non-empty arrays, increasing particle sizes, and beta ratios >= 1; pressure-drop curve flow points must increase and pressure drops must be non-decreasing.
-- `PipelineEvaporationStudy` requires an explicit gas and liquid phase, gas in phase 0, and a supported dispersed phase. It rejects missing/invalid phases and reports energy-balance convergence failures; do not hide those warnings.
+- `PipelineEvaporationStudy` requires an explicit gas and liquid phase, gas in phase 0, and a supported dispersed phase. It rejects missing/invalid phases and reports energy-balance convergence failures; do not hide those warnings. For ethane, LPG or NGL in high-pressure gas, read the warnings before the distance: the march stops where no interface with two different phases exists (miscible or supercritical), and it says when several interface solutions exist near the critical point.
 - No `validateSetup()` override was found in the water-treatment/filter/evaporation classes covered here. Use the Hydrocyclone design summary, validated setters, and explicit stream/phase/balance checks instead.
 - Demulsifier dose response, dose lag, and dose recommendation belong to `neqsim-production-chemistry`; this skill does not prescribe chemical dosage.
 

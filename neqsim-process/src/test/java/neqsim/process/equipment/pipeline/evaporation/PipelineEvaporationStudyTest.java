@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import neqsim.fluidmechanics.flownode.DispersedPhaseSlipCalculator;
 import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermo.system.SystemSrkEos;
@@ -255,19 +256,12 @@ public class PipelineEvaporationStudyTest {
     for (double pressure : new double[] {20.0, 40.0, 70.0}) {
       double liquidTemperature = pressure == 20.0 ? 253.15 : 278.15;
       SystemInterface inlet = createEthaneDispersion(pressure, liquidTemperature);
-      PipelineEvaporationConfig config = new PipelineEvaporationConfig();
-      config.setPipeLength(50.0);
-      config.setPipeDiameter(0.30);
-      config.setGasVelocity(10.74);
-      config.setLiquidVelocity(10.74);
-      config.setInitialDropletDiameter(500.0e-6);
-      config.setSlipModel(DispersedPhaseSlipModel.TERMINAL_VELOCITY);
-      config.setMinimumStepLength(1.0e-8);
-      config.setInitialStepLength(1.0e-4);
-      config.setMaximumStepLength(0.05);
-      config.setMaximumDonorFractionPerStep(0.05);
-      config.setMaximumTemperatureChangePerStep(5.0);
-      config.setCompletionFraction(0.01);
+      PipelineEvaporationConfig config = ethaneDispersionConfig(500.0e-6);
+      // A step of 0.1 m evaporates much more than one percent of the ethane.
+      config.setMinimumStepLength(0.1);
+      config.setInitialStepLength(0.1);
+      config.setMaximumStepLength(0.1);
+      config.setMaximumDonorFractionPerStep(0.01);
 
       PipelineEvaporationResult result = new PipelineEvaporationStudy(inlet, config).run();
       List<EvaporationProfilePoint> points = result.getProfile();
@@ -281,6 +275,157 @@ public class PipelineEvaporationStudyTest {
       assertTrue(result.getMaximumComponentMolarBalanceError() < 1.0e-8);
       assertEquals(liquidTemperature, inlet.getPhase(1).getTemperature(), 1.0e-10);
     }
+  }
+
+  /**
+   * Cold ethane droplets in warm sales gas evaporate with plausible fluxes at 20 and 40 bara.
+   *
+   * <p>
+   * The upper flux limit is twice the largest value of an independent Ranz-Marshall film estimate with Stefan flow for
+   * 0.5 mm droplets (15 mol/(m2 s) at 20 bara and 22 mol/(m2 s) at 40 bara). The film model gave up to 1e9.
+   * </p>
+   */
+  @Test
+  @Timeout(value = 60, unit = TimeUnit.SECONDS)
+  void testHighPressureEthaneEvaporatesWithPlausibleFluxes() {
+    for (double pressure : new double[] {20.0, 40.0}) {
+      double liquidTemperature = pressure == 20.0 ? 253.15 : 278.15;
+      SystemInterface inlet = createEthaneDispersion(pressure, liquidTemperature);
+      PipelineEvaporationResult result = new PipelineEvaporationStudy(inlet, ethaneDispersionConfig(500.0e-6)).run();
+
+      assertTrue(result.isCompleteTransfer(), pressure + " bara: " + result.getWarnings());
+      assertTrue(result.getWarnings().isEmpty(), pressure + " bara: " + result.getWarnings());
+      assertTrue(result.getCompletionDistance() > 1.0 && result.getCompletionDistance() < 20.0,
+          "completion distance " + result.getCompletionDistance() + " m at " + pressure + " bara");
+      double previousFraction = 1.0;
+      for (EvaporationProfilePoint point : result.getProfile()) {
+        assertTrue(Math.abs(point.getComponentMolarFluxes()[1]) < 2.0 * 22.0,
+            "ethane flux " + point.getComponentMolarFluxes()[1] + " mol/(m2 s) at " + point.getDistance() + " m");
+        // The droplet cools first and warms again when the heavier gas components have condensed in it.
+        assertTrue(point.getLiquidTemperature() > 225.0 && point.getLiquidTemperature() < 278.2,
+            "liquid temperature " + point.getLiquidTemperature() + " K");
+        assertTrue(point.getGasTemperature() > point.getLiquidTemperature());
+        assertTrue(previousFraction - point.getRemainingTrackedPhaseFraction() < 0.06,
+            "a step must respect the donor limit");
+        previousFraction = point.getRemainingTrackedPhaseFraction();
+      }
+      assertTrue(result.getMaximumComponentMolarBalanceError() < 1.0e-8);
+      assertTrue(result.getRelativeEnergyBalanceError() < 1.0e-6);
+    }
+  }
+
+  /** Larger droplets need a longer distance, and a finer axial step gives the same distance. */
+  @Test
+  @Timeout(value = 60, unit = TimeUnit.SECONDS)
+  void testCompletionDistanceGrowsWithDropletSizeAndIsIndependentOfStep() {
+    double previousDistance = 0.0;
+    for (double diameter : new double[] {100.0e-6, 500.0e-6, 1000.0e-6}) {
+      PipelineEvaporationResult result = new PipelineEvaporationStudy(createEthaneDispersion(40.0, 278.15),
+          ethaneDispersionConfig(diameter)).run();
+      assertTrue(result.isCompleteTransfer(), diameter + " m: " + result.getWarnings());
+      assertTrue(result.getCompletionDistance() > 2.0 * previousDistance,
+          "distance " + result.getCompletionDistance() + " m for " + diameter + " m droplets");
+      previousDistance = result.getCompletionDistance();
+    }
+    PipelineEvaporationConfig fine = ethaneDispersionConfig(1000.0e-6);
+    fine.setMaximumDonorFractionPerStep(0.025);
+    fine.setMaximumTemperatureChangePerStep(2.5);
+    PipelineEvaporationResult refined = new PipelineEvaporationStudy(createEthaneDispersion(40.0, 278.15), fine).run();
+    assertEquals(refined.getCompletionDistance(), previousDistance, 0.02 * previousDistance);
+  }
+
+  /** Near the critical point the film equations have several solutions, and the result has to say so. */
+  @Test
+  @Timeout(value = 60, unit = TimeUnit.SECONDS)
+  void testNearCriticalEthaneWarnsAboutSeveralInterfaceSolutions() {
+    PipelineEvaporationResult result = new PipelineEvaporationStudy(createEthaneDispersion(70.0, 278.15),
+        ethaneDispersionConfig(500.0e-6)).run();
+    assertTrue(result.isCompleteTransfer(), result.getWarnings().toString());
+    assertTrue(result.getWarnings().stream().anyMatch(warning -> warning.contains("several solutions")),
+        result.getWarnings().toString());
+    for (EvaporationProfilePoint point : result.getProfile()) {
+      assertTrue(Math.abs(point.getComponentMolarFluxes()[1]) < 50.0);
+      assertTrue(point.getLiquidTemperature() > 250.0, "liquid temperature " + point.getLiquidTemperature() + " K");
+    }
+  }
+
+  /** Above the critical pressure of all mixtures there is no interface, so the study has to stop and explain it. */
+  @Test
+  @Timeout(value = 60, unit = TimeUnit.SECONDS)
+  void testSupercriticalEthaneStopsWithAnExplanation() {
+    PipelineEvaporationResult result = new PipelineEvaporationStudy(createEthaneDispersion(100.0, 278.15),
+        ethaneDispersionConfig(500.0e-6)).run();
+    assertFalse(result.isCompleteTransfer());
+    assertTrue(Double.isNaN(result.getCompletionDistance()));
+    assertEquals(1, result.getProfile().size(), "no step may be taken without an interface");
+    assertEquals(1, result.getWarnings().size(), result.getWarnings().toString());
+    assertTrue(result.getWarnings().get(0).contains("No interface with two different phases was found at 100.0 bara"),
+        result.getWarnings().toString());
+  }
+
+  /** An unspecified liquid phase type gives the same result as an oil. */
+  @Test
+  @Timeout(value = 60, unit = TimeUnit.SECONDS)
+  void testUnspecifiedLiquidTypeIsTreatedAsOil() {
+    PipelineEvaporationConfig config = ethaneDispersionConfig(500.0e-6);
+    config.setPipeLength(0.2);
+    SystemInterface liquid = createEthaneDispersion(40.0, 278.15);
+    liquid.setPhaseType(1, PhaseType.LIQUID);
+    liquid.getPhase(1).setType(PhaseType.LIQUID);
+    PipelineEvaporationResult expected = new PipelineEvaporationStudy(createEthaneDispersion(40.0, 278.15), config)
+        .run();
+    PipelineEvaporationResult actual = new PipelineEvaporationStudy(liquid, config).run();
+    assertEquals(expected.getProfile().size(), actual.getProfile().size());
+    int last = expected.getProfile().size() - 1;
+    assertEquals(expected.getProfile().get(last).getRemainingTrackedPhaseFraction(),
+        actual.getProfile().get(last).getRemainingTrackedPhaseFraction(), 1.0e-9);
+  }
+
+  /** The film model has no converged result for this brine, so the study may not report zero transfer. */
+  @Test
+  @Timeout(value = 60, unit = TimeUnit.SECONDS)
+  void testUnconvergedIonicFluidStopsWithAWarning() {
+    SystemInterface brine = new SystemElectrolyteCPAstatoil(295.15, 50.0);
+    brine.addComponent("CO2", 0.10, 0);
+    brine.addComponent("water", 20.0, 1);
+    brine.addComponent("Na+", 0.3, 1);
+    brine.addComponent("Cl-", 0.3, 1);
+    brine.createDatabase(true);
+    brine.setMixingRule(10);
+    brine.setPhaseType(0, PhaseType.GAS);
+    brine.setPhaseType(1, PhaseType.AQUEOUS);
+    brine.initBeta();
+    brine.init_x_y();
+    brine.init(3);
+    brine.initPhysicalProperties();
+    PipelineDissolutionResult result = new PipelineDissolutionStudy(brine, oneStepDissolutionConfig()).run();
+    assertFalse(result.isCompleteDissolution());
+    assertEquals(1, result.getProfile().size());
+    assertTrue(result.getWarnings().get(0).contains("did not converge for this ionic or reactive fluid"),
+        result.getWarnings().toString());
+  }
+
+  /**
+   * Axial settings of the reported ethane injection case.
+   *
+   * @param dropletDiameter initial droplet diameter in m
+   * @return settings for a 0.30 m pipe
+   */
+  private static PipelineEvaporationConfig ethaneDispersionConfig(double dropletDiameter) {
+    PipelineEvaporationConfig config = new PipelineEvaporationConfig();
+    config.setPipeLength(50.0);
+    config.setPipeDiameter(0.30);
+    config.setGasVelocity(10.74);
+    config.setLiquidVelocity(10.74);
+    config.setInitialDropletDiameter(dropletDiameter);
+    config.setSlipModel(DispersedPhaseSlipModel.TERMINAL_VELOCITY);
+    config.setMinimumStepLength(1.0e-8);
+    config.setInitialStepLength(1.0e-4);
+    config.setMaximumStepLength(0.05);
+    config.setMaximumDonorFractionPerStep(0.05);
+    config.setMaximumTemperatureChangePerStep(5.0);
+    config.setCompletionFraction(0.01);
+    return config;
   }
 
   /**

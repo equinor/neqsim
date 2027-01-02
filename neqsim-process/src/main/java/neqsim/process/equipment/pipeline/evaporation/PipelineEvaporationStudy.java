@@ -19,8 +19,10 @@ import neqsim.thermo.system.SystemInterface;
  * <p>
  * The axial marching calculation uses NeqSim's Krishna standard film boundary. The boundary solves fugacity equality at
  * the interface and a full multicomponent Maxwell-Stefan resistance matrix in both phases. Finite-flux and
- * thermodynamic-factor corrections are enabled. Ranz-Marshall/Kronig-Brink coefficients are used for droplets and the
- * annular-flow correlations are used for a wall film.
+ * thermodynamic-factor corrections are enabled. Composition, temperature and fluxes at the interface are solved
+ * together, and the march stops with a warning where no interface with two different phases exists.
+ * Ranz-Marshall/Kronig-Brink coefficients are used for droplets and the annular-flow correlations are used for a wall
+ * film.
  * </p>
  *
  * <p>
@@ -108,7 +110,8 @@ public class PipelineEvaporationStudy {
     double remainingFraction = 1.0;
     double completionDistance = Double.NaN;
     boolean complete = false;
-    boolean stoppedAtStepLimit = false;
+    boolean stoppedEarly = false;
+    InterfaceFilmSolver filmSolver = new InterfaceFilmSolver();
 
     LocalHydrodynamics initialHydrodynamics = calculateLocalHydrodynamics(state, characteristicSize(1.0));
     profile.add(new EvaporationProfilePoint(0.0, 1.0, characteristicSize(1.0), state.getPhase(0).getTemperature(),
@@ -127,8 +130,20 @@ public class PipelineEvaporationStudy {
       double dispersedVolumeRatio = phaseVolumeFlow(state, trackedPhase) / initialDispersedVolumeFlow;
       double characteristicSize = characteristicSize(dispersedVolumeRatio);
       LocalHydrodynamics hydrodynamics = calculateLocalHydrodynamics(state, characteristicSize);
-      LocalClosure closure = calculateLocalClosure(state, characteristicSize, trackedMolesByPhase[1], hydrodynamics);
+      LocalClosure closure;
+      try {
+        closure = calculateLocalClosure(state, characteristicSize, trackedMolesByPhase[1], hydrodynamics, filmSolver);
+      } catch (InterfaceFilmSolver.NoInterfaceException failure) {
+        addWarningOnce(warnings, "The calculation stopped at " + distance + " m. " + failure.getMessage()
+            + " Returning the last accepted state.");
+        stoppedEarly = true;
+        break;
+      }
       validateClosure(closure);
+      if (filmSolver.hasSeveralSolutions()) {
+        addWarningOnce(warnings, "The interface equations have several solutions here, which happens close to the "
+            + "critical point. The solution with the smallest fluxes is used; treat the distance as uncertain.");
+      }
       if (closure.usedHeatFluxFallback) {
         addWarningOnce(warnings, "The coupled boundary returned a non-finite heat flux near phase depletion; "
             + "a bounded two-film enthalpy closure was used for that axial state.");
@@ -150,7 +165,7 @@ public class PipelineEvaporationStudy {
                 + config.getMaximumDonorFractionPerStep() + "), predicted temperature change "
                 + estimate.maximumTemperatureChange + " K (limit " + config.getMaximumTemperatureChangePerStep()
                 + " K). Returning the last accepted state.");
-        stoppedAtStepLimit = true;
+        stoppedEarly = true;
         break;
       }
 
@@ -251,7 +266,7 @@ public class PipelineEvaporationStudy {
     if (acceptedSteps >= config.getMaximumNumberOfSteps() && !complete) {
       addWarningOnce(warnings, "The maximum number of axial steps was reached before completion.");
     }
-    if (!complete && !stoppedAtStepLimit && remainingFraction > config.getCompletionFraction()) {
+    if (!complete && !stoppedEarly && remainingFraction > config.getCompletionFraction()) {
       addWarningOnce(warnings,
           gasDissolution ? "The injected gas did not reach the dissolution criterion within the pipe length."
               : "The injected liquid did not reach the evaporation criterion within the pipe length.");
@@ -282,10 +297,26 @@ public class PipelineEvaporationStudy {
     }
   }
 
+  /**
+   * Calculates the component and heat fluxes through the interface at one axial position.
+   *
+   * @param state bulk gas and liquid; not changed
+   * @param characteristicSize droplet or bubble diameter, or film thickness, in m
+   * @param trackedLiquidMoles injected-liquid inventory by component in mol/s
+   * @param hydrodynamics phase velocities and slip
+   * @param filmSolver interface solver that keeps its start from one position to the next
+   * @return fluxes from gas to liquid and heat fluxes
+   * @throws InterfaceFilmSolver.NoInterfaceException if there is no verified interface at this position
+   */
   private LocalClosure calculateLocalClosure(SystemInterface state, double characteristicSize,
-      double[] trackedLiquidMoles, LocalHydrodynamics hydrodynamics) {
+      double[] trackedLiquidMoles, LocalHydrodynamics hydrodynamics, InterfaceFilmSolver filmSolver)
+      throws InterfaceFilmSolver.NoInterfaceException {
     PipeData pipe = new PipeData(config.getPipeDiameter(), config.getPipeRoughness());
     SystemInterface localSystem = state.clone();
+    if (localSystem.getPhase(1).getType() == PhaseType.LIQUID) {
+      // The film model distinguishes oil and aqueous liquids. An unspecified liquid is a hydrocarbon liquid here.
+      setLiquidPhaseType(localSystem, PhaseType.OIL);
+    }
     TwoPhaseFlowNode node;
     if (gasDissolution) {
       BubbleFlowNode bubbleNode = new BubbleFlowNode(localSystem, pipe);
@@ -308,14 +339,14 @@ public class PipelineEvaporationStudy {
     node.getFluidBoundary().useFiniteFluxCorrection(true);
     node.getFluidBoundary().useThermodynamicCorrections(true);
     node.init();
-    node.calcFluxes();
+    filmSolver.solve(node);
 
     if (node instanceof DropletFlowNode && config.isUseAbramzonSirignano()) {
       InterphaseDropletFlow transferModel = (InterphaseDropletFlow) node.getInterphaseTransportCoefficient();
       double spaldingNumber = calculateSpaldingMassTransferNumber(node, trackedLiquidMoles);
       transferModel.setSpaldingMassTransferNumber(spaldingNumber);
       transferModel.setUseAbramzonSirignano(true);
-      node.calcFluxes();
+      filmSolver.solve(node);
     }
 
     int componentCount = state.getPhase(0).getNumberOfComponents();
