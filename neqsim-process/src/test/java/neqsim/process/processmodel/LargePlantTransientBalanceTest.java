@@ -2,10 +2,19 @@ package neqsim.process.processmodel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.function.DoubleSupplier;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.controllerdevice.ControllerDeviceBaseClass;
+import neqsim.process.dynamics.AdaptiveTransientOptions;
+import neqsim.process.dynamics.AdaptiveTransientResult;
+import neqsim.process.dynamics.EventScheduler;
+import neqsim.process.dynamics.TransientErrorStateBinding;
+import neqsim.process.dynamics.TransientErrorStateVariable;
+import neqsim.process.dynamics.TransientStateParticipant;
 import neqsim.process.measurementdevice.PressureTransmitter;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.heatexchanger.Cooler;
@@ -262,8 +271,98 @@ class LargePlantTransientBalanceTest extends neqsim.NeqSimTest {
     }
   }
 
+  /** A pressure pulse must survive rejected trials exactly once in both process areas. */
+  @Test
+  @Tag("slow")
+  void adaptivePressurePulseMatchesFreshHalfSteps() {
+    verifyRetry(2);
+  }
+
+  /** Exercise the same adaptive decision with all eight independent trains on one coordinated clock. */
+  @Test
+  @Tag("benchmark")
+  void eightTrainAdaptiveRetry() {
+    verifyRetry(8);
+  }
+
+  /**
+   * Compares an adaptive multi-area step against two independently audited steps in a single area. The controller
+   * remains sampled in both plants. Hold the pressure target during the trial to isolate time integration error.
+   *
+   * @param count number of independently owned train areas
+   */
+  private void verifyRetry(int count) {
+    ProcessModel model = new ProcessModel();
+    ProcessSystem[] areas = new ProcessSystem[count];
+    Train[] trains = new Train[count];
+    List<TransientErrorStateBinding> bindings = new ArrayList<>();
+    EventScheduler scheduler = new EventScheduler();
+    for (int i = 0; i < count; i++) {
+      ProcessSystem area = new ProcessSystem("area" + i);
+      areas[i] = area;
+      area.setAutomaticInitialStateSnapshotEnabled(false);
+      Train train = new Train(area, "train" + i + "-");
+      trains[i] = train;
+      model.add("area" + i, area);
+      area.run();
+      assertTrue(area.solved());
+      train.vessel.setCalculateSteadyState(false);
+      area.runTransient(1.0, UUID.randomUUID());
+      train.feed.setFlowRate(10.5, "kg/sec");
+      train.bind(bindings);
+      // Increment the live target so a command leaked from a rejected trial produces an observable extra 2 bar.
+      scheduler.scheduleTransactionalEvent(1.0, "raise pressure " + i,
+          () -> train.compressor.setOutletPressure(train.compressor.getRequestedOutletPressure("bara") + 2.0),
+          train.compressor.getTransientStateIdentity());
+    }
+    model.setEventScheduler(scheduler);
+    model.getTransientTransactionCoverage().assertComplete();
+    AdaptiveTransientOptions options = new AdaptiveTransientOptions(0.001, 2.0, 12, 1, bindings);
+    AdaptiveTransientResult result = model.runTransientAdaptive(2.0, UUID.randomUUID(), options);
+    double dt = result.getAcceptedStepSeconds();
+    assertTrue(result.getRejectedAttempts() > 0);
+    assertTrue(result.getNormalizedError() <= 1.0);
+    assertTrue(dt >= 0.001 && dt < 2.0);
+    assertEquals(count, scheduler.getFiredEvents().size());
+
+    ProcessSystem serial = new ProcessSystem("reference");
+    serial.setAutomaticInitialStateSnapshotEnabled(false);
+    Train reference = new Train(serial, "reference-");
+    serial.run();
+    reference.vessel.setCalculateSteadyState(false);
+    serial.runTransient(1.0, UUID.randomUUID());
+    reference.audit(1.0, false);
+    reference.feed.setFlowRate(10.5, "kg/sec");
+    reference.compressor.setOutletPressure(72.0);
+    for (int i = 0; i < 2; i++) {
+      serial.runTransient(dt / 2.0, UUID.randomUUID());
+      reference.audit(dt / 2.0, true);
+    }
+    for (int i = 0; i < count; i++) {
+      Train train = trains[i];
+      assertEquals(1.0 + dt, areas[i].getTime(), 1.0e-12);
+      assertEquals(serial.getTime(), train.compressor.getTime(), 1.0e-12);
+      assertEquals(serial.getTime(), train.pump.getTime(), 1.0e-12);
+      assertEquals(serial.getTime(), train.pipe.getTime(), 1.0e-12);
+      assertEquals(72.0, train.compressor.getRequestedOutletPressure("bara"), 1.0e-9);
+      assertEquals(reference.compressor.getPower(), train.compressor.getPower(), 1.0e-4);
+      assertEquals(reference.cooler.getDuty(), train.cooler.getDuty(), 1.0e-4);
+      assertEquals(reference.pipe.getOutletPressure(), train.pipe.getOutletPressure(), 1.0e-7);
+      assertEquals(reference.controller.getResponse(), train.controller.getResponse(), 1.0e-7);
+      assertEquals(reference.vessel.getLiquidLevel(), train.vessel.getLiquidLevel(), 1.0e-9);
+      assertEquals(reference.previousMass, train.vessel.getThermoSystem().getMass("kg"), 1.0e-7);
+      assertEquals(reference.previousEnergy, train.vessel.getThermoSystem().getInternalEnergy(), 1.0e-3);
+      assertEquals(reference.recycle.getOutletStream().getFlowRate("kg/sec"),
+          train.recycle.getOutletStream().getFlowRate("kg/sec"), 1.0e-8);
+    }
+  }
+
   /** One train with the separator as its only storage element. */
   private static final class Train {
+    private final Mixer mixer;
+    private final Recycle recycle;
+    private final ThrottlingValve valve;
+    private final PressureTransmitter pt;
     private final Stream feed;
     private final Separator vessel;
     private final Compressor compressor;
@@ -293,7 +392,7 @@ class LargePlantTransientBalanceTest extends neqsim.NeqSimTest {
       feed.setFlowRate(10.0, "kg/sec");
       Stream back = feed.clone(prefix + "return");
       back.setFlowRate(0.1, "kg/sec");
-      Mixer mixer = new Mixer(prefix + "mixer");
+      mixer = new Mixer(prefix + "mixer");
       mixer.addStream(feed);
       mixer.addStream(back);
       vessel = new Separator(prefix + "vessel", mixer.getOutletStream());
@@ -316,9 +415,9 @@ class LargePlantTransientBalanceTest extends neqsim.NeqSimTest {
       pump.setIsentropicEfficiency(0.75);
       split = new Splitter(prefix + "split", pump.getOutletStream());
       split.setSplitFactors(new double[] {0.9, 0.1});
-      ThrottlingValve valve = new ThrottlingValve(prefix + "letdown", split.getSplitStream(1));
+      valve = new ThrottlingValve(prefix + "letdown", split.getSplitStream(1));
       valve.setOutletPressure(35.0);
-      Recycle recycle = new Recycle(prefix + "return loop");
+      recycle = new Recycle(prefix + "return loop");
       recycle.addStream(valve.getOutletStream());
       recycle.setOutletStream(back);
       recycle.setPreserveTransientInletState(true);
@@ -336,7 +435,7 @@ class LargePlantTransientBalanceTest extends neqsim.NeqSimTest {
       process.add(mixer);
       process.add(vessel);
 
-      PressureTransmitter pt = new PressureTransmitter(prefix + "PT", pipe.getOutletStream());
+      pt = new PressureTransmitter(prefix + "PT", pipe.getOutletStream());
       pt.setUnit("bara");
       pt.setMinimumValue(0.0);
       pt.setMaximumValue(100.0);
@@ -348,6 +447,43 @@ class LargePlantTransientBalanceTest extends neqsim.NeqSimTest {
       controller.setReverseActing(true);
       controller.setOutputLimits(0.0, 100.0);
       process.add(controller);
+    }
+
+    /**
+     * Monitor the actual boundary, machine and feedback signals. The absolute floors resolve 0.01% of nominal feed, a
+     * millibar of pressure, 100 W of duty and a hundredth of a percentage point of controller output.
+     *
+     * @param bindings numerical observers for all areas
+     */
+    void bind(List<TransientErrorStateBinding> bindings) {
+      bindings.add(signal(feed, "kg/sec", 0.001, () -> feed.getFlowRate("kg/sec")));
+      bindings.add(signal(mixer, "kg/sec", 0.001, () -> mixer.getOutletStream().getFlowRate("kg/sec")));
+      bindings.add(signal(vessel, "kg", 0.001, () -> vessel.getThermoSystem().getMass("kg")));
+      bindings.add(signal(compressor, "W", 100.0, compressor::getPower));
+      bindings.add(signal(cooler, "W", 100.0, cooler::getDuty));
+      bindings.add(signal(pipe, "bara", 0.001, pipe::getOutletPressure));
+      bindings.add(signal(pump, "W", 100.0, pump::getPower));
+      bindings.add(signal(split, "kg/sec", 0.001, () -> split.getSplitStream(0).getFlowRate("kg/sec")));
+      bindings.add(signal(valve, "bara", 0.001, () -> valve.getOutletStream().getPressure()));
+      bindings.add(signal(recycle, "kg/sec", 0.001, () -> recycle.getOutletStream().getFlowRate("kg/sec")));
+      bindings.add(signal(pt, "bara", 0.001, () -> pt.getMeasuredValue("bara")));
+      bindings.add(signal(controller, "%", 0.01, controller::getResponse));
+    }
+
+    /**
+     * Observes one scalar per participant. A small relative tolerance keeps the absolute scales dominant.
+     *
+     * @param owner equipment or instrument owning the signal
+     * @param unit engineering unit
+     * @param tolerance absolute full-step versus half-step difference
+     * @param read instantaneous measured value
+     * @return numerical binding for the adaptive solver
+     */
+    private TransientErrorStateBinding signal(TransientStateParticipant<?> owner, String unit, double tolerance,
+        DoubleSupplier read) {
+      return new TransientErrorStateBinding(owner,
+          () -> List.of(new TransientErrorStateVariable(owner.getTransientStateIdentity(), owner.getName(), unit,
+              read.getAsDouble(), tolerance, 1.0e-9)));
     }
 
     /**
