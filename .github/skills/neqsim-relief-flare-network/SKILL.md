@@ -258,6 +258,13 @@ disposal.getGoverningContributor();
 > 3.32.0 and older gave up to about 3 times too large area in subcritical flow.
 > The liquid and two-phase methods have no matching capacity method.
 
+### PSV in process JSON
+
+A `SafetyValve` unit with `pressureSpec` is closed in steady state below the set pressure. Its `reliefSizing`
+property sizes the orifice for fire, blocked-outlet and thermal-expansion cases from the solved flowsheet. Fields
+and an example: [JSON guide](../../../docs/integration/web_api_json_process_builder.md#safety-valves). In Java, call
+`setClosedBelowSetPressure(true)` and `setReliefSizingBasis(...)`, then `SafetyValveReliefSizing.calculate(valve)`.
+
 ## Pattern 5 — Flare Tip & Stack (API 537 + 521 §6)
 
 ```java

@@ -39,9 +39,11 @@ import neqsim.process.equipment.separator.ThreePhaseSeparator;
 import neqsim.process.equipment.separator.TwoPhaseSeparator;
 import neqsim.process.equipment.splitter.Splitter;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.equipment.valve.SafetyValve;
 import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.processmodel.ModuleInterface;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.process.safety.overpressure.SafetyValveReliefSizing;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.phase.StateOfMatter;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -142,6 +144,8 @@ public class ProcessValidator implements Serializable {
   public static final String SOLVENT_DEGRADATION = "SOLVENT_DEGRADATION";
   /** An amine solvent cannot hold the acid gas that the absorber is told to remove. */
   public static final String AMINE_LOADING = "AMINE_LOADING";
+  /** Code for a safety valve that is open, has no protected flow path or cannot be sized. */
+  public static final String SAFETY_VALVE = "SAFETY_VALVE";
   /** Code for an electrolyzer below the thermoneutral voltage, which needs heat that is not calculated. */
   public static final String ELECTROLYZER_NEEDS_HEAT = "ELECTROLYZER_NEEDS_HEAT";
   /** Code for a separator that does not close its energy balance. */
@@ -320,6 +324,7 @@ public class ProcessValidator implements Serializable {
     issues.addAll(solventDegradationIssues(processSystem));
     issues.addAll(amineLoadingIssues(processSystem));
     issues.addAll(electrolyzerVoltageIssues(processSystem));
+    issues.addAll(safetyValveIssues(processSystem));
     int issuesBeforeMassBalance = issues.size();
     checkMassBalance();
     if (issues.size() > issuesBeforeMassBalance) {
@@ -1115,6 +1120,65 @@ public class ProcessValidator implements Serializable {
       }
     }
     return found;
+  }
+
+  /**
+   * Checks safety valves that are closed below their set pressure, and the sizing of their relief cases.
+   *
+   * @param process solved process
+   * @return one warning for each finding, or an empty list
+   */
+  public static List<ValidationIssue> safetyValveIssues(ProcessSystem process) {
+    List<ValidationIssue> found = new ArrayList<>();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (unit instanceof ModuleInterface && ((ModuleInterface) unit).getOperations() != null) {
+        found.addAll(safetyValveIssues(((ModuleInterface) unit).getOperations()));
+      }
+      if (!(unit instanceof SafetyValve) || ((SafetyValve) unit).getInletStream() == null) {
+        continue;
+      }
+      SafetyValve valve = (SafetyValve) unit;
+      List<String> messages = new ArrayList<>();
+      StreamInterface inlet = valve.getInletStream();
+      if (valve.isClosedInSteadyState()) {
+        if (hasFlow(inlet) && !hasOtherConsumer(process, valve)) {
+          messages.add(String.format(Locale.ROOT,
+              "the valve is closed and has no flow. Its inlet stream of %.1f kg/h is not connected to other equipment "
+                  + "in this process, so it counts as a product",
+              inlet.getFlowRate("kg/hr")));
+        }
+      } else if (valve.isClosedBelowSetPressure() && hasFlow(inlet)) {
+        messages.add(String.format(Locale.ROOT,
+            "the valve is open, because the inlet pressure %.2f bara is not below the set pressure %.2f bara",
+            inlet.getPressure("bara"), valve.getPressureSpec()));
+      }
+      SafetyValveReliefSizing.calculate(valve).ifPresent(sizing -> messages.addAll(sizing.getWarnings()));
+      for (String message : messages) {
+        found.add(new ValidationIssue(Severity.WARNING, unit.getName(), unit.getName() + ": " + message,
+            valve.getPressureSpec(), SAFETY_VALVE));
+      }
+    }
+    return found;
+  }
+
+  /**
+   * Tells if the inlet stream of a valve also goes to another unit.
+   *
+   * @param process process with the valve
+   * @param valve valve to check
+   * @return true when another unit has the same inlet stream
+   */
+  private static boolean hasOtherConsumer(ProcessSystem process, SafetyValve valve) {
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (unit != valve && !(unit instanceof SafetyValve)) {
+        for (StreamInterface stream : unit.getInletStreams()) {
+          if (stream == valve.getInletStream()) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
   }
 
   /**

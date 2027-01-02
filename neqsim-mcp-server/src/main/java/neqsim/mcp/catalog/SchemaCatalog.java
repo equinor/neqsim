@@ -504,6 +504,16 @@ public final class SchemaCatalog {
         "Compressor: auto, centrifugal (default), screw or reciprocating. The machine that mechanical design, cost and "
             + "autoSizing use, with weight, footprint and the reason for the choice. It does not change the calculated "
             + "power or temperature"));
+    declared.put("pressureSpec", Map.of("description",
+        "SafetyValve: set pressure in bara. The valve is closed and has no flow below it, so connect it to a stream "
+            + "that also feeds other equipment. Set closedBelowSetPressure to false when the inlet is a relief load "
+            + "that always passes the valve"));
+    declared.put("reliefSizing", Map.of("description",
+        "SafetyValve: relief cases for the API 526 orifice, as {maximumAllowableWorkingPressure_bara, "
+            + "backPressure_bara, cases: [{name, type, ...}]}. type fire takes vessel (a separator with liquid) or "
+            + "wettedArea_m2, and drainageAndFirefighting. type blockedOutlet takes reliefRate_kg_h, default the "
+            + "flow of the inlet stream. type thermalExpansion takes heatInput_kW. All take relievingTemperature_C. "
+            + "Results are in designReport and, with includeOperatingReport, in operatingReport.equipment"));
     return declared;
   }
 

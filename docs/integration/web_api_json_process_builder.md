@@ -275,7 +275,7 @@ Each entry in the `process` array defines one equipment unit:
 
 Any type registered in `EquipmentFactory` is supported, including:
 
-`Stream`, `Separator`, `ThreePhaseSeparator`, `Compressor`, `Expander`, `Pump`, `Heater`, `Cooler`, `HeatExchanger`, `Mixer`, `Splitter`, `ThrottlingValve` (`Valve`), `Recycle`, `Adjuster`, `Tank`, `Flare`, `Ejector`, and more.
+`Stream`, `Separator`, `ThreePhaseSeparator`, `Compressor`, `Expander`, `Pump`, `Heater`, `Cooler`, `HeatExchanger`, `Mixer`, `Splitter`, `ThrottlingValve` (`Valve`), `SafetyValve`, `Recycle`, `Adjuster`, `Tank`, `Flare`, `Ejector`, and more.
 
 ### Recycle loops
 
@@ -375,6 +375,54 @@ driver capacity constraints and speed-dependent maximum power curves.
 
 For polynomial curves, use `maxPowerCurveCoefficients` with three coefficients `[a, b, c]`.
 Power is stored internally in kW; tabular input accepts `kW`, `MW`, or `W`.
+
+### Safety valves
+
+A `SafetyValve` with `pressureSpec` (set pressure in bara) is closed in steady state as long as its inlet
+pressure is below the set pressure. It then takes nothing from its inlet stream, so connect it to a stream
+that also feeds other equipment:
+
+<!-- safety-valve-example -->
+```json
+{
+  "fluid": {"model": "SRK", "temperature": 288.15, "pressure": 18.0, "mixingRule": "classic",
+            "components": {"ethane": 0.5, "propane": 0.5}},
+  "process": [
+    {"type": "Stream", "name": "feed", "properties": {"flowRate": [10000.0, "kg/hr"]}},
+    {"type": "Separator", "name": "V-100", "inlet": "feed",
+     "properties": {"internalDiameter": 1.2, "separatorLength": 4.0}},
+    {"type": "SafetyValve", "name": "PSV-100", "inlet": "V-100.gasOut",
+     "properties": {"pressureSpec": 25.0, "reliefSizing": {"backPressure_bara": 2.0, "cases": [
+       {"type": "fire", "vessel": "V-100"},
+       {"type": "blockedOutlet", "reliefRate_kg_h": 10000.0}]}}},
+    {"type": "Heater", "name": "E-100", "inlet": "V-100.gasOut", "properties": {"outTemperature": [30.0, "C"]}},
+    {"type": "ThrottlingValve", "name": "LV-100", "inlet": "V-100.liquidOut",
+     "properties": {"outletPressure": [5.0, "bara"]}}
+  ]
+}
+```
+
+`reliefSizing` is optional. It sizes the orifice for every case and selects the API 526 orifice of the largest:
+
+| Case `type` | Fields | Relief rate |
+|---|---|---|
+| `fire` | `vessel` (a separator with liquid) or `wettedArea_m2`; `drainageAndFirefighting` | API 521 heat input to the wetted area / latent heat |
+| `blockedOutlet` | `reliefRate_kg_h` | The given rate, or the flow of the inlet stream |
+| `thermalExpansion` | `heatInput_kW` | Expansion coefficient x heat input / heat capacity of the liquid at the inlet |
+
+Every case also takes `name` and `relievingTemperature_C`. Without a temperature, a blocked outlet uses
+isentropic compression from the operating pressure. The relieving pressure is the set pressure plus 21 % of
+the gauge set pressure for a fire and 10 % for the other cases. `maximumAllowableWorkingPressure_bara` is the
+set pressure when it is not given, and `backPressure_bara` is 1.01325.
+
+In this example the fire case needs 221 mm2 and the blocked outlet 399 mm2, so the orifice is H (506 mm2).
+The results are in `designReport`, in the equipment list and, with `includeOperatingReport`, in
+`operatingReport.equipment`. If one case cannot be calculated, no orifice is selected and the warning
+`SAFETY_VALVE` gives the reason. The same warning comes when the valve is open at the operating pressure, or
+when its inlet stream goes nowhere else, because such a stream can be a relief load. An unknown field in `reliefSizing` is the error `INVALID_RELIEF_SIZING`.
+
+Set `"closedBelowSetPressure": false` when the inlet stream is a relief load that always passes the valve.
+The sizing is a screening and does not replace a relief study.
 
 ### Visualization and DEXPI Export
 

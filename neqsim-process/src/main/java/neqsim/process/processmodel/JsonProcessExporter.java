@@ -1706,6 +1706,10 @@ public class JsonProcessExporter {
       props.addProperty("pressureSpec", device.getPressureSpec());
       props.addProperty("fullOpenPressure", device.getFullOpenPressure());
       props.addProperty("blowdownPressure", device.getBlowdownPressure());
+      props.addProperty("closedBelowSetPressure", device.isClosedBelowSetPressure());
+      if (device.getReliefSizingBasis() != null && !device.getReliefSizingBasis().getCases().isEmpty()) {
+        props.add(JsonSafetyValve.RELIEF_SIZING, JsonSafetyValve.write(device.getReliefSizingBasis()));
+      }
     } else if (valve instanceof SafetyReliefValve) {
       SafetyReliefValve device = (SafetyReliefValve) valve;
       props.addProperty("setPressureBar", device.getSetPressureBar());

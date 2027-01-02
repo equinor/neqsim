@@ -1,5 +1,6 @@
 package neqsim.mcp.runners;
 
+import com.google.gson.Gson;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.DoubleSupplier;
@@ -22,9 +23,11 @@ import neqsim.process.equipment.splitter.Splitter;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.util.AntiSurgeCalculator;
 import neqsim.process.equipment.util.Calculator;
+import neqsim.process.equipment.valve.SafetyValve;
 import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.processmodel.JsonProcessExporter;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.process.safety.overpressure.SafetyValveReliefSizing;
 import neqsim.thermo.system.SystemInterface;
 
 /**
@@ -331,11 +334,17 @@ final class OperatingReport {
       }
     } else if (unit instanceof ThrottlingValve) {
       ThrottlingValve valve = (ThrottlingValve) unit;
-      row.addProperty("cv", valve.getCv());
-      row.addProperty("kv", valve.getKv());
+      // A closed safety valve without a given coefficient has no flow to calculate one from.
+      if (!(valve instanceof SafetyValve) || valve.isValveKvSet()) {
+        addFinite(row, "cv", valve.getCv());
+        addFinite(row, "kv", valve.getKv());
+      }
       row.addProperty("opening_percent", valve.getPercentValveOpening());
       if (valve.getMaximumValveOpening() > 0.0) {
         row.addProperty("travelUtilization", valve.getPercentValveOpening() / valve.getMaximumValveOpening());
+      }
+      if (valve instanceof SafetyValve) {
+        safetyValveState(row, (SafetyValve) valve);
       }
     } else if (unit instanceof Heater) {
       Heater heater = (Heater) unit;
@@ -356,6 +365,29 @@ final class OperatingReport {
       row.addProperty("wettedArea_m2", separator.getWettedArea());
     }
     return row;
+  }
+
+  /**
+   * Adds set pressure, position and the sizing of the relief cases of a safety valve.
+   *
+   * @param row result row
+   * @param valve safety valve
+   */
+  private static void safetyValveState(JsonObject row, SafetyValve valve) {
+    row.addProperty("setPressure_bara", valve.getPressureSpec());
+    row.addProperty("closedAtOperatingPressure", valve.isClosedInSteadyState());
+    addReliefSizing(row, valve);
+  }
+
+  /**
+   * Adds the orifice for the relief cases of a safety valve, if it has any.
+   *
+   * @param row result row
+   * @param valve safety valve in a solved process
+   */
+  static void addReliefSizing(JsonObject row, SafetyValve valve) {
+    SafetyValveReliefSizing.calculate(valve)
+        .ifPresent(sizing -> row.add("reliefSizing", new Gson().toJsonTree(sizing.toMap())));
   }
 
   /**

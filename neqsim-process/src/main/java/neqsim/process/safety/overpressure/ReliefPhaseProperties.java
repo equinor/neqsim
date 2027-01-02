@@ -21,6 +21,8 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
 final class ReliefPhaseProperties {
   /** Largest accepted change of enthalpy through a restriction in J/kg. */
   private static final double ENTHALPY_TOLERANCE_J_PER_KG = 10.0;
+  /** Largest accepted change of entropy in an isentropic pressure change in J/(kg K). */
+  private static final double ENTROPY_TOLERANCE_J_PER_KG_K = 0.1;
   /** Width in K of the temperature interval in which the first gas is located. */
   private static final double BOILING_TOLERANCE_K = 0.02;
   /** First step in K when searching for the temperature where gas appears. */
@@ -109,6 +111,42 @@ final class ReliefPhaseProperties {
    */
   private static double isentropicExponent(double realExponent, double idealRatio) {
     return Double.isFinite(realExponent) && realExponent > 1.0 ? realExponent : idealRatio;
+  }
+
+  /**
+   * Finds the fluid at a given pressure and temperature.
+   *
+   * @param fluid fluid; not changed
+   * @param pressureBara pressure in bara
+   * @param temperatureK temperature in K
+   * @return properties of the relieving fluid
+   */
+  static ReliefPhaseProperties at(SystemInterface fluid, double pressureBara, double temperatureK) {
+    SystemInterface state = flash(fluid, pressureBara, temperatureK);
+    state.initProperties();
+    return new ReliefPhaseProperties(state);
+  }
+
+  /**
+   * Finds the fluid after an isentropic pressure change from its present state (PS flash).
+   *
+   * @param fluid fluid at the operating pressure and temperature; not changed
+   * @param pressureBara relieving pressure in bara
+   * @return properties of the relieving fluid
+   * @throws IllegalStateException if no state with the same entropy is found
+   */
+  static ReliefPhaseProperties compressedTo(SystemInterface fluid, double pressureBara) {
+    SystemInterface state = flash(fluid, fluid.getPressure("bara"), fluid.getTemperature());
+    state.init(2);
+    double entropy = state.getEntropy();
+    state.setPressure(pressureBara, "bara");
+    new ThermodynamicOperations(state).PSflash(entropy);
+    state.initProperties();
+    if (!(Math.abs(state.getEntropy() - entropy) <= ENTROPY_TOLERANCE_J_PER_KG_K * state.getMass("kg"))) {
+      throw new IllegalStateException(
+          "the temperature at the relieving pressure was not found. Give the relieving temperature");
+    }
+    return new ReliefPhaseProperties(state);
   }
 
   /**

@@ -137,6 +137,28 @@ public final class OverpressureProtectionStudy implements Serializable {
   }
 
   /**
+   * Gets the overpressure that the study allows.
+   *
+   * @param cause cause of the relief demand
+   * @return fraction of the gauge set pressure: 0.21 for a fire and 0.10 for the other causes
+   */
+  private static double overpressureFraction(ReliefCause cause) {
+    return cause == ReliefCause.FIRE ? 0.21 : 0.10;
+  }
+
+  /**
+   * Calculates the pressure at which the valve is sized.
+   *
+   * @param item protected item with the set pressure
+   * @param cause cause of the relief demand
+   * @return relieving pressure in bara
+   */
+  static double relievingPressureBara(ProtectedItem item, ReliefCause cause) {
+    return ReliefValveSizing.relievingPressurePa(item.getReliefSetPressureBara() * 1e5, overpressureFraction(cause))
+        / 1e5;
+  }
+
+  /**
    * Sizes one demand with its own phase and properties on the common protected-item pressure basis.
    *
    * @param governing scenario to size
@@ -145,11 +167,8 @@ public final class OverpressureProtectionStudy implements Serializable {
   private OverpressureStudyResult sizeScenario(ReliefScenario governing) {
     List<String> warnings = new ArrayList<String>();
     List<ReliefScenario> singleCase = Collections.singletonList(governing);
-    boolean fireCase = governing.getCause() == ReliefCause.FIRE;
-    double overpressureFraction = fireCase ? 0.21 : 0.10;
-
-    double peakPressureBara = ReliefValveSizing.relievingPressurePa(item.getReliefSetPressureBara() * 1e5,
-        overpressureFraction) / 1e5;
+    double overpressureFraction = overpressureFraction(governing.getCause());
+    double peakPressureBara = relievingPressureBara(item, governing.getCause());
     if (!positive(item.getMaximumAllowableWorkingPressureBara()) || !positive(item.getReliefSetPressureBara())
         || item.getReliefSetPressureBara() > item.getMaximumAllowableWorkingPressureBara()
         || !Double.isFinite(item.getBackPressureBara()) || item.getBackPressureBara() < 0.0
