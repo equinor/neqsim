@@ -23,12 +23,14 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import neqsim.mcp.runners.FlowAssuranceRunner;
 import neqsim.mcp.runners.Validator;
+import neqsim.mcp.runners.VfpTableRunner;
 import neqsim.mcp.server.NeqSimTools;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Tests for {@link SchemaCatalog}.
@@ -546,12 +548,18 @@ class SchemaCatalogTest {
             Path.of("neqsim-mcp-server/src/main/java/neqsim/mcp/runners/WaterAnalysisInput.java")),
         "run_flow_assurance",
         List.of(Path.of("neqsim-mcp-server/src/main/java/neqsim/mcp/runners/PipeShutdownStudy.java"),
-            Path.of("neqsim-mcp-server/src/main/java/neqsim/mcp/runners/WaterAnalysisInput.java")));
+            Path.of("neqsim-mcp-server/src/main/java/neqsim/mcp/runners/WaterAnalysisInput.java")),
+        "run_reservoir", List.of(Path.of("neqsim-mcp-server/src/main/java/neqsim/mcp/runners/VfpTableRunner.java")));
+
+    /** Tools with sources that also read many of their own results, so only calls on input objects count. */
+    private static final Set<String> READS_RESULTS = Set.of("run_water_hammer", "run_chemistry");
 
     /** Names that the sources of one tool read from their own results, and never from the tool input. */
     private static final Map<String, Set<String>> OWN_RESULTS = Map.of("run_pvt", Set.of("stockTankOilVolume_m3"),
         "calculate_standard",
-        Set.of("componentsNotDefinedByStandard", "componentsWithoutHeatingValue", "density_kg_m3"),
+        Set.of("componentsNotDefinedByStandard", "componentsWithoutHeatingValue", "density_kg_m3"), "run_reservoir",
+        Set.of("data", "errors", "validation", "deckRoundTripMaxAbsError_bara", "providerFailures",
+            "productionStopped_years"),
         "run_flow_assurance",
         Set.of("waxOnsetStatus", "waxOnsetMessage", "complete", "failedFlashCount", "failureReasons",
             "unknownPointCount", "totalPoints", "results", "valid", "invalidReason", "massFractions",
@@ -571,7 +579,8 @@ class SchemaCatalogTest {
         Map.entry("run_flare_network", "FlareRadiationRunner"), Map.entry("run_water_hammer", "WaterHammerRunner"),
         Map.entry("run_chemistry", "ChemistryRunner"), Map.entry("run_flow_assurance", "FlowAssuranceRunner"),
         Map.entry("run_pvt", "PVTRunner"), Map.entry("calculate_standard", "StandardsRunner"),
-        Map.entry("size_equipment", "EquipmentSizingRunner"));
+        Map.entry("size_equipment", "EquipmentSizingRunner"), Map.entry("run_reservoir", "ReservoirRunner"),
+        Map.entry("run_risk_matrix", "RiskMatrixRunner"));
 
     /** Names that the runners read from their own reply or from a solved process, and never from the tool input. */
     private static final Set<String> NOT_INPUT = Set.of("status", "warnings", "properties", "conditions", "overall",
@@ -581,7 +590,7 @@ class SchemaCatalogTest {
 
     /** A call that reads a named field, such as has("x"), get("x") or readNumber(input, "x"). */
     private static final Pattern FIELD_READ = Pattern.compile(
-        "\\b(?:(?:has|get|getAsJsonObject|getAsJsonArray)\\(|(?:get|read|req|optional)\\w*\\(\\w+, )\"([A-Za-z]\\w*)\"");
+        "\\b(?:(?:has|get|getAsJsonObject|getAsJsonArray)\\(|(?:(?:get|read|req|optional)\\w*|subseaNumber|array)\\(\\w+, )\"([A-Za-z]\\w*)\"");
 
     /**
      * A field read in the chemistry and water hammer sources, such as d(input, "x") or input.has("x"). These sources
@@ -648,8 +657,7 @@ class SchemaCatalogTest {
           }
         }
       }
-      boolean flowAssurance = "run_flow_assurance".equals(tool);
-      Pattern pattern = MORE_SOURCES.containsKey(tool) && !flowAssurance ? INPUT_READ : FIELD_READ;
+      Pattern pattern = READS_RESULTS.contains(tool) ? INPUT_READ : FIELD_READ;
       Matcher matcher = pattern.matcher(source);
       while (matcher.find()) {
         read.add(matcher.group(1));
@@ -727,6 +735,14 @@ class SchemaCatalogTest {
         "calculate_standard | {'standard':'ISO6976','components':{'methane':1},'calculationTyp':'mass'} | calculationTyp | calculationType",
         "calculate_standard | {'standard':'BSW','components':{'methane':1},'maxBSW_volPercent':1} | maxBSW_volPercent | standardConfig.maxBSW_volPercent",
         "size_equipment | {'equipmentType':'compressor','components':{'methane':1},'temperature_C':30,'pressure_bara':10,'flowRate':{'value':1,'unt':'kg/hr'}} | flowRate.unt | unit",
+        "run_reservoir | {'components':{'methane':1},'reservoirPressure_bar':350} | reservoirPressure_bar | reservoirPressure_bara",
+        "run_reservoir | {'components':{'methane':1},'producers':[{'flowrate':{'value':5}}]} | producers[0].flowrate | flowRate",
+        "run_reservoir | {'components':{'methane':1},'producers':[{'flowRate':{'value':5,'units':'kg/hr'}}]} | producers[0].flowRate.units | unit",
+        "run_reservoir | {'action':'vfp','axes':{'rates_Sm3d':[1],'waterRatio':[0]}} | axes.waterRatio | waterRatios",
+        "run_reservoir | {'action':'vfp','axes':{},'flowline':{'segments':[{'elevation_m':9}]}} | flowline.segments[0].elevation_m |",
+        "run_reservoir | {'action':'exportReservoirCoupling','producer':{'vfp':{'innerDiametr_m':0.1}}} | producer.vfp.innerDiametr_m | innerDiameter_m",
+        "run_reservoir | {'action':'productionForecast','years':[{'liftHed_bar':20}]} | years[0].liftHed_bar | liftHead_bar",
+        "run_risk_matrix | {'events':[{'probabilityLevel':3,'consequenceLevel':4,'mitigatin':'PSV'}]} | events[0].mitigatin | mitigation",
         "run_sil | {'proofTestInterval_hr':43800} | proofTestInterval_hr | proofTestInterval_hours"})
     void namesTheFieldThatWasMeant(String tool, String input, String path, String suggestion) {
       List<InputFieldCheck.UnusedField> unused = find(tool, input.replace('\'', '"'));
@@ -904,6 +920,101 @@ class SchemaCatalogTest {
           "{\"standard\":\"ISO6976_2016\",\"standardConfig\":{\"calculationType\":\"mass\"}}"));
     }
 
+    /** A field of another reservoir calculation has no effect, and a water injector has no roughness. */
+    @Test
+    void namesTheReservoirCalculationThatIgnoresAKnownField() {
+      assertEquals("Input 'host_bara' is not used by run_reservoir in the material balance, which has no action.",
+          onlyMessage("run_reservoir", "{\"components\":{\"methane\":1},\"host_bara\":60}"));
+      assertEquals("Input 'simulationYears' is not used by run_reservoir in the action subsea.",
+          onlyMessage("run_reservoir", "{\"action\":\"subsea\",\"simulationYears\":5}"));
+      assertEquals("Input 'roughness_m' is not used by run_reservoir in the action vfp for a waterInjector.",
+          onlyMessage("run_reservoir", "{\"action\":\"vfp\",\"wellType\":\"waterInjector\",\"roughness_m\":1e-5}"));
+      assertEquals(List.of(), find("run_reservoir", "{\"action\":\"vfp\",\"wellType\":\"oil\",\"roughness_m\":1e-5}"));
+      // The runner refuses these actions. Until then, all fields of the tool are known.
+      for (String action : List.of("\"vfpp\"", "\"\"", "[]", "null")) {
+        assertEquals(List.of(), find("run_reservoir", "{\"action\":" + action + ",\"simulationYears\":5}"), action);
+      }
+    }
+
+    /** A field without a calculation would always give a warning, and a name outside the schema has no description. */
+    @Test
+    void everyReservoirFieldBelongsToACalculation() {
+      JsonObject properties = JsonParser.parseString(SchemaCatalog.reservoirInputSchema()).getAsJsonObject()
+          .getAsJsonObject("properties");
+      Set<String> listed = new TreeSet<>();
+      ReservoirFields.calculations().forEach(name -> listed.addAll(ReservoirFields.of(name)));
+      assertEquals(new TreeSet<>(properties.keySet()), listed);
+      Set<String> actions = new TreeSet<>(ReservoirFields.calculations());
+      actions.removeAll(Set.of(ReservoirFields.MATERIAL_BALANCE, ReservoirFields.INJECTION_TABLE));
+      Set<String> inSchema = new TreeSet<>();
+      properties.getAsJsonObject("action").getAsJsonArray("enum").forEach(name -> inSchema.add(name.getAsString()));
+      assertEquals(inSchema, actions);
+    }
+
+    /**
+     * Every field that the methods of a reservoir calculation read must be in its list.
+     *
+     * @param calculation calculation, empty for the material balance
+     * @param runner source file
+     * @param methods methods that read the input
+     * @throws IOException if the source can not be read
+     */
+    @ParameterizedTest
+    @CsvSource({"'',ReservoirRunner,run countSteps createFluidFromInput",
+        "subsea,ReservoirRunner,runSubsea createFluidFromInput",
+        "exportReservoirCoupling,ReservoirRunner,exportCoupling createFluidFromInput",
+        "vfp,VfpTableRunner,run createFactory createLine createProvider",
+        "productionForecast,VfpTableRunner,forecast createFactory createLine createProvider"})
+    void everyFieldOfAReservoirCalculationIsInItsList(String calculation, String runner, String methods)
+        throws IOException {
+      String source = Files.readString(RUNNERS.resolve(runner + ".java"));
+      Pattern fieldOfInput = Pattern.compile("(?:\\binput\\.(?:has|get|getAsJsonObject|getAsJsonArray)\\("
+          + "|(?:getDouble|getString|subseaNumber)\\(input, )\"(\\w+)\"");
+      Set<String> read = new TreeSet<>();
+      for (String method : methods.split(" ")) {
+        Matcher body = Pattern.compile("(?s) static [\\w<>]+ " + method + "\\(.*?\\n  }\\n").matcher(source);
+        assertTrue(body.find(), "No method " + method);
+        Matcher field = fieldOfInput.matcher(body.group());
+        while (field.find()) {
+          read.add(field.group(1));
+        }
+      }
+      assertTrue(read.size() > 3, read.toString());
+      read.removeAll(ReservoirFields.of(calculation));
+      assertEquals(Set.of(), read);
+    }
+
+    /**
+     * The documented requests are correct input for the other reservoir calculations.
+     *
+     * @param request name of the file
+     * @throws IOException if the file can not be read
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"metric-coupling", "forecast", "subsea"})
+    void documentedReservoirRequestHasNoUnusedField(String request) throws IOException {
+      String input = Files.readString(Path.of("neqsim-process/src/test/resources/reservoir", request + ".json"));
+      assertEquals(List.of(), find("run_reservoir", input));
+      JsonObject validation = validate("run_reservoir", input);
+      assertTrue(validation.get("valid").getAsBoolean(), validation.toString());
+    }
+
+    /** An input must match one reservoir calculation: a material balance has components and no action. */
+    @Test
+    void anUnknownReservoirActionIsNoMaterialBalance() {
+      assertTrue(validate("run_reservoir", "{\"components\":{\"methane\":1}}").get("valid").getAsBoolean());
+      JsonObject unknown = validate("run_reservoir", "{\"action\":\"vfpp\",\"components\":{\"methane\":1}}");
+      assertFalse(unknown.get("valid").getAsBoolean(), unknown.toString());
+    }
+
+    /** The reply of a forecast can be edited and sent back. Its results are not read, but they are no mistake. */
+    @Test
+    void forecastReplyCanBeSentBack() {
+      JsonObject year = JsonParser.parseString("{\"year\":2027,\"oil_Sm3d\":0}").getAsJsonObject();
+      VfpTableRunner.FORECAST_RESULTS.forEach(name -> year.addProperty(name, 1));
+      assertEquals(List.of(), find("run_reservoir", "{\"action\":\"productionForecast\",\"years\":[" + year + "]}"));
+    }
+
     private static String onlyMessage(String tool, String input) {
       List<InputFieldCheck.UnusedField> unused = find(tool, input);
       assertEquals(1, unused.size(), unused.toString());
@@ -946,12 +1057,19 @@ class SchemaCatalogTest {
     @CsvSource(delimiter = '|', value = {
         "pvt | {'components':{'methane':0.4,'n-heptane':0.6},'experiment':'saturationPressure','temperature_c':60} | temperature_C",
         "standard | {'components':{'methane':1},'standard':'ISO6976','calculationTyp':'mass'} | calculationType",
-        "sizing | {'equipmentType':'compressor','components':{'methane':1},'temperature_C':30,'pressure_bara':10,'flowRate':{'value':20000},'outletPressure_bara':40,'polytropicEff':0.85} | polytropicEfficiency"})
+        "sizing | {'equipmentType':'compressor','components':{'methane':1},'temperature_C':30,'pressure_bara':10,'flowRate':{'value':20000},'outletPressure_bara':40,'polytropicEff':0.85} | polytropicEfficiency",
+        "reservoir | {'components':{'methane':1},'reservoirPressure_bar':350,'gasVolume_m3':1e8} | reservoirPressure_bara",
+        "risk | {'events':[{'probabilityLevel':3,'consequenceLevel':4,'mitigatin':'PSV'}]} | mitigation"})
     void replyWarnsAboutAMisspelledField(String tool, String input, String suggestion) {
       NeqSimTools tools = new NeqSimTools();
       String json = input.replace('\'', '"');
-      String text = "pvt".equals(tool) ? tools.runPVT(json)
-          : "standard".equals(tool) ? tools.calculateStandard(json) : tools.sizeEquipment(json);
+      String text = switch (tool) {
+      case "pvt" -> tools.runPVT(json);
+      case "standard" -> tools.calculateStandard(json);
+      case "reservoir" -> tools.runReservoir(json);
+      case "risk" -> tools.runRiskMatrix(json);
+      default -> tools.sizeEquipment(json);
+      };
       JsonObject reply = JsonParser.parseString(text).getAsJsonObject();
       assertEquals("success", reply.get("status").getAsString(), text);
       assertEquals("warning", verdict(reply), text);
@@ -1044,8 +1162,8 @@ class SchemaCatalogTest {
     /** A tool with an incomplete schema would get false warnings. */
     @Test
     void leavesOutInputThatItCanNotJudge() {
-      assertEquals(List.of(), find("run_reservoir", "{\"anything\":1}"));
-      String message = issues(validate("run_reservoir", "{\"components\":{\"methane\":1.0},\"anything\":1}"),
+      assertEquals(List.of(), find("run_dynamic", "{\"anything\":1}"));
+      String message = issues(validate("run_dynamic", "{\"components\":{\"methane\":1.0},\"anything\":1}"),
           "SCHEMA_OK");
       assertTrue(message.isEmpty() || message.contains("were not checked"), message);
     }

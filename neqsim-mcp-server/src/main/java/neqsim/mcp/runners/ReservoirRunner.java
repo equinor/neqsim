@@ -3,6 +3,7 @@ package neqsim.mcp.runners;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import neqsim.process.equipment.reservoir.Well;
@@ -24,8 +25,6 @@ import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.fielddevelopment.subsea.SubseaLineVelocity;
 import neqsim.process.fielddevelopment.subsea.SubseaProductionSystem;
 import neqsim.thermo.system.SystemInterface;
-import neqsim.thermo.system.SystemPrEos;
-import neqsim.thermo.system.SystemSrkEos;
 
 /**
  * Stateless reservoir simulation runner for MCP integration.
@@ -42,6 +41,12 @@ public class ReservoirRunner {
 
   /** Shared Gson mapper used to parse reservoir inputs and serialize results. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
+
+  /** Equations of state that the reservoir fluid can use. */
+  private static final Set<String> MODELS = Set.of("SRK", "PR", "CPA");
+
+  /** Most time steps in one simulation. */
+  private static final int MAX_STEPS = 100000;
 
   /**
    * Private constructor — all methods are static.
@@ -221,12 +226,8 @@ public class ReservoirRunner {
       data.addProperty("rateBasis",
           "Initial settings, fixed mass basis. Reported phase rates at 15 C and 1.01325 bara");
       if (input.has("simulationYears") || input.has("timeSteps")) {
-        int years = input.has("simulationYears") ? input.get("simulationYears").getAsInt() : 20;
         double dtDays = input.has("timeStepDays") ? input.get("timeStepDays").getAsDouble() : 30.0;
-        if (!Double.isFinite(dtDays) || dtDays <= 0 || years < 0 || years * 365.0 / dtDays > 100000) {
-          throw new IllegalArgumentException("Use positive timeStepDays and 0 to 100000 simulation steps");
-        }
-        int steps = (int) (years * 365.0 / dtDays);
+        int steps = countSteps(input, dtDays);
 
         JsonArray timeArr = new JsonArray();
         JsonArray pressureArr = new JsonArray();
@@ -338,6 +339,31 @@ public class ReservoirRunner {
   }
 
   /**
+   * Finds the number of time steps from the simulated time or from the number itself.
+   *
+   * @param input the reservoir input, with {@code simulationYears} or {@code timeSteps}
+   * @param dtDays length of a time step in days
+   * @return number of steps
+   * @throws IllegalArgumentException if both fields are given, or if a value can not be used
+   */
+  private static int countSteps(JsonObject input, double dtDays) {
+    if (input.has("simulationYears") && input.has("timeSteps")) {
+      throw new IllegalArgumentException("Give only one of simulationYears and timeSteps");
+    }
+    boolean givenAsSteps = input.has("timeSteps");
+    String field = givenAsSteps ? "timeSteps" : "simulationYears";
+    double value = input.get(field).getAsDouble();
+    if (value != Math.rint(value)) {
+      throw new IllegalArgumentException(field + " must be a whole number, not " + value);
+    }
+    double steps = givenAsSteps ? value : value * 365.0 / dtDays;
+    if (!Double.isFinite(dtDays) || dtDays <= 0 || !(steps >= 0 && steps <= MAX_STEPS)) {
+      throw new IllegalArgumentException("Use positive timeStepDays and 0 to 100000 simulation steps");
+    }
+    return (int) steps;
+  }
+
+  /**
    * Tells whether the reservoir model stops its wells.
    *
    * @param reservoir reservoir model
@@ -365,21 +391,17 @@ public class ReservoirRunner {
    *
    * @param input the JSON object
    * @return the configured fluid system
+   * @throws IllegalArgumentException if the model is not one of {@link #MODELS}
    */
   private static SystemInterface createFluidFromInput(JsonObject input) {
-    String model = input.has("model") ? input.get("model").getAsString().toUpperCase() : "SRK";
+    String model = input.has("model") ? input.get("model").getAsString().trim().toUpperCase(Locale.ROOT) : "SRK";
+    if (!MODELS.contains(model)) {
+      throw new IllegalArgumentException("Use SRK, PR or CPA for model, not " + model);
+    }
     double tempK = input.has("reservoirTemperature_C") ? input.get("reservoirTemperature_C").getAsDouble() + 273.15
         : 373.15;
     double pBara = input.has("reservoirPressure_bara") ? input.get("reservoirPressure_bara").getAsDouble() : 200.0;
-    SystemInterface fluid;
-    switch (model.toUpperCase()) {
-    case "PR":
-      fluid = new SystemPrEos(tempK, pBara);
-      break;
-    default:
-      fluid = new SystemSrkEos(tempK, pBara);
-      break;
-    }
+    SystemInterface fluid = FlashRunner.createFluid(model, tempK, pBara);
     JsonObject comps = input.getAsJsonObject("components");
     for (Map.Entry<String, JsonElement> entry : comps.entrySet()) {
       fluid.addComponent(entry.getKey(), entry.getValue().getAsDouble());

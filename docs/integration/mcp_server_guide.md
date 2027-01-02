@@ -410,15 +410,16 @@ required specs (enthalpy for PH, etc.), composition sum, equipment types, duplic
 
 This works for `runFlash`, `getPropertyTable`, `getPhaseEnvelope`, `runPipeline`, `runRelief`,
 `designUtilities`, `runFieldEconomics`, `runBioprocess`, `runSIL`, `runLOPA`, `runFlareNetwork`,
-`runWaterHammer`, `runChemistry`, `runFlowAssurance`, `runPVT`, `calculateStandard` and `sizeEquipment`.
+`runWaterHammer`, `runChemistry`, `runFlowAssurance`, `runPVT`, `calculateStandard`, `sizeEquipment`, `runReservoir`
+and `runRiskMatrix`.
 A water-hammer request through `runPipeline` is checked against the `runWaterHammer` schema. For uncovered requests, the `SCHEMA_OK` message states that field names outside the schema were not
 checked; if the schema itself fails, `FIELD_CHECK_SKIPPED` makes the same limitation explicit.
 An unknown-field warning alone does not make `valid` false, but an actual schema violation, including a field
 forbidden by `additionalProperties: false`, is an error. Ambiguous field hints are omitted, especially for units
 such as absolute versus gauge pressure.
 `runPipeline`, `runRelief`, `designUtilities`, `runFieldEconomics`, `runBioprocess`, `runSIL`,
-`runLOPA`, `runFlareNetwork`, `runWaterHammer`, `runChemistry`, `runFlowAssurance`, `runPVT`, `calculateStandard` and
-`sizeEquipment` also give the warning in the result and lower a
+`runLOPA`, `runFlareNetwork`, `runWaterHammer`, `runChemistry`, `runFlowAssurance`, `runPVT`, `calculateStandard`,
+`sizeEquipment`, `runReservoir` and `runRiskMatrix` also give the warning in the result and lower a
 passed quality gate to `warning`. `runProcess`, `runDynamic`, `compareProcesses` and `manageSession` do the same for
 the fields directly inside `fluid`; a session repeats it in every later reply with results. The gate of
 `compareProcesses` is the worst gate of its cases. For `runChemistry` the check does not tell that a known field
@@ -436,6 +437,10 @@ that is written beside `standardConfig` gives the hint `standardConfig.maxBSW_vo
 `calculateStandard` read `temperature` and `pressure` in the same units as above. An unknown unit, and an unknown
 `model` in `calculateStandard`, is an error. `runPVT` has no `temperatureUnit`: a number in `temperature` is always in
 K, and the extra unit gives a warning. Prefer `temperature_C` and `pressure_bara`.
+
+`runReservoir` tells when a known field belongs to another `action`, such as `simulationYears` with `subsea`. The
+material balance takes the models SRK, PR and CPA, and lift tables take SRK and PR. Another `model` or `wellType` is an
+error. Give the simulated time as `simulationYears` or as the number of steps in `timeSteps`, not both.
 Unsupported units and nonfinite alternative condition values return an analysis error.
 `MISSING_CONDITION` tells when a flash uses a default temperature or pressure, and
 `UNKNOWN_TOOL` is an error for a tool name that does not exist.

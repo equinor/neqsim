@@ -14,10 +14,10 @@ import com.google.gson.JsonParser;
  * <p>
  * Supports the keywords the catalog actually uses: {@code type}, {@code required}, {@code properties}, {@code items},
  * {@code enum}, {@code const}, {@code minimum}, {@code maximum}, {@code exclusiveMinimum}, {@code exclusiveMaximum},
- * {@code minItems}, {@code maxItems}, {@code additionalProperties}, {@code allOf}, {@code anyOf}, {@code oneOf} and
- * {@code if}/{@code then}. Unknown keywords are ignored, so a schema that uses richer features still yields a
- * best-effort check rather than an exception. The purpose is pre-flight feedback to an agent: every violation is
- * returned as a human-readable message with a JSON-pointer-like path.
+ * {@code minItems}, {@code maxItems}, {@code additionalProperties}, {@code allOf}, {@code anyOf}, {@code oneOf},
+ * {@code not} and {@code if}/{@code then}. Unknown keywords are ignored, so a schema that uses richer features still
+ * yields a best-effort check rather than an exception. The purpose is pre-flight feedback to an agent: every violation
+ * is returned as a human-readable message with a JSON-pointer-like path.
  * </p>
  *
  * @author Even Solbraa
@@ -116,6 +116,10 @@ public final class SchemaChecker {
     }
     if (s.has("if") && s.has("then") && satisfies(s.get("if"), instance)) {
       check(s.get("then"), instance, path, violations);
+    }
+    // Without this check, an input with an action also matches the alternative that forbids one.
+    if (s.has("not") && satisfies(s.get("not"), instance)) {
+      violations.add(path + " must not satisfy " + s.get("not"));
     }
     if (s.has("anyOf")) {
       int matches = countMatches(s.getAsJsonArray("anyOf"), instance);

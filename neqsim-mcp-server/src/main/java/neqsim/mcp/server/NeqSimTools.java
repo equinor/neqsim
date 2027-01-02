@@ -1485,21 +1485,22 @@ public class NeqSimTools {
           + "reservoirTemperature_C, pressures_bara, waterPvt and optional producer and injector controls. "
           + "For VFPINJ use action=vfp and wellType=waterInjector. For VFPPROD use action=vfp with gasComposition, optional liquidComposition, "
           + "wellType, survey and axes. For material balance use JSON with: 'components' (composition map), "
-          + "'model' (SRK/PR), 'reservoirTemperature_C', 'reservoirPressure_bara', "
+          + "'model' (SRK, PR or CPA), 'reservoirTemperature_C', 'reservoirPressure_bara', "
           + "'gasInPlace_GSm3' or 'oilInPlace_MSm3' (volume in place at standard conditions), "
           + "or 'gasVolume_m3', 'oilVolume_m3', 'waterVolume_m3', "
           + "volumes in reservoir m3 for phases that the fluid has at the start (a volume for another phase is not used and gives a warning), "
           + "types gas (default), oil, water, waterInjector or gasInjector, "
           + "'producers' (array of {name, type, flowRate: {value, unit}}, with composition for a gasInjector), "
           + "'volumeBasis' (optional, corrected or eos), "
-          + "'simulationYears' (optional), 'timeStepDays' (optional), 'lowPressureLimit_bara' (optional, all wells "
+          + "'simulationYears' or 'timeSteps' (optional), 'timeStepDays' (optional), 'lowPressureLimit_bara' (optional, all wells "
           + "stop below this reservoir pressure, default 50).") String reservoirJson) {
     String policyBlocked = enforceToolAccess("runReservoir");
     if (policyBlocked != null) {
       return policyBlocked;
     }
     try {
-      return standardizeResponse("runReservoir", ReservoirRunner.run(reservoirJson), "general");
+      return standardizeResponse("runReservoir",
+          InputFieldCheck.addWarnings("run_reservoir", reservoirJson, ReservoirRunner.run(reservoirJson)), "general");
     } catch (Exception e) {
       return errorJson("Reservoir simulation failed: " + e.getMessage());
     } finally {
@@ -2561,7 +2562,8 @@ public class NeqSimTools {
       return policyBlocked;
     }
     try {
-      return standardizeResponse("runRiskMatrix", RiskMatrixRunner.run(riskJson), "general");
+      return standardizeResponse("runRiskMatrix",
+          InputFieldCheck.addWarnings("run_risk_matrix", riskJson, RiskMatrixRunner.run(riskJson)), "general");
     } catch (Exception e) {
       return errorJson("Risk matrix scoring failed: " + e.getMessage());
     } finally {

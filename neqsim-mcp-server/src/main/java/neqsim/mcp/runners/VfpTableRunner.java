@@ -1,5 +1,7 @@
 package neqsim.mcp.runners;
 
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -47,6 +49,11 @@ public class VfpTableRunner {
   /** Shared Gson mapper used to parse well inputs and serialize lift-curve results. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
+  /** Results in a year of a forecast reply. A caller can send a reply back, so they are accepted but never read. */
+  public static final List<String> FORECAST_RESULTS = List.of("status", "limitingElement", "diagnostic",
+      "availableBhp_bara", "water_Sm3d", "gas_Sm3d", "requiredWellhead_bara", "requiredBhp_bara", "arrival_bara",
+      "arrival_C", "pressureMargin_bar", "arrivalHydrateMargin_C", "arrivalWaxMargin_C");
+
   /** Utility class; not instantiable. */
   private VfpTableRunner() {
   }
@@ -90,7 +97,7 @@ public class VfpTableRunner {
         return errorJson("MISSING_AXES", "No 'axes' specified",
             "Provide axes with rates_Sm3d and outletPressures_bara (waterRatios and gasRatios optional)");
       }
-      boolean gasWell = !"oil".equalsIgnoreCase(getString(input, "wellType", "gas"));
+      boolean gasWell = isGasWell(input);
       int tableNumber = (int) getDouble(input, "tableNumber", 1.0);
       VfpTableBuilder builder = gasWell ? VfpTableBuilder.gasWell(tableNumber) : VfpTableBuilder.oilWell(tableNumber);
       builder.setDatumDepth(getDouble(input, "datumDepth_m", 0.0));
@@ -189,6 +196,22 @@ public class VfpTableRunner {
   }
 
   /**
+   * Reads the type of a producer. Another word than gas or oil must not give a gas well, because the rates of an oil
+   * well are then read as gas rates.
+   *
+   * @param input lift definition
+   * @return true for a gas well, which is the default
+   * @throws IllegalArgumentException if the type is not known
+   */
+  private static boolean isGasWell(JsonObject input) {
+    String type = getString(input, "wellType", "gas");
+    if (!"gas".equalsIgnoreCase(type) && !"oil".equalsIgnoreCase(type)) {
+      throw new IllegalArgumentException("Use gas, oil or waterInjector for wellType, not " + type);
+    }
+    return "gas".equalsIgnoreCase(type);
+  }
+
+  /**
    * Configure surface recombination on one explicit rate basis.
    *
    * @param input lift definition
@@ -196,7 +219,10 @@ public class VfpTableRunner {
    * @return recombination factory
    */
   private static RecombinationFluidFactory createFactory(JsonObject input, boolean gasWell) {
-    String model = getString(input, "model", "SRK").toUpperCase();
+    String model = getString(input, "model", "SRK").trim().toUpperCase(Locale.ROOT);
+    if (!"SRK".equals(model) && !"PR".equals(model)) {
+      throw new IllegalArgumentException("Use SRK or PR for model, not " + model);
+    }
     SystemInterface template = "PR".equals(model) ? new SystemPrEos(358.15, 200.0) : new SystemSrkEos(358.15, 200.0);
     SystemInterface gas = composition(model, input.getAsJsonObject("gasComposition"));
     SystemInterface liquid = input.has("liquidComposition")
@@ -265,6 +291,9 @@ public class VfpTableRunner {
       throw new IllegalArgumentException(
           "Supply 1-100 years, wellCount, positive oilPI_Sm3d_bar, host_bara and capacity");
     }
+    if (input.has("wellType") && isGasWell(input)) {
+      throw new IllegalArgumentException("productionForecast is only for oil wells. Use oil for wellType");
+    }
     RecombinationFluidFactory factory = createFactory(input, false);
     FlowlineVlpProvider line = createLine(input, factory);
     TubingVlpProvider tubing = createProvider(input, factory);
@@ -274,10 +303,7 @@ public class VfpTableRunner {
     for (JsonElement step : years) {
       JsonObject row = step.getAsJsonObject().deepCopy();
       // A previous response can be edited and replayed. Never reuse its hydraulic results.
-      for (String key : new String[] {"limitingElement", "diagnostic", "requiredWellhead_bara", "requiredBhp_bara",
-          "arrival_bara", "arrival_C", "pressureMargin_bar", "arrivalHydrateMargin_C", "arrivalWaxMargin_C"}) {
-        row.remove(key);
-      }
+      FORECAST_RESULTS.forEach(row::remove);
       int year = row.get("year").getAsInt();
       double rate = row.get("oil_Sm3d").getAsDouble();
       double pressure = row.get("reservoir_bara").getAsDouble();
