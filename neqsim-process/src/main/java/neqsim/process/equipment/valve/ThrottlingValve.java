@@ -90,7 +90,7 @@ public class ThrottlingValve extends TwoPortEquipment
   /** The valve position when it last became stuck. */
   private double stuckPosition = Double.NaN;
   double molarFlow = 0.0;
-  private String pressureUnit = "bara";
+  String pressureUnit = "bara";
   private boolean acceptNegativeDP = true;
   ValveMechanicalDesign valveMechanicalDesign;
   boolean isCalcPressure = false;
@@ -1022,7 +1022,7 @@ public class ThrottlingValve extends TwoPortEquipment
    *
    * @param id current calculation identifier
    */
-  private void applyZeroFlowState(UUID id) {
+  void applyZeroFlowState(UUID id) {
     molarFlow = 0.0;
     double targetPressure = pressure;
     if (!(targetPressure > 0.0)) {

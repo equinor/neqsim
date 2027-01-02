@@ -33,6 +33,7 @@ import neqsim.process.equipment.pipeline.PipeBeggsAndBrills;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.util.Recycle;
 import neqsim.process.equipment.separator.Separator;
+import neqsim.process.equipment.valve.SafetyValve;
 import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.processmodel.JsonProcessBuilder;
 import neqsim.process.processmodel.JsonProcessExporter;
@@ -85,6 +86,7 @@ public class ProcessRunner {
       Map.entry(ProcessValidator.DENSE_CO2_DENSITY, "denseCo2Density"),
       Map.entry(ProcessValidator.SOLVENT_DEGRADATION, "solventTemperature"),
       Map.entry(ProcessValidator.AMINE_LOADING, "amineLoading"),
+      Map.entry(ProcessValidator.SAFETY_VALVE, "safetyValve"),
       Map.entry(ProcessValidator.ELECTROLYZER_NEEDS_HEAT, "electrolyzerVoltage"),
       Map.entry(ProcessValidator.SOLID_EXPECTED, "solidFormation"));
 
@@ -704,7 +706,7 @@ public class ProcessRunner {
    * @param request normalized process definition
    */
   private static void attachProcessDesignData(JsonObject response, ProcessSystem process, JsonObject request) {
-    response.add("designReport", parseJsonOrString(process.getDesignReportJson()));
+    response.add("designReport", designReport(process));
     process.applyMechanicalDesignCapacityConstraints();
     process.getAutomation().enableCapacityConstraints(true);
     response.addProperty("capacityBasis",
@@ -1257,6 +1259,25 @@ public class ProcessRunner {
     if (value != null) {
       object.addProperty(name, value);
     }
+  }
+
+  /**
+   * Reads the design report of a process and adds the orifice of each safety valve with relief cases.
+   *
+   * @param process solved process
+   * @return design report
+   */
+  private static JsonElement designReport(ProcessSystem process) {
+    JsonElement report = parseJsonOrString(process.getDesignReportJson());
+    if (report.isJsonObject() && report.getAsJsonObject().has("equipment")) {
+      for (JsonElement entry : report.getAsJsonObject().getAsJsonArray("equipment")) {
+        ProcessEquipmentInterface unit = process.getUnit(entry.getAsJsonObject().get("name").getAsString());
+        if (unit instanceof SafetyValve) {
+          OperatingReport.addReliefSizing(entry.getAsJsonObject(), (SafetyValve) unit);
+        }
+      }
+    }
+    return report;
   }
 
   /**
@@ -1816,7 +1837,7 @@ public class ProcessRunner {
     int unitCount = 0;
     for (String areaName : model.getProcessSystemNames()) {
       ProcessSystem area = model.get(areaName);
-      areas.add(areaName, parseJsonOrString(area.getDesignReportJson()));
+      areas.add(areaName, designReport(area));
       unitCount += area.getUnitOperations().size();
     }
     designReport.add("areas", areas);

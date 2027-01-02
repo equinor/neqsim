@@ -1352,6 +1352,11 @@ public class Validator {
       issues.add(Issue.warning(issue.code, issue.message,
           "Set cellVoltage to the operating voltage of the stack, or supply the heat outside the model"));
     }
+    for (ProcessValidator.ValidationIssue issue : ProcessValidator.safetyValveIssues(process)) {
+      issues.add(Issue.warning(issue.code, issue.message,
+          "Check pressureSpec, reliefSizing and the inlet connection. Set closedBelowSetPressure to false when the "
+              + "inlet stream is a relief load"));
+    }
     issues.addAll(solidFormationIssues(process));
     for (ProcessValidator.ValidationIssue issue : ProcessValidator.pumpSuctionIssues(process)) {
       issues.add(Issue.warning(issue.code, issue.message,

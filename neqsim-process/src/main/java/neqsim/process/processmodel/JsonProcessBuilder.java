@@ -61,6 +61,7 @@ import neqsim.process.equipment.util.Recycle;
 import neqsim.process.equipment.util.StreamTransition;
 import neqsim.process.equipment.util.SetPoint;
 import neqsim.process.equipment.util.UnisimCalculator;
+import neqsim.process.equipment.valve.SafetyValve;
 import neqsim.process.util.report.ProcessValidator;
 import neqsim.thermo.component.ComponentEos;
 import neqsim.thermo.component.ComponentInterface;
@@ -3061,6 +3062,16 @@ public class JsonProcessBuilder {
       // and the requested value has no effect on the run (see issue: JSON
       // 'polytropicEfficiency' ignored unless 'usePolytropicCalc' is also set).
       ((Compressor) equipment).setUsePolytropicCalc(true);
+    }
+    if (equipment instanceof SafetyValve) {
+      handledProps.add(JsonSafetyValve.RELIEF_SIZING);
+      try {
+        JsonSafetyValve.configure((SafetyValve) equipment, properties, namedEquipment);
+      } catch (RuntimeException ex) {
+        errors.add(new SimulationResult.ErrorDetail("INVALID_RELIEF_SIZING",
+            "Safety valve " + equipment.getName() + ": " + ex.getMessage(), equipment.getName(),
+            "See reliefSizing in getSchema(run_process,input)"));
+      }
     }
     for (Map.Entry<String, JsonElement> entry : properties.entrySet()) {
       String propName = entry.getKey();

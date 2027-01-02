@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.mechanicaldesign.valve.SafetyValveMechanicalDesign;
 
@@ -27,6 +28,12 @@ public class SafetyValve extends ThrottlingValve {
   private boolean isValveOpen;
   private final List<RelievingScenario> relievingScenarios = new ArrayList<>();
   private String activeScenarioName;
+  /** Whether the steady-state valve is closed below the set pressure. Off for models from before this setting. */
+  private boolean closedBelowSetPressure;
+  /** Whether the last steady-state run left the valve closed. */
+  private boolean closedInSteadyState;
+  /** Relief cases for the orifice, or null when there are none. */
+  private ReliefSizingBasis reliefSizingBasis;
 
   /**
    * Constructor for SafetyValve.
@@ -216,6 +223,101 @@ public class SafetyValve extends ThrottlingValve {
   }
 
   /**
+   * Tells if the steady-state valve is closed below the set pressure.
+   *
+   * @return true when the valve has no flow below the set pressure
+   */
+  public boolean isClosedBelowSetPressure() {
+    return closedBelowSetPressure;
+  }
+
+  /**
+   * Selects what a steady-state run does below the set pressure.
+   *
+   * <p>
+   * When on, the valve is closed and has no flow as long as the inlet pressure is below the set pressure. The inlet
+   * stream then belongs to the other equipment that it is connected to. When off, which is the default in Java, the
+   * valve passes the complete inlet stream at any pressure. That suits an inlet stream that is a relief load by itself.
+   * Transient runs always follow the inlet pressure.
+   * </p>
+   *
+   * @param closed true to keep the valve closed below the set pressure
+   */
+  public void setClosedBelowSetPressure(boolean closed) {
+    closedBelowSetPressure = closed;
+  }
+
+  /**
+   * Tells if the last steady-state run left the valve closed.
+   *
+   * @return true when the valve had no flow because the inlet pressure was below the set pressure
+   */
+  public boolean isClosedInSteadyState() {
+    return closedInSteadyState;
+  }
+
+  /**
+   * Gets the relief cases for the orifice.
+   *
+   * @return relief cases, or null when there are none
+   */
+  public ReliefSizingBasis getReliefSizingBasis() {
+    return reliefSizingBasis;
+  }
+
+  /**
+   * Sets the relief cases for the orifice.
+   *
+   * @param basis relief cases, or null for none
+   */
+  public void setReliefSizingBasis(ReliefSizingBasis basis) {
+    reliefSizingBasis = basis;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void run(UUID id) {
+    closedInSteadyState = closedBelowSetPressure && getInletStream().getThermoSystem() != null
+        && getInletStream().getPressure("bara") < pressureSpec;
+    if (!closedInSteadyState) {
+      if (closedBelowSetPressure) {
+        setPercentValveOpening(100.0);
+      }
+      super.run(id);
+      return;
+    }
+    double outletPressure = getOutletPressure();
+    if (!isValveKvSet() && outletPressure > 0.0 && outletPressure < getInletStream().getPressure(pressureUnit)) {
+      // A later transient needs a flow coefficient. Without one from the user it follows from the normal flow.
+      setPercentValveOpening(100.0);
+      super.run(id);
+    }
+    setPercentValveOpening(0.0);
+    thermoSystem = getInletStream().getThermoSystem().clone();
+    applyZeroFlowState(id);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public boolean needRecalculation() {
+    boolean closed = closedBelowSetPressure && getInletStream() != null && getInletStream().getThermoSystem() != null
+        && getInletStream().getPressure("bara") < pressureSpec;
+    return closed != closedInSteadyState || super.needRecalculation();
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * A closed valve takes nothing from its inlet stream, which continues to other equipment.
+   * </p>
+   */
+  @Override
+  public double getMassBalance(String unit) {
+    return closedInSteadyState ? 0.0 : super.getMassBalance(unit);
+  }
+
+  /**
    * Calculate the idealized lift using the highest point reached on the rising characteristic. Below that point, follow
    * a straight line to reseat, including during a partial recovery. A pressure overshoot beyond full lift does not
    * change the closing line.
@@ -255,8 +357,9 @@ public class SafetyValve extends ThrottlingValve {
 
   /** {@inheritDoc} */
   @Override
-  public void runTransient(double dt, java.util.UUID id) {
+  public void runTransient(double dt, UUID id) {
     if (!getCalculateSteadyState()) {
+      closedInSteadyState = false;
       setPercentValveOpening(transientOpening(getInletStream().getPressure("bara")));
     }
     super.runTransient(dt, id);

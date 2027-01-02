@@ -1005,4 +1005,54 @@ class SolvedProcessChecksTest {
     assertTrue(SolvedProcessChecks.of(process).getSummary()
         .endsWith("contact (1.25 %). Feed stream 'wet gas' has no flow, although other units carry flow"));
   }
+
+  /**
+   * Gas at 20 bara with a safety valve beside a heater (NeqSim-Colab issue 861).
+   *
+   * @param setPressure set pressure in bara
+   * @param reliefCase relief case with single quotes
+   * @return response
+   */
+  private static JsonObject safetyValveProcess(double setPressure, String reliefCase) {
+    return parse(ProcessRunner.run(("{'fluid':{'model':'SRK','temperature':288.15,'pressure':20.0,"
+        + "'mixingRule':'classic','components':{'methane':0.9,'ethane':0.1}},'process':["
+        + "{'type':'Stream','name':'feed','properties':{'flowRate':[10000.0,'kg/hr']}},"
+        + "{'type':'SafetyValve','name':'PSV','inlet':'feed','properties':{'pressureSpec':" + setPressure
+        + ",'reliefSizing':{'cases':[" + reliefCase + "]}}},"
+        + "{'type':'Heater','name':'H','inlet':'feed','properties':{'outTemperature':[40.0,'C']}}],"
+        + "'includeOperatingReport':true}").replace('\'', '"')));
+  }
+
+  /** The valve passed the whole stream at 10 bar below its set pressure, with an infinite coefficient. */
+  @Test
+  void safetyValveIsClosedBelowItsSetPressureAndHasAnOrifice() {
+    JsonObject response = safetyValveProcess(30.0, "{'type':'blockedOutlet'}");
+    assertEquals("passed", verdict(response), response::toString);
+    JsonObject report = response.getAsJsonObject("operatingReport");
+    JsonObject valve = report.getAsJsonObject("equipment").getAsJsonObject("PSV");
+    assertTrue(valve.get("closedAtOperatingPressure").getAsBoolean());
+    assertFalse(valve.has("cv"));
+    assertEquals(0.0,
+        report.getAsJsonObject("streams").getAsJsonObject("PSV.outlet").get("massFlow_kg_h").getAsDouble(), 1e-9);
+    assertEquals(10000.0,
+        report.getAsJsonObject("streams").getAsJsonObject("H.outlet").get("massFlow_kg_h").getAsDouble(), 1e-6);
+    JsonObject sizing = valve.getAsJsonObject("reliefSizing");
+    assertEquals("sized", sizing.get("status").getAsString());
+    assertEquals("blockedOutlet", sizing.get("governingCase").getAsString());
+    assertTrue(response.getAsJsonObject("designReport").toString().contains("requiredArea_mm2"));
+  }
+
+  /** An open valve and a case that cannot be sized lower the gate. */
+  @Test
+  void safetyValveFindingsLowerTheGate() {
+    JsonObject open = safetyValveProcess(15.0, "{'type':'blockedOutlet'}");
+    assertEquals("warning", verdict(open));
+    assertTrue(open.toString().contains("SAFETY_VALVE"));
+    JsonObject unsized = safetyValveProcess(30.0, "{'type':'thermalExpansion','heatInput_kW':10}");
+    assertEquals("warning", verdict(unsized));
+    assertTrue(unsized.toString().contains("is not a liquid at the operating pressure"));
+    JsonObject misspelled = safetyValveProcess(30.0, "{'type':'blockedOutlet','rate':10}");
+    assertEquals("error", misspelled.get("status").getAsString());
+    assertTrue(misspelled.toString().contains("INVALID_RELIEF_SIZING"));
+  }
 }

@@ -41,6 +41,7 @@ import neqsim.process.equipment.pump.Pump;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.tank.Tank;
+import neqsim.process.equipment.valve.SafetyValve;
 import neqsim.process.mechanicaldesign.MechanicalDesign;
 import neqsim.process.mechanicaldesign.PartialEquipmentDesign;
 import neqsim.process.mechanicaldesign.VendorModuleMechanicalDesign;
@@ -53,6 +54,8 @@ import neqsim.process.mechanicaldesign.heatexchanger.HeatExchangerType;
 import neqsim.process.mechanicaldesign.separator.SeparatorMechanicalDesign;
 import neqsim.process.processmodel.ProcessModel;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.process.safety.overpressure.OverpressureStudyResult;
+import neqsim.process.safety.overpressure.SafetyValveReliefSizing;
 import neqsim.thermo.system.SystemInterface;
 
 /**
@@ -1652,7 +1655,7 @@ public class EquipmentList {
       pump(unit, design, item, inlets, outlets);
       break;
     case VALVE:
-      valve(design, item);
+      valve(unit, design, item);
       break;
     default:
       packageUnit(unit, design, item);
@@ -2269,10 +2272,11 @@ public class EquipmentList {
   /**
    * Fills a valve (bulk item).
    *
+   * @param unit unit
    * @param design mechanical design or null
    * @param item item
    */
-  private void valve(MechanicalDesign design, EquipmentListItem item) {
+  private void valve(ProcessEquipmentInterface unit, MechanicalDesign design, EquipmentListItem item) {
     String code = valveCode(item.neqsimClass, item.name);
     item.equipmentType = "PSV".equals(code) ? "Pressure safety valve"
         : "ESDV".equals(code) ? "Emergency shutdown valve"
@@ -2286,7 +2290,32 @@ public class EquipmentList {
     if (design != null && design.getMaxDesignCv() > 0) {
       item.keyData = String.format(Locale.ROOT, "Cv %.0f", design.getMaxDesignCv());
     }
+    if (unit instanceof SafetyValve) {
+      safetyValveOrifice((SafetyValve) unit, item);
+    }
     weights(design, item, 0, 0);
+  }
+
+  /**
+   * Replaces the size of a safety valve with the orifice for its relief cases.
+   *
+   * @param valve safety valve
+   * @param item item
+   */
+  private void safetyValveOrifice(SafetyValve valve, EquipmentListItem item) {
+    SafetyValveReliefSizing sizing = SafetyValveReliefSizing.calculate(valve).orElse(null);
+    if (sizing == null) {
+      return;
+    }
+    if (!sizing.isSized()) {
+      item.holds.add("Relief cases are not sized: " + String.join("; ", sizing.getWarnings()));
+      return;
+    }
+    OverpressureStudyResult study = sizing.getStudy();
+    item.size = "API 526 orifice " + study.getRecommendedOrifice()
+        + (study.isCapacityAdequate() ? "" : ", several valves needed");
+    item.keyData = String.format(Locale.ROOT, "Set %.1f bara, required %.0f mm2 (%s)", valve.getPressureSpec(),
+        study.getRequiredAreaM2() * 1.0e6, study.getGoverningScenario().getName());
   }
 
   /**

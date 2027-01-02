@@ -314,6 +314,15 @@ double targetOpening = valve.getTargetPercentValveOpening();
 For an on/off emergency function with a prescribed stroke time, use `ESDValve`.
 For blowdown activation logic, use `BlowdownValve`.
 
+## Safety valves in a steady-state flowsheet
+
+In Java, a steady-state `SafetyValve` passes its complete inlet stream at any pressure. That suits an
+inlet stream that is a relief load by itself. Call `setClosedBelowSetPressure(true)` for a valve that
+sits beside other equipment: it then has no flow until the inlet pressure reaches `pressureSpec`.
+In process JSON this is the default when `pressureSpec` is given. See the
+[JSON guide](../../integration/web_api_json_process_builder.md#safety-valves) for the relief cases
+fire, blocked outlet and thermal expansion and the orifice that covers them.
+
 ## Transient safety valve lift
 
 With steady-state calculation disabled, `SafetyValve` opens linearly from
