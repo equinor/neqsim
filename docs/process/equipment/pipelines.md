@@ -281,6 +281,33 @@ riser.setBuoyancyModuleLength(150.0);  // Length of buoyancy section
 riser.run();
 ```
 
+### Length and Height of a Riser
+
+The height of a `Riser` is the water depth, 500 m if nothing is given. The riser type gives the length of pipe for that
+depth, for example 1.3 m per metre depth for a flexible riser. The geometry methods of the other pipe classes work too,
+in any order:
+
+```java
+Riser riser = new Riser("Production Riser", inletStream);
+riser.setDiameter(0.2);
+riser.setElevation(100.0);  // height (m), the same as setWaterDepth(100.0)
+riser.setLength(130.0);     // length of pipe (m), instead of the length from the riser type
+riser.run();
+```
+
+| Call | Meaning |
+|------|---------|
+| `setWaterDepth(h)` | Height of the riser. |
+| `setElevation(h)` | The same. A negative value is a riser with flow down to the seabed. |
+| `setLength(L)` | Length of pipe. It stays when the depth or the type is changed. `useLengthFromType()` removes it. |
+| `setAngle(a)` | Average angle from horizontal. Gives the length, or the height if only the length is known. |
+
+- A run stops with an error when the values contradict each other, for example a length of 100 m in 200 m water.
+- A run without a given height uses 500 m and logs a warning.
+- The seawater temperature is 4 °C. `setSeawaterTemperature(...)` or `setConstantSurfaceTemperature(...)` changes it, and
+  `setHeatTransferMode(...)` can turn the heat loss off. An ordinary `PipeBeggsAndBrills` is isothermal by default, so
+  its outlet pressure is a little different for the same geometry.
+
 ### Riser shape and S-risers
 
 `Riser` and `RiserConfiguration.create(...)` give a `PipeBeggsAndBrills` with the right length and height, but one
@@ -321,7 +348,8 @@ double[] arcLength = mesh.getFaceArcLengths();
 - **Own shape:** `RiserCentreline.fromPoints(x, z)` takes points from a drawing or a structural analysis. Hybrid and
   free-standing risers need this, because they have no dimensions for buoy and jumpers.
 - **Existing `Riser`:** `RiserConfiguration.fromRiser(riser).getCentreline()`. The `Riser` class has no S types,
-  because its mechanical design has no method for a riser that is carried by an arch.
+  because its mechanical design has no method for a riser that is carried by an arch. The centreline follows from
+  type, depth and angles. It does not use a length from `setLength(...)`, and logs a warning.
 
 The centreline length can differ from `calculateRiserLength()`, which is a rough factor on water depth for the types
 other than S. For the default lazy wave in 500 m water the two are 788 m and 900 m.
