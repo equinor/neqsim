@@ -33,6 +33,9 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
   /** Standard pressure for IEC 60534 gas volumetric flow [kPa]. */
   static final double P_STD_KPA = 101.325;
 
+  /** Illustrative comparison factor only; not a default or vendor trim selection. */
+  private static final double ILLUSTRATIVE_XT = 0.70;
+
   // === Valve Parameters ===
   double FL = 0.9;
   double Fd = 1.0;
@@ -296,7 +299,10 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
    * @return warning for the inherited default, or null when xT has been supplied
    */
   public String getDefaultXtWarning() {
-    return usesLegacyDefaultXt() ? "Gas sizing uses the legacy xT of 0.137. Set the trim-specific xT from vendor data."
+    return usesLegacyDefaultXt()
+        ? "Gas sizing uses the legacy xT of 0.137, not a vendor trim value. "
+            + "For example, at pressure-drop ratio 1/3 and Fgamma 0.86, it requires about twice the Kv "
+            + "of an illustrative xT of 0.70 with choking enabled. Set the trim-specific xT from vendor data."
         : null;
   }
 
@@ -657,8 +663,22 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
     ans.put("chokePressureDropRatio", Fgamma * this.xT);
     boolean xTFromDefault = isXtFromDefault();
     ans.put("xTFromDefault", xTFromDefault);
+    ans.put("xTAssumption", xTFromDefault ? "LEGACY_DEFAULT" : "SPECIFIED_FACTOR");
     if (xTFromDefault) {
       ans.put("xTWarning", getDefaultXtWarning());
+      // At the same gas state, flow and opening, all common factors cancel in the Kv ratio.
+      // Only compare a positive, finite sizing result with the physical choking limit enabled.
+      if (isAllowChoked() && x > 0.0 && x < 1.0 && Double.isFinite(Fgamma) && Fgamma > 0.0 && Double.isFinite(Kv)
+          && Kv > 0.0) {
+        double referenceChokeRatio = Fgamma * ILLUSTRATIVE_XT;
+        double referenceY = Math.max(1.0 - x / (3.0 * referenceChokeRatio), 2.0 / 3.0);
+        double ratio = referenceY / Y * Math.sqrt(Math.min(x, referenceChokeRatio) / Math.min(x, Fgamma * xT));
+        if (Double.isFinite(ratio)) {
+          ans.put("xTIllustrativeReference", ILLUSTRATIVE_XT);
+          ans.put("xTIllustrativeChokePressureDropRatio", referenceChokeRatio);
+          ans.put("KvRatioToIllustrativeXt", ratio);
+        }
+      }
     }
     ans.put("Kv", Kv);
     ans.put("Cv", Kv_to_Cv(Kv));
