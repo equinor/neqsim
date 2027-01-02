@@ -237,6 +237,17 @@ returns an `xTWarning` because it can materially change the required flow
 coefficient and choking classification. Use the vendor's data for the actual
 trim and opening.
 
+The default warning includes a deliberately illustrative comparison: at pressure-drop
+ratio 1/3 and `Fgamma` near 0.86, inherited `xT = 0.137` requires roughly twice
+as much Kv as `xT = 0.70` with choking enabled. The latter is only a comparison
+factor, not an assumed or vendor-qualified globe-valve trim. `xTAssumption`
+identifies `LEGACY_DEFAULT` versus `SPECIFIED_FACTOR`. For positive, finite gas
+sizing with choking enabled and an inherited factor, `xTIllustrativeReference`,
+`xTIllustrativeChokePressureDropRatio` and `KvRatioToIllustrativeXt` report the
+comparison at the actual gas state and opening (required Kv divided by the Kv
+with the illustrative factor). This is a sensitivity, not a replacement sizing
+result. The reference fields are absent for explicit factors or disabled choking.
+
 Mechanical-design results are preliminary sizing estimates. Review the selected
 standard, service, correction factors, material requirements, vendor data, and
 project design basis before engineering use.

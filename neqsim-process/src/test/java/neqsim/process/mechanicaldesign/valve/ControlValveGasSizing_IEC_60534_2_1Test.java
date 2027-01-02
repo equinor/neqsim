@@ -264,4 +264,70 @@ public class ControlValveGasSizing_IEC_60534_2_1Test {
     design.getValveSizingMethod().setxT(0.137);
     assertEquals(false, design.calcValveSize().get("xTFromDefault"));
   }
+
+  /** Same gas state, actual flow and opening: the inherited factor overestimates required capacity. */
+  @Test
+  void inheritedXtQuantifiesCapacitySensitivityAtReportedBasis() {
+    SystemSrkEos gas = new SystemSrkEos(298.15, 60.0);
+    gas.addComponent("methane", 0.90);
+    gas.addComponent("ethane", 0.06);
+    gas.addComponent("propane", 0.03);
+    gas.addComponent("n-butane", 0.01);
+    gas.setMixingRule(2);
+    Stream feed = new Stream("gas", gas);
+    feed.setFlowRate(100000.0, "kg/hr");
+    feed.run();
+    ThrottlingValve valve = new ThrottlingValve("CV", feed);
+    valve.setOutletPressure(40.0, "bara");
+    valve.setPercentValveOpening(100.0);
+    ValveMechanicalDesign design = valve.getMechanicalDesign();
+    design.setValveSizingStandard("IEC 60534");
+    valve.run();
+    Map<String, Object> inherited = design.calcValveSize();
+    assertEquals("LEGACY_DEFAULT", inherited.get("xTAssumption"));
+    assertEquals(0.137, inherited.get("xT"));
+    assertEquals(249.9950, (Double) inherited.get("Kv"), 0.03);
+    assertEquals(true, inherited.get("choked"));
+    assertEquals(2.0 / 3.0, (Double) inherited.get("Y"), 1e-12);
+    assertTrue(((String) inherited.get("xTWarning")).contains("about twice the Kv"));
+    assertEquals(0.70, inherited.get("xTIllustrativeReference"));
+    assertEquals(0.70 * (Double) inherited.get("Fgamma"),
+        (Double) inherited.get("xTIllustrativeChokePressureDropRatio"), 1e-12);
+    design.setxT(0.70);
+    valve.run();
+    Map<String, Object> specified = design.calcValveSize();
+    assertEquals("SPECIFIED_FACTOR", specified.get("xTAssumption"));
+    assertEquals(121.6040, (Double) specified.get("Kv"), 0.03);
+    assertEquals(false, specified.get("choked"));
+    assertFalse(specified.containsKey("KvRatioToIllustrativeXt"));
+    double ratio = (Double) inherited.get("Kv") / (Double) specified.get("Kv");
+    assertEquals(2.0558, ratio, 0.001);
+    assertEquals(ratio, (Double) inherited.get("KvRatioToIllustrativeXt"), 1e-12);
+    design.setxT(0.137);
+    Map<String, Object> explicitLegacy = design.calcValveSize();
+    assertEquals("SPECIFIED_FACTOR", explicitLegacy.get("xTAssumption"));
+    assertEquals(inherited.get("Kv"), explicitLegacy.get("Kv"));
+    assertFalse(explicitLegacy.containsKey("xTWarning"));
+    assertFalse(explicitLegacy.containsKey("KvRatioToIllustrativeXt"));
+  }
+
+  /** The comparison is state dependent, and disabled choking is not a qualified sensitivity. */
+  @Test
+  void inheritedXtComparisonUsesActualPressureDropAndRespectsChokingMode() {
+    ControlValveSizing_IEC_60534 calc = new ControlValveSizing_IEC_60534(null);
+    calc.setAllowChoked(true);
+    Map<String, Object> smallDrop = calc.sizeControlValveGas(298.15, 18.0, 1.2, 0.9, 60e5, 59e5, 2.0, 100.0);
+    assertEquals(false, smallDrop.get("choked"));
+    double ratio = (Double) smallDrop.get("KvRatioToIllustrativeXt");
+    assertTrue(ratio > 1.0 && ratio < 1.1, "ratio: " + ratio);
+    Map<String, Object> bothChoked = calc.sizeControlValveGas(298.15, 18.0, 1.2, 0.9, 60e5, 1e5, 2.0, 100.0);
+    assertEquals(true, bothChoked.get("choked"));
+    assertEquals(Math.sqrt(0.70 / 0.137), (Double) bothChoked.get("KvRatioToIllustrativeXt"), 1e-12);
+    Map<String, Object> noFlow = calc.sizeControlValveGas(298.15, 18.0, 1.2, 0.9, 60e5, 40e5, 0.0, 100.0);
+    assertFalse(noFlow.containsKey("KvRatioToIllustrativeXt"));
+    calc.setAllowChoked(false);
+    Map<String, Object> unqualified = calc.sizeControlValveGas(298.15, 18.0, 1.2, 0.9, 60e5, 40e5, 2.0, 100.0);
+    assertFalse(unqualified.containsKey("KvRatioToIllustrativeXt"));
+    assertTrue(unqualified.containsKey("xTWarning"));
+  }
 }
