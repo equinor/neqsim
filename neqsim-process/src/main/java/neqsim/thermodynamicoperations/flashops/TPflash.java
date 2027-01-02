@@ -3784,6 +3784,11 @@ public class TPflash extends Flash {
         || maximumComponentMaterialBalanceResidual(system) > NEUTRAL_TWO_PHASE_AMOUNT_BALANCE_TOLERANCE) {
       return;
     }
+    // The amount Jacobian is dense. Limit this shortcut to small mixtures and leave larger systems
+    // on the phase-sized beta solve. The cutoff is a work limit, not a thermodynamic criterion.
+    if (expandedSplit && system.getNumberOfComponents() <= 10 && tryExpandedSplitNewtonStep(polishTolerance)) {
+      return;
+    }
     BalancedTwoPhaseState referenceState = new BalancedTwoPhaseState(system);
     try {
       TPmultiflash endpointSolver = new TPmultiflash(system, false);
@@ -3794,18 +3799,80 @@ public class TPflash extends Flash {
       }
       system.orderByDensity();
       system.init(1);
-      double gibbsTolerance = Math.max(1.0e-6, Math.abs(referenceState.gibbsEnergy) * 1.0e-8);
-      if (!isBalancedEquilibriumCandidate(system)
-          || maximumLogFugacityResidual(system.getPhase(0), system.getPhase(1)) >= polishTolerance
-          || maximumComponentMaterialBalanceResidual(system) > NEUTRAL_TWO_PHASE_AMOUNT_BALANCE_TOLERANCE
-          || !preservesTwoPhaseActiveSet(system, referenceState.phaseTypes)
-          || system.getGibbsEnergy() > referenceState.gibbsEnergy + gibbsTolerance) {
+      if (!acceptsPolishedSplit(referenceState, polishTolerance)) {
         restoreTwoPhaseIterationState(referenceState);
       }
     } catch (Exception ex) {
       restoreTwoPhaseIterationState(referenceState);
       logger.debug("Final near-critical neutral endpoint polishing failed: {}", ex.getMessage());
     }
+  }
+
+  /**
+   * Tries one coupled amount correction before iterating on phase fractions at an already balanced dry cubic split.
+   *
+   * <p>
+   * The same residual line search as in {@link #refineToFugacityTolerance(double)} resolves Gibbs changes near
+   * roundoff. A small Newton step is insufficient on its own. Both routes must pass the same checks after density
+   * ordering. Restore the original slots and both sets of K values on rejection so the beta solver sees its original
+   * starting point.
+   * </p>
+   *
+   * @param tolerance strict log-fugacity target for this phase fraction
+   * @return true only when the ordered Newton trial has passed all endpoint checks
+   */
+  boolean tryExpandedSplitNewtonStep(double tolerance) {
+    int firstSlot = system.getPhaseIndex(0);
+    int secondSlot = system.getPhaseIndex(1);
+    // Newton uses setBeta(double), which writes physical slots 0 and 1. A multiphase flash can
+    // retain a different pair or order. Leave those splits untouched for the indexed beta solver.
+    if (firstSlot != 0 || secondSlot != 1) {
+      return false;
+    }
+    BalancedTwoPhaseState reference = new BalancedTwoPhaseState(system);
+    double[] secondK = new double[system.getNumberOfComponents()];
+    for (int i = 0; i < secondK.length; i++) {
+      secondK[i] = system.getPhase(1).getComponent(i).getK();
+    }
+    boolean accepted = false;
+    try {
+      SysNewtonRhapsonTPflash solver = new SysNewtonRhapsonTPflash(system, 2, system.getNumberOfComponents());
+      if (solver.solveWithResidualFallback() > 0.0) {
+        solver.initForSeedValidation();
+        system.orderByDensity();
+        system.init(1);
+        accepted = Math.abs(system.getBeta(0) + system.getBeta(1) - 1.0) <= 1.0e-12
+            && acceptsPolishedSplit(reference, tolerance);
+      }
+    } catch (RuntimeException ex) {
+      logger.debug("Expanded liquid Newton trial failed, retrying with phase fractions", ex);
+    } finally {
+      if (!accepted) {
+        system.setPhaseIndex(0, firstSlot);
+        system.setPhaseIndex(1, secondSlot);
+        restoreTwoPhaseIterationState(reference);
+        for (int i = 0; i < secondK.length; i++) {
+          system.getPhase(1).getComponent(i).setK(secondK[i]);
+        }
+      }
+    }
+    return accepted;
+  }
+
+  /**
+   * Checks the same ordered endpoint for both the coupled Newton and phase-fraction refinements.
+   *
+   * @param reference saved split before refinement
+   * @param tolerance strict log-fugacity target
+   * @return true when the equilibrium, material balance, phase and Gibbs energy checks all pass
+   */
+  private boolean acceptsPolishedSplit(BalancedTwoPhaseState reference, double tolerance) {
+    double gibbsTolerance = Math.max(1.0e-6, Math.abs(reference.gibbsEnergy) * 1.0e-8);
+    return isBalancedEquilibriumCandidate(system)
+        && maximumLogFugacityResidual(system.getPhase(0), system.getPhase(1)) < tolerance
+        && maximumComponentMaterialBalanceResidual(system) <= NEUTRAL_TWO_PHASE_AMOUNT_BALANCE_TOLERANCE
+        && preservesTwoPhaseActiveSet(system, reference.phaseTypes)
+        && system.getGibbsEnergy() <= reference.gibbsEnergy + gibbsTolerance;
   }
 
   /**
