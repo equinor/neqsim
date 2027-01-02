@@ -76,4 +76,71 @@ class VfpTableRunnerTest {
         + "\"oilPI_Sm3d_bar\":60,\"host_bara\":60,\"years\":[{\"year\":2027}]}");
     assertTrue(reply.contains("productionForecast is only for oil wells"), reply);
   }
+
+  /**
+   * Build the water injector case from Colab #1163, with the legacy roughness omitted.
+   *
+   * @return request for the public reservoir VFP action
+   */
+  private static JsonObject injectorRequest() {
+    return JsonParser.parseString("""
+        {"action":"vfp","wellType":"waterInjector","unitSystem":"METRIC","tableNumber":1,
+         "tvd_m":2500,"innerDiameter_m":0.1,"wellheadTemperature_C":30,"bottomholeTemperature_C":85,
+         "axes":{"rates_Sm3d":[1000,3000,6000],"outletPressures_bara":[150,250]}}
+        """).getAsJsonObject();
+  }
+
+  /**
+   * Run the reservoir entry point and read the generated VFPINJ deck.
+   *
+   * @param input injector request
+   * @return parsed table
+   */
+  private static VfpDeckReader.ParsedTable injectorDeck(JsonObject input) {
+    String response = ReservoirRunner.run(input.toString());
+    JsonObject output = JsonParser.parseString(response).getAsJsonObject();
+    assertEquals("success", output.get("status").getAsString(), response);
+    String deck = output.getAsJsonObject("data").get("deck").getAsString();
+    assertTrue(deck.contains("VFPINJ"), deck);
+    return VfpDeckReader.parse(deck);
+  }
+
+  /** Friction must follow the requested roughness at 6,000 Sm3/day and 150 bara THP. */
+  @Test
+  void waterInjectorDeckUsesRequestedRoughness() {
+    JsonObject input = injectorRequest();
+    double fallback = injectorDeck(input).getBhp()[2][0][0][0][0];
+    input.addProperty("roughness_m", 4.5e-5);
+    assertEquals(fallback, injectorDeck(input).getBhp()[2][0][0][0][0], 1e-9);
+    assertEquals(218.534135, fallback, 1e-5);
+
+    input.addProperty("roughness_m", 1e-6);
+    assertEquals(278.366364, injectorDeck(input).getBhp()[2][0][0][0][0], 1e-5);
+
+    input.addProperty("roughness_m", 5e-4);
+    assertEquals(75.401411, injectorDeck(input).getBhp()[2][0][0][0][0], 1e-5);
+  }
+
+  /** Invalid roughness must be rejected, and an infeasible grid must not yield a deck. */
+  @Test
+  void waterInjectorRejectsInvalidRoughnessAndInfeasibleGrid() {
+    JsonObject input = injectorRequest();
+    input.addProperty("roughness_m", -1e-6);
+    String response = ReservoirRunner.run(input.toString());
+    JsonObject output = JsonParser.parseString(response).getAsJsonObject();
+    assertEquals("error", output.get("status").getAsString(), response);
+    assertTrue(response.contains("roughness_m must be finite and nonnegative"), response);
+
+    input.addProperty("roughness_m", "NaN");
+    response = ReservoirRunner.run(input.toString());
+    output = JsonParser.parseString(response).getAsJsonObject();
+    assertEquals("error", output.get("status").getAsString(), response);
+    assertTrue(response.contains("roughness_m must be finite and nonnegative"), response);
+
+    input.addProperty("roughness_m", 0.005);
+    response = ReservoirRunner.run(input.toString());
+    output = JsonParser.parseString(response).getAsJsonObject();
+    assertEquals("error", output.get("status").getAsString(), response);
+    assertTrue(response.contains("Infeasible VFP coordinate"), response);
+  }
 }
