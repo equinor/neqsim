@@ -172,8 +172,8 @@ public record ConcentricAnnulus(double innerRadius, double outerRadius) {
    * @param moment include the volume-flow radial moment
    * @return velocity rise or volume flow divided by pi
    */
-  private static double integrate(HerschelBulkley fluid, double gradient, double wall, double plugWidth,
-      double extent, int sign, boolean moment) {
+  private static double integrate(HerschelBulkley fluid, double gradient, double wall, double plugWidth, double extent,
+      int sign, boolean moment) {
     double c = 2 * wall + sign * plugWidth;
     double width = 2 * extent / (c + Math.sqrt(c * c + sign * 4 * extent));
     if (width == 0) {
@@ -218,8 +218,8 @@ public record ConcentricAnnulus(double innerRadius, double outerRadius) {
   }
 
   /**
-   * Inverts the monotone no-slip solution. Zero flow returns the minimum magnitude in the static yield interval.
-   * Near yield a scalar gradient may not represent the target rate; in that case this method rejects the inversion.
+   * Inverts the monotone no-slip solution. Zero flow returns the minimum magnitude in the static yield interval. Near
+   * yield a scalar gradient may not represent the target rate; in that case this method rejects the inversion.
    *
    * @param fluid shear law
    * @param flow signed volume rate in cubic metres per second
@@ -283,7 +283,8 @@ public record ConcentricAnnulus(double innerRadius, double outerRadius) {
       double mid = low + 0.5 * (high - low);
       if (i % 4 != 3 && qLow > 0 && qHigh > qLow && low > limit) {
         double fraction = (Math.log(target) - Math.log(qLow)) / (Math.log(qHigh) - Math.log(qLow));
-        double proposal = limit + Math.exp(Math.log(low - limit) + fraction * (Math.log(high - limit) - Math.log(low - limit)));
+        double proposal = limit
+            + Math.exp(Math.log(low - limit) + fraction * (Math.log(high - limit) - Math.log(low - limit)));
         if (proposal > low && proposal < high) {
           mid = proposal;
         }
