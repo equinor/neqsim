@@ -963,6 +963,16 @@ thermodynamic clone; property-derived criconden and vapour-pressure caches are i
 a stale result. Stream clones receive a distinct transaction identity, while Java serialization retains the original
 identity and restart state.
 
+During `ProcessSystem.beginTransientStepTransaction()`, repeated calls to `Stream.captureTransientState()`
+on the same concrete port share one immutable checkpoint. Each owner still restores its own state. The
+lookup uses Java object identity, so streams with matching names, compositions or conditions remain
+independent. This also applies to finite automatic substeps and adaptive trials that open a transaction.
+
+`Stream.captureWithSharedStreamStates(...)` groups synchronous, read-only checkpoint collection.
+The group ends before any event or trial mutation. It is local to one thread and gets discarded even
+if capture fails. Nested groups have separate snapshots. Do not change a stream or advance a model
+inside a capture group. Direct captures outside a group always create independent checkpoints.
+
 A fully connected registered `Stream` plus classic `Recycle` reports quantitative 2/2 participant coverage and rolls both
 objects back together.
 
