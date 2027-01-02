@@ -17,13 +17,20 @@ public class DensitySim extends BasePVTsimulation {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(DensitySim.class);
 
+  /** Temperatures of the density-simulation conditions in kelvin. */
   double[] temperature = null;
 
+  /** Pressures of the density-simulation conditions in bara. */
   double[] pressure = null;
+  /** Optional fitted PVT tuning parameters. */
   private PvtTuningResult tuningResult = null;
+  /** Wax fractions corresponding to the simulation conditions. */
   private double[] waxFraction = null;
+  /** Gas densities at the simulation conditions. */
   private double[] gasDensity;
+  /** Oil densities at the simulation conditions. */
   private double[] oilDensity;
+  /** Aqueous-phase densities at the simulation conditions. */
   private double[] aqueousDensity;
 
   /**

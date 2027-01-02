@@ -27,13 +27,20 @@ import java.io.Serializable;
  * @version 1.0
  */
 public class BoilOffCalculator implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1L;
 
+  /** Outer-film heat-transfer coefficient in W/(m2 K). */
   private double outerFilmCoefficient = 10.0;
+  /** Insulation thermal conductivity in W/(m K). */
   private double insulationConductivity = 0.025;
+  /** Vessel heat-transfer surface area in m2. */
   private double surfaceAreaM2 = 1.0;
+  /** Ambient temperature in kelvin. */
   private double ambientTemperatureK = 288.15;
+  /** Stored-fluid temperature in kelvin. */
   private double fluidTemperatureK = 111.65;
+  /** Latent heat of vaporization in J/kg. */
   private double latentHeatJPerKg = 510000.0;
 
   /**

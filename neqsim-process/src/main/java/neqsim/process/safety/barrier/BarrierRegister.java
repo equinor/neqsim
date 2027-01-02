@@ -21,13 +21,20 @@ import com.google.gson.GsonBuilder;
  * @version 1.0
  */
 public class BarrierRegister implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1L;
 
+  /** Stable identifier for this register. */
   private final String registerId;
+  /** Human-readable register name. */
   private String name = "";
+  /** Safety-critical elements included in the register, keyed by identifier. */
   private final Map<String, SafetyCriticalElement> safetyCriticalElements = new LinkedHashMap<String, SafetyCriticalElement>();
+  /** Safety barriers included in the register, keyed by identifier. */
   private final Map<String, SafetyBarrier> barriers = new LinkedHashMap<String, SafetyBarrier>();
+  /** Performance standards included in the register, keyed by identifier. */
   private final Map<String, PerformanceStandard> performanceStandards = new LinkedHashMap<String, PerformanceStandard>();
+  /** Source documents and other evidence recorded for the register. */
   private final List<DocumentEvidence> evidence = new ArrayList<DocumentEvidence>();
 
   /**

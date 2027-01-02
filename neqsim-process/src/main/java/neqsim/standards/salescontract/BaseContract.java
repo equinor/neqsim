@@ -35,11 +35,17 @@ public class BaseContract implements ContractInterface {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(BaseContract.class);
 
+  /** Calculated contract-property results, arranged as rows and property columns. */
   private String[][] resultTable = new String[50][9];
+  /** Water dew-point temperature specification in degrees Celsius. */
   double waterDewPointTemperature = -12.0;
+  /** Pressure at which the water dew-point temperature specification applies, in bara. */
   double waterDewPointSpecPressure = 70.0;
+  /** Name identifying the sales contract. */
   private String contractName = "";
+  /** Specifications defined for this contract. */
   ArrayList<ContractSpecification> spesifications = new ArrayList<ContractSpecification>();
+  /** Number of active contract specifications. */
   private int specificationsNumber = 0;
 
   /**

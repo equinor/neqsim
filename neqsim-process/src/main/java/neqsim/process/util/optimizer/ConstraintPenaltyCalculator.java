@@ -320,13 +320,20 @@ public class ConstraintPenaltyCalculator implements Serializable {
    * @version 1.0
    */
   public static final class ConstraintEvaluation implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1L;
 
+    /** Name of the evaluated constraint. */
     private final String name;
+    /** Severity category assigned to the constraint. */
     private final ConstraintSeverityLevel severity;
+    /** Signed margin relative to the constraint limit. */
     private final double margin;
+    /** Whether the constraint is satisfied. */
     private final boolean satisfied;
+    /** Penalty contribution calculated for this constraint. */
     private final double penalty;
+    /** Human-readable constraint description. */
     private final String description;
 
     /**

@@ -19,13 +19,20 @@ import neqsim.process.equipment.ProcessEquipmentBaseClass;
  * @version 1.0
  */
 public class DexpiProcessUnit extends ProcessEquipmentBaseClass {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1L;
 
+  /** Original DEXPI equipment class name. */
   private final String dexpiClass;
+  /** NeqSim equipment type mapped from the DEXPI class. */
   private final EquipmentEnum mappedEquipment;
+  /** Associated process line number, when available. */
   private final String lineNumber;
+  /** Associated fluid code, when available. */
   private final String fluidCode;
+  /** Sizing attributes extracted from the DEXPI object. */
   private final Map<String, String> sizingAttributes = new LinkedHashMap<>();
+  /** Identifier of the source DEXPI object, when available. */
   private String dexpiId;
 
   /**

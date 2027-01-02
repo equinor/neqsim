@@ -26,7 +26,9 @@ import neqsim.thermodynamicoperations.flashops.saturationops.HydrateFormationTem
  * @version 1.0
  */
 public final class CpaWaterPhaseBoundaryCalculator {
+  /** Detached, fully configured CPA reference fluid. */
   private final SystemInterface reference;
+  /** Normalized overall component mole fractions captured from the reference fluid. */
   private final Map<String, Double> composition;
 
   /**
@@ -76,7 +78,11 @@ public final class CpaWaterPhaseBoundaryCalculator {
         calculateLiquidWater(), calculateIce(), calculateHydrate());
   }
 
-  /** @return isolated liquid-water gas-dew-point result, or an explicit applicability/failure diagnostic */
+  /**
+   * Calculates the isolated liquid-water gas dew point.
+   *
+   * @return result, or an explicit applicability/failure diagnostic
+   */
   private BoundaryResult calculateLiquidWater() {
     try {
       SystemInterface trial = fluidOnlyCopy();
@@ -101,7 +107,11 @@ public final class CpaWaterPhaseBoundaryCalculator {
     }
   }
 
-  /** @return independent ice boundary against the complete fluid inventory */
+  /**
+   * Calculates the independent ice boundary against the complete fluid inventory.
+   *
+   * @return ice-boundary result
+   */
   private BoundaryResult calculateIce() {
     try {
       SystemInterface trial = fluidOnlyCopy();
@@ -122,7 +132,11 @@ public final class CpaWaterPhaseBoundaryCalculator {
     }
   }
 
-  /** @return independent finite-inventory hydrate boundary with the actual fluid-water fugacity */
+  /**
+   * Calculates the independent finite-inventory hydrate boundary using the actual fluid-water fugacity.
+   *
+   * @return hydrate-boundary result
+   */
   private BoundaryResult calculateHydrate() {
     try {
       boolean hasGuest = false;
@@ -154,7 +168,11 @@ public final class CpaWaterPhaseBoundaryCalculator {
     }
   }
 
-  /** @return detached complete fluid with competing incipient solid/hydrate checks disabled */
+  /**
+   * Creates a detached copy of the complete fluid with competing incipient solid and hydrate checks disabled.
+   *
+   * @return detached fluid copy
+   */
   private SystemInterface fluidOnlyCopy() {
     SystemInterface copy = SerializationUtils.clone(reference);
     copy.setHydrateCheck(false);

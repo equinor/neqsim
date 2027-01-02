@@ -25,6 +25,12 @@ public class BioprocessConceptEvaluator implements Serializable {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
+  /**
+   * Creates an evaluator with no concept cases.
+   */
+  public BioprocessConceptEvaluator() {
+  }
+
   /** Available result-ordering metrics. */
   public enum RankingMetric {
     /** Highest net present value first. */
@@ -255,32 +261,56 @@ public class BioprocessConceptEvaluator implements Serializable {
       return values;
     }
 
-    /** @return concept name */
+    /**
+     * Gets the concept name.
+     *
+     * @return concept name
+     */
     public String getName() {
       return name;
     }
 
-    /** @return net present value */
+    /**
+     * Gets the net present value.
+     *
+     * @return net present value
+     */
     public double getNetPresentValue() {
       return netPresentValue;
     }
 
-    /** @return levelized product cost */
+    /**
+     * Gets the levelized product cost.
+     *
+     * @return levelized product cost
+     */
     public double getLevelizedProductCost() {
       return levelizedProductCost;
     }
 
-    /** @return carbon intensity in kgCO2-equivalent/MWh */
+    /**
+     * Gets the carbon intensity.
+     *
+     * @return carbon intensity in kgCO2-equivalent/MWh
+     */
     public double getCarbonIntensityKgCO2EquivalentPerMWh() {
       return carbonIntensityKgCO2EquivalentPerMWh;
     }
 
-    /** @return true when process closure is within tolerance */
+    /**
+     * Checks whether the process closure is within tolerance.
+     *
+     * @return {@code true} when process closure is within tolerance
+     */
     public boolean isClosureQualified() {
       return closureQualified;
     }
 
-    /** @return immutable warning list */
+    /**
+     * Gets the warnings associated with this result.
+     *
+     * @return immutable warning list
+     */
     public List<String> getWarnings() {
       return warnings;
     }

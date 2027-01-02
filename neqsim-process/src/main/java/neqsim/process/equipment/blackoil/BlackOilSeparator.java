@@ -47,12 +47,19 @@ public class BlackOilSeparator extends ProcessEquipmentBaseClass {
         () -> mechanicalDesign = new BlackOilSeparatorMechanicalDesign(this));
   }
 
+  /** Black-oil feed to the separator. */
   private SystemBlackOil inlet;
+  /** Specified separator outlet pressure in bara. */
   private double outletPressure;
+  /** Specified separator outlet temperature in kelvin. */
   private double outletTemperature;
+  /** Separated oil product. */
   private SystemBlackOil oilOut;
+  /** Separated gas product. */
   private SystemBlackOil gasOut;
+  /** Separated water product. */
   private SystemBlackOil waterOut;
+  /** Result of the most recent black-oil flash. */
   private BlackOilFlashResult lastResult;
 
   /**

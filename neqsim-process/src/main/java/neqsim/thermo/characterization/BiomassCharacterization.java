@@ -95,11 +95,17 @@ public class BiomassCharacterization implements Serializable {
   private boolean calculated = false;
 
   // ── Atomic masses ──
+  /** Molar mass of carbon in g/mol. */
   private static final double MW_C = 12.011;
+  /** Molar mass of hydrogen in g/mol. */
   private static final double MW_H = 1.008;
+  /** Molar mass of oxygen in g/mol. */
   private static final double MW_O = 15.999;
+  /** Molar mass of nitrogen in g/mol. */
   private static final double MW_N = 14.007;
+  /** Molar mass of sulfur in g/mol. */
   private static final double MW_S = 32.065;
+  /** Molar mass of chlorine in g/mol. */
   private static final double MW_CL = 35.453;
 
   /**

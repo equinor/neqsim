@@ -20,12 +20,19 @@ import neqsim.thermo.system.SystemInterface;
  * @version 1.0
  */
 public final class AqueousTracerPartition {
+  /** Source fluid whose phase transfers are being tracked. */
   private final SystemInterface fluid;
+  /** Complete tracer state captured before phase transfers. */
   private final AqueousTracerState initial;
+  /** Tracer state allocated to each logical phase. */
   private final AqueousTracerState[] phases;
+  /** Carrier mass allocated to each logical phase. */
   private final double[] carrier;
+  /** Total carrier mass before phase transfers. */
   private final double initialCarrier;
+  /** Initial water-component mass before phase transfers. */
   private final double initialWater;
+  /** Basis used to allocate tracer mass among phases. */
   private final String carrierBasis;
 
   /**
