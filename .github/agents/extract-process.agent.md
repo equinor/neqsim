@@ -331,5 +331,5 @@ State these limitations to the user when relevant:
 - **Anti-surge loops** — require hybrid approach with Splitter + Calculator + ThrottlingValve + Recycle topology. See Skill Section 20
 - **Heat exchanger UA** — specified by outlet temperature, not UA or LMTD
 - **Multi-inlet equipment** — Mixer and HeatExchanger support multiple inlets via `"inlets": ["stream1", "stream2"]` (plural key with array). Do NOT use `"inlet"` with an array value — it will fail
-- **Tolerant error handling** — The JSON builder is tolerant: stream wiring failures become warnings (not errors), and partially-built processes are still returned. Always check `result.hasWarnings()` alongside `result.isSuccess()`
+- **Tolerant error handling** — The JSON builder is tolerant: in a build without a run, stream wiring failures become warnings (not errors), and partially-built processes are still returned. A run stops with `UNRESOLVED_INLET` for each inlet without a source: correct the name, or set `allowUnresolvedInlets` to `true` only to run a part on purpose. Always check `result.hasWarnings()` alongside `result.isSuccess()`
 - **Image/PFD extraction** — requires the user to describe the diagram; vision-based extraction is not yet implemented

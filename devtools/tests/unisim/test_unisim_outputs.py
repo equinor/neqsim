@@ -8,6 +8,7 @@ import math
 import os
 import sys
 import tempfile
+import types
 
 sys.path.insert(
     0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -682,6 +683,32 @@ def test_to_json():
     assert adj_props.get("tolerance") == 0.5
 
     print("  PASS")
+
+
+def test_build_and_run_accepts_missing_connections(monkeypatch):
+    """A converted model with skipped sources still runs its connected part."""
+    definitions = []
+
+    class FakeProcessSystem:
+        """Record the definition that is sent to NeqSim."""
+
+        @staticmethod
+        def fromJsonAndRun(json_text, *_):
+            """Store one process definition."""
+            definitions.append(json.loads(json_text))
+            return "result"
+
+    processmodel = types.SimpleNamespace(ProcessSystem=FakeProcessSystem)
+    jneqsim = types.SimpleNamespace(
+        process=types.SimpleNamespace(processmodel=processmodel)
+    )
+    monkeypatch.setitem(sys.modules, "neqsim", types.SimpleNamespace(jneqsim=jneqsim))
+
+    converter = UniSimToNeqSim(_build_test_model())
+
+    assert converter.build_and_run(verbose=False) == "result"
+    assert definitions[0]["allowUnresolvedInlets"] is True
+    assert "allowUnresolvedInlets" not in converter.to_json()
 
 
 def test_operation_handler_registry_documents_mapping_strategy():

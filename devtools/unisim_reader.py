@@ -3593,6 +3593,9 @@ class UniSimToNeqSim:
         ProcessSystem = jneqsim.process.processmodel.ProcessSystem
 
         neqsim_json = self.to_json(full_mode=full_mode)
+        # A converted model can lack sources in skipped operations or sub-flowsheets.
+        # Run the connected part, and report each missing inlet as a warning.
+        neqsim_json["allowUnresolvedInlets"] = True
         fluid_section = neqsim_json.get("fluid", {})
         e300_path = fluid_section.get("e300FilePath")
 

@@ -260,7 +260,11 @@ for w in converter.warnings:
 # Build and run directly
 from neqsim import jneqsim
 ProcessSystem = jneqsim.process.processmodel.ProcessSystem
+# Run the connected part when the converted model has missing connections, and read the warnings.
+neqsim_json["allowUnresolvedInlets"] = True
 result = ProcessSystem.fromJsonAndRun(json.dumps(neqsim_json))
+for w in result.getWarnings():
+    print(f"WARNING: {w}")
 
 if not result.isError():
     process = result.getProcessSystem()
@@ -1028,7 +1032,11 @@ converter.save_notebook("gas_plant.ipynb")
 neqsim_json = converter.to_json()
 from neqsim import jneqsim
 ProcessSystem = jneqsim.process.processmodel.ProcessSystem
+# Run the connected part when the converted model has missing connections, and read the warnings.
+neqsim_json["allowUnresolvedInlets"] = True
 result = ProcessSystem.fromJsonAndRun(json.dumps(neqsim_json))
+for w in result.getWarnings():
+    print(f"WARNING: {w}")
 
 if not result.isError():
     process = result.getProcessSystem()

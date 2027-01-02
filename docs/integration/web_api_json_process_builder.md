@@ -59,6 +59,7 @@ A JSON process definition has three top-level sections:
 - **`equipmentDesign`** (optional) — Advanced grouped sizing metadata; deterministic fields are applied and all fields are preserved in result metadata.
 - **`dataConnections`** (optional) — Historian/API/tag mappings preserved in result metadata for downstream automation.
 - **`autoRun`** (optional, default `false`) — If `true`, the process is run immediately after building.
+- **`allowUnresolvedInlets`** (optional, default `false`) — If `true`, a run accepts an inlet without a source and calculates only the connected part. See [Missing connections](#missing-connections).
 
 ### Fluid Definition
 
@@ -543,6 +544,21 @@ lists the ports of that unit. A two-phase `Separator` has no `oilOut` or `waterO
 `liquidOut`. Only a reference without a port, or with `outlet`, `out` or `outStream`, gives the
 first outlet of a unit that has several. NeqSim 3.32.0 and older return the first outlet for an
 unknown port, so `sep.oilOut` on a two-phase separator is the gas there.
+
+### Missing connections
+
+An inlet that names no unit of the flowsheet, for example because of a misspelled name, stops a run with
+`UNRESOLVED_INLET`. There is one error for each missing inlet, also for the units after a disconnected unit,
+and the error names the unit. Nothing is calculated, because a unit without its feed would be removed and a
+`Mixer` without one of its feeds would run with too little flow. `getProcessSystem()` still returns the connected
+part, not run.
+
+`ProcessSystem.fromJson` without `autoRun` only builds. It reports the same inlets as warnings, so that code can
+complete the flowsheet with `wireStream`.
+
+An importer of incomplete models can set `allowUnresolvedInlets` to `true`. The connected part is then run, and
+each missing inlet is a warning. Do not use the results as those of the whole plant. The MCP tool `runProcess`
+refuses such a flowsheet also with this field.
 
 ### Number of feeds
 
