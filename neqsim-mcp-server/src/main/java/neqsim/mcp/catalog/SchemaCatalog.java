@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import neqsim.mcp.runners.StandardsRunner;
 import neqsim.mcp.runners.TransportModels;
+import neqsim.mcp.runners.VfpTableRunner;
 import neqsim.process.equipment.EquipmentFactory;
 import neqsim.process.fielddevelopment.economics.TaxModelRegistry;
 import neqsim.process.fielddevelopment.subsea.SubseaProductionSystem;
@@ -2497,7 +2498,10 @@ public final class SchemaCatalog {
     schema.put("type", "object");
 
     Map<String, Object> properties = new LinkedHashMap<String, Object>();
-    properties.put("model", enumProp("Thermodynamic model", Arrays.asList("SRK", "PR", "CPA")));
+    properties.put("model",
+        enumProp("Thermodynamic model, default SRK. Lift tables and exportReservoirCoupling take only SRK and PR",
+            Arrays.asList("SRK", "PR", "CPA")));
+    properties.put("mixingRule", stringProp("Mixing rule; the default follows the model"));
 
     Map<String, Object> components = new LinkedHashMap<String, Object>();
     components.put("type", "object");
@@ -2530,8 +2534,10 @@ public final class SchemaCatalog {
         enumProp(
             "corrected (default) uses mass divided by density in the tank, eos the volume without volume correction",
             Arrays.asList("corrected", "eos")));
-    properties.put("simulationYears", intProp("Years to simulate"));
-    properties.put("timeStepDays", intProp("Time step in days"));
+    properties.put("simulationYears",
+        intProp("Years to simulate. Without simulationYears and timeSteps only the start is given"));
+    properties.put("timeSteps", intProp("Number of time steps to simulate, instead of simulationYears"));
+    properties.put("timeStepDays", numberProp("Time step in days, default 30"));
     properties.put("lowPressureLimit_bara",
         numberProp("Reservoir pressure where all wells stop, default 50. See productionStopped_years in the reply"));
 
@@ -2545,27 +2551,23 @@ public final class SchemaCatalog {
     prodProps.put("type", stringProp("gas (default), oil, water, gasInjector or waterInjector"));
     prodProps.put("composition", objectProp(
         "gasInjector only: injection gas mole amounts by component. Required without a reservoir gas phase"));
-    Map<String, Object> fr = new LinkedHashMap<String, Object>();
-    fr.put("type", "object");
-    fr.put("description", "value and unit. For liquids use kg/hr or stock-tank Sm3/day. Fixed initial mass basis.");
-    prodProps.put("flowRate", fr);
+    Map<String, Object> rate = new LinkedHashMap<String, Object>();
+    rate.put("value", numberProp("Flow rate, zero or higher"));
+    rate.put("unit", stringProp("Unit, default MSm3/day for gas. Required for oil and water"));
+    prodProps.put("flowRate",
+        objectProp("value and unit. For liquids use kg/hr or stock-tank Sm3/day. Fixed initial mass basis.", rate));
     prodItem.put("properties", prodProps);
     producers.put("items", prodItem);
     properties.put("producers", producers);
 
     schema.put("properties", properties);
-    properties.put("action", stringProp("vfp for lift tables or exportReservoirCoupling for METRIC PVT and controls"));
-    properties.put("wellType", stringProp("gas (GAS/WGR/OGR) or oil (OIL/WCT/GOR)"));
-    properties.put("gasComposition", objectProp("Surface gas component mole amounts"));
-    properties.put("liquidComposition", objectProp("Stock-tank liquid component mole amounts"));
-    properties.put("survey", objectProp("md_m, tvd_m and innerDiameter_m arrays"));
-    properties.put("axes", objectProp("rates_Sm3d, outletPressures_bara, optional waterRatios and gasRatios"));
+    properties.put("action", enumProp("Leave out for a material balance. vfp gives lift tables, "
+        + "exportReservoirCoupling METRIC PVT and controls, productionForecast annual targets, subsea SURF screening",
+        Arrays.asList("vfp", "exportReservoirCoupling", "productionForecast", "subsea")));
+    liftFields().forEach(properties::putIfAbsent);
     Map<String, Object> vfp = new LinkedHashMap<>();
-    properties.put("pressures_bara", Collections.singletonMap("type", "array"));
-    properties.put("waterPvt", objectProp("density_kg_m3, reference_bara, Bw, cw_per_bar, viscosity_cP, cv_per_bar"));
-    properties.put("producer", objectProp("Oil producer: name, rate_Sm3d, bhpLimit_bara, outletLimit_bara, vfp"));
-    properties.put("injector", objectProp("Water injector: name, rate_Sm3d, bhpLimit_bara, outletLimit_bara, vfp"));
-    properties.put("flowline", objectProp("segments with length_m, elevationChange_m and innerDiameter_m"));
+    properties.put("pressures_bara", numberArraySchema("exportReservoirCoupling: 3 to 128 pressures in bara"));
+    addCouplingProperties(properties);
     Map<String, Object> coupling = new LinkedHashMap<>();
     coupling.put("required",
         Arrays.asList("action", "components", "reservoirTemperature_C", "pressures_bara", "waterPvt"));
@@ -2582,8 +2584,7 @@ public final class SchemaCatalog {
         Collections.singletonMap("action", Collections.singletonMap("const", "productionForecast")));
     forecast.put("required", Arrays.asList("action", "gasComposition", "liquidComposition", "flowline", "wellCount",
         "oilPI_Sm3d_bar", "host_bara", "years"));
-    properties.put("years", typedArraySchema(
-        "Annual year, reservoir_bara, oil_Sm3d, waterCut, GOR, optional liftHead_bar, hydrate_C and wax_C"));
+    addForecastProperties(properties);
     Map<String, Object> subsea = new LinkedHashMap<>();
     subsea.put("properties", Collections.singletonMap("action", Collections.singletonMap("const", "subsea")));
     subsea.put("required", Arrays.asList("action", "components", "architecture", "wellCount", "waterDepth_m",
@@ -2592,6 +2593,142 @@ public final class SchemaCatalog {
     schema.put("oneOf", Arrays.asList(tank, vfp, coupling, forecast, subsea));
 
     return GSON.toJson(schema);
+  }
+
+  /**
+   * Describes a lift table for a producer, with its surface fluids, tubing and tieback.
+   *
+   * @return schema of each field by name
+   */
+  private static Map<String, Object> liftFields() {
+    Map<String, Object> fields = injectionFields();
+    fields.put("wellType", stringProp(
+        "gas (default, GAS/WGR/OGR), oil (OIL/WCT/GOR) or waterInjector. productionForecast takes only oil"));
+    fields.put("model", enumProp("Thermodynamic model, default SRK", Arrays.asList("SRK", "PR")));
+    fields.put("mixingRule", stringProp("Mixing rule; the default follows the model"));
+    fields.put("gasComposition", objectProp("Surface gas component mole amounts"));
+    fields.put("liquidComposition", objectProp("Stock-tank liquid component mole amounts"));
+    fields.put("includeWater", boolProp("Add water to the well fluid, default true"));
+    fields.put("datumDepth_m", numberProp("Datum depth in the table, default 0 m"));
+    Map<String, Object> survey = new LinkedHashMap<String, Object>();
+    survey.put("md_m", numberArraySchema("Measured depths in m"));
+    survey.put("tvd_m", numberArraySchema("True vertical depths in m"));
+    survey.put("innerDiameter_m", numberArraySchema("Inside diameters in m"));
+    fields.put("survey", objectProp("md_m, tvd_m and innerDiameter_m arrays", survey));
+    fields.put("numberOfSegments", intProp("Calculation segments in the tubing, default 6"));
+    fields.put("roughness_m", numberProp("Tubing roughness in m, default 2.5e-5"));
+    fields.put("correlation", stringProp("Tubing correlation, default GRAY, or for example BEGGS_BRILL_FLOW_MAP"));
+    Map<String, Object> cap = new LinkedHashMap<String, Object>();
+    cap.put("maxRate_Sm3d", numberProp("Highest rate in Sm3/day"));
+    cap.put("penaltyBarPer100Percent", numberProp("Extra pressure at twice the highest rate, default 200 bar"));
+    fields.put("rateCap", objectProp("Pressure penalty above a rate", cap));
+    fields.put("failurePolicy", stringProp("FAIL (default) or EXTRAPOLATE_RATE"));
+    fields.put("zeroRatioFloor", numberProp("Lowest ratio used in the calculation, default 0"));
+    fields.put("title", stringProp("Title in the deck"));
+    Map<String, Object> lines = typedArraySchema("Comment lines in the deck");
+    lines.put("items", Map.of("type", "string"));
+    fields.put("provenance", lines);
+    Map<String, Object> segment = new LinkedHashMap<String, Object>();
+    segment.put("length_m", numberProp("Length in m"));
+    segment.put("elevationChange_m", numberProp("Change of elevation in m, default 0"));
+    segment.put("innerDiameter_m", numberProp("Inside diameter in m"));
+    Map<String, Object> line = new LinkedHashMap<String, Object>();
+    line.put("segments", objectArraySchema("Segments from the wellhead to the host", segment));
+    line.put("ambient_C", numberProp("Temperature around the line in Celsius, together with u_W_m2K"));
+    line.put("u_W_m2K", numberProp("Overall heat transfer coefficient in W/(m2 K), together with ambient_C"));
+    line.put("minInlet_bara", numberProp("Lowest inlet pressure in the search, default 1 bara"));
+    line.put("maxInlet_bara", numberProp("Highest inlet pressure in the search, default 1000 bara"));
+    fields.put("flowline", objectProp("segments with length_m, elevationChange_m and innerDiameter_m", line));
+    return fields;
+  }
+
+  /**
+   * Describes a lift table for a water injector, which has fewer fields than one for a producer.
+   *
+   * @return schema of each field by name
+   */
+  private static Map<String, Object> injectionFields() {
+    Map<String, Object> fields = new LinkedHashMap<String, Object>();
+    fields.put("action", stringProp("vfp"));
+    fields.put("wellType", stringProp("waterInjector"));
+    fields.put("tableNumber", intProp("Number of the table, default 1. Required for a waterInjector"));
+    fields.put("unitSystem", stringProp("METRIC (default) or FIELD. Only METRIC for a waterInjector and for coupling"));
+    fields.put("tvd_m",
+        numberProp("True vertical depth of the tubing in m, instead of survey. Default 2500 for a producer"));
+    fields.put("innerDiameter_m",
+        numberProp("Inside diameter of the tubing in m, instead of survey. Default 0.1 for a producer"));
+    fields.put("wellheadTemperature_C", numberProp("Wellhead temperature in Celsius. Default 40 for a producer"));
+    fields.put("bottomholeTemperature_C", numberProp("Bottom-hole temperature in Celsius. Default 90 for a producer"));
+    Map<String, Object> axes = new LinkedHashMap<String, Object>();
+    axes.put("rates_Sm3d", numberArraySchema("Rates in Sm3/day"));
+    axes.put("outletPressures_bara",
+        numberArraySchema("Wellhead pressures, or host pressures with a flowline, in bara"));
+    axes.put("waterRatios", numberArraySchema("Water-gas ratio or water cut. Not for a waterInjector"));
+    axes.put("gasRatios", numberArraySchema("Oil-gas or gas-oil ratio. Not for a waterInjector"));
+    fields.put("axes", objectProp("rates_Sm3d, outletPressures_bara, optional waterRatios and gasRatios", axes));
+    return fields;
+  }
+
+  /**
+   * Adds the water properties and the well controls of the reservoir coupling.
+   *
+   * @param properties properties of the reservoir input
+   */
+  private static void addCouplingProperties(Map<String, Object> properties) {
+    Map<String, Object> water = new LinkedHashMap<String, Object>();
+    water.put("density_kg_m3", numberProp("Water density at standard conditions in kg/m3"));
+    water.put("reference_bara", numberProp("Reference pressure in bara"));
+    water.put("Bw", numberProp("Formation volume factor at the reference pressure"));
+    water.put("cw_per_bar", numberProp("Compressibility in 1/bar"));
+    water.put("viscosity_cP", numberProp("Viscosity at the reference pressure in cP"));
+    water.put("cv_per_bar", numberProp("Viscosibility in 1/bar"));
+    properties.put("waterPvt",
+        objectProp("density_kg_m3, reference_bara, Bw, cw_per_bar, viscosity_cP, cv_per_bar", water));
+    properties.put("producer",
+        objectProp("Oil producer: name, rate_Sm3d, bhpLimit_bara, outletLimit_bara, vfp", controlFields(liftFields())));
+    properties.put("injector", objectProp("Water injector: name, rate_Sm3d, bhpLimit_bara, outletLimit_bara, vfp",
+        controlFields(injectionFields())));
+  }
+
+  /**
+   * Describes the control of one well in the reservoir coupling.
+   *
+   * @param table fields of the lift table of the well
+   * @return schema of each field by name
+   */
+  private static Map<String, Object> controlFields(Map<String, Object> table) {
+    Map<String, Object> fields = new LinkedHashMap<String, Object>();
+    fields.put("name", stringProp("Eclipse well name with at most 8 letters, digits, _ or -"));
+    fields.put("rate_Sm3d", numberProp("Target rate in Sm3/day"));
+    fields.put("bhpLimit_bara", numberProp("Limit of the bottom-hole pressure in bara"));
+    fields.put("outletLimit_bara", numberProp("Limit of the tubing-head or host pressure in bara"));
+    fields.put("vfp", objectProp("Lift table of the well, with the fields of the action vfp", table));
+    return fields;
+  }
+
+  /**
+   * Adds the inputs that only the production forecast reads.
+   *
+   * @param properties properties of the reservoir input
+   */
+  private static void addForecastProperties(Map<String, Object> properties) {
+    properties.put("oilPI_Sm3d_bar", numberProp("productionForecast: oil productivity index per well in Sm3/day/bar"));
+    properties.put("host_bara", numberProp("productionForecast: arrival pressure at the host in bara"));
+    properties.put("maxLiquid_Sm3d", numberProp("productionForecast: liquid capacity of the host in Sm3/day"));
+    Map<String, Object> year = new LinkedHashMap<String, Object>();
+    year.put("year", intProp("Calendar year, in increasing order"));
+    year.put("reservoir_bara", numberProp("Reservoir pressure in bara"));
+    year.put("oil_Sm3d", numberProp("Oil rate of the field in Sm3/day"));
+    year.put("waterCut", numberProp("Water fraction of the liquid, below 1"));
+    year.put("GOR", numberProp("Gas-oil ratio in Sm3/Sm3"));
+    year.put("liftHead_bar", numberProp("Extra pressure from artificial lift in bar, default 0"));
+    year.put("hydrate_C", numberProp("Hydrate temperature in Celsius, for the margin at arrival"));
+    year.put("wax_C", numberProp("Wax appearance temperature in Celsius, for the margin at arrival"));
+    for (String result : VfpTableRunner.FORECAST_RESULTS) {
+      year.put(result, Map.of("description", "Result in an earlier reply. It is not read"));
+    }
+    properties.put("years", objectArraySchema(
+        "Annual year, reservoir_bara, oil_Sm3d, waterCut, GOR, optional liftHead_bar, hydrate_C and wax_C", year));
   }
 
   /**
@@ -3839,6 +3976,7 @@ public final class SchemaCatalog {
     eventProps.put("consequenceLevel", intProp("Consequence level 1-5 (explicit mode)"));
     eventProps.put("failuresPerYear", numberProp("Event frequency [1/yr], >= 0 (measured mode)"));
     eventProps.put("productionLossPercent", numberProp("Production loss 0-100 % (measured mode)"));
+    eventProps.put("mitigation", stringProp("Mitigation, at most 2048 characters. It is repeated in the reply"));
     event.put("properties", eventProps);
     event.put("oneOf", Arrays.asList(requiredSchema("probabilityLevel", "consequenceLevel"),
         requiredSchema("failuresPerYear", "productionLossPercent")));

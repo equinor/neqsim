@@ -59,4 +59,21 @@ class VfpTableRunnerTest {
     assertNotNull(out.getAsJsonArray("errors"));
     assertEquals("MISSING_AXES", out.getAsJsonArray("errors").get(0).getAsJsonObject().get("code").getAsString());
   }
+
+  /** Another word than gas or oil gave a gas well, and another model than PR gave SRK. */
+  @Test
+  void unknownWellTypeAndModelAreErrors() {
+    String wellType = VfpTableRunner.run(request().replace("\"wellType\":\"gas\"", "\"wellType\":\"producer\""));
+    assertTrue(wellType.contains("Use gas, oil or waterInjector for wellType, not producer"), wellType);
+    String model = VfpTableRunner.run(request().replace("\"SRK\"", "\"CPA\""));
+    assertTrue(model.contains("Use SRK or PR for model, not CPA"), model);
+  }
+
+  /** A forecast always calculates oil wells, so it must not accept a gas well. */
+  @Test
+  void forecastRefusesAGasWell() {
+    String reply = ReservoirRunner.run("{\"action\":\"productionForecast\",\"wellType\":\"gas\",\"wellCount\":1,"
+        + "\"oilPI_Sm3d_bar\":60,\"host_bara\":60,\"years\":[{\"year\":2027}]}");
+    assertTrue(reply.contains("productionForecast is only for oil wells"), reply);
+  }
 }

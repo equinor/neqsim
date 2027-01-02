@@ -39,7 +39,7 @@ public final class InputFieldCheck {
   static final Set<String> COMPLETE_SCHEMAS = Set.of("run_flash", "get_property_table", "get_phase_envelope",
       "run_pipeline", "run_water_hammer", "run_chemistry", "run_relief", "design_utilities", "run_field_economics",
       "run_bioprocess", "run_sil", "run_lopa", "run_flare_network", "run_flow_assurance", "run_pvt",
-      "calculate_standard", "size_equipment");
+      "calculate_standard", "size_equipment", "run_reservoir", "run_risk_matrix");
 
   /** Notes that callers add for themselves. They never change a calculation, so they give no warning. */
   private static final Set<String> NOTES = Set.of("name", "id", "tag", "description", "comment", "title", "note",

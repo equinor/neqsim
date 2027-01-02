@@ -33,6 +33,9 @@ final class SelectedFields {
   /** Name of the equipment sizing tool. */
   private static final String SIZING = "size_equipment";
 
+  /** Name of the reservoir tool. */
+  private static final String RESERVOIR = "run_reservoir";
+
   /** Object with the options of a standard. */
   private static final String CONFIG = "standardConfig";
 
@@ -68,7 +71,7 @@ final class SelectedFields {
    * @return true for the tools of this class
    */
   static boolean covers(String toolName) {
-    return Set.of(FLOW_ASSURANCE, PVT, STANDARD, SIZING).contains(toolName);
+    return Set.of(FLOW_ASSURANCE, PVT, STANDARD, SIZING, RESERVOIR).contains(toolName);
   }
 
   /**
@@ -91,6 +94,10 @@ final class SelectedFields {
       return StandardsRunner.getSupportedStandards().contains(standard)
           ? new Selection(ofStandard(all, standard), "with the standard " + standard)
           : null;
+    case RESERVOIR:
+      String calculation = ReservoirFields.selected(input);
+      Set<String> used = ReservoirFields.of(calculation);
+      return used.isEmpty() ? null : new Selection(only(all, used), ReservoirFields.describe(calculation));
     case SIZING:
       String equipment = text(input, "equipmentType");
       if ("separator".equals(equipment)) {
@@ -109,7 +116,7 @@ final class SelectedFields {
    * @param name field name
    * @return value, or an empty text when the field is missing or is no single value
    */
-  private static String text(JsonObject input, String name) {
+  static String text(JsonObject input, String name) {
     JsonElement value = input.get(name);
     return value != null && value.isJsonPrimitive() ? value.getAsString() : "";
   }

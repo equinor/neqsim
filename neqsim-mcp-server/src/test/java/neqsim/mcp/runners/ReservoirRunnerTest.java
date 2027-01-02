@@ -514,4 +514,56 @@ class ReservoirRunnerTest {
     String reply = oilField(",'injectors':[{'name':'W','flowRate':{'value':6800,'unit':'Sm3/day'}}]", 0.0).toString();
     assertTrue(reply.contains("injectors") && reply.contains("waterInjector"), reply);
   }
+
+  /**
+   * Runs a gas and water tank for 60 days.
+   *
+   * @param more more fields, with a comma after each
+   * @return the reply
+   */
+  private static JsonObject shortRun(String more) {
+    return JsonParser
+        .parseString(ReservoirRunner.run("{" + more + "'components':{'methane':0.8,'nC10':0.1,'water':0.1},"
+            + "'reservoirPressure_bara':200,'reservoirTemperature_C':100,'gasVolume_m3':1e8,"
+            + "'producers':[{'flowRate':{'value':5,'unit':'MSm3/day'}}]}"))
+        .getAsJsonObject();
+  }
+
+  /** CPA gave the result of SRK, and so did every name that the runner did not know. */
+  @Test
+  void modelIsTheOneThatWasAskedFor() {
+    double srk = shortRun("").getAsJsonObject("data").get("gasInPlace_GSm3").getAsDouble();
+    JsonObject cpa = shortRun("'model':'cpa',");
+    assertEquals("success", cpa.get("status").getAsString(), cpa.toString());
+    double difference = cpa.getAsJsonObject("data").get("gasInPlace_GSm3").getAsDouble() / srk - 1.0;
+    assertTrue(Math.abs(difference) > 1.0e-4 && Math.abs(difference) < 0.05, "Difference to SRK " + difference);
+    for (String model : new String[] {"GERG2008", "Peng-Robinson", ""}) {
+      String refused = shortRun("'model':'" + model + "',").toString();
+      assertTrue(refused.contains("Use SRK, PR or CPA for model"), refused);
+    }
+  }
+
+  /** The number of steps was not read, so 2 steps gave 20 years. */
+  @Test
+  void timeStepsIsTheNumberOfSteps() {
+    JsonArray years = shortRun("'timeSteps':2,").getAsJsonObject("data").getAsJsonArray("time_years");
+    assertEquals(3, years.size());
+    assertEquals(60.0 / 365.0, years.get(2).getAsDouble(), 1.0e-12);
+    assertEquals(1, shortRun("'timeSteps':0,").getAsJsonObject("data").getAsJsonArray("time_years").size());
+  }
+
+  /** A time that can not be used is an error, and not another time. */
+  @Test
+  void unusableTimesAreErrors() {
+    String[][] cases = {{"'timeSteps':2,'simulationYears':5,", "only one of simulationYears and timeSteps"},
+        {"'simulationYears':2.5,", "simulationYears must be a whole number"},
+        {"'timeSteps':-1,", "0 to 100000 simulation steps"}, {"'timeSteps':100001,", "0 to 100000 simulation steps"},
+        {"'timeSteps':2,'timeStepDays':0,", "positive timeStepDays"},
+        {"'simulationYears':0,'timeStepDays':0,", "positive timeStepDays"}};
+    for (String[] example : cases) {
+      JsonObject reply = shortRun(example[0]);
+      assertEquals("error", reply.get("status").getAsString(), example[0]);
+      assertTrue(reply.toString().contains(example[1]), reply.toString());
+    }
+  }
 }
