@@ -1,9 +1,15 @@
 package neqsim.process.equipment.pipeline;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.lang.reflect.Field;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -76,6 +82,59 @@ class CompositionalLinePackPipeTest {
     pipe.setHeatTransferCoefficient(5.0);
     pipe.setConstantSurfaceTemperature(278.15);
     return pipe;
+  }
+
+  /**
+   * A serialized checkpoint must survive both a shut-in and multiple attempts to restart a cold two-phase line.
+   *
+   * @throws IOException if the snapshot cannot be persisted
+   * @throws ClassNotFoundException if a snapshot type cannot be recovered
+   */
+  @Test
+  void replayColdLineAfterShutIn() throws IOException, ClassNotFoundException {
+    CompositionalLinePackPipe line = pipe(4, 10000.0, 10.0);
+    assertThrows(IllegalStateException.class, line::captureTransientState);
+    line.setMaxTimeStep(0.25);
+    line.initializeUniform(70.0, 278.15);
+    line.setOutletMassFlowRate(0.0);
+    UUID closed = UUID.randomUUID();
+    line.runTransient(1.0, closed);
+    assertTrue(line.getNumberOfTwoPhaseSections() > 0);
+    var before = line.getBalanceSnapshot();
+    long flashes = line.getFlashCount();
+    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+    try (ObjectOutputStream output = new ObjectOutputStream(bytes)) {
+      output.writeObject(line.captureTransientState());
+    }
+    CompositionalLinePackPipe.TransientState state;
+    try (ObjectInputStream input = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+      state = (CompositionalLinePackPipe.TransientState) input.readObject();
+    }
+    CompositionalLinePackPipe other = pipe(4, 10000.0, 10.0);
+    assertThrows(IllegalArgumentException.class, () -> other.restoreTransientState(state));
+
+    line.setOutletMassFlowRate(12.0);
+    line.runTransient(1.0, UUID.randomUUID());
+    var expected = line.getBalanceSnapshot();
+    double[] pressure = line.getPressureProfile();
+    double[] liquid = line.getLiquidMassProfile();
+    long restartedFlashes = line.getFlashCount();
+    assertEquals(12.0, expected.outletMassKg() - before.outletMassKg(), 1.0e-8);
+    for (int attempt = 0; attempt < 2; attempt++) {
+      line.setMaxTimeStep(0.1);
+      line.runTransient(0.5, UUID.randomUUID());
+      line.restoreTransientState(state);
+      assertEquals(closed, line.getCalculationIdentifier());
+      assertEquals(before, line.getBalanceSnapshot());
+      assertEquals(0.0, line.getOutletMassFlowRate());
+      assertEquals(flashes, line.getFlashCount());
+      line.setOutletMassFlowRate(12.0);
+      line.runTransient(1.0, UUID.randomUUID());
+      assertEquals(expected, line.getBalanceSnapshot());
+      assertArrayEquals(pressure, line.getPressureProfile());
+      assertArrayEquals(liquid, line.getLiquidMassProfile());
+      assertEquals(restartedFlashes, line.getFlashCount());
+    }
   }
 
   /** Changing the delivery rate must leave the stream flashed on its final mass basis, including after a stop. */

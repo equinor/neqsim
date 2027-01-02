@@ -1,5 +1,6 @@
 package neqsim.process.processmodel;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
@@ -275,14 +276,21 @@ class LargePlantTransientBalanceTest extends neqsim.NeqSimTest {
   @Test
   @Tag("slow")
   void adaptivePressurePulseMatchesFreshHalfSteps() {
-    verifyRetry(2);
+    verifyRetry(2, false);
   }
 
   /** Exercise the same adaptive decision with all eight independent trains on one coordinated clock. */
   @Test
   @Tag("benchmark")
   void eightTrainAdaptiveRetry() {
-    verifyRetry(8);
+    verifyRetry(8, false);
+  }
+
+  /** Repeat the pressure event with distributed storage, closed delivery and a subsequent restart. */
+  @Test
+  @Tag("benchmark")
+  void eightTrainLinePackRetry() {
+    verifyRetry(8, true);
   }
 
   /**
@@ -290,8 +298,10 @@ class LargePlantTransientBalanceTest extends neqsim.NeqSimTest {
    * remains sampled in both plants. Hold the pressure target during the trial to isolate time integration error.
    *
    * @param count number of independently owned train areas
+   * @param withDelivery whether to include the four-section delivery line on each train
    */
-  private void verifyRetry(int count) {
+  private void verifyRetry(int count, boolean withDelivery) {
+    ExportAudit[] exports = new ExportAudit[count];
     ProcessModel model = new ProcessModel();
     ProcessSystem[] areas = new ProcessSystem[count];
     Train[] trains = new Train[count];
@@ -307,6 +317,13 @@ class LargePlantTransientBalanceTest extends neqsim.NeqSimTest {
       area.run();
       assertTrue(area.solved());
       train.vessel.setCalculateSteadyState(false);
+      if (withDelivery) {
+        exports[i] = new ExportAudit(train, area, "line" + i);
+        CompositionalLinePackPipe line = exports[i].line;
+        bindings.add(train.signal(line, "bara", 0.001, () -> line.getOutletStream().getPressure()));
+        scheduler.scheduleTransactionalEvent(1.0, "stop delivery " + i, () -> line.setOutletMassFlowRate(0.0),
+            line.getTransientStateIdentity());
+      }
       area.runTransient(1.0, UUID.randomUUID());
       train.feed.setFlowRate(10.5, "kg/sec");
       train.bind(bindings);
@@ -323,20 +340,30 @@ class LargePlantTransientBalanceTest extends neqsim.NeqSimTest {
     assertTrue(result.getRejectedAttempts() > 0);
     assertTrue(result.getNormalizedError() <= 1.0);
     assertTrue(dt >= 0.001 && dt < 2.0);
-    assertEquals(count, scheduler.getFiredEvents().size());
+    assertEquals(withDelivery ? 2 * count : count, scheduler.getFiredEvents().size());
 
     ProcessSystem serial = new ProcessSystem("reference");
     serial.setAutomaticInitialStateSnapshotEnabled(false);
     Train reference = new Train(serial, "reference-");
     serial.run();
     reference.vessel.setCalculateSteadyState(false);
+    ExportAudit delivery = withDelivery ? new ExportAudit(reference, serial, "reference-line") : null;
     serial.runTransient(1.0, UUID.randomUUID());
-    reference.audit(1.0, false);
+    if (delivery == null) {
+      reference.audit(1.0, false);
+    } else {
+      delivery.check(0.0, 1.0, false);
+      delivery.line.setOutletMassFlowRate(0.0);
+    }
     reference.feed.setFlowRate(10.5, "kg/sec");
     reference.compressor.setOutletPressure(72.0);
     for (int i = 0; i < 2; i++) {
       serial.runTransient(dt / 2.0, UUID.randomUUID());
-      reference.audit(dt / 2.0, true);
+      if (delivery == null) {
+        reference.audit(dt / 2.0, true);
+      } else {
+        delivery.check(1.0 + i * dt / 2.0, dt / 2.0, true);
+      }
     }
     for (int i = 0; i < count; i++) {
       Train train = trains[i];
@@ -354,6 +381,55 @@ class LargePlantTransientBalanceTest extends neqsim.NeqSimTest {
       assertEquals(reference.previousEnergy, train.vessel.getThermoSystem().getInternalEnergy(), 1.0e-3);
       assertEquals(reference.recycle.getOutletStream().getFlowRate("kg/sec"),
           train.recycle.getOutletStream().getFlowRate("kg/sec"), 1.0e-8);
+      if (delivery != null) {
+        compareDelivery(delivery.line, exports[i].line);
+      }
+    }
+    if (delivery != null) {
+      // A leaked closed boundary or stale momentum may first become observable when delivery resumes.
+      delivery.line.setOutletMassFlowRate(delivery.demand);
+      serial.runTransient(0.5, UUID.randomUUID());
+      delivery.check(1.0 + dt, 0.5, false);
+      for (ExportAudit export : exports) {
+        export.line.setOutletMassFlowRate(export.demand);
+      }
+      model.runTransient(0.5, UUID.randomUUID());
+      assertEquals(2 * count, scheduler.getFiredEvents().size());
+      for (int i = 0; i < count; i++) {
+        assertEquals(serial.getTime(), areas[i].getTime(), 1.0e-12);
+        compareDelivery(delivery.line, exports[i].line);
+      }
+    }
+  }
+
+  /**
+   * Compare spatial fields as well as integrated transfers so compensating cell errors cannot cancel.
+   *
+   * @param reference independently advanced serial line
+   * @param actual line in a coordinated area
+   */
+  private void compareDelivery(CompositionalLinePackPipe reference, CompositionalLinePackPipe actual) {
+    assertEquals(reference.getSimulationTime(), actual.getSimulationTime(), 1.0e-12);
+    assertEquals(reference.getOutletMassFlowRate(), actual.getOutletMassFlowRate(), 1.0e-9);
+    assertEquals(reference.getFlashCount(), actual.getFlashCount());
+    assertArrayEquals(reference.getPressureProfile(), actual.getPressureProfile(), 1.0e-7);
+    assertArrayEquals(reference.getTemperatureProfile(), actual.getTemperatureProfile(), 1.0e-7);
+    for (int i = 0; i < reference.getNumberOfSections(); i++) {
+      assertArrayEquals(reference.getSectionComposition(i), actual.getSectionComposition(i), 1.0e-10);
+    }
+    BalanceSnapshot expected = reference.getBalanceSnapshot();
+    BalanceSnapshot observed = actual.getBalanceSnapshot();
+    assertEquals(expected.storedMassKg(), observed.storedMassKg(), 1.0e-7);
+    assertEquals(expected.storedEnergyJ(), observed.storedEnergyJ(), 1.0e-3);
+    assertEquals(expected.heatJ(), observed.heatJ(), 1.0e-3);
+    assertEquals(expected.inletEnergyJ(), observed.inletEnergyJ(), 1.0e-3);
+    assertEquals(expected.outletEnergyJ(), observed.outletEnergyJ(), 1.0e-3);
+    for (String name : expected.components().keySet()) {
+      ComponentBalance a = expected.components().get(name);
+      ComponentBalance b = observed.components().get(name);
+      assertEquals(a.storedKg(), b.storedKg(), 1.0e-8);
+      assertEquals(a.inletKg(), b.inletKg(), 1.0e-8);
+      assertEquals(a.outletKg(), b.outletKg(), 1.0e-8);
     }
   }
 
