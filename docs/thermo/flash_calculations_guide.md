@@ -1804,10 +1804,10 @@ rules, $b$ is a concave function of $a/T$ and not negative at infinite temperatu
 volume has one spinodal temperature and a secant search in $1/T$ finds it from any starting
 point. A tangent plane test decides whether a critical point is stable.
 
-**Models.** The cubic equations, CPA, UMR-PRU, UMR-CPA and PC-SAFT are supported. PC-SAFT is
-slower because its composition derivatives are numerical. Models that cannot be evaluated at
-given temperature and volume (GERG-2008, EOS-CG, Span-Wagner, Leachman, Vega, Ammonia), or
-whose second derivatives do not satisfy Euler's theorem (SAFT-VR Mie), give an
+**Models.** The cubic equations, CPA, UMR-PRU, UMR-CPA, PC-SAFT and SAFT-VR Mie are supported.
+PC-SAFT is slower because its composition derivatives are numerical. Models that cannot be
+evaluated at given temperature and volume (GERG-2008, EOS-CG, Span-Wagner, Leachman, Vega,
+Ammonia), or whose second derivatives do not satisfy Euler's theorem, give an
 `UnsupportedOperationException`.
 
 > **References:** Heidemann, R. A. and Khalil, A. M. (1980). "The calculation of

@@ -1,7 +1,6 @@
 package neqsim.thermo.component;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
@@ -171,26 +170,28 @@ public class SpecifiedVolumeDerivativesTest {
           methaneSelfDerivative = derivative;
         }
       }
-      // The nested derivative is still approximate, so this bound is not the analytic CPA tolerance.
-      assertEquals(0.0, euler, 2.0e-3, "SAFT-VR Mie Euler residual for component " + i);
+      assertEquals(0.0, euler, 1.0e-12, "SAFT-VR Mie Euler residual for component " + i);
     }
     double h = 1.0e-3;
     setStateAtTemperature(phase, volume, 330.0, 0.5 + h, 0.5);
     double upper = ((ComponentEosInterface) phase.getComponent(0)).dFdN(phase, 2, 330.0, phase.getPressure());
     setStateAtTemperature(phase, volume, 330.0, 0.5 - h, 0.5);
     double lower = ((ComponentEosInterface) phase.getComponent(0)).dFdN(phase, 2, 330.0, phase.getPressure());
-    assertEquals((upper - lower) / (2.0 * h), methaneSelfDerivative, 3.0e-3);
+    assertEquals((upper - lower) / (2.0 * h), methaneSelfDerivative, 1.0e-6);
   }
 
+  /**
+   * The critical point solver refuses models without consistent second derivatives. SAFT-VR Mie now has them. The
+   * critical points of its pure fluids are compared with another implementation in MieCompositionDerivativesTest.
+   */
   @Test
-  void saftVrMieCriticalPointIsNotReportedWithoutConsistentDerivatives() {
+  void saftVrMieMixtureHasACriticalPoint() {
     SystemInterface fluid = new SystemSAFTVRMie(330.0, 50.0);
     fluid.addComponent("methane", 0.5);
     fluid.addComponent("propane", 0.5);
     fluid.setMixingRule(2);
-    ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
-    assertThrows(UnsupportedOperationException.class, () -> operations.criticalPointFlash());
-    assertEquals(330.0, fluid.getTemperature(), 0.0);
-    assertEquals(50.0, fluid.getPressure(), 0.0);
+    new ThermodynamicOperations(fluid).criticalPointFlash();
+    assertEquals(320.21, fluid.getTemperature(), 0.01);
+    assertEquals(104.21, fluid.getPressure(), 0.01);
   }
 }

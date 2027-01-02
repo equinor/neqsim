@@ -178,8 +178,7 @@ public class ComponentSAFTVRMie extends ComponentSrk {
   }
 
   /**
-   * Calculates the association contribution to dF/dNi. dFCPAdN = sum_A [ln(X_A^i)] - hcpatot/2 * d(ln I)/d(ni), where I
-   * is the Dufal 2015 association integral used for the SAFT-VR Mie association strength.
+   * Calculates the association contribution to dF/dNi.
    *
    * @param phase the phase
    * @param numberOfComponents number of components
@@ -188,56 +187,7 @@ public class ComponentSAFTVRMie extends ComponentSrk {
    * @return dF_ASSOC/dNi
    */
   public double dFCPAdN(PhaseInterface phase, int numberOfComponents, double temperature, double pressure) {
-    PhaseSAFTVRMie sp = (PhaseSAFTVRMie) phase;
-    if (sp.getUseASSOC() == 0 || nAssocSites == 0) {
-      return 0.0;
-    }
-
-    // sum_A ln(X_A^i)
-    double sumLnXA = 0.0;
-    for (int a = 0; a < nAssocSites; a++) {
-      sumLnXA += Math.log(xsiteAssoc[a]);
-    }
-
-    // d(ln I)/dNi using Dufal 2015 polynomial
-    double NA = ThermodynamicConstantsInterface.avagadroNumber;
-    double V_SI = sp.getVolumeSAFT();
-
-    // Recompute segment density and reduced density
-    double totalSegMoles = 0.0;
-    double sigma3x = 0.0;
-    double epsRef = 0.0;
-    for (int k = 0; k < numberOfComponents; k++) {
-      ComponentSAFTVRMie ck = (ComponentSAFTVRMie) phase.getComponent(k);
-      double nk = ck.getNumberOfMolesInPhase();
-      double mk = ck.getmSAFTi();
-      double xSk = nk * mk;
-      totalSegMoles += xSk;
-      double sigk = ck.getSigmaSAFTi();
-      sigma3x += xSk * xSk * sigk * sigk * sigk;
-      if (epsRef == 0.0 && ck.getNumberOfAssociationSites() > 0 && ck.getAssociationEnergySAFTVRMie() != 0.0) {
-        epsRef = ck.getEpsikSAFT();
-      }
-    }
-    if (totalSegMoles > 0) {
-      sigma3x /= (totalSegMoles * totalSegMoles);
-    }
-
-    double rhoS = NA * totalSegMoles / V_SI;
-    double rhoStar = rhoS * sigma3x;
-    double Tr = (epsRef > 0) ? temperature / epsRef : 1.0;
-
-    double I_val = PhaseSAFTVRMie.calcDufalI(Tr, rhoStar);
-    double dIdRhoStar = PhaseSAFTVRMie.calcDufalIdRhoStar(Tr, rhoStar);
-
-    // dRhoStar/dNi = NA * mi * sigma^3 / V_SI (pure component; neglects dsigma3x/dNi)
-    double mi = getmSAFTi();
-    double sigi = getSigmaSAFTi();
-    double dRhoStarDNi = NA * mi * sigi * sigi * sigi / V_SI;
-
-    double dlnIdNi = (I_val > 1.0e-30) ? (dIdRhoStar / I_val) * dRhoStarDNi : 0.0;
-
-    return sumLnXA - sp.getHcpatot() / 2.0 * dlnIdNi;
+    return ((PhaseSAFTVRMie) phase).dF_ASSOC_SAFTdN(getComponentNumber());
   }
 
   /**
@@ -462,117 +412,28 @@ public class ComponentSAFTVRMie extends ComponentSrk {
 
   /**
    * {@inheritDoc}
-   *
-   * <p>
-   * Analytical formula: dFdNdV = -v * dFdVdV, derived from d/dV of dFdN = F/n - v*dFdV at constant N (where v = V/n, so
-   * dv/dV = 1/n).
-   * </p>
    */
   @Override
   public double dFdNdV(PhaseInterface phase, int numberOfComponents, double temperature, double pressure) {
-    PhaseSAFTVRMie sp = (PhaseSAFTVRMie) phase;
-    double n = phase.getNumberOfMolesInPhase();
-    double v = phase.getMolarVolume();
-
-    if (numberOfComponents == 1) {
-      return -v * sp.dFdVdV();
-    }
-
-    // Numerical dV derivative of dFdN: perturb total volume
-    double totalVolume = v * n;
-    // Same step as for the composition derivative, see dFdNdN.
-    double dV = totalVolume * 2.0e-4;
-
-    PhaseSAFTVRMie pPlus = sp.clone();
-    pPlus.setConstantPhaseVolume(false);
-    pPlus.setMolarVolume((totalVolume + dV) / n);
-    pPlus.volInit();
-    double dFdNplus = ((ComponentSAFTVRMie) pPlus.getComponent(getComponentNumber())).dFdN(pPlus, numberOfComponents,
-        temperature, pressure);
-
-    PhaseSAFTVRMie pMinus = sp.clone();
-    pMinus.setConstantPhaseVolume(false);
-    pMinus.setMolarVolume((totalVolume - dV) / n);
-    pMinus.volInit();
-    double dFdNminus = ((ComponentSAFTVRMie) pMinus.getComponent(getComponentNumber())).dFdN(pMinus, numberOfComponents,
-        temperature, pressure);
-
-    return (dFdNplus - dFdNminus) / (2.0 * dV);
+    return ((PhaseSAFTVRMie) phase).dFdNdV(getComponentNumber());
   }
 
   /**
    * {@inheritDoc}
-   *
-   * <p>
-   * Numerical differentiation of dFdN with respect to moles of component j. Clones the phase, perturbs N_j while
-   * keeping total volume constant, and computes the central difference of the analytical dFdN. The reinit helper only
-   * calls init + volInit (no Finit) to avoid infinite recursion.
-   * </p>
    */
   @Override
   public double dFdNdN(int j, PhaseInterface phase, int numberOfComponents, double temperature, double pressure) {
-    double nj = phase.getComponent(j).getNumberOfMolesInPhase();
-    double totalVolume = phase.getMolarVolume() * phase.getNumberOfMolesInPhase();
-    double totalMoles = phase.getNumberOfMolesInPhase();
-    // The dispersion terms contain numerical density derivatives, whose roundoff is divided by the step. A relative
-    // step
-    // of 1e-6 gives errors of several percent; the truncation error at 2e-4 is of the order of 1e-8.
-    double h = Math.max(Math.abs(nj) * 2.0e-4, 1.0e-15);
-    // Ensure h is small relative to total phase moles
-    h = Math.min(h, Math.max(totalMoles * 0.4, 1.0e-20));
-
-    // Component.setNumberOfMolesInPhase takes the moles of the whole phase, so the field is set here.
-    PhaseSAFTVRMie plus = ((PhaseSAFTVRMie) phase).clone();
-    ((Component) plus.getComponent(j)).numberOfMolesInPhase = nj + h;
-    double newTotalPlus = totalMoles + h;
-    plus.numberOfMolesInPhase = newTotalPlus;
-    plus.setConstantPhaseVolume(false);
-    plus.setMolarVolume(totalVolume / newTotalPlus);
-    reinitSAFTOnPhase(plus, numberOfComponents, temperature, pressure);
-    double dFdNplus = ((ComponentSAFTVRMie) plus.getComponent(getComponentNumber())).dFdN(plus, numberOfComponents,
-        temperature, pressure);
-
-    if (nj > h * 1.5) {
-      // Central difference
-      PhaseSAFTVRMie minus = ((PhaseSAFTVRMie) phase).clone();
-      ((Component) minus.getComponent(j)).numberOfMolesInPhase = nj - h;
-      double newTotalMinus = totalMoles - h;
-      minus.numberOfMolesInPhase = newTotalMinus;
-      minus.setConstantPhaseVolume(false);
-      minus.setMolarVolume(totalVolume / newTotalMinus);
-      reinitSAFTOnPhase(minus, numberOfComponents, temperature, pressure);
-      double dFdNminus = ((ComponentSAFTVRMie) minus.getComponent(getComponentNumber())).dFdN(minus, numberOfComponents,
-          temperature, pressure);
-      return (dFdNplus - dFdNminus) / (2.0 * h);
-    } else {
-      // Forward difference (when nj is too small for central)
-      double dFdNcenter = ((ComponentSAFTVRMie) phase.getComponent(getComponentNumber())).dFdN(phase,
-          numberOfComponents, temperature, pressure);
-      return (dFdNplus - dFdNcenter) / h;
-    }
+    return ((PhaseSAFTVRMie) phase).dFdNdN(getComponentNumber(), j);
   }
 
   /**
-   * Reinitializes SAFT quantities on a cloned phase for numerical differentiation. Updates component mole fractions
-   * based on the perturbed numberOfMolesInPhase values and recalculates SAFT variables via volInit. Does NOT call
-   * Component.init to avoid corrupting system-level moles.
+   * Sets the moles of this component in the phase without changing mole fractions or other components. It is used for
+   * trial states that are varied at constant volume.
    *
-   * @param phase the phase to reinitialize
-   * @param numberOfComponents number of components
-   * @param temperature temperature in K
-   * @param pressure pressure in Pa
+   * @param moles moles in the phase
    */
-  private void reinitSAFTOnPhase(PhaseSAFTVRMie phase, int numberOfComponents, double temperature, double pressure) {
-    double totalMolesInPhase = phase.getNumberOfMolesInPhase();
-    if (totalMolesInPhase <= 0.0) {
-      totalMolesInPhase = 1.0e-50;
-      phase.numberOfMolesInPhase = totalMolesInPhase;
-    }
-    for (int i = 0; i < numberOfComponents; i++) {
-      double xi = phase.getComponent(i).getNumberOfMolesInPhase() / totalMolesInPhase;
-      phase.getComponent(i).setx(xi);
-    }
-    phase.volInit();
+  public void setMolesInPhase(double moles) {
+    numberOfMolesInPhase = moles;
   }
 
   // ===== Composition derivatives for dFdN =====
@@ -758,26 +619,7 @@ public class ComponentSAFTVRMie extends ComponentSrk {
    * @return dF_HC/dNi
    */
   public double dF_HC_SAFTdN(PhaseInterface phase, int nc, double temp, double pres) {
-    PhaseSAFTVRMie sp = (PhaseSAFTVRMie) phase;
-    double nMoles = phase.getNumberOfMolesInPhase();
-    double mi = getmSAFTi();
-    double di = getdSAFTi();
-    double aHS = sp.getAHSSAFT();
-    double lnGHS = Math.log(sp.getGhsSAFT());
-    double mmin1 = sp.getMmin1SAFT();
-
-    // Compute deta/dn_i = pi/6 * NA * mi * di^3 / V
-    double volSAFT = sp.getVolumeSAFT();
-    double dndi = ThermodynamicConstantsInterface.pi / 6.0 * ThermodynamicConstantsInterface.avagadroNumber * mi * di
-        * di * di / volSAFT;
-
-    // dahsSAFTdi = (daHS/deta) * dndi
-    double dahsdi = sp.getDaHSSAFTdN() * dndi;
-
-    // dlogghsSAFTdi = (1/gHS) * (dgHS/deta) * dndi
-    double dlogghsdi = sp.getDgHSSAFTdN() / sp.getGhsSAFT() * dndi;
-
-    return mi * aHS + nMoles * sp.getmSAFT() * dahsdi - (mi - 1.0) * lnGHS - nMoles * mmin1 * dlogghsdi;
+    return ((PhaseSAFTVRMie) phase).dF_HC_SAFTdN(getComponentNumber());
   }
 
   /**
@@ -791,20 +633,7 @@ public class ComponentSAFTVRMie extends ComponentSrk {
    * @return dF_DISP/dNi
    */
   public double dF_DISP_SAFTdN(PhaseInterface phase, int nc, double temp, double pres) {
-    PhaseSAFTVRMie sp = (PhaseSAFTVRMie) phase;
-    double nMoles = phase.getNumberOfMolesInPhase();
-    double mi = getmSAFTi();
-    double di = getdSAFTi();
-    double aDisp = sp.getA1Disp() + sp.getA2Disp() + sp.getA3Disp();
-    double aDispI = sp.getADispPerComp(getComponentNumber());
-    double daDispDeta = sp.getDa1DispDeta() + sp.getDa2DispDeta() + sp.getDa3DispDeta();
-
-    // Compute deta/dn_i = pi/6 * NA * mi * di^3 / V
-    double volSAFT = sp.getVolumeSAFT();
-    double dndi = ThermodynamicConstantsInterface.pi / 6.0 * ThermodynamicConstantsInterface.avagadroNumber * mi * di
-        * di * di / volSAFT;
-
-    return mi * (2.0 * aDispI - aDisp) + nMoles * sp.getmSAFT() * daDispDeta * dndi;
+    return ((PhaseSAFTVRMie) phase).dF_DISP_SAFTdN(getComponentNumber());
   }
 
   // ===== Getters =====
