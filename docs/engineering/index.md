@@ -191,11 +191,40 @@ Use `getGraphDiff()` for the full graph delta. An impacted component with no cas
 otherwise reusable cases. Missing links in a partially mapped component cannot be inferred.
 This proposal leaves stored results, approved revisions and the canonical model untouched.
 
-Before using a retained result, match the project and proposed revision, then call
+Before using a retained result, match the project and both revisions. Call
 `bindings.assertCurrent(project, pid)` and `bindings.requireBindings(requiredTags)` on the
-`PidSimulationBindings` for that study. Check inventory geometry, controller settings and protection
-logic independently. Binding checks alone establish neither dynamic operability nor safety performance.
-See `EngineeringCaseReviewTest` for the executable two-train example and shutdown and relief checks.
+`PidSimulationBindings` for each study. See `EngineeringCaseReviewTest` for the two-train example.
+
+### Comparing a separator study across revisions
+
+A retained graph can hide a changed runtime setpoint. For one separator and one measured loop, capture
+the original inputs **before** changing the process. Repeat on the proposed revision using its own
+drawing and bindings. In this synthetic example the case register names the vessel, sensor, controller,
+shutdown valve and relief valve by their exact simulation names.
+
+```java
+SeparatorStudyInputs original = SeparatorStudyInputs.capture(
+    oldProject, oldPid, oldBindings, "vessel", "PT-1", "PIC-1", "SDV-1", "PSV-1");
+SeparatorStudyInputs candidate = SeparatorStudyInputs.capture(
+    newProject, newPid, newBindings, "vessel", "PT-1", "PIC-1", "SDV-1", "PSV-1");
+List<String> dynamic = original.blockersFor(review, "west", candidate, SeparatorStudyInputs.Study.DYNAMIC);
+```
+
+| Input check | Additional evidence required in both revisions |
+| --- | --- |
+| STEADY | Matching project and revision pair, retained case and registered separator of the same class |
+| DYNAMIC | Same orientation and explicitly supplied positive length and internal diameter in metres, active controller with the bound transmitter, same finite setpoint and engineering unit |
+| SAFETY | Distinct shutdown and relief tags in the required roles with unchanged registered targets |
+
+Each check includes the rows above it. Vessel dimensions determine the available inventory volume.
+Automatic sizing can supply positive dimensions without evidence of installed geometry. Compare the
+specified values exactly, including the unit string, because these are configuration changes.
+For example, changing 50 to 49 bara requires dynamic and safety review even when the graph is unchanged.
+An unbound PSV alone blocks only the safety check. Stale bindings reject capture.
+
+An empty list means the compared inputs agree. Recapture after edits. Check process connectivity,
+units, controller tuning, initial liquid level, protection logic and scenario performance independently.
+This comparison neither runs a study nor changes approvals. See `SeparatorStudyInputsTest`.
 
 | Topic | Documentation |
 | --- | --- |

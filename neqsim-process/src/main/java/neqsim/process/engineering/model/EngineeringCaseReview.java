@@ -35,6 +35,8 @@ public final class EngineeringCaseReview {
       EngineeringEdge.Kind.DEPENDS_ON, EngineeringEdge.Kind.GENERATED_FROM, EngineeringEdge.Kind.CALCULATED_BY,
       EngineeringEdge.Kind.CONSUMED_BY_MODEL, EngineeringEdge.Kind.INVALIDATES);
   private final EngineeringGraphDiff diff;
+  private final Map<String, Set<String>> previousTargets;
+  private final Map<String, Set<String>> proposedTargets;
   private final Map<String, Set<String>> reasons = new TreeMap<>();
   private final Set<String> unresolved = new TreeSet<>();
   private final Set<String> retained = new TreeSet<>();
@@ -70,6 +72,9 @@ public final class EngineeringCaseReview {
     Map<String, Set<String>> links = new HashMap<>();
     Snapshot before = new Snapshot(previous, previousSheets, links);
     Snapshot after = new Snapshot(proposed, proposedSheets, links);
+    // Retain only the case-to-name indexes, not the supplied graphs, sheets or live process.
+    previousTargets = before.bindings;
+    proposedTargets = after.bindings;
     trace(previous, proposed, links);
     Set<String> cases = new TreeSet<>(before.cases);
     cases.addAll(after.cases);
@@ -153,6 +158,18 @@ public final class EngineeringCaseReview {
     } else {
       held.add(id);
     }
+  }
+
+  /**
+   * Checks both sides of a study comparison without allowing a name from a different case.
+   *
+   * @param caseId reviewed case
+   * @param runtimeId exact executable element name
+   * @return whether the case names this element in both revisions
+   */
+  boolean bindsBoth(String caseId, String runtimeId) {
+    return previousTargets.getOrDefault(caseId, Collections.emptySet()).contains(runtimeId)
+        && proposedTargets.getOrDefault(caseId, Collections.emptySet()).contains(runtimeId);
   }
 
   /**

@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import neqsim.mcp.catalog.InputFieldCheck;
 import neqsim.mcp.catalog.InputFieldCheck.UnusedField;
+import neqsim.mcp.catalog.ProcessFieldCheck;
 
 /**
  * Finds fields in a workflow or a task that no step reads, such as a misspelled name.
@@ -31,10 +32,6 @@ final class StepFieldCheck {
   private static final Map<String, String> TOOL_OF_RUNNER = Map.of("flash", "run_flash", "pipeline", "run_pipeline",
       "pvt", "run_pvt", "flow_assurance", "run_flow_assurance", "reservoir", "run_reservoir", "economics",
       "run_field_economics", "standards", "calculate_standard", "bioprocess", "run_bioprocess");
-
-  /** Fields of a process definition that are read, but that are not in the schema of the process tool. */
-  private static final Set<String> MORE_PROCESS_FIELDS = Set.of("antiSurgeSystems", "autoSizing", "designCapacities",
-      "equipment", "equipmentDesign", "runStep", "nodes", "elements");
 
   /** Fields at the top of a workflow. */
   private static final Set<String> WORKFLOW_FIELDS = new LinkedHashSet<>(List.of("workflow", "fluid", "steps"));
@@ -163,9 +160,8 @@ final class StepFieldCheck {
    */
   private static List<UnusedField> stepFields(String runner, JsonObject input) {
     if ("process".equals(runner)) {
-      Set<String> known = new LinkedHashSet<>(InputFieldCheck.topLevelFields("run_process"));
-      known.addAll(MORE_PROCESS_FIELDS);
-      return InputFieldCheck.findUnknown(input, "", known);
+      // The runner names the unread fields inside the blocks itself.
+      return ProcessFieldCheck.findAtTop(input);
     }
     String tool = TOOL_OF_RUNNER.get(runner);
     return tool == null ? List.of() : InputFieldCheck.findInRunnerInput(tool, input, Set.of());

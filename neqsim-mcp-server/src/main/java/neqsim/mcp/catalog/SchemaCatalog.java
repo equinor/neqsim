@@ -354,6 +354,12 @@ public final class SchemaCatalog {
     inletIndex.put("minimum", 0);
     inletIndex.put("default", 0);
     linkProps.put("targetInletIndex", inletIndex);
+    linkProps.put("kind", stringProp("recycleOutlet in an exported model, for a Recycle that updates a stream of "
+        + "another area. Such a link has recycleArea, recycle, outletArea and outlet instead"));
+    linkProps.put("recycleArea", stringProp("Area of the Recycle, with kind recycleOutlet"));
+    linkProps.put("recycle", stringProp("Name of the Recycle, with kind recycleOutlet"));
+    linkProps.put("outletArea", stringProp("Area of the updated stream, with kind recycleOutlet"));
+    linkProps.put("outlet", stringProp("Reference to the updated stream, with kind recycleOutlet"));
     linkItem.put("properties", linkProps);
     linkItem.put("required", Arrays.asList("sourceArea", "source", "targetArea", "targetUnit"));
     interAreaLinks.put("items", linkItem);
@@ -373,6 +379,14 @@ public final class SchemaCatalog {
     trip.put("properties", tripFields);
     trip.put("required", Arrays.asList("stream", "setpoint_bara", "esdValve"));
     properties.put("highPressureTrip", trip);
+    properties.put("antiSurgeSystems",
+        antiSurgeSchema("Anti-surge systems. Each stage binds a compressor to its recycle valve, suction mixer and "
+            + "Recycle, and gives a commissioning report in antiSurgeSystems. runDynamic also moves the valve."));
+    properties.put("autoSizing", autoSizingSchema());
+    properties.put("designCapacities", objectProp("Design capacities by unit name"));
+    properties.put("equipmentDesign",
+        objectProp("Design data in the lists valveSizingGroups, separatorSizing, compressorSizing and coolerSizing"));
+    properties.put("runStep", boolProp("With areas: run one step of each area instead of iterating to convergence"));
     properties.put("reliefCases", typedArraySchema(
         "Process-linked runRelief cases. fireHeatInput requires vessel. gas requires a single-phase loadStream, relieving temperature_K, and either setPressure_bara or a SafetyReliefValve named in psv. For multi-area models specify area."));
     properties.put("maxDischargeTemperature_C",
@@ -2911,6 +2925,70 @@ public final class SchemaCatalog {
   }
 
   /**
+   * Describes the anti-surge systems of a process, with every field that the process and the dynamic tool read.
+   *
+   * @param description what the tool does with the block
+   * @return list schema
+   */
+  private static Map<String, Object> antiSurgeSchema(String description) {
+    Map<String, Object> basis = new LinkedHashMap<>();
+    basis.put("inletFlow", numberProp("Design inlet flow in m3/hr"));
+    basis.put("surgeFlow", numberProp("Surge flow at the design point in m3/hr"));
+    basis.put("suctionDensity", numberProp("Suction density in kg/m3"));
+    Map<String, Object> recycle = new LinkedHashMap<>();
+    recycle.put("controlMargin", numberProp("Surge margin to keep, as a fraction; 0.1 without recycleDesign"));
+    recycle.put("valvePressureDrop", numberProp("Design pressure drop of the recycle valve in bar"));
+    recycle.put("pipingVolume", numberProp("Volume of the recycle piping in m3"));
+    recycle.put("requiredResponseTime", numberProp("Required response time in seconds"));
+    Map<String, Object> strokes = new LinkedHashMap<>();
+    strokes.put("hot", numberProp("Stroke time of the hot recycle valve in seconds"));
+    strokes.put("cold", numberProp("Stroke time of the cold recycle valve in seconds"));
+    Map<String, Object> speed = new LinkedHashMap<>();
+    speed.put("enabled", boolProp("Default true when speedControl is given"));
+    speed.put("dischargePressureSetPoint", numberProp("Discharge pressure to keep in bara"));
+    speed.put("minimumSpeed", numberProp("Lowest speed in rpm, default half of the current speed"));
+    speed.put("maximumSpeed", numberProp("Highest speed in rpm, default 1.5 times the current speed"));
+    speed.put("speedGain", numberProp("Change of speed in rpm per bar and second, default 50"));
+    speed.put("recycleRunbackRate", numberProp("Decrease of speed during recycle in rpm per second, default 100"));
+
+    Map<String, Object> stage = new LinkedHashMap<>();
+    stage.put("name", stringProp("Stage name, default the compressor name"));
+    stage.put("compressor", stringProp("Name of the compressor"));
+    stage.put("suctionMixer", stringProp("Name of the mixer where the recycle returns"));
+    stage.put("aftercooler", stringProp("Name of the cooler after the compressor"));
+    stage.put("hotRecycleValve", stringProp("Valve of the hot recycle, together with hotRecycle"));
+    stage.put("hotRecycle", stringProp("Recycle unit of the hot recycle"));
+    stage.put("coldRecycleValve", stringProp("Valve of the cold recycle, together with coldRecycle"));
+    stage.put("coldRecycle", stringProp("Recycle unit of the cold recycle"));
+    stage.put("generateScreeningMap", boolProp("Make a screening map when the compressor has no surge curve"));
+    stage.put("screeningMapSafetyFactor", numberProp("Safety factor of the screening map, default 1.2"));
+    stage.put("designBasis", objectProp("Design point. All three fields are required", basis));
+    stage.put("recycleDesign", objectProp("Recycle loop. All four fields are required", recycle));
+    stage.put("valveStrokeTimes", objectProp("Both fields are required", strokes));
+    stage.put("speedControl", objectProp("Speed control of the discharge pressure", speed));
+
+    Map<String, Object> system = new LinkedHashMap<>();
+    system.put("name", stringProp("System name"));
+    system.put("area", stringProp("Area of the compressors. Required with areas"));
+    system.put("stages", recordArraySchema("One entry for each compressor", stage));
+    return recordArraySchema(description, system);
+  }
+
+  /**
+   * Describes the sizing of equipment without given dimensions.
+   *
+   * @return object schema
+   */
+  private static Map<String, Object> autoSizingSchema() {
+    Map<String, Object> fields = new LinkedHashMap<>();
+    fields.put("enabled", boolProp("Size the equipment at the calculated conditions; default false"));
+    fields.put("safetyFactor", numberProp("Factor on the calculated capacity, default 1.2"));
+    fields.put("preserveExplicit", boolProp("Keep the dimensions that the definition gives; default true"));
+    fields.put("overwriteExplicit", boolProp("Also size equipment with given dimensions; default false"));
+    return objectProp("Screening sizes for equipment. With areas, one block beside areas counts for all", fields);
+  }
+
+  /**
    * Describes the alarms of a control philosophy.
    *
    * @return alarm list schema
@@ -3029,7 +3107,7 @@ public final class SchemaCatalog {
             "Oil and interface level of three-phase separators at time zero. Without an entry, oil and water "
                 + "share the liquid volume in the ratio of their flows.",
             level, Arrays.asList("separator", "oilLevel_m", "interfaceLevel_m")));
-    properties.put("antiSurgeSystems", typedArraySchema(
+    properties.put("antiSurgeSystems", antiSurgeSchema(
         "Same block as in runProcess. Each stage opens and closes its recycle valve to keep the surge margin at recycleDesign.controlMargin (default 0.1), with valveStrokeTimes as valve speed. data.antiSurgeSystems.loops gives margin, opening and recycle flow against time. Use a timeStep_seconds of about 0.25. A controlPhilosophy loop with measurement surgeMargin replaces it, for other tuning. Not for several areas."));
     properties.put("duration_seconds", numberProp("Total dynamic simulation duration (seconds)"));
     properties.put("timeStep_seconds", numberProp("Time step (seconds)"));

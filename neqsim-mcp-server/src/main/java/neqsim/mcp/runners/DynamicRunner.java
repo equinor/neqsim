@@ -225,6 +225,8 @@ public class DynamicRunner {
       if (processModel != null) {
         JsonArray areaWarnings = new JsonArray();
         fluidWarnings.forEach(areaWarnings::add);
+        DynamicInput.warnUnusedFields(input, JsonParser.parseString(normalizedProcessJson).getAsJsonObject(),
+            areaWarnings);
         JsonObject areaResults = new JsonObject();
         DynamicAntiSurge.addResults(JsonParser.parseString(normalizedProcessJson).getAsJsonObject(), ssResponse, null,
             areaResults, areaWarnings);
