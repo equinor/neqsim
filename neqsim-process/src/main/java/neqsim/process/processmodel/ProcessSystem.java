@@ -9325,6 +9325,11 @@ public class ProcessSystem extends SimulationBaseClass {
    * report JSON.
    * </p>
    *
+   * <p>
+   * An inlet without a source gives the error {@code UNRESOLVED_INLET} and nothing is calculated. Set the root field
+   * {@code allowUnresolvedInlets} to true to run only the connected part of an incomplete flowsheet.
+   * </p>
+   *
    * @param json the JSON process definition string
    * @return a SimulationResult containing the executed process and report, or errors
    * @see JsonProcessBuilder#buildAndRun(String)

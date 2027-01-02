@@ -120,6 +120,9 @@ public class JsonProcessBuilder {
   private static final java.util.regex.Pattern NUMBERED_PORT = java.util.regex.Pattern
       .compile("(split|splitstream_|hx|outlet)([0-9]+)");
 
+  /** Root field that lets the connected part of an incomplete flowsheet run, with warnings instead of errors. */
+  private static final String ALLOW_UNRESOLVED_INLETS = "allowUnresolvedInlets";
+
   /** Registry of named fluids created during build. */
   private final List<StreamTransition> transitions = new ArrayList<>();
   private final Map<String, SystemInterface> namedFluids = new LinkedHashMap<>();
@@ -134,6 +137,13 @@ public class JsonProcessBuilder {
    * mass/components) is never silently lost.
    */
   private final Map<String, List<String>> partialMixerDroppedInlets = new LinkedHashMap<>();
+
+  /**
+   * One error for every inlet reference that is still unresolved when the build ends. They fail a run, because a unit
+   * without its feed is removed and a mixer without one of its feeds runs with too little flow. A build without a run
+   * gives them as warnings only, so an incomplete flowsheet can be inspected and completed in Java.
+   */
+  private final List<SimulationResult.ErrorDetail> unresolvedInlets = new ArrayList<>();
 
   /**
    * Feed-tray number per DistillationColumn name, captured from the column JSON so the feed can be wired onto the
@@ -214,6 +224,8 @@ public class JsonProcessBuilder {
     transitions.clear();
     namedFluids.clear();
     namedEquipment.clear();
+    partialMixerDroppedInlets.clear();
+    unresolvedInlets.clear();
 
     ProcessSystem process = new ProcessSystem("json-process");
     buildingProcess = process;
@@ -386,6 +398,9 @@ public class JsonProcessBuilder {
       if (!entry.getValue().isEmpty()) {
         warnings.add("Mixer/manifold '" + entry.getKey() + "' missing " + entry.getValue().size()
             + " inlet(s) not found: " + entry.getValue());
+        for (String inletRef : entry.getValue()) {
+          addUnresolvedInletError(inletRef, entry.getKey());
+        }
       }
     }
 
@@ -478,6 +493,12 @@ public class JsonProcessBuilder {
 
     // Step 4: Optionally run
     if (autoRun) {
+      // The results of a flowsheet with missing connections look normal but belong to another flowsheet, so such a run
+      // is refused before any time is spent on it. Importers of incomplete models can ask for the connected part.
+      if (!unresolvedInlets.isEmpty() && !allowsUnresolvedInlets(root)) {
+        errors.addAll(unresolvedInlets);
+        return SimulationResult.failure(process, errors, warnings);
+      }
       Map<Recycle, Double> returnFlows = recycleReturnFlows(process);
       boolean ran = runProcessPasses(process);
       if (!pendingCharts.isEmpty()) {
@@ -2245,23 +2266,52 @@ public class JsonProcessBuilder {
           "Name an existing tear stream or omit outlet to use the default fluid guess"));
     }
     if (unitDef.has("inlets")) {
-      JsonArray inletsArr = unitDef.getAsJsonArray("inlets");
-      for (JsonElement inletElem : inletsArr) {
-        String inletRef = inletElem.getAsString();
-        StreamInterface stream = resolveStreamReference(inletRef);
-        if (stream == null) {
-          warnings.add("Unresolved inlet '" + inletRef + "' for unit '" + name
-              + "' (source may be in sub-flowsheet or skipped operation)");
-        }
+      for (JsonElement inletElem : unitDef.getAsJsonArray("inlets")) {
+        reportIfUnresolved(inletElem.getAsString(), name);
       }
     } else if (unitDef.has("inlet")) {
-      String inletRef = unitDef.get("inlet").getAsString();
-      StreamInterface stream = resolveStreamReference(inletRef);
-      if (stream == null) {
-        warnings.add("Unresolved inlet '" + inletRef + "' for unit '" + name
-            + "' (source may be in sub-flowsheet or skipped operation)");
-      }
+      reportIfUnresolved(unitDef.get("inlet").getAsString(), name);
+    } else if (unitDef.has("outletOf")) {
+      reportIfUnresolved(unitDef.get("outletOf").getAsString(), name);
     }
+  }
+
+  /**
+   * Records a warning and a run error when a stream reference of an unwired unit cannot be resolved.
+   *
+   * @param inletRef stream reference from the JSON definition
+   * @param unitName name of the unit that needs the stream
+   */
+  private void reportIfUnresolved(String inletRef, String unitName) {
+    if (resolveStreamReference(inletRef) != null) {
+      return;
+    }
+    warnings.add("Unresolved inlet '" + inletRef + "' for unit '" + unitName
+        + "' (source may be in sub-flowsheet or skipped operation)");
+    addUnresolvedInletError(inletRef, unitName);
+  }
+
+  /**
+   * Stores the error that a run returns for one unresolved inlet reference.
+   *
+   * @param inletRef stream reference from the JSON definition
+   * @param unitName name of the unit that needs the stream
+   */
+  private void addUnresolvedInletError(String inletRef, String unitName) {
+    unresolvedInlets.add(new SimulationResult.ErrorDetail("UNRESOLVED_INLET",
+        "Unit '" + unitName + "' has no stream for its inlet '" + inletRef + "', so the process was not run", unitName,
+        "Use the name of a unit in 'process', or unit.port for one of several outlets"));
+  }
+
+  /**
+   * Reads whether the definition accepts a run of the connected part of an incomplete flowsheet.
+   *
+   * @param root root JSON object
+   * @return true only when the field is present and true
+   */
+  private static boolean allowsUnresolvedInlets(JsonObject root) {
+    JsonElement value = root.get(ALLOW_UNRESOLVED_INLETS);
+    return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean() && value.getAsBoolean();
   }
 
   /**

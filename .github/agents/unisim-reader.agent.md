@@ -208,8 +208,10 @@ result = ProcessSystem.fromJsonAndRun(json.dumps(neqsim_json))
 ```
 
 For large models (e.g., a platform with 180+ units), the JSON builder uses
-tolerant error handling — operations that cannot be wired are removed with
-warnings, and the resulting process is returned in a partially-built state:
+tolerant error handling in a build without a run: operations that cannot be wired
+are removed with warnings, and the process is returned in a partially-built state.
+`fromJsonAndRun` refuses such a model with `UNRESOLVED_INLET`, unless the JSON has
+`"allowUnresolvedInlets": true`:
 
 ```python
 result = ProcessSystem.fromJson(json.dumps(neqsim_json))
@@ -220,7 +222,7 @@ print(f"Warnings: {result.hasWarnings()}")
 
 if result.hasWarnings():
     for w in result.getWarnings():
-        print(f"  [{w.getCode()}] {w.getMessage()}")
+        print(f"  {w}")
 
 if not result.isError():
     process = result.getProcessSystem()

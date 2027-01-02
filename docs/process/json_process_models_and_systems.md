@@ -68,6 +68,7 @@ The builder expects a root object with these common keys:
 - `dataConnections` (optional): historian/API/tag mapping metadata preserved in the build result
 - `metadata` (optional): arbitrary caller metadata preserved in the build result
 - `autoRun` (optional): `true` to run immediately
+- `allowUnresolvedInlets` (optional): `true` to run only the connected part of an incomplete flowsheet
 
 Minimal valid structure:
 
@@ -148,7 +149,8 @@ Common aliases accepted by the builder and validator:
 | Amine regenerator | `Regenerator.leanAmineOut`, `Regenerator.acidGasOut` |
 
 A port that the unit does not have fails the build with `UNKNOWN_OUTLET_PORT`, and two feeds to a
-unit with one inlet fail with `TOO_MANY_INLETS`. See the
+unit with one inlet fail with `TOO_MANY_INLETS`. An inlet without a source stops a run with
+`UNRESOLVED_INLET`; a build without a run gives a warning. See the
 [builder guide](../integration/web_api_json_process_builder.md#2-stream-wiring-api) for the rules.
 
 For a `Splitter` or `ComponentSplitter`, use zero-based `.splitN` or `.splitStream_N`.

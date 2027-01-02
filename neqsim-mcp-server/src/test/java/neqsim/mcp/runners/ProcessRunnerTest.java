@@ -500,6 +500,20 @@ class ProcessRunnerTest {
     assertFalse(root.has("report"), "a disconnected flowsheet must not produce a report");
   }
 
+  /** The tools that build a process themselves refuse a disconnected flowsheet like runProcess does. */
+  @Test
+  void parametricStudyRefusesDisconnectedFlowsheet() {
+    String json = "{\"baseProcess\":{\"fluid\":{\"model\":\"SRK\",\"temperature\":298.15,\"pressure\":20.0,"
+        + "\"components\":{\"methane\":1.0}},\"process\":["
+        + "{\"type\":\"Stream\",\"name\":\"feed\",\"properties\":{\"flowRate\":[1000,\"kg/hr\"]}},"
+        + "{\"type\":\"Mixer\",\"name\":\"mix\",\"inlets\":[\"feed\",\"secnd\"]}]},"
+        + "\"sweeps\":[{\"address\":\"feed.flowRate\",\"unit\":\"kg/hr\",\"values\":[1000,2000]}],"
+        + "\"outputs\":[{\"address\":\"mix.outletStream.flowRate\",\"unit\":\"kg/hr\"}]}";
+    String result = ParametricStudyRunner.run(json);
+    assertTrue(result.contains("UNRESOLVED_INLET"), result);
+    assertFalse(result.contains("\"converged\": true"), result);
+  }
+
   /** The area names in the operating report select the stream tables without requesting a downloadable report. */
   @Test
   void operatingReportExposesStreamTablesByAreaWithoutZip() {

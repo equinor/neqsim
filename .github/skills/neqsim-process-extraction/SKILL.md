@@ -85,6 +85,7 @@ Every extraction must produce JSON matching this format:
 | `process[].inlet` | string | Conditional | Stream reference (dot-notation). Required for all except 1st Stream |
 | `process[].properties` | object | No | Equipment-specific settings (see Properties Reference) |
 | `autoRun` | boolean | No | Set `true` to auto-run after building |
+| `allowUnresolvedInlets` | boolean | No | Set `true` to run only the connected part of an incomplete flowsheet |
 
 ### Multiple Fluids (Named)
 
@@ -1153,6 +1154,7 @@ If `ProcessSystem.fromJsonAndRun()` returns errors, interpret them:
 | `JSON_PARSE_ERROR` | Malformed JSON | Check JSON syntax (missing comma, unmatched brace) |
 | `MISSING_PROCESS` | No `process` array | Add the process equipment array |
 | `MISSING_TYPE` | Equipment has no `type` | Add `"type": "..."` to the unit definition |
+| `UNRESOLVED_INLET` | A run was requested, and a unit has an inlet without a source | Correct the unit name or port in `inlet` / `inlets` |
 | `STREAM_NOT_FOUND` | Inlet reference points to nonexistent equipment | Check equipment order and name spelling |
 | `FLUID_NOT_FOUND` | `fluidRef` points to undefined fluid | Define the fluid in the `fluids` section |
 | `NO_FLUID` | Stream has no fluid | Define a `fluid` section or add `fluidRef` |
@@ -1162,10 +1164,12 @@ If `ProcessSystem.fromJsonAndRun()` returns errors, interpret them:
 
 ### Tolerant Error Handling
 
-The JSON builder uses **tolerant** error handling for stream wiring: when a stream
-reference cannot be resolved (e.g., the upstream unit was skipped), the equipment
-is removed from the process rather than failing the entire build. These show up as
-warnings (not errors) in `SimulationResult`. Similarly, if `process.run()` throws
+A build without a run (`fromJson` without `autoRun`) uses **tolerant** error handling for
+stream wiring: when a stream reference cannot be resolved (e.g., the upstream unit was
+skipped), the equipment is removed from the process rather than failing the entire build.
+These show up as warnings (not errors) in `SimulationResult`. A run stops with
+`UNRESOLVED_INLET` instead, because the results would belong to another flowsheet. Set
+`allowUnresolvedInlets` to `true` only to run a part on purpose. Similarly, if `process.run()` throws
 an exception, it is caught and returned as a warning — the process is still returned
 in its partially-run state.
 
@@ -1176,7 +1180,7 @@ also `true`. Always check warnings to identify any equipment that was skipped:
 result = ProcessSystem.fromJson(json_str)
 if result.hasWarnings():
     for w in result.getWarnings():
-        print(f"WARNING [{w.getCode()}]: {w.getMessage()}")
+        print(f"WARNING: {w}")
 ```
 
 ---
