@@ -421,9 +421,9 @@ such as absolute versus gauge pressure.
 `runLOPA`, `runFlareNetwork`, `runWaterHammer`, `runChemistry`, `runFlowAssurance`, `runPVT`, `calculateStandard`,
 `sizeEquipment`, `runReservoir` and `runRiskMatrix` also give the warning in the result and lower a
 passed quality gate to `warning`. `runDynamic` does this for every block of the request, such as `events`, `tuning` and
-`dynamicPreparation`, and for `controlPhilosophy` and `highPressureTrip` inside `processJson`. The entries of
-`antiSurgeSystems` are not covered. `runProcess`, `runDynamic`, `compareProcesses` and `manageSession` do the same for
-the fields directly inside `fluid`; a session repeats it in every later reply with results. The gate of
+`dynamicPreparation`, and for the process definition in `processJson`. `runProcess`, `runDynamic`, `compareProcesses`
+and `manageSession` do the same for the fields directly inside `fluid`; a session repeats it in every later reply with
+results. The gate of
 `compareProcesses` is the worst gate of its cases. For `runChemistry` the check does not tell that a known field
 belongs to another `analysis`; the schema descriptions name the analyses that read each field. `runFlowAssurance` does
 tell it: `wallThickness_m` in an erosion analysis gives "is not used by run_flow_assurance in the analysis erosion. Did you
@@ -432,6 +432,20 @@ flow assurance analysis, also where they have no effect. An unknown model or an 
 For `asphalteneStability`, `CO2Corrosion`, `erosion` and `pipelineCooldown`, the alternative
 `temperature` and `pressure` values accept K, C, F, R and bara, barg, Pa, kPa, MPa, psi, psia, atm.
 Both psi and psia denote absolute pressure; bare values default to K and bara.
+
+In a process definition, `validateInput`, `runProcess`, `runDynamic` and process steps of `composeWorkflow` and
+`solveTask` also check the names outside the fluids and the units, with the code `UNKNOWN_PROCESS_FIELD`:
+
+- **Names at the top and in each area.** `interAreaLink` instead of `interAreaLinks` leaves the areas unconnected.
+- **Names at the wrong level.** `autoSizing`, `antiSurgeSystems` and the report options count only at the top, beside
+  `areas`. `fluid`, `process` and `connections` count only inside each area when there are areas. `maxIterations`, the
+  tolerances, `runStep` and `interAreaLinks` have no effect without `areas`. The warning says where the field belongs.
+- **Entries of blocks.** `antiSurgeSystems`, `autoSizing`, `interAreaLinks`, `connections`, `controlPhilosophy` and
+  `highPressureTrip` are compared with the schema at every level, for example
+  `antiSurgeSystems[0].stages[0].recycleDesing`.
+
+The entries of `reliefCases`, `equipmentDesign` and `designCapacities` are not checked in this way. `compareProcesses`
+uses only `fluid` and `process` of each case, and says nothing about other fields.
 
 `calculateStandard` and `sizeEquipment` also tell when a known field has no effect for the selected standard or
 equipment: `energyReferenceTemperature_C` with ISO 13443, or `orientation` for a compressor. An option of a standard

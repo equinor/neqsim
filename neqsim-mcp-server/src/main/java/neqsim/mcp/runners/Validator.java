@@ -18,6 +18,7 @@ import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import neqsim.mcp.catalog.SchemaCatalog;
 import neqsim.mcp.catalog.InputFieldCheck;
+import neqsim.mcp.catalog.ProcessFieldCheck;
 import neqsim.mcp.catalog.SchemaChecker;
 import neqsim.process.equipment.EquipmentFactory;
 import neqsim.process.equipment.util.StreamTransition;
@@ -184,6 +185,7 @@ public class Validator {
     boolean isProcess = root.has("process");
     if (isProcess || isProcessModel) {
       validateReportOptions(root, issues);
+      warnUnusedProcessFields(root, issues);
     }
     if (isProcessModel) {
       validateProcessModelDefinition(root, issues);
@@ -214,6 +216,19 @@ public class Validator {
     }
 
     return buildResponse(issues);
+  }
+
+  /**
+   * Warns about each field outside the fluids and the units that the process tool does not read.
+   *
+   * @param root process definition
+   * @param issues validation findings
+   */
+  private static void warnUnusedProcessFields(JsonObject root, List<Issue> issues) {
+    for (InputFieldCheck.UnusedField field : ProcessFieldCheck.find(root)) {
+      issues.add(Issue.warning(UNKNOWN_PROCESS_FIELD, field.message("run_process"),
+          "Compare with getSchema('run_process', 'input'). The process runs without this field."));
+    }
   }
 
   /**
@@ -372,6 +387,9 @@ public class Validator {
   /** Configuration read directly by JsonProcessBuilder for a catalogue gas turbine only. */
   static final Set<String> TURBINE_KEYS = Set.of("catalogModel", "compressors", "shaft");
 
+  /** Code for a field of a process definition, outside the fluids and the units, that is not read. */
+  static final String UNKNOWN_PROCESS_FIELD = "UNKNOWN_PROCESS_FIELD";
+
   /** Wrapper keys under which callers sometimes nest the actual definition. */
   private static final List<String> WRAPPER_KEYS = Collections
       .unmodifiableList(Arrays.asList("input", "inputJson", "processJson", "flashJson", "definition", "payload"));
@@ -515,6 +533,10 @@ public class Validator {
     }
     String skippedFieldCheck = "Fields that are not in the schema were not checked for this request; "
         + "compare the spelling with getSchema";
+    if ("run_process".equals(toolName) && InputFieldCheck.hasUnusedProcessFields(input)) {
+      // The checks of the process definition name these fields, so the input is not called satisfactory here.
+      return;
+    }
     if (violations.isEmpty() && unusedFields.isEmpty()) {
       issues.add(Issue.info("SCHEMA_OK",
           "Input satisfies the " + toolName + " input schema" + (fieldCheckCovered ? "" : ". " + skippedFieldCheck),

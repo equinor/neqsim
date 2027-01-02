@@ -283,6 +283,10 @@ fields directly inside `fluid` or named `fluids` definitions, including each are
 These warnings also appear in successful `runProcess`, `runDynamic`, `compareProcesses` and `manageSession` results
 and lower a passed quality gate to warning. The gate of `compareProcesses` is the worst gate of its cases, so it is
 `failed` when one case failed, while `status` stays `success`.
+`UNKNOWN_PROCESS_FIELD` does the same for unknown names at the top of a definition, in each area, and in the entries of
+`antiSurgeSystems`, `autoSizing`, `interAreaLinks`, `connections`, `controlPhilosophy` and `highPressureTrip`, and for a
+known name at a level where it is not read. `validateInput`, `runProcess`, `runDynamic` and process steps of
+`composeWorkflow` and `solveTask` give this warning. `compareProcesses` does not.
 The calculation is not rewritten. This is not complete checking of nested cut/component data, equipment
 properties, or case-specific inputs; the request-level skipped-field caveat still applies.
 
