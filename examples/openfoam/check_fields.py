@@ -41,8 +41,8 @@ def column_mesh(case):
 
 
 def step_count(case):
-    """All cases stop at 1 ms, with 25, 50 or 100 microsecond steps."""
-    return {"half": 20, "quarter": 40}.get(case.name.split("-")[-1], 10)
+    """All cases stop at 1 ms, with 12.5, 25, 50 or 100 microsecond steps."""
+    return {"half": 20, "quarter": 40, "eighth": 80}.get(case.name.split("-")[-1], 10)
 
 
 def lid_columns(case):

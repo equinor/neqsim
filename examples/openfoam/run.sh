@@ -23,7 +23,7 @@ cases=(cavity column fine half three)
 # dictionaries and final time for isolated and combined refinements.
 for base in column three; do
   for variant in fine half outer single outer-fine outer-half outer-fine-half tight-fine-half \
-      tight-12-fine-half tight-15-fine-half tight-15-fine-quarter; do
+      tight-12-fine-half tight-15-fine-half tight-15-fine-quarter tight-15-fine-eighth; do
     cp -R "$out/$base" "$out/$base-$variant"
     cases+=("$base-$variant")
   done
@@ -74,6 +74,7 @@ for caseName in "${cases[@]}"; do
           control deltaT 0.00005
         fi
         if [[ "$caseName" == *-quarter ]]; then control deltaT 0.000025; fi
+        if [[ "$caseName" == *-eighth ]]; then control deltaT 0.0000125; fi
         if [[ "$caseName" == *-fine* ]]; then
           sed -i 's/(25 75 1)/(50 150 1)/' system/blockMeshDict
           # The original box fills 53/75 rows. Preserve that volume

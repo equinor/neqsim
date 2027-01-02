@@ -131,9 +131,52 @@ def shifted_step(before, after, rates, dt, h0):
     m0, e0, g0 = before
     m1, e1, g1 = after
     mass, energy, potential = rates[:3]
-    return (e1 - e0) + (g1 - g0) + dt * (energy + potential) - h0 * (
-        m1 - m0 + dt * mass
+    return (
+        (e1 - e0) + (g1 - g0) + dt * (energy + potential) - h0 * (m1 - m0 + dt * mass)
     )
+
+
+def patch_heat(cell, face, alpha, conductivity, rows):
+    """Inward Fourier power [W] for one end of this orthogonal 1 m column."""
+    # Fourier's law with the outward derivative (Tface - Towner)/(dy/2).
+    # Both ends have area 0.15 x 0.1 m². Positive power heats the fluid.
+    area = 0.15 * 0.1 / len(face)
+    terms = []
+    for tc, tf, a, k in zip(cell, face, alpha, conductivity, strict=True):
+        if not (0 <= a <= 1 and math.isfinite(k) and k > 0):
+            raise ValueError("Invalid boundary fraction or conductivity")
+        terms.append(a * k * (tf - tc))
+    return math.fsum(terms) * area * 2 * rows
+
+
+def check_end_rows(case):
+    """Require the saved face order used by the two half-cell gradients."""
+    mesh = case / "constant/polyMesh"
+    boundary = (mesh / "boundary").read_text()
+    labels = (mesh / "owner").read_text().split("\n(\n", 1)[1].split(")", 1)[0]
+    owner = list(map(int, labels.split()))
+    nx, ny = column_mesh(case)
+    for name, row in (("inlet", 0), ("outlet", ny - 1)):
+        block = re.search(rf"\b{name}\s*\{{([^}}]+)\}}", boundary)[1]
+        start = int(re.search(r"startFace\s+(\d+);", block)[1])
+        count = int(re.search(r"nFaces\s+(\d+);", block)[1])
+        if owner[start : start + count] != list(range(row * nx, (row + 1) * nx)):
+            raise ValueError(f"Unexpected {name} face order")
+
+
+def end_heat(folder, phase, kappa):
+    """Estimate inlet and outlet heat from saved fields, including reverse flow."""
+    nx, ny = column_mesh(folder.parent)
+    temp = field(folder, "T" + phase, nx * ny, verbose=False)
+    # In these single-block meshes polyMesh/owner lists the bottom and
+    # top rows in increasing x. Side walls have zero normal T gradient.
+    power = []
+    for patch, owners in (("inlet", temp[:nx]), ("outlet", temp[-nx:])):
+        pressure = field(folder, "p", nx, 1, patch, False)
+        face = field(folder, "T" + phase, nx, 1, patch, False)
+        alpha = field(folder, "alpha" + phase, nx, 1, patch, False)
+        power.append(patch_heat(owners, face, alpha, map(kappa, pressure, face), ny))
+    return power
 
 
 def audit(case):
@@ -142,6 +185,13 @@ def audit(case):
     energy_change = gravity = datum = startup = 0.0
     steps = step_count(case)
     dt = 0.001 / steps
+    if phases[0]:
+        check_end_rows(case)
+    end_energy = [0.0] * steps
+    # Reserve the more expensive full inventory history for the tight
+    # coupling study. All column runs retain the endpoint comparison.
+    trace = "tight" in case.name.split("-") and bool(phases[0])
+    residuals = [0.0] * steps
     for phase in phases:
         path = case / "constant" / ("physicalProperties" + phase)
         rho, hs = table(path, "rho"), table(path, "hs")
@@ -170,7 +220,25 @@ def audit(case):
             initial_t = field(case / "0", "T" + phase, count, verbose=False)
             h0 = hs(100000, initial_t[0])
             datum += h0 * dm
-            startup += shifted_step((m0, e0, g0), first_state, rates[0], dt, h0)
+            previous = (m0, e0, g0)
+            startup += shifted_step(previous, first_state, rates[0], dt, h0)
+            kappa = table(path, "kappa")
+            powers = [end_heat(folder, phase, kappa) for folder in times]
+            inlet, outlet = zip(*powers, strict=True)
+            print(
+                f"{phase} Fourier input [J] inlet={dt * math.fsum(inlet):.9g} "
+                f"outlet={dt * math.fsum(outlet):.9g}"
+            )
+            for i, pair in enumerate(powers):
+                end_energy[i] += dt * math.fsum(pair)
+                if trace:
+                    state = (
+                        first_state
+                        if i == 0
+                        else inventory(times[i], phase, count, rho, hs)
+                    )
+                    residuals[i] += shifted_step(previous, state, rates[i], dt, h0)
+                    previous = state
         print(f"Signed mass residual / initial mass = {dm / m0:.8g}")
         if not phase and abs(dm / m0) > 1e-6:
             raise ValueError("Closed cavity mass drift exceeds 1 ppm")
@@ -194,7 +262,23 @@ def audit(case):
     if phases[0]:
         # Subtract only after summing phases. Interphase heat and work
         # need not cancel in any one phase taken separately.
-        later = energy_change + gravity - datum - startup
+        shifted = energy_change + gravity - datum
+        later = shifted - startup
+        print(f"Total Fourier input [J] = {math.fsum(end_energy):.10g}")
+        print(
+            f"Shifted minus Fourier input [J] = {shifted - math.fsum(end_energy):.10g}"
+        )
+        if trace:
+            # Check telescoping independently of the size of the imbalance.
+            # Allow 0.1 microjoule for summation of MJ-scale inventories.
+            if abs(math.fsum(residuals) - shifted) > 1e-7:
+                raise ValueError("Step and endpoint balances disagree")
+            errors = [r - q for r, q in zip(residuals, end_energy, strict=True)]
+            peak = max(range(steps), key=lambda i: abs(errors[i]))
+            print(
+                f"After Fourier correction: absolute sum [J] = {math.fsum(map(abs, errors)):.9g} "
+                f"peak [J] = {errors[peak]:.9g} at t [s] = {(peak + 1) * dt:g}"
+            )
         print(f"Shifted first step [J] = {startup:.10g}")
         print(f"Shifted remaining steps [J] = {later:.10g}")
         print(f"Potential energy change plus export [J] = {gravity:.9g}")

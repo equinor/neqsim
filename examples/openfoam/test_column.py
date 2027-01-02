@@ -4,12 +4,50 @@ import contextlib
 import io
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from balances import shifted_step
-from check_fields import column_history
+from balances import check_end_rows, patch_heat, shifted_step
+from check_fields import column_history, step_count
 
 
 class ColumnTest(unittest.TestCase):
+    def test_linear_temperature_profile(self):
+        # dT/dy = 4 K/m with half a cell to each end and uniform k=2 W/(m K).
+        # A phase covering 25% of 0.015 m² transports 0.03 W towards -y.
+        for rows in (75, 150):
+            for sign in (-1, 1):
+                face = [300 + sign * 2 / rows] * 2
+                power = patch_heat([300, 300], face, [0.1, 0.4], [2, 2], rows)
+                self.assertAlmostEqual(power, sign * 0.03, places=12)
+        self.assertEqual(patch_heat([301], [301], [1], [3], 75), 0)
+        self.assertEqual(patch_heat([301], [300], [0], [3], 75), 0)
+
+    def test_bad_patch(self):
+        for alpha, kappa in ((1.1, 2), (0.1, -1), (0.1, float("nan"))):
+            with self.assertRaises(ValueError):
+                patch_heat([301], [300], [alpha], [kappa], 75)
+        with self.assertRaises(ValueError):
+            patch_heat([300, 301], [300], [1], [1], 75)
+
+    def test_face_order(self):
+        with TemporaryDirectory() as directory:
+            case = Path(directory) / "column"
+            mesh = case / "constant/polyMesh"
+            mesh.mkdir(parents=True)
+            (mesh / "boundary").write_text(
+                "inlet { nFaces 25; startFace 0; } outlet { nFaces 25; startFace 25; }"
+            )
+            owners = [*range(25), *range(1850, 1875)]
+            labels = "50\n(\n" + "\n".join(map(str, owners)) + "\n)"
+            (mesh / "owner").write_text(labels)
+            check_end_rows(case)
+            (mesh / "owner").write_text(labels.replace("1850\n1851", "1851\n1850"))
+            with self.assertRaises(ValueError):
+                check_end_rows(case)
+
+    def test_refined_step_count(self):
+        self.assertEqual(step_count(Path("three-tight-15-fine-eighth")), 80)
+
     def test_signed_storage_and_export(self):
         # 0.5 s, 2 kg/s inflow, 1.25 kg gain, datum 40 J/kg.
         # Internal + kinetic change 18 J, gravity change 3 J, net export

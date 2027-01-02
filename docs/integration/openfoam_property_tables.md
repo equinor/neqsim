@@ -212,7 +212,7 @@ its signed mass residual. This follows by shifting the enthalpy zero
 in both the inventory and the transported energy by the same constant.
 A conservative phase balance would make this shift immaterial. A smaller
 shifted residual alone cannot demonstrate conservation. Viscous work,
-conductive boundary fluxes and internal corrector histories remain
+native conductive fluxes and internal corrector histories remain
 unverified. These comparisons are specific to the uniform, single-block
 tutorial mesh and the original gravity direction.
 
@@ -241,7 +241,8 @@ Run `bash examples/openfoam/run.sh` with Foundation 13 sourced. Compare
 both column configurations at fixed 50 × 150 resolution and 1 ms duration.
 At 50 µs use six, nine, twelve and fifteen passes (the last two suffixes
 are `-tight-12-fine-half` and `-tight-15-fine-half`). Then change only
-the step to 25 µs at fifteen passes (`-tight-15-fine-quarter`).
+the step to 25 µs and 12.5 µs at fifteen passes (`-tight-15-fine-quarter`
+and `-tight-15-fine-eighth`).
 Replay an extracted case with
 `python3 examples/openfoam/balances.py <case-directory>`.
 
@@ -262,6 +263,38 @@ with its peak over subsequent steps for each enthalpy and for `p_rgh`.
 The outgoing residual measures each linear solve. Neither residual
 measures integrated conservation. Inspect raw energy and signed phase
 mass errors alongside these diagnostics before interpreting a trend.
+
+### Heat through the column ends
+
+The fixed inlet temperature can remove heat even when advection carries
+mass into the column. At each saved Euler step, estimate the inward
+Fourier power per phase in W by summing
+`alpha_face * kappa_face * A_face * (T_face - T_owner) / (dy/2)`.
+This is a one-sided normal derivative on the uniform mesh. Use face
+pressure and temperature for conductivity in W/(m K), end area 0.015 m²
+divided by the face count and row height 1 m divided by the row count.
+Check the face owners before pairing temperatures. Use the saved outlet
+temperature so backflow can contribute. Side walls have zero gradient.
+Multiply by the timestep in seconds and subtract this heat input from
+the shifted balance. Retain the original diagnostics.
+
+Replay the [Foundation 13 archive](https://github.com/equinor/neqsim/actions/runs/53277706817)
+at 50 × 150 cells and 15 passes. All entries below are mJ over 1 ms.
+
+| Phases | Step (µs) | Shifted | Heat input | Shifted minus heat | Sum of absolute corrected step errors |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Air/water | 50 | −2.615 | −0.596 | −2.019 | 2.184 |
+| Air/water | 25 | −0.565 | −0.596 | +0.031 | 0.219 |
+| Air/water/oil | 50 | −1.682 | −0.556 | −1.125 | 2.958 |
+| Air/water/oil | 25 | −0.533 | −0.556 | +0.023 | 0.121 |
+
+For `tight` column runs, sum phase contributions before taking the
+absolute value at each step. Inspect the peak and its time alongside
+the signed total to detect cancellation. Compare with 12.5 µs at fixed
+mesh and pass count. The reconstructed heat uses final saved states.
+It cannot verify the native diffusion operator at intermediate iterations
+or resolve the thermal layer. The small signed totals alone do not
+establish physical closure.
 
 ### Heat and work at the moving lid
 
