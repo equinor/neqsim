@@ -170,6 +170,55 @@ class LinearProductionAllocatorTest {
     assertTrue(gas.get("shadowPrice").getAsDouble() > 0.0);
   }
 
+  /**
+   * Two wells with the gas/oil ratios of the hand calculation, with rates multiplied by a scale.
+   *
+   * @param scale factor on every rate
+   * @return allocator without limits
+   */
+  private LinearProductionAllocator twoWells(double scale) {
+    return new LinearProductionAllocator().addWell("low GOR", new double[] {0.0}, new double[] {1000.0 * scale},
+        new double[] {1.0e5 * scale}, new double[] {0.0}).addWell("high GOR", new double[] {0.0},
+            new double[] {800.0 * scale}, new double[] {1.6e5 * scale}, new double[] {100.0 * scale});
+  }
+
+  /** Tied limits share one marginal value; how it is split between them is not unique. */
+  @Test
+  void splitsNoMoreThanTheMarginalValueBetweenTiedLimits() {
+    Result result = twoWells(1.0).addLimit("gas", 0, 0, 1, 0, 1.5e5).addLimit("gas copy", 0, 0, 1, 0, 1.5e5).solve();
+
+    assertEquals(1250.0, result.getTotalOil(), 1.0e-3);
+    double first = result.getLimits().get("gas").getShadowPrice();
+    double second = result.getLimits().get("gas copy").getShadowPrice();
+    assertTrue(first >= -1.0e-12 && second >= -1.0e-12);
+    assertEquals(1.0 / 200.0, first + second, 1.0e-9);
+    assertEquals(0.0, result.getDualityGap(), 1.0e-9);
+  }
+
+  /** A limit that no well contributes to is free, and a harmful objective shuts every well. */
+  @Test
+  void handlesEmptyRowsAndNegativeObjective() {
+    Result result = twoWells(1.0).addLimit("unused", 0, 0, 0, 0, 10.0).addLimit("gas", 0, 0, 1, 0, 1.5e5).solve();
+    assertEquals(1250.0, result.getTotalOil(), 1.0e-3);
+    assertEquals(0.0, result.getLimits().get("unused").getShadowPrice(), 1.0e-12);
+    assertFalse(result.getLimits().get("unused").isBinding());
+
+    result = twoWells(1.0).addLimit("gas", 0, 0, 1, 0, 1.5e5).setObjective(-1.0, 0.0, 0.0, 0.0).solve();
+    assertEquals(0.0, result.getTotalOil(), 1.0e-9);
+    assertEquals(0.0, result.getLimits().get("gas").getShadowPrice(), 1.0e-12);
+    assertEquals(0.0, result.getDualityGap(), 1.0e-9);
+  }
+
+  /** Rates and limits many decades apart leave the allocation and the shadow price unchanged. */
+  @Test
+  void isInsensitiveToTheSizeOfTheRates() {
+    for (double scale : new double[] {1.0e-6, 1.0e6}) {
+      Result result = twoWells(scale).addLimit("gas", 0, 0, 1, 0, 1.5e5 * scale).solve();
+      assertEquals(1250.0 * scale, result.getTotalOil(), 1.0e-6 * scale);
+      assertEquals(1.0 / 200.0, result.getLimits().get("gas").getShadowPrice(), 1.0e-9);
+    }
+  }
+
   /** Unusable input is rejected with an exception. */
   @Test
   void rejectsInvalidInput() {

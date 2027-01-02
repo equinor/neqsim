@@ -7,14 +7,10 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.apache.commons.math3.optim.MaxIter;
-import org.apache.commons.math3.optim.linear.LinearConstraint;
-import org.apache.commons.math3.optim.linear.LinearConstraintSet;
-import org.apache.commons.math3.optim.linear.LinearObjectiveFunction;
-import org.apache.commons.math3.optim.linear.NonNegativeConstraint;
-import org.apache.commons.math3.optim.linear.Relationship;
-import org.apache.commons.math3.optim.linear.SimplexSolver;
-import org.apache.commons.math3.optim.nonlinear.scalar.GoalType;
+import org.ojalgo.optimisation.Expression;
+import org.ojalgo.optimisation.ExpressionsBasedModel;
+import org.ojalgo.optimisation.Optimisation;
+import org.ojalgo.optimisation.Variable;
 import com.google.gson.GsonBuilder;
 
 /**
@@ -56,10 +52,10 @@ public class LinearProductionAllocator implements Serializable {
   /** Schema version of the JSON result. */
   public static final String SCHEMA_VERSION = "1.0";
 
-  /** Largest number of simplex iterations. */
+  /** Largest number of solver iterations. */
   private static final int MAX_ITERATIONS = 100000;
 
-  /** Weights below this are numerical noise of the simplex solver. */
+  /** Weights below this are numerical noise of the LP solver. */
   private static final double WEIGHT_TOLERANCE = 1.0e-7;
 
   /** Relative slack below which a limit is reported as binding. */
@@ -244,7 +240,7 @@ public class LinearProductionAllocator implements Serializable {
    * Solves the allocation.
    *
    * @return allocation, limits with shadow prices and optimality check
-   * @throws IllegalStateException if no well has been added
+   * @throws IllegalStateException if no well has been added or the solver does not reach an optimum
    */
   public Result solve() {
     if (wells.isEmpty()) {
@@ -310,14 +306,14 @@ public class LinearProductionAllocator implements Serializable {
       rightHandSide[i] = bounds.get(i) / rowScales[i];
     }
 
-    double[] weights = optimize(matrix, rightHandSide, scaledValues, Relationship.LEQ, GoalType.MAXIMIZE);
+    double[] weights = optimize(matrix, rightHandSide, scaledValues, true);
     double[][] transposed = new double[numberOfPoints][rows.size()];
     for (int i = 0; i < rows.size(); i++) {
       for (int j = 0; j < numberOfPoints; j++) {
         transposed[j][i] = matrix[i][j];
       }
     }
-    double[] duals = optimize(transposed, scaledValues, rightHandSide, Relationship.GEQ, GoalType.MINIMIZE);
+    double[] duals = optimize(transposed, scaledValues, rightHandSide, false);
 
     double primalObjective = dot(scaledValues, weights) * objectiveScale;
     double dualObjective = dot(rightHandSide, duals) * objectiveScale;
@@ -333,20 +329,42 @@ public class LinearProductionAllocator implements Serializable {
    * @param matrix constraint coefficients by row
    * @param rightHandSide constraint bounds
    * @param coefficients objective coefficients
-   * @param relationship relation of every constraint
-   * @param goal direction of the optimisation
+   * @param maximise true to maximise with the bounds as upper limits, false to minimise with the bounds as lower limits
    * @return optimal variables
+   * @throws IllegalStateException if the solver does not reach an optimum
    */
-  private static double[] optimize(double[][] matrix, double[] rightHandSide, double[] coefficients,
-      Relationship relationship, GoalType goal) {
-    List<LinearConstraint> constraints = new ArrayList<LinearConstraint>();
-    for (int i = 0; i < matrix.length; i++) {
-      constraints.add(new LinearConstraint(matrix[i], relationship, rightHandSide[i]));
+  private static double[] optimize(double[][] matrix, double[] rightHandSide, double[] coefficients, boolean maximise) {
+    ExpressionsBasedModel model = new ExpressionsBasedModel();
+    try {
+      model.options.iterations_abort = MAX_ITERATIONS;
+      Variable[] variables = new Variable[coefficients.length];
+      for (int i = 0; i < variables.length; i++) {
+        variables[i] = model.newVariable("x" + i).lower(0.0).weight(coefficients[i]);
+      }
+      for (int i = 0; i < matrix.length; i++) {
+        Expression constraint = model.newExpression("c" + i);
+        if (maximise) {
+          constraint.upper(rightHandSide[i]);
+        } else {
+          constraint.lower(rightHandSide[i]);
+        }
+        for (int j = 0; j < variables.length; j++) {
+          constraint.set(variables[j], matrix[i][j]);
+        }
+      }
+
+      Optimisation.Result optimum = maximise ? model.maximise() : model.minimise();
+      if (!optimum.getState().isOptimal()) {
+        throw new IllegalStateException("Production allocation did not find an optimum: " + optimum.getState());
+      }
+      double[] point = new double[variables.length];
+      for (int i = 0; i < point.length; i++) {
+        point[i] = optimum.doubleValue(i);
+      }
+      return point;
+    } finally {
+      model.dispose();
     }
-    return new SimplexSolver(1.0e-9)
-        .optimize(new MaxIter(MAX_ITERATIONS), new LinearObjectiveFunction(coefficients, 0.0),
-            new LinearConstraintSet(constraints), goal, new NonNegativeConstraint(true))
-        .getPoint();
   }
 
   /**
