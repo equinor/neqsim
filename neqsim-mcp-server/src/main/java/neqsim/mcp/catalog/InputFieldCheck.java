@@ -38,7 +38,8 @@ public final class InputFieldCheck {
   /** Tools with an input schema that lists every field the runner reads. */
   static final Set<String> COMPLETE_SCHEMAS = Set.of("run_flash", "get_property_table", "get_phase_envelope",
       "run_pipeline", "run_water_hammer", "run_chemistry", "run_relief", "design_utilities", "run_field_economics",
-      "run_bioprocess", "run_sil", "run_lopa", "run_flare_network", "run_flow_assurance");
+      "run_bioprocess", "run_sil", "run_lopa", "run_flare_network", "run_flow_assurance", "run_pvt",
+      "calculate_standard", "size_equipment");
 
   /** Notes that callers add for themselves. They never change a calculation, so they give no warning. */
   private static final Set<String> NOTES = Set.of("name", "id", "tag", "description", "comment", "title", "note",
@@ -52,9 +53,6 @@ public final class InputFieldCheck {
 
   /** Name of the water-hammer runner. */
   private static final String HAMMER = "run_water_hammer";
-
-  /** Name of the flow assurance runner. */
-  private static final String FLOW_ASSURANCE = "run_flow_assurance";
 
   /** JSON serializer for replies. A null in a reply means that there is no value, so it must not disappear. */
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues()
@@ -75,9 +73,10 @@ public final class InputFieldCheck {
    * @param path path in the input, such as {@code pipe.roughnes_m}
    * @param name name of the field
    * @param suggestion known field that was probably meant, or null
-   * @param analysis analysis that does not read the field although the tool has it for another one, or null
+   * @param selected calculation that does not read the field although the tool has it for another one, such as
+   * {@code in the analysis erosion}, or null
    */
-  public record UnusedField(String path, String name, String suggestion, String analysis) {
+  public record UnusedField(String path, String name, String suggestion, String selected) {
 
     /**
      * Creates a finding that holds for every use of the tool.
@@ -97,8 +96,7 @@ public final class InputFieldCheck {
      * @return message with the suggestion, when there is one
      */
     public String message(String toolName) {
-      return "Input '" + path + "' is not used by " + toolName
-          + (analysis == null ? "." : " in the analysis " + analysis + ".")
+      return "Input '" + path + "' is not used by " + toolName + (selected == null ? "." : " " + selected + ".")
           + (suggestion == null ? "" : " Did you mean '" + suggestion + "'?");
     }
   }
@@ -132,8 +130,8 @@ public final class InputFieldCheck {
       collect(schemaOf(HAMMER), arguments, "", selector, unused);
       return unused;
     }
-    if (FLOW_ASSURANCE.equals(toolName)) {
-      return findFlowAssuranceFields(arguments);
+    if (SelectedFields.covers(toolName)) {
+      return findSelectedFields(toolName, arguments);
     }
     JsonObject schema = schemaOf(toolName);
     JsonObject input = withoutUsedUnits(arguments, FlatArguments.toRunnerInput(arguments));
@@ -145,35 +143,32 @@ public final class InputFieldCheck {
   }
 
   /**
-   * Finds the fields that the selected flow assurance analysis does not read. The schema of the tool has the fields of
-   * all analyses, so the input is compared with the part of the schema that belongs to the selected one. This tool
-   * reads its input as it is written: it has no flat form, and a unit beside a number is not read.
+   * Finds the fields that a tool with one schema for several calculations does not read. The input is compared with the
+   * part of the schema that belongs to the selected calculation. These tools read their input as it is written: they
+   * have no flat form, so a unit beside a number is not read.
    *
-   * @param input flow assurance input
-   * @return unused fields, compared with the whole schema when the analysis is missing or does not exist
+   * @param toolName snake_case tool name, one of {@link SelectedFields#covers(String)}
+   * @param input input of the tool
+   * @return unused fields, compared with the whole schema when the selection is missing or does not exist
    */
-  private static List<UnusedField> findFlowAssuranceFields(JsonObject input) {
-    JsonObject schema = schemaOf(FLOW_ASSURANCE);
+  private static List<UnusedField> findSelectedFields(String toolName, JsonObject input) {
+    JsonObject schema = schemaOf(toolName);
     JsonObject all = schema.getAsJsonObject("properties");
-    JsonElement selected = input.get("analysis");
-    String analysis = selected != null && selected.isJsonPrimitive() ? selected.getAsString() : "";
-    Set<String> read = FlowAssuranceFields.of(analysis);
+    SelectedFields.Selection selection = SelectedFields.of(toolName, input, all);
     List<UnusedField> unused = new ArrayList<>();
-    if (read.isEmpty()) {
+    if (selection == null) {
       collect(schema, input, "", Collections.emptySet(), unused);
       return unused;
     }
-    JsonObject properties = new JsonObject();
-    for (String name : read) {
-      properties.add(name, all.get(name));
-    }
     JsonObject part = new JsonObject();
-    part.add("properties", properties);
+    part.add("properties", selection.properties());
     List<UnusedField> found = new ArrayList<>();
     collect(part, input, "", Collections.emptySet(), found);
     for (UnusedField field : found) {
-      boolean ofOtherAnalysis = field.path().equals(field.name()) && all.has(field.name());
-      unused.add(ofOtherAnalysis ? new UnusedField(field.path(), field.name(), field.suggestion(), analysis) : field);
+      boolean ofOtherCalculation = field.path().equals(field.name()) && all.has(field.name());
+      unused.add(
+          ofOtherCalculation ? new UnusedField(field.path(), field.name(), field.suggestion(), selection.description())
+              : field);
     }
     return unused;
   }
@@ -427,7 +422,29 @@ public final class InputFieldCheck {
       candidates.removeIf(candidate -> isOtherName(properties.get(candidate)));
       similar = FieldNames.similar(name, candidates);
     }
-    return similar;
+    return similar == null ? oneLevelBelow(name, properties) : similar;
+  }
+
+  /**
+   * Finds a field with exactly this name inside one of the objects of this level, for an option that the caller wrote
+   * one level too high.
+   *
+   * @param name unknown field name
+   * @param properties fields in the schema at this level
+   * @return path such as {@code standardConfig.grade}, or null when there is none or more than one
+   */
+  private static String oneLevelBelow(String name, JsonObject properties) {
+    String match = null;
+    for (Map.Entry<String, JsonElement> property : properties.entrySet()) {
+      JsonObject below = property.getValue().getAsJsonObject().getAsJsonObject("properties");
+      if (below != null && below.has(name)) {
+        if (match != null) {
+          return null;
+        }
+        match = property.getKey() + "." + name;
+      }
+    }
+    return match;
   }
 
   /**

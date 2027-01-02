@@ -1119,7 +1119,9 @@ public class NeqSimTools {
       return policyBlocked;
     }
     try {
-      return standardizeResponse("runPVT", withAutoValidation(PVTRunner.run(pvtJson), "general"), "general");
+      return standardizeResponse("runPVT",
+          withAutoValidation(InputFieldCheck.addWarnings("run_pvt", pvtJson, PVTRunner.run(pvtJson)), "general"),
+          "general");
     } catch (Exception e) {
       return errorJson("PVT simulation failed: " + e.getMessage());
     } finally {
@@ -1357,7 +1359,10 @@ public class NeqSimTools {
       return policyBlocked;
     }
     try {
-      return standardizeResponse("calculateStandard", withAutoValidation(StandardsRunner.run(standardJson), "general"),
+      return standardizeResponse("calculateStandard",
+          withAutoValidation(
+              InputFieldCheck.addWarnings("calculate_standard", standardJson, StandardsRunner.run(standardJson)),
+              "general"),
           "general");
     } catch (Exception e) {
       return errorJson("Standard calculation failed: " + e.getMessage());
@@ -2348,7 +2353,8 @@ public class NeqSimTools {
       return policyBlocked;
     }
     try {
-      return standardizeResponse("sizeEquipment", EquipmentSizingRunner.run(sizingJson), "general");
+      return standardizeResponse("sizeEquipment",
+          InputFieldCheck.addWarnings("size_equipment", sizingJson, EquipmentSizingRunner.run(sizingJson)), "general");
     } catch (Exception e) {
       return errorJson("Equipment sizing failed: " + e.getMessage());
     } finally {

@@ -392,6 +392,32 @@ class PVTRunnerTest {
     assertTrue(unknown.toString().contains("UNKNOWN_MODEL") && unknown.toString().contains("GERG2008"));
   }
 
+  /** One state in several units. An unknown unit was read as kelvin or bara, and psia as bara. */
+  @Test
+  void conditionsWithAUnitAreConvertedOrRefused() {
+    String request = "{'experiment':'viscosity','components':{'n-heptane':1.0},'temperature':%s,'pressure':%s}"
+        .replace('\'', '"');
+    String celsius = "{\"value\":60,\"unit\":\"C\"}";
+    String bara = "{\"value\":100,\"unit\":\"bara\"}";
+    for (String temperature : new String[] {celsius, "333.15", "{\"value\":140,\"unit\":\"F\"}",
+        "{\"value\":599.67,\"unit\":\"R\"}"}) {
+      JsonObject state = data(JsonParser.parseString(String.format(request, temperature, bara)).getAsJsonObject());
+      assertEquals(333.15, state.get("initialTemperature_K").getAsDouble(), 1e-6, temperature);
+    }
+    for (String pressure : new String[] {"100", "{\"value\":1450.3774,\"unit\":\"psi\"}",
+        "{\"value\":1450.3774,\"unit\":\"psia\"}", "{\"value\":98.98675,\"unit\":\"barg\"}",
+        "{\"value\":10,\"unit\":\"MPa\"}"}) {
+      JsonObject state = data(JsonParser.parseString(String.format(request, celsius, pressure)).getAsJsonObject());
+      assertEquals(100.0, state.get("initialPressure_bara").getAsDouble(), 1e-3, pressure);
+    }
+    String unknownTemperature = PVTRunner.run(String.format(request, "{\"value\":60,\"unit\":\"degC\"}", bara));
+    String unknownPressure = PVTRunner.run(String.format(request, celsius, "{\"value\":1450,\"unit\":\"psig\"}"));
+    assertTrue(unknownTemperature.contains("Use a finite value in K, C, F or R"), unknownTemperature);
+    assertTrue(unknownPressure.contains("Use a finite value in bara, barg"), unknownPressure);
+    String misspelledUnit = PVTRunner.run(String.format(request, "{\"value\":60,\"unitt\":\"C\"}", bara));
+    assertTrue(misspelledUnit.contains("Invalid temperature value or unit"), misspelledUnit);
+  }
+
   /** The stages alone are not the total GOR. */
   @Test
   void separatorTestTotals() {

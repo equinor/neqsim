@@ -548,11 +548,15 @@ class SchemaCatalogTest {
         List.of(Path.of("neqsim-mcp-server/src/main/java/neqsim/mcp/runners/PipeShutdownStudy.java"),
             Path.of("neqsim-mcp-server/src/main/java/neqsim/mcp/runners/WaterAnalysisInput.java")));
 
-    /** Names that the flow assurance sources read from their own results, and never from the tool input. */
-    private static final Set<String> FLOW_ASSURANCE_RESULTS = Set.of("waxOnsetStatus", "waxOnsetMessage", "complete",
-        "failedFlashCount", "failureReasons", "unknownPointCount", "totalPoints", "results", "valid", "invalidReason",
-        "massFractions", "waxAppearanceTemperature_C", "temperatures_C", "rawWaxWeightFractions", "mixingRuleName",
-        "explanation", "history", "sectionCrossings", "solventKgPerL", "formationWater", "injectionWater");
+    /** Names that the sources of one tool read from their own results, and never from the tool input. */
+    private static final Map<String, Set<String>> OWN_RESULTS = Map.of("run_pvt", Set.of("stockTankOilVolume_m3"),
+        "calculate_standard",
+        Set.of("componentsNotDefinedByStandard", "componentsWithoutHeatingValue", "density_kg_m3"),
+        "run_flow_assurance",
+        Set.of("waxOnsetStatus", "waxOnsetMessage", "complete", "failedFlashCount", "failureReasons",
+            "unknownPointCount", "totalPoints", "results", "valid", "invalidReason", "massFractions",
+            "waxAppearanceTemperature_C", "temperatures_C", "rawWaxWeightFractions", "mixingRuleName", "explanation",
+            "history", "sectionCrossings", "solventKgPerL", "formationWater", "injectionWater"));
 
     /** The tests run in the root of the repository. */
     private static final Path RUNNERS = Path.of("neqsim-mcp-server/src/main/java/neqsim/mcp/runners");
@@ -565,7 +569,9 @@ class SchemaCatalogTest {
         Map.entry("run_field_economics", "FieldDevelopmentRunner"), Map.entry("run_bioprocess", "BioprocessRunner"),
         Map.entry("run_sil", "SILRunner"), Map.entry("run_lopa", "LOPARunner"),
         Map.entry("run_flare_network", "FlareRadiationRunner"), Map.entry("run_water_hammer", "WaterHammerRunner"),
-        Map.entry("run_chemistry", "ChemistryRunner"), Map.entry("run_flow_assurance", "FlowAssuranceRunner"));
+        Map.entry("run_chemistry", "ChemistryRunner"), Map.entry("run_flow_assurance", "FlowAssuranceRunner"),
+        Map.entry("run_pvt", "PVTRunner"), Map.entry("calculate_standard", "StandardsRunner"),
+        Map.entry("size_equipment", "EquipmentSizingRunner"));
 
     /** Names that the runners read from their own reply or from a solved process, and never from the tool input. */
     private static final Set<String> NOT_INPUT = Set.of("status", "warnings", "properties", "conditions", "overall",
@@ -656,9 +662,7 @@ class SchemaCatalogTest {
       }
       assertTrue(read.size() > 3, "The pattern no longer fits the source: " + read);
       read.removeAll(NOT_INPUT);
-      if (flowAssurance) {
-        read.removeAll(FLOW_ASSURANCE_RESULTS);
-      }
+      read.removeAll(OWN_RESULTS.getOrDefault(tool, Set.of()));
       Set<String> known = new TreeSet<>();
       collectNames(JsonParser.parseString(SchemaCatalog.getSchema(tool, "input")), known);
       read.removeAll(known);
@@ -718,6 +722,11 @@ class SchemaCatalogTest {
         "run_flow_assurance | {'analysis':'erosion','wallThickness_m':0.01} | wallThickness_m | wallThickness_mm",
         "run_flow_assurance | {'analysis':'scalePrediction','so4_mg':500} | so4_mg | so4_mgL",
         "run_flow_assurance | {'analysis':'demulsifierDoseOptimization','monthlySamples':[{'oiw_mgL':20,'waterVolume':9}]} | monthlySamples[0].waterVolume | waterVolume_m3",
+        "run_pvt | {'experiment':'CME','components':{'methane':1},'temperature_c':60} | temperature_c | temperature_C",
+        "run_pvt | {'experiment':'separatorTest','components':{'methane':1},'experimentConfig':{'stages':[{'presure_bara':9}]}} | experimentConfig.stages[0].presure_bara | pressure_bara",
+        "calculate_standard | {'standard':'ISO6976','components':{'methane':1},'calculationTyp':'mass'} | calculationTyp | calculationType",
+        "calculate_standard | {'standard':'BSW','components':{'methane':1},'maxBSW_volPercent':1} | maxBSW_volPercent | standardConfig.maxBSW_volPercent",
+        "size_equipment | {'equipmentType':'compressor','components':{'methane':1},'temperature_C':30,'pressure_bara':10,'flowRate':{'value':1,'unt':'kg/hr'}} | flowRate.unt | unit",
         "run_sil | {'proofTestInterval_hr':43800} | proofTestInterval_hr | proofTestInterval_hours"})
     void namesTheFieldThatWasMeant(String tool, String input, String path, String suggestion) {
       List<InputFieldCheck.UnusedField> unused = find(tool, input.replace('\'', '"'));
@@ -873,6 +882,80 @@ class SchemaCatalogTest {
       List<InputFieldCheck.UnusedField> unused = find("run_flow_assurance", "{\"analysis\":\"CO2Corrosion\","
           + "\"components\":{\"CO2\":1},\"eos\":\"CPA\",\"temperature\":25,\"temperatureUnit\":\"C\"}");
       assertEquals(List.of("eos", "temperatureUnit"), unused.stream().map(field -> field.path()).toList());
+    }
+
+    /**
+     * A standard has its own options, and a compressor has no orientation. No option of another standard is suggested.
+     */
+    @Test
+    void namesTheStandardOrEquipmentThatIgnoresAKnownField() {
+      assertEquals("Input 'energyReferenceTemperature_C' is not used by calculate_standard with the standard ISO13443.",
+          onlyMessage("calculate_standard", "{\"standard\":\"ISO13443\",\"energyReferenceTemperature_C\":0}"));
+      assertEquals("Input 'grade' is not used by calculate_standard.",
+          onlyMessage("calculate_standard", "{\"standard\":\"AGA3\",\"grade\":\"A\"}"));
+      assertEquals("Input 'orientation' is not used by size_equipment for a compressor.",
+          onlyMessage("size_equipment", "{\"equipmentType\":\"compressor\",\"orientation\":\"vertical\"}"));
+      assertEquals("Input 'outletPressure_bara' is not used by size_equipment for a separator.",
+          onlyMessage("size_equipment", "{\"equipmentType\":\"separator\",\"outletPressure_bara\":90}"));
+      // A calculation that does not exist is refused by the runner. Until then, all fields of the tool are known.
+      assertEquals(List.of(), find("calculate_standard", "{\"standard\":\"ISO1\",\"calculationType\":\"mass\"}"));
+      assertEquals(List.of(), find("size_equipment", "{\"equipmentType\":[],\"orientation\":\"vertical\"}"));
+      assertEquals(List.of(), find("calculate_standard",
+          "{\"standard\":\"ISO6976_2016\",\"standardConfig\":{\"calculationType\":\"mass\"}}"));
+    }
+
+    private static String onlyMessage(String tool, String input) {
+      List<InputFieldCheck.UnusedField> unused = find(tool, input);
+      assertEquals(1, unused.size(), unused.toString());
+      return unused.get(0).message(tool);
+    }
+
+    /** Settings of a PVT experiment can also be given at the top level, and two of them have a second name. */
+    @Test
+    void acceptsEveryNameOfAPvtSetting() {
+      for (String setting : List.of("\"pressures\":[200,100]", "\"pressures_bara\":[200,100]",
+          "\"experimentConfig\":{\"pressures\":[200,100]}", "\"experimentConfig\":{\"pressure_bara\":[200,100]}")) {
+        assertPvtAccepts("CME", setting);
+      }
+      for (String name : List.of("stages", "separatorConditions")) {
+        String setting = "\"" + name + "\":[{\"temperature_C\":15,\"pressure_bara\":1}]";
+        assertPvtAccepts("GOR", setting);
+        assertPvtAccepts("GOR", "\"experimentConfig\":{" + setting + "}");
+      }
+      assertPvtAccepts("swellingTest", "\"injectionGas\":{\"methane\":1},\"cumulativeMolePercInjected\":[0,10]");
+    }
+
+    private static void assertPvtAccepts(String experiment, String setting) {
+      String input = "{\"components\":{\"methane\":0.4,\"n-heptane\":0.6},\"temperature_C\":60,\"pressure_bara\":200,"
+          + "\"experiment\":\"" + experiment + "\"," + setting + "}";
+      JsonObject preflight = validate("run_pvt", input);
+      assertFalse(issues(preflight, "SCHEMA_OK").isEmpty(), setting + preflight);
+      JsonObject reply = JsonParser.parseString(new NeqSimTools().runPVT(input)).getAsJsonObject();
+      assertEquals("success", reply.get("status").getAsString(), setting + reply);
+      assertFalse(reply.toString().contains("is not used by"), setting + reply);
+    }
+
+    /**
+     * Each misspelled field gave a result for a default, with the gate "passed".
+     *
+     * @param tool tool name
+     * @param input input with a misspelled field
+     * @param suggestion field that was meant
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "pvt | {'components':{'methane':0.4,'n-heptane':0.6},'experiment':'saturationPressure','temperature_c':60} | temperature_C",
+        "standard | {'components':{'methane':1},'standard':'ISO6976','calculationTyp':'mass'} | calculationType",
+        "sizing | {'equipmentType':'compressor','components':{'methane':1},'temperature_C':30,'pressure_bara':10,'flowRate':{'value':20000},'outletPressure_bara':40,'polytropicEff':0.85} | polytropicEfficiency"})
+    void replyWarnsAboutAMisspelledField(String tool, String input, String suggestion) {
+      NeqSimTools tools = new NeqSimTools();
+      String json = input.replace('\'', '"');
+      String text = "pvt".equals(tool) ? tools.runPVT(json)
+          : "standard".equals(tool) ? tools.calculateStandard(json) : tools.sizeEquipment(json);
+      JsonObject reply = JsonParser.parseString(text).getAsJsonObject();
+      assertEquals("success", reply.get("status").getAsString(), text);
+      assertEquals("warning", verdict(reply), text);
+      assertTrue(reply.get("warnings").toString().contains("Did you mean '" + suggestion + "'?"), text);
     }
 
     /** These inputs work in the tool, so the preflight must not ask for components or refuse a name. */
