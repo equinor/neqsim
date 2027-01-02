@@ -139,6 +139,11 @@ public class PhaseEnvelopeRunner {
         warnings.add(describeOpenDewLine(tracer));
       } else if (tracer.isBubbleLineOpen()) {
         warnings.add(describeOpenLine(tracer, criticalPoints.has("cricondenbar")));
+      } else if (tracer.isTopMissing()) {
+        warnings
+            .add("No critical point was found, so the top of the envelope is missing. The points are valid, but the "
+                + "cricondentherm and cricondenbar are only the highest values of the traced part, and the real ones can be "
+                + "much higher. Check them with another model or with dew point flashes.");
       }
 
       // Build provenance

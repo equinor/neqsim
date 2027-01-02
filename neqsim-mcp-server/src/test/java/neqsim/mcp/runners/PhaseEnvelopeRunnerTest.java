@@ -290,6 +290,33 @@ class PhaseEnvelopeRunnerTest {
     assertEquals(298.6, points.getAsJsonObject("cricondenbar").get("pressure_bara").getAsDouble(), 0.1);
   }
 
+  /** The envelope of a mixture with an azeotrope goes on to the critical point (NeqSim-Colab issue 918). */
+  @Test
+  void azeotropeIsNotTheTopOfTheEnvelope() {
+    JsonObject result = JsonParser
+        .parseString(PhaseEnvelopeRunner.run("{\"model\":\"PR\",\"components\":{\"CO2\":0.7,\"ethane\":0.3}}"))
+        .getAsJsonObject();
+
+    assertEquals("passed", result.getAsJsonObject("qualityGate").get("verdict").getAsString(), result::toString);
+    JsonObject points = result.getAsJsonObject("criticalPoints");
+    assertEquals(291.72, points.getAsJsonObject("criticalPoint").get("temperature_K").getAsDouble(), 0.01);
+    assertEquals(61.24, points.getAsJsonObject("criticalPoint").get("pressure_bara").getAsDouble(), 0.01);
+    assertEquals(291.72, points.getAsJsonObject("cricondentherm").get("temperature_K").getAsDouble(), 0.01);
+  }
+
+  /** An envelope without a critical point has points but no reliable maxima, and does not pass the quality gate. */
+  @Test
+  void missingTopGivesPointsWithAWarning() {
+    JsonObject result = JsonParser
+        .parseString(PhaseEnvelopeRunner.run("{\"model\":\"SRK\",\"components\":{\"nC20\":0.02,\"methane\":0.98}}"))
+        .getAsJsonObject();
+
+    assertEquals("success", result.get("status").getAsString(), result::toString);
+    assertEquals("warning", result.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertTrue(result.getAsJsonArray("warnings").get(0).getAsString().contains("No critical point was found"));
+    assertFalse(result.getAsJsonObject("criticalPoints").has("criticalPoint"));
+  }
+
   /**
    * With much hydrogen the dew line itself rises to the pressure limit (NeqSim-Colab issue 839). The points and the
    * cricondentherm are returned with a warning, and no cricondenbar or critical point is claimed.
