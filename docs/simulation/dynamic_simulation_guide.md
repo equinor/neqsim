@@ -18,6 +18,7 @@ Comprehensive guide to transient and dynamic simulation in NeqSim.
 - [Vessel Depressurization](#vessel-depressurization)
 - [Calculation Identifiers](#calculation-identifiers)
 - [Best Practices](#best-practices)
+- [Separator and fixed-discharge compression reference train](#separator-and-fixed-discharge-compression-reference-train)
 - [Well-to-export control and shutdown](#well-to-export-control-and-shutdown)
 - [Examples](#examples)
 - [Related Documentation](#related-documentation)
@@ -719,6 +720,73 @@ try {
 ```
 
 ---
+
+## Separator and fixed-discharge compression reference train
+
+The public synthetic fixture `SeparatorCompressionReferenceTrainTest` connects
+a dynamic wet-gas separator to a pressure control valve and a pressure-specified
+compressor. It uses the SRK classic mixing rule and the composition from
+`SeparatorPressureControlChainTest`. The base feed is 20 kg/s at 288.15 K and
+55 bara. V-101 is a 2.2 m diameter by 7 m long cylinder, initially half full by
+liquid height. LV-101 and PCV-101 discharge into 40 and 45 bara boundaries.
+K-101 operates at 70 bara with an assumed isentropic efficiency of 0.75.
+PT-101 supplies a held pressure sample to PIC-101, with gain 6, integral time
+30 s, zero derivative time and a 5–95% controller output range. PCV-101 has a 4 s
+travel time constant. These are declared fixture inputs.
+
+| Case | Event at 5 s | Tags used to evaluate the response |
+| --- | --- | --- |
+| Healthy loop | Feed increases from 20 to 24 kg/s | FEED-101, V-101, PT-101, PIC-101, PCV-101, K-101 |
+| Frozen transmitter | Same feed step, with PT-101 held at its 55 bara setpoint | FEED-101, V-101, PT-101, PCV-101, K-101 |
+| Blocked gas path | Hard isolation at PCV-101 with the feed held at 20 kg/s | V-101, PCV-101, K-101 |
+
+Run the fixture from a source checkout:
+
+```sh
+./mvnw -pl :neqsim-process -am -Dtest=SeparatorCompressionReferenceTrainTest \
+  -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+The fixture compares 0.5 and 0.25 s fixed grids over 30 s. It integrates the
+**actual** separator pressure error in bar·s using the trapezoidal rule, so a
+frozen transmitter does not hide pressure error. The two grids must agree
+within 0.5 bar for peak pressure and 5 bar·s for integrated error. The healthy
+loop must reduce the peak pressure and integrated error versus the frozen
+transmitter under the same feed step. The blocked gas path must produce zero
+compressor flow and shaft work. The first zero-flow result is expected at the
+end of the first physical step following isolation, which is also the first
+possible sample on each grid.
+
+The discrete conservation check independently sums the start-of-step inlet and
+outlet component rates and enthalpy rates for V-101, then compares the result
+with the accepted inventory. It uses the existing separator pressure-chain
+bounds of 1e-8 mol per component, 5e-6 relative internal energy and 1e-6 relative
+fixed volume. At K-101, inlet and outlet component rates must agree and shaft
+work must equal the adiabatic enthalpy-rise rate to 0.1 W under the declared
+fixed-efficiency calculation. The rejection test compares live pressure,
+level, held measurement, valve travel, compressor flow and shaft work after
+rollback/replay and Java serialization.
+
+Representative 0.25 s results for the declared fixture:
+
+| Case | Peak V-101 pressure (bara) | Actual pressure IAE (bar·s) | Final gas export (kg/s) | Final compressor work (kW) |
+| --- | ---: | ---: | ---: | ---: |
+| Healthy loop | 55.8357 | 14.8636 | 11.0570 | 763.196 |
+| Frozen transmitter | 56.5858 | 21.8845 | 9.9336 | 684.878 |
+| Blocked gas path | 64.2286 | 115.2412 | 0 | 0 |
+
+The largest pressure-peak difference between grids was 0.0874 bar in the
+blocked case. First zero export was observed at 5.25 s on the 0.25 s grid and
+5.50 s on the 0.5 s grid.
+
+The blocked response is an unmitigated plant-model result. No relief, automatic
+isolation, disposal system, independent protection channel or site limit is
+modeled. The suction pressure is imposed by the valve outlet and the compressor
+responds algebraically. This fixture leaves pressure feedback from a dynamic
+suction volume, compressor-map/rotor trips, utility losses, valve failure and
+relief/blowdown/flare interaction for separately qualified cases. The 30 s window
+does not establish controller settling time. The component and energy checks
+are local discrete and algebraic balances for the declared model.
 
 ## Well-to-export control and shutdown
 
