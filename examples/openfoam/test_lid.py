@@ -7,10 +7,39 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from lid import cell_volumes, native_inputs, profile_error, startup, wall_inputs
+from lid import (
+    cell_volumes,
+    coupling_residuals,
+    native_inputs,
+    profile_error,
+    startup,
+    wall_inputs,
+)
 
 
 class LidTest(unittest.TestCase):
+    def test_last_pass(self):
+        step = (
+            "Time = 0.0001s\nPIMPLE: Iteration 1\n"
+            "Solving for h, Initial residual = 1, Final residual = 0.01,\n"
+            "PIMPLE: Iteration 2\n"
+            "Solving for h, Initial residual = 0.2, Final residual = 1e-10,\n"
+            "Solving for p, Initial residual = 0.3, Final residual = 0.02,\n"
+            "Solving for p, Initial residual = 0.04, Final residual = 2e-10,\n"
+        )
+        second = step.replace("0.2,", "0.1,").replace("0.3,", "0.5,")
+        self.assertEqual(
+            coupling_residuals(step + second, 2, 2), [0.2, 1e-10, 0.5, 2e-10]
+        )
+        for bad in (
+            step.replace("0.04", "nan"),
+            step.replace("Iteration 2", "Iteration 3"),
+            step.replace("for p", "for U"),
+            "",
+        ):
+            with self.assertRaises(ValueError):
+                coupling_residuals(bad, 1, 2)
+
     def test_step_integral(self):
         # Unit diffusivity, duration pi, unit jump and coefficient.
         self.assertAlmostEqual(startup(1, math.pi, 1, 1, 1), 2)

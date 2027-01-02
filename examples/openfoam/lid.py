@@ -80,6 +80,39 @@ def native_inputs(folder, nx, rows, speed):
     return area * math.fsum(heat), area * speed * math.fsum(stress[::3])
 
 
+def coupling_residuals(log, steps, outer):
+    """Measure the defect entering the last outer pass and its linear solves.
+
+    This fixture solves h once and p twice per pass. The first pressure
+    residual precedes both pressure corrections. The last follows both.
+    Return maxima over steps, not only residuals at the end of the run.
+    """
+    times = re.split(r"^Time = .*?$", log, flags=re.MULTILINE)[1:]
+    if len(times) != steps:
+        raise ValueError("Unexpected number of lid timesteps")
+    peaks = [0.0] * 4
+    for time in times:
+        passes = re.split(r"^PIMPLE: Iteration (\d+)$", time, flags=re.MULTILINE)
+        if list(map(int, passes[1::2])) != list(range(1, outer + 1)):
+            raise ValueError("Unexpected lid correction history within timestep")
+        solves = re.findall(
+            r"Solving for (h|p), Initial residual = ([^,]+), Final residual = ([^,]+),",
+            passes[-1],
+        )
+        if [row[0] for row in solves] != ["h", "p", "p"]:
+            raise ValueError("Expected one h and two p solves on final lid pass")
+        if any(
+            not math.isfinite(float(x)) or float(x) < 0
+            for row in solves
+            for x in row[1:]
+        ):
+            raise ValueError("Invalid lid solver residual")
+        h, first, last = solves
+        values = (h[1], h[2], first[1], last[2])
+        peaks = list(map(max, peaks, map(float, values)))
+    return peaks
+
+
 def wall_inputs(case, table):
     """Reconstruct positive-inward molecular heat and tangential work in joules."""
     log = (case / "log.foamRun").read_text()
@@ -88,8 +121,17 @@ def wall_inputs(case, table):
         raise ValueError("Expected laminar momentum and Fourier heat transport")
     iterations = re.findall(r"^PIMPLE: Iteration (\d+)$", log, re.MULTILINE)
     outer = 6 if case.name.startswith(("lid-outer-", "lid-tight-")) else 3
+    sweep = re.match(r"lid-tight-(9|12|15)-", case.name)
+    if sweep:
+        outer = int(sweep[1])
     if list(map(int, iterations)) != list(range(1, outer + 1)) * steps:
         raise ValueError("Unexpected lid correction history")
+    if case.name.startswith("lid-tight-"):
+        h_in, h_out, p_in, p_out = coupling_residuals(log, steps, outer)
+        print(
+            f"Outer passes={outer}, peak last-pass residuals: "
+            f"h in={h_in:.8g} out={h_out:.8g}, p in={p_in:.8g} out={p_out:.8g}"
+        )
     material = case / "constant/physicalProperties"
     kappa, mu = table(material, "kappa"), table(material, "mu")
     rho = table(material, "rho")(100000, 300)

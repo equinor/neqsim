@@ -28,7 +28,8 @@ for base in column three; do
 done
 # Separate laminar matrix: keep the original RAS controls unchanged.
 for variant in lid lid-fine lid-half lid-fine-half lid-outer-fine-half lid-tight-fine-half \
-    lid-tight-wide-fine-half lid-tight-fine-quarter lid-tight-wide-fine-quarter; do
+    lid-tight-wide-fine-half lid-tight-fine-quarter lid-tight-wide-fine-quarter \
+    lid-tight-{9,12,15}-fine-half lid-tight-{9,12,15}-wide-fine-quarter; do
   cp -R "$out/cavity" "$out/$variant"
   cases+=("$variant")
 done
@@ -112,6 +113,13 @@ EOF
         outer=3
         if [[ "$caseName" == lid-outer-* || "$caseName" == lid-tight-* ]]; then outer=6; fi
         if [[ "$caseName" == lid-tight-* ]]; then
+          # Match two existing six-correction baselines. Change only the
+          # number of outer iterations, leaving relative tolerances intact.
+          case "$caseName" in
+            lid-tight-9-*) outer=9 ;;
+            lid-tight-12-*) outer=12 ;;
+            lid-tight-15-*) outer=15 ;;
+          esac
           # Tighten the absolute tolerance on all three tutorial solver groups.
           sed -Ei '/tolerance +1e-0[56];/s/1e-0[56];/1e-09;/' system/fvSolution
           test "$(grep -Ec 'tolerance +1e-09;' system/fvSolution)" = 3
