@@ -23,7 +23,8 @@ cases=(cavity column fine half three)
 # dictionaries and final time for isolated and combined refinements.
 for base in column three; do
   for variant in fine half outer single outer-fine outer-half outer-fine-half tight-fine-half \
-      tight-12-fine-half tight-15-fine-half tight-15-fine-quarter tight-15-fine-eighth; do
+      tight-12-fine-half tight-15-fine-half tight-15-fine-quarter tight-15-fine-eighth \
+      tight-15-digits-fine-eighth tight-15-digits-pressure-fine-eighth; do
     cp -R "$out/$base" "$out/$base-$variant"
     cases+=("$base-$variant")
   done
@@ -153,6 +154,16 @@ EOF
     grep -F 'Mesh OK' log.checkMesh
     if [[ "$base" == column || "$base" == three ]]; then
       setFields 2>&1 | tee log.setFields
+      # Keep the mesh and initial fields at the baseline precision. Change
+      # only solver output first, then pressure tolerance at fixed precision.
+      if [[ "$caseName" == *-digits-* ]]; then
+        control writePrecision 17
+      fi
+      if [[ "$caseName" == *-pressure-* ]]; then
+        # p_rghFinal inherits p_rgh. Keep the h and U settings identical.
+        grep -F '$p_rgh' system/fvSolution
+        foamDictionary system/fvSolution -entry solvers/p_rgh/tolerance -set 1e-11
+      fi
     fi
     /usr/bin/time -f "wall_s=%e max_rss_KiB=%M" -o resources.txt foamRun 2>&1 | tee log.foamRun | tail -n 20
     cat resources.txt

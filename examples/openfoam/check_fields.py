@@ -67,10 +67,32 @@ def column_history(log, case, phases):
         raise ValueError("Unexpected column step count")
     fields = ["p_rgh", *("h" + phase for phase in phases)]
     history = {name: [] for name in fields}
+    tolerance = 1e-11 if "pressure" in variants else 1e-8
+    skipped = last_skipped = iterations = 0
     for step in steps:
         passes = re.split(r"^PIMPLE: Iteration (\d+)$", step, flags=re.MULTILINE)
         if list(map(int, passes[1::2])) != list(range(1, outer + 1)):
             raise ValueError("Unexpected PIMPLE iteration history")
+        # The tutorial has one GAMG solve per outer pass and relTol=0.
+        # A zero-iteration exit means the incoming residual already passed.
+        for index, block in enumerate(passes[2::2], start=1):
+            solves = re.findall(
+                r"Solving for p_rgh, Initial residual = ([^,]+), "
+                r"Final residual = ([^,]+), No Iterations (\d+)$",
+                block,
+                re.MULTILINE,
+            )
+            if len(solves) != 1:
+                raise ValueError("Expected one pressure solve per outer pass")
+            initial, final, count = solves[0]
+            if not 0 <= float(final) <= tolerance:
+                raise ValueError("Pressure solve outside absolute tolerance")
+            iterations += int(count)
+            if int(count) == 0:
+                if not 0 <= float(initial) <= tolerance:
+                    raise ValueError("Unconverged pressure solve skipped")
+                skipped += 1
+                last_skipped += index == outer
         for name in fields:
             matches = re.findall(
                 rf"Solving for {re.escape(name)}, Initial residual = ([^,]+), "
@@ -83,6 +105,10 @@ def column_history(log, case, phases):
             if not all(math.isfinite(x) and x >= 0 for x in pair):
                 raise ValueError(f"Invalid residual for {name}")
             history[name].append(pair)
+    print(
+        f"Pressure iterations={iterations} zero iterations={skipped}/{outer * len(steps)} "
+        f"last pass zero iterations={last_skipped}/{len(steps)}"
+    )
     for name, values in history.items():
         incoming, outgoing = zip(*values, strict=True)
         print(

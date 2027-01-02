@@ -85,6 +85,26 @@ class ColumnTest(unittest.TestCase):
             result = column_history(self.log, self.case, self.phases)
         self.assertEqual(result["h.oil"], [(1 / 15, 1e-10)] * 40)
 
+    def test_pressure_tolerance_and_skipped_iterations(self):
+        case = Path("three-tight-15-digits-pressure-fine-quarter")
+        log = self.log.replace("1e-10", "1e-12")
+        log = log.replace(
+            "p_rgh, Initial residual = 1.0, Final residual = 1e-12, No Iterations 2",
+            "p_rgh, Initial residual = 1e-12, Final residual = 1e-12, No Iterations 0",
+        )
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            column_history(log, case, self.phases)
+        self.assertIn("iterations=1120 zero iterations=40/600", output.getvalue())
+        self.assertIn("last pass zero iterations=0/40", output.getvalue())
+        for bad in (
+            log.replace("1e-12", "nan", 1),
+            log.replace("Final residual = 1e-12", "Final residual = 1e-10", 1),
+            log.replace("p_rgh", "p", 1),
+        ):
+            with self.assertRaises(ValueError):
+                column_history(bad, case, self.phases)
+
     def test_incomplete_or_corrupt_history(self):
         for old, new in (
             ("Iteration 15", "Iteration 14"),
