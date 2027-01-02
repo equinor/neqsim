@@ -1,6 +1,6 @@
 ---
 name: thermo-fluid
-last_verified: "2026-12-28"
+last_verified: "2027-01-01"
 description: Creates NeqSim thermodynamic fluids, selects EOS and mixing rules (SRK, PR, CPA, Huron Vidal, NRTL), and runs flashes and PT phase envelopes. Handles oil characterization, polar systems, water-glycol freezing diagrams, multiphase checks, phase stability, dew/bubble curves and critical points. Selects physical-property models for density, viscosity, thermal conductivity, binary/effective diffusion and gas-oil-water interfacial tension, with phase guards and validation.
 context_skills:
 - neqsim-physics-explanations
@@ -219,11 +219,13 @@ mixtures are not qualified by that route; repeated `LIQVISC` parameters in the c
 database are not measured ion transport data.
 
 After flash: call `fluid.initProperties()` — this initializes BOTH thermodynamic AND transport properties.
-**WARNING:** `init(3)` alone does NOT initialize transport properties (viscosity, thermal conductivity) — they will return zero!
+If only thermodynamic properties are needed, use the narrowest `ThermodynamicInitLevel` on `SystemInterface`
+(for example, `CALORIC` for enthalpy and heat capacity). Even `COMPOSITION_DERIVATIVES` (legacy `init(3)`)
+does not initialize viscosity or thermal conductivity.
 
 ```java
 ops.TPflash();
-fluid.initProperties(); // MANDATORY before reading any properties
+fluid.initProperties(); // Use when both thermodynamic and physical properties are needed
 ```
 
 Then read properties:
