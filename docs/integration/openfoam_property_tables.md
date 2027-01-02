@@ -331,3 +331,22 @@ subtract the native lid work separately to assess the physical balance.
 The fields sample the transport models after correction. They do not
 capture the exact coefficients or intermediate states of the assembled
 linear system. Neither residual alone establishes discrete closure.
+
+### Separating coupling error from linear solver error
+
+Use the six-pass cases `lid-tight-fine-half` (20 × 160, 50 µs) and
+`lid-tight-wide-fine-quarter` (40 × 160, 25 µs) as separate baselines.
+For each, insert `9-`, `12-` or `15-` immediately after `lid-tight-` to
+select a longer PIMPLE loop. Within each series only the outer count
+changes. The absolute tolerances remain 1e-9. Intermediate solves retain
+the tutorial relative tolerances. Compare each series at 1 ms.
+
+For every step the audit reads the last outer pass and reports the
+maximum over steps for each normalized residual. The incoming values
+are the initial residuals of the enthalpy solve and first pressure solve.
+The outgoing values are the final residuals of the enthalpy solve and
+second pressure solve. These maxima can occur at different times.
+A small outgoing value only measures the linear solve. Check whether
+incoming values and the storage minus native heat residual also decrease
+as the number of passes increases. Compare the remaining discrepancy
+with the lid work and check mass drift before interpreting the balance.
