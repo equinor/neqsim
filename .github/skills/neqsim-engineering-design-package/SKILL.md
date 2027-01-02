@@ -1,7 +1,7 @@
 ---
 name: neqsim-engineering-design-package
 description: "Guides agents through NeqSim EngineeringProject, EngineeringDesignLoop, PidDesignSynthesizer, DexpiEngineeringExporter, EngineeringDeliverableCompiler, and EngineeringApprovalLedger. USE WHEN: building a governed engineering design basis, producing equipment datasheets and weight registers, iterating equipment design modules over cases, synthesizing and checking P&IDs, exporting DEXPI or CFIHOS handovers, validating package numerics, assessing change impact, or recording review decisions."
-last_verified: "2027-01-01"
+last_verified: "2027-01-02"
 ---
 
 # Engineering Design Package
@@ -53,7 +53,10 @@ Run stages in this order:
    Call `compare` with both graphs and both overlay collections. Report invalidated, held and retained IDs
    with reasons. Resolve `getUnresolvedNodeIds()` before reuse. For each retained case call `assertCurrent`
    and `requireBindings` on its `PidSimulationBindings` with the proposed project, drawing and required
-   study tags. Preserve approvals.
+   study tags. For a separator with one measured loop, capture `SeparatorStudyInputs` at each revision
+   and report `blockersFor` separately for STEADY, DYNAMIC and SAFETY. Check both specified dimensions,
+   controller setpoint and unit, exact transmitter and valve roles. An empty list covers input agreement
+   only. Require separate scenario evidence and preserve approvals.
 
 For process topology construction, operating actions, and DEXPI context, use `neqsim-pid-process-operations` and `neqsim-process-modeling`. This skill adds the typed design loop, package coordination, qualification, change, and approval APIs; it does not replace those workflows.
 
