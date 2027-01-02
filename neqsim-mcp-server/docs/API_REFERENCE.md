@@ -836,6 +836,40 @@ default to K and bara. Unsupported explicit units and nonfinite values in
 these alternative condition fields return an analysis error. Other analyses
 retain their own condition-field contracts.
 
+## `runFlowAssurance` — Shut-in and restart
+
+`shutInRestart` runs one pipe through a shut-in and a restart, and reports pressure, temperature and liquid holdup in
+each section, with the first time each section reaches the wax and hydrate temperature. `getExample` with category
+`flow-assurance` and name `shut-in-restart` returns an input that runs. All fields are at the top level, not in a `pipe`
+object.
+
+| Required field | Meaning | Name in `runPipeline`, also accepted |
+| --- | --- | --- |
+| `components` | Composition map | |
+| `temperature_C`, `pressure_bara` | Inlet state before the shut-in | |
+| `flow_kg_s` | Mass flow before the shut-in | |
+| `length_m` | Pipe length | |
+| `internalDiameter_m` | Inner diameter | `diameter_m` |
+| `sections` | Number of pipe sections, 3 to 100 | |
+| `ambientTemperature_C` | Temperature around the pipe | `surfaceTemperature_C` |
+| `overallUValue_W_m2K` | Overall heat transfer coefficient | `heatTransferCoefficient_W_m2K` |
+| `shutIn_s`, `restart_s` | Durations, together at most 86 400 s | |
+| `restart_kg_s`, `restartPressure_bara` | Inlet mass flow and outlet pressure in the restart | |
+| `sample_s` | Time between the reported profiles | |
+| `wax_C` | Wax appearance temperature | |
+
+Optional fields are `hydrate_C`, `depressurizeTo_bara`, `wallThickness_m`, `wallDensity_kg_m3` and
+`wallHeatCapacity_J_kgK`. Without `hydrate_C` the hydrate temperature is calculated at the local pressure, and
+`components` must contain water.
+
+All missing and invalid fields are named in one `INPUT_ERROR`. A quantity given with both names is refused.
+
+The outlet has no check valve. When `restartPressure_bara` is more than 1 % above the pressure in the shut-in pipe, fluid
+flows back from downstream until the pressures are equal. The result is then returned with a warning.
+
+`waterPhaseBoundaries` needs `pressure_bara` and `components` with water. See the
+[CPA water boundary guide](../../docs/thermodynamicoperations/cpa_water_phase_boundaries.md).
+
 ## `runFlowAssurance` — Hydrate inhibitor dose limit
 
 `maxKgPerKgWater` of `hydrateDose` is the limit of the total dose: pure inhibitor already in `components` plus

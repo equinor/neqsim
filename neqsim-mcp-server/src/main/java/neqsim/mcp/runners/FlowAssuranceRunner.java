@@ -191,6 +191,8 @@ public class FlowAssuranceRunner {
         input = WaterAnalysisInput.forFlowAssurance(input);
       } else if ("pipelineCooldown".equals(analysis)) {
         input = normalizeCooldownInput(input);
+      } else if ("shutInRestart".equals(analysis)) {
+        input = ShutInRestartInput.check(input);
       }
       JsonObject result = new JsonObject();
       result.addProperty("status", "success");
@@ -227,7 +229,7 @@ public class FlowAssuranceRunner {
         data = runErosion(input, warnings);
         break;
       case "shutInRestart":
-        data = PipeShutdownStudy.run(input, createFluidFromInput(input, warnings));
+        data = PipeShutdownStudy.run(input, createFluidFromInput(input, warnings), warnings);
         break;
       case "pipelineCooldown":
         data = runPipelineCooldown(input, warnings);
@@ -296,6 +298,8 @@ public class FlowAssuranceRunner {
 
       return "waterPhaseBoundaries".equals(analysis) || "waxAppearance".equals(analysis) ? BOUNDARY_GSON.toJson(result)
           : GSON.toJson(result);
+    } catch (InputProblemException e) {
+      return errorJson("INPUT_ERROR", e.getMessage(), e.getRemediation());
     } catch (DoseLimitException e) {
       return errorJson("DOSE_LIMIT_TOO_LOW", e.getMessage(), e.remediation, e.shortfall);
     } catch (Exception e) {
@@ -312,9 +316,7 @@ public class FlowAssuranceRunner {
    * @return independent liquid-water, ice and hydrate outcomes, including partial failures
    */
   private static JsonObject runWaterPhaseBoundaries(JsonObject input, List<String> warnings) {
-    if (!input.has("pressure_bara")) {
-      throw new IllegalArgumentException("waterPhaseBoundaries requires explicit pressure_bara");
-    }
+    checkWaterBoundaryInput(input);
     JsonObject configured = input.deepCopy();
     if (!configured.has("model")) {
       configured.addProperty("model", "CPA");
@@ -363,6 +365,26 @@ public class FlowAssuranceRunner {
     }
     data.add("failureReasons", reasons);
     return data;
+  }
+
+  /**
+   * Checks that the pressure and the wet feed are given, and names both when both are missing.
+   *
+   * @param input input of {@code waterPhaseBoundaries}
+   * @throws InputProblemException if a field is missing
+   */
+  private static void checkWaterBoundaryInput(JsonObject input) {
+    List<String> missing = new java.util.ArrayList<>();
+    if (!input.has("pressure_bara")) {
+      missing.add("explicit pressure_bara");
+    }
+    if (!input.has("components")) {
+      missing.add("components (composition map with water)");
+    }
+    if (!missing.isEmpty()) {
+      throw new InputProblemException("waterPhaseBoundaries requires " + String.join(" and ", missing),
+          "Give the named fields at the top level of the input. The model is CPA with mixing rule 10.");
+    }
   }
 
   /**

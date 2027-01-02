@@ -586,7 +586,11 @@ def test_examples_and_schemas():
         for examples in example_catalog.values()
         if isinstance(examples, dict)
     )
-    expected_examples = 123
+    expected_examples = 124
+    check(
+        "flow-assurance catalog includes shut-in-restart",
+        "shut-in-restart" in example_catalog.get("flow-assurance", {}),
+    )
     check(
         f"example catalog has {expected_examples} entries",
         example_count == expected_examples,

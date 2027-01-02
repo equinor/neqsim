@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -1077,5 +1078,172 @@ class FlowAssuranceRunnerTest {
     assertEquals("HIGH_RISK", wet.getAsJsonObject("data").get("deBoerRisk").getAsString(), wet.toString());
     JsonObject saturated = screenAsphaltenes(LIGHT_OIL + ",temperature_C:100,pressure_bara:150," + STABLE_SARA);
     assertTrue(saturated.get("warnings").toString().contains("below the saturation pressure"), saturated.toString());
+  }
+
+  /** Input, messages and warnings of the shut-in and restart of a pipe. */
+  @Nested
+  class ShutInRestart {
+    /** Fields without a default. */
+    private static final List<String> REQUIRED = List.of("components", "temperature_C", "pressure_bara", "flow_kg_s",
+        "length_m", "internalDiameter_m", "sections", "ambientTemperature_C", "overallUValue_W_m2K", "shutIn_s",
+        "restart_s", "restart_kg_s", "restartPressure_bara", "sample_s", "wax_C");
+
+    /**
+     * Creates a study of a short pipe that runs in about a second.
+     *
+     * @return changeable input
+     */
+    private JsonObject shortStudy() {
+      JsonObject input = JsonParser.parseString(ExampleCatalog.flowAssuranceShutInRestart()).getAsJsonObject();
+      input.addProperty("sections", 5);
+      input.addProperty("length_m", 500.0);
+      input.addProperty("shutIn_s", 1.0);
+      input.addProperty("restart_s", 1.0);
+      input.addProperty("sample_s", 1.0);
+      return input;
+    }
+
+    private JsonObject run(JsonObject input) {
+      return JsonParser.parseString(FlowAssuranceRunner.run(input.toString())).getAsJsonObject();
+    }
+
+    /**
+     * Runs an input that must be refused.
+     *
+     * @param input input with a problem
+     * @return the message
+     */
+    private String refusal(JsonObject input) {
+      JsonObject reply = run(input);
+      assertEquals("error", reply.get("status").getAsString(), reply.toString());
+      JsonObject error = reply.getAsJsonArray("errors").get(0).getAsJsonObject();
+      assertEquals("INPUT_ERROR", error.get("code").getAsString(), reply.toString());
+      assertTrue(error.get("remediation").getAsString().contains("shut-in-restart"), reply.toString());
+      return error.get("message").getAsString();
+    }
+
+    @Test
+    void oneReplyNamesAllMissingFields() {
+      JsonObject input = new JsonObject();
+      input.addProperty("analysis", "shutInRestart");
+      String message = refusal(input);
+      for (String field : REQUIRED) {
+        assertTrue(message.contains(field + " ("), field + " is not in: " + message);
+      }
+      assertFalse(message.contains("wallThickness_m"), message);
+    }
+
+    /** The preflight and the runner must ask for the same fields, and a null is no value. */
+    @Test
+    void eachRequiredFieldIsNamedWhenItIsMissing() {
+      for (String field : REQUIRED) {
+        JsonObject input = shortStudy();
+        input.remove(field);
+        JsonObject arguments = new JsonObject();
+        arguments.add("flowAssuranceJson", input);
+        JsonObject call = new JsonObject();
+        call.addProperty("tool", "runFlowAssurance");
+        call.add("arguments", arguments);
+        String preflight = Validator.validate(call.toString());
+        assertFalse(JsonParser.parseString(preflight).getAsJsonObject().get("valid").getAsBoolean(), field);
+        assertTrue(preflight.contains(field), field + " is not in: " + preflight);
+
+        input.add(field, com.google.gson.JsonNull.INSTANCE);
+        assertTrue(refusal(input).startsWith("shutInRestart needs these missing fields: " + field + " ("), field);
+      }
+    }
+
+    @Test
+    void invalidValuesAreNamedTogether() {
+      JsonObject input = shortStudy();
+      input.addProperty("sections", 4.5);
+      input.addProperty("wax_C", "warm");
+      input.addProperty("flow_kg_s", 0.0);
+      input.addProperty("ambientTemperature_C", -300.0);
+      input.addProperty("depressurizeTo_bara", -1.0);
+      input.addProperty("diameter_m", 0.3);
+      input.remove("length_m");
+      input.add("pipe", new JsonObject());
+      String message = refusal(input);
+      for (String part : List.of("missing fields: length_m (", "sections must be a whole number from 3 to 100, not 4.5",
+          "wax_C must be a finite number, not \"warm\"", "flow_kg_s must be above 0.0, not 0.0",
+          "ambientTemperature_C must be above -273.15", "depressurizeTo_bara must be above 0.0",
+          "diameter_m and internalDiameter_m are the same quantity", "'pipe' are not read")) {
+        assertTrue(message.contains(part), part + " is not in: " + message);
+      }
+    }
+
+    @Test
+    void badFeedIsRefused() {
+      JsonObject dry = shortStudy();
+      dry.remove("hydrate_C");
+      assertTrue(refusal(dry).contains("add water or give hydrate_C"));
+      JsonObject list = shortStudy();
+      list.add("components", new JsonArray());
+      assertTrue(refusal(list).contains("components must be a map"));
+    }
+
+    /** The names of runPipeline give the same numbers, and no warning about unused input. */
+    @Test
+    void pipelineNamesGiveTheSameResult() {
+      JsonObject renamed = shortStudy();
+      renamed.add("diameter_m", renamed.remove("internalDiameter_m"));
+      renamed.add("heatTransferCoefficient_W_m2K", renamed.remove("overallUValue_W_m2K"));
+      renamed.add("surfaceTemperature_C", renamed.remove("ambientTemperature_C"));
+      JsonObject reply = JsonParser.parseString(new NeqSimTools().runFlowAssurance(renamed.toString()))
+          .getAsJsonObject();
+      assertEquals("success", reply.get("status").getAsString(), reply.toString());
+      assertFalse(reply.toString().contains("is not used by"), reply.toString());
+      assertEquals(run(shortStudy()).getAsJsonObject("data").get("history"),
+          reply.getAsJsonObject("data").get("history"));
+    }
+
+    /** At 200 bara the pipe is filled from the outlet, which the reply did not say before. */
+    @Test
+    void restartPressureAboveThePipePressureGivesAWarning() {
+      JsonObject normal = run(shortStudy());
+      assertEquals("success", normal.get("status").getAsString(), normal.toString());
+      assertFalse(normal.has("warnings"), normal.toString());
+
+      JsonObject input = shortStudy();
+      input.addProperty("restartPressure_bara", 200.0);
+      JsonObject reply = run(input);
+      assertEquals("success", reply.get("status").getAsString(), reply.toString());
+      assertTrue(reply.get("warnings").toString().contains("Fluid flows back into the pipe"), reply.toString());
+      assertEquals("warning", reply.getAsJsonObject("qualityGate").get("verdict").getAsString());
+      JsonArray history = reply.getAsJsonObject("data").getAsJsonArray("history");
+      double last = history.get(history.size() - 1).getAsJsonObject().getAsJsonArray("sections").get(4)
+          .getAsJsonObject().get("pressure_bara").getAsDouble();
+      assertTrue(last > 150.0, "pressure at the outlet " + last);
+    }
+
+    @Test
+    void waterPhaseBoundariesNamesBothMissingFields() {
+      JsonObject input = new JsonObject();
+      input.addProperty("analysis", "waterPhaseBoundaries");
+      String reply = run(input).toString();
+      assertTrue(reply.contains("pressure_bara and components"), reply);
+    }
+
+    /**
+     * An analysis that the descriptions leave out cannot be found by a user of the tool.
+     *
+     * @throws NoSuchMethodException if the tool method is renamed
+     */
+    @Test
+    void everyAnalysisIsInTheDescriptionsAndTheSchema() throws NoSuchMethodException {
+      java.lang.reflect.Method method = NeqSimTools.class.getMethod("runFlowAssurance", String.class);
+      String tool = method.getAnnotation(io.quarkiverse.mcp.server.Tool.class).description();
+      String argument = method.getParameters()[0].getAnnotation(io.quarkiverse.mcp.server.ToolArg.class).description();
+      String schema = SchemaCatalog.flowAssuranceInputSchema();
+      for (String analysis : FlowAssuranceRunner.getSupportedAnalyses()) {
+        assertTrue(tool.contains(analysis), analysis + " is not in the tool description");
+        assertTrue(argument.contains(analysis), analysis + " is not in the argument description");
+        assertTrue(schema.contains('"' + analysis + '"'), analysis + " is not in the schema");
+      }
+      for (String field : REQUIRED) {
+        assertTrue(argument.contains(field), field + " is not in the argument description");
+      }
+    }
   }
 }

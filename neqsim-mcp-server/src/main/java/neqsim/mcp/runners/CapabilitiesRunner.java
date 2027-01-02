@@ -150,7 +150,7 @@ public class CapabilitiesRunner {
         "runProcess — Full process simulation from JSON", "getPropertyTable — Sweep T or P and get property table",
         "getPhaseEnvelope — Calculate PT phase envelope",
         "runPVT — PVT laboratory experiments (CME, CVD, DL, saturation, separator, swelling, GOR, viscosity)",
-        "runFlowAssurance — Flow assurance analysis (hydrate, wax, asphaltene, corrosion, erosion, cooldown)",
+        "runFlowAssurance — Flow assurance analysis (hydrate, wax, asphaltene, corrosion, erosion, cooldown, shut-in and restart, water, ice and hydrate boundaries)",
         "runChemistry — Open chemistry and integrity calculations for scale, corrosion, inhibitor, and scavenger screening",
         "runMaterialsReview — Process-wide material selection, degradation, CUI, and remaining-life review",
         "runOpenDrainReview — NORSOK S-001 Clause 9 open-drain review from normalized STID/P&ID and optional tagreader evidence",
@@ -337,7 +337,8 @@ public class CapabilitiesRunner {
         Arrays.asList("Accuracy depends strongly on C7+ characterization",
             "EOS tuning is often required to match laboratory saturation pressure"));
     addToolCapability(tools, "runFlowAssurance", "run_flow_assurance", "FlowAssuranceRunner", "flow-assurance",
-        "Hydrate, wax, corrosion, scale, erosion, and cooldown screening", Arrays.asList("components", "analysis"),
+        "Hydrate, wax, corrosion, scale, erosion and cooldown screening, and pipe shut-in and restart",
+        Arrays.asList("components", "analysis"),
         Arrays.asList("model", "temperature_C", "pressure_bara", "analysisConfig"), eosModels(), processUnits(),
         "flow-assurance",
         Arrays.asList("Screening calculations need specialist review before chemical dosing decisions"));

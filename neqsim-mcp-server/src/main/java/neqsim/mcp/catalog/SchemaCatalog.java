@@ -1484,7 +1484,8 @@ public final class SchemaCatalog {
             Collections.singletonMap("analysis", Collections.singletonMap("enum", Arrays.asList("hydrateRiskMap",
                 "hydrateDose", "waxAppearance", "shutInRestart", "waterPhaseBoundaries")))));
     fluidAnalysis.put("then", Collections.singletonMap("required", Collections.singletonList("components")));
-    schema.put("allOf", Arrays.asList(fluidAnalysis, boundaryAnalysis, ecpaAnalysis, doseAnalysis));
+    schema.put("allOf",
+        Arrays.asList(fluidAnalysis, boundaryAnalysis, ecpaAnalysis, doseAnalysis, shutInRestartRequirements()));
 
     return GSON.toJson(schema);
   }
@@ -1647,6 +1648,29 @@ public final class SchemaCatalog {
   }
 
   /**
+   * Lists the fields that {@code shutInRestart} cannot run without. Three of them have a second name, so either name is
+   * enough.
+   *
+   * @return conditional schema for the analysis
+   */
+  private static Map<String, Object> shutInRestartRequirements() {
+    Map<String, Object> required = new LinkedHashMap<>();
+    required.put("required", Arrays.asList("temperature_C", "pressure_bara", "flow_kg_s", "length_m", "sections",
+        "shutIn_s", "restart_s", "restart_kg_s", "restartPressure_bara", "sample_s", "wax_C"));
+    required.put("allOf",
+        Arrays.asList(
+            Map.of("oneOf", Arrays.asList(requiredSchema("internalDiameter_m"), requiredSchema("diameter_m"))),
+            Map.of("oneOf",
+                Arrays.asList(requiredSchema("overallUValue_W_m2K"), requiredSchema("heatTransferCoefficient_W_m2K"))),
+            Map.of("oneOf",
+                Arrays.asList(requiredSchema("ambientTemperature_C"), requiredSchema("surfaceTemperature_C")))));
+    Map<String, Object> rule = new LinkedHashMap<>();
+    rule.put("if", Map.of("properties", Map.of("analysis", Map.of("const", "shutInRestart"))));
+    rule.put("then", required);
+    return rule;
+  }
+
+  /**
    * Adds the pipe and the numerical grid of {@code shutInRestart}.
    *
    * @param properties schema properties to extend
@@ -1655,6 +1679,9 @@ public final class SchemaCatalog {
     properties.put("flow_kg_s", numberProp("shutInRestart, required: mass flow before the shut-in"));
     properties.put("length_m", numberProp("shutInRestart, required: length of the pipe"));
     properties.put("sections", intProp("shutInRestart, required: number of pipe sections, 3 to 100"));
+    properties.put("diameter_m", sameAs("internalDiameter_m, in shutInRestart"));
+    properties.put("heatTransferCoefficient_W_m2K", sameAs("overallUValue_W_m2K, in shutInRestart"));
+    properties.put("surfaceTemperature_C", sameAs("ambientTemperature_C, in shutInRestart"));
   }
 
   /**
