@@ -1,19 +1,11 @@
 package neqsim.thermo.characterization;
 
 import java.io.Serializable;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.List;
-import org.apache.commons.math3.optim.MaxIter;
-import org.apache.commons.math3.optim.PointValuePair;
-import org.apache.commons.math3.optim.linear.LinearConstraint;
-import org.apache.commons.math3.optim.linear.LinearConstraintSet;
-import org.apache.commons.math3.optim.linear.LinearObjectiveFunction;
-import org.apache.commons.math3.optim.linear.NoFeasibleSolutionException;
-import org.apache.commons.math3.optim.linear.NonNegativeConstraint;
-import org.apache.commons.math3.optim.linear.Relationship;
-import org.apache.commons.math3.optim.linear.SimplexSolver;
-import org.apache.commons.math3.optim.nonlinear.scalar.GoalType;
+import org.ojalgo.optimisation.Expression;
+import org.ojalgo.optimisation.ExpressionsBasedModel;
+import org.ojalgo.optimisation.Optimisation;
+import org.ojalgo.optimisation.Variable;
 
 /**
  * Minimum-cost linear optimizer for resolved refinery blend properties.
@@ -74,35 +66,53 @@ public final class RefineryLinearBlendOptimizer {
 
     double[] apiGravity = new double[sourceCount];
     double[] viscosityBlendingNumber = new double[sourceCount];
-    double[] closure = new double[sourceCount];
-    Arrays.fill(closure, 1.0);
     for (int i = 0; i < sourceCount; i++) {
       apiGravity[i] = 141.5 / sourceSpecificGravities[i] - 131.5;
       viscosityBlendingNumber[i] = RefineryViscosityBlend
           .calculateViscosityBlendingNumber(sourceKinematicViscositiesCSt[i]);
     }
 
-    List<LinearConstraint> constraints = new ArrayList<LinearConstraint>();
-    constraints.add(new LinearConstraint(closure, Relationship.EQ, 1.0));
-    addClosedBounds(constraints, apiGravity, minimumApiGravity, maximumApiGravity);
-    constraints.add(new LinearConstraint(sourceSulfurMassFractions, Relationship.LEQ, maximumSulfurMassFraction));
-    constraints.add(new LinearConstraint(sourceNitrogenMassFractions, Relationship.LEQ, maximumNitrogenMassFraction));
-    addClosedBounds(constraints, viscosityBlendingNumber,
-        RefineryViscosityBlend.calculateViscosityBlendingNumber(minimumKinematicViscosityCSt),
-        RefineryViscosityBlend.calculateViscosityBlendingNumber(maximumKinematicViscosityCSt));
-
-    PointValuePair optimum;
+    ExpressionsBasedModel model = new ExpressionsBasedModel();
+    model.options.iterations_abort = MAXIMUM_ITERATIONS;
+    double[] solverPoint = new double[sourceCount];
     try {
-      optimum = new SimplexSolver().optimize(new MaxIter(MAXIMUM_ITERATIONS),
-          new LinearObjectiveFunction(sourceCostsPerMass, 0.0), new LinearConstraintSet(constraints), GoalType.MINIMIZE,
-          new NonNegativeConstraint(true));
-    } catch (NoFeasibleSolutionException ex) {
-      throw new IllegalArgumentException("No feasible refinery blend satisfies the quality constraints", ex);
-    } catch (RuntimeException ex) {
-      throw new IllegalStateException("Refinery blend linear optimization failed", ex);
+      Expression closure = model.newExpression("closure").level(1.0);
+      Expression api = model.newExpression("api").lower(minimumApiGravity).upper(maximumApiGravity);
+      Expression sulfur = model.newExpression("sulfur").upper(maximumSulfurMassFraction);
+      Expression nitrogen = model.newExpression("nitrogen").upper(maximumNitrogenMassFraction);
+      Expression viscosity = model.newExpression("viscosity")
+          .lower(RefineryViscosityBlend.calculateViscosityBlendingNumber(minimumKinematicViscosityCSt))
+          .upper(RefineryViscosityBlend.calculateViscosityBlendingNumber(maximumKinematicViscosityCSt));
+      for (int i = 0; i < sourceCount; i++) {
+        Variable source = model.newVariable("source-" + i).lower(0.0).weight(sourceCostsPerMass[i]);
+        closure.set(source, 1.0);
+        api.set(source, apiGravity[i]);
+        sulfur.set(source, sourceSulfurMassFractions[i]);
+        nitrogen.set(source, sourceNitrogenMassFractions[i]);
+        viscosity.set(source, viscosityBlendingNumber[i]);
+      }
+
+      Optimisation.Result optimum;
+      try {
+        optimum = model.minimise();
+      } catch (RuntimeException ex) {
+        throw new IllegalStateException("Refinery blend linear optimization failed", ex);
+      }
+      if (optimum.getState() == Optimisation.State.INFEASIBLE) {
+        throw new IllegalArgumentException("No feasible refinery blend satisfies the quality constraints");
+      }
+      if (!optimum.getState().isOptimal()) {
+        throw new IllegalStateException(
+            "Refinery blend linear optimization did not find an optimum: " + optimum.getState());
+      }
+      for (int i = 0; i < sourceCount; i++) {
+        solverPoint[i] = optimum.doubleValue(i);
+      }
+    } finally {
+      model.dispose();
     }
 
-    double[] massFractions = normalizeAndValidateFractions(optimum.getPoint(), sourceCount);
+    double[] massFractions = normalizeAndValidateFractions(solverPoint, sourceCount);
     RefineryAssayBlend assayBlend = RefineryAssayBlend.fromBulkProperties(massFractions, sourceSpecificGravities,
         sourceSulfurMassFractions, sourceNitrogenMassFractions);
     RefineryViscosityBlend viscosityBlend = RefineryViscosityBlend.fromMassBasis(massFractions,
@@ -155,12 +165,6 @@ public final class RefineryLinearBlendOptimizer {
       throw new IllegalArgumentException(
           "Kinematic-viscosity bounds must be finite, ordered, and greater than 0.2 cSt");
     }
-  }
-
-  private static void addClosedBounds(List<LinearConstraint> constraints, double[] coefficients, double minimumValue,
-      double maximumValue) {
-    constraints.add(new LinearConstraint(coefficients, Relationship.GEQ, minimumValue));
-    constraints.add(new LinearConstraint(coefficients, Relationship.LEQ, maximumValue));
   }
 
   private static double[] normalizeAndValidateFractions(double[] solverPoint, int sourceCount) {
