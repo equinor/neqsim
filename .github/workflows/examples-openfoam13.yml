@@ -31,15 +31,34 @@ jobs:
         run: |
           source /opt/openfoam13/etc/bashrc
           bash examples/openfoam/run.sh
+      # Keep diagnostic text accessible without downloading all time fields.
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: openfoam13-cases
+          name: openfoam13-diagnostics
+          path: |
+            target/openfoam13/*/log.*
+            target/openfoam13/*/resources.txt
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: openfoam13-cavities
           path: |
             target/openfoam13/cavity
-            target/openfoam13/column*
-            target/openfoam13/three*
             target/openfoam13/fine
             target/openfoam13/half
             target/openfoam13/lid*
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: openfoam13-two-fluid
+          path: target/openfoam13/column*
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: openfoam13-three-fluid
+          path: target/openfoam13/three*
           if-no-files-found: warn
