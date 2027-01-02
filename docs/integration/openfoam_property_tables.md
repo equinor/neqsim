@@ -1,6 +1,6 @@
 ---
 title: OpenFOAM fluid property tables
-description: Export single fluids and fixed-composition gas, oil and aqueous phases to OpenFOAM Foundation 13.
+description: Export fluid tables to OpenFOAM Foundation 13, and constant two-phase VOF properties to the OpenCFD and Foundation releases.
 ---
 
 # OpenFOAM fluid property tables
@@ -9,8 +9,10 @@ Use `OpenFoamPropertyTable` for non-reacting, fixed-composition fluids in
 **OpenFOAM Foundation 13**. NeqSim computes the properties offline. OpenFOAM
 reads six pressure-temperature matrices per phase and uses native bilinear
 interpolation in each cell. The CFD run needs no JVM or network connection.
-Other OpenFOAM distributions and solvers with constant-property transport
-dictionaries require separate qualification.
+The tables are qualified for no other OpenFOAM distribution. For
+incompressible volume-of-fluid (VOF) cases with constant properties, in the
+OpenCFD (v2xxx) or Foundation releases, see
+[Constant properties for VOF cases](#constant-properties-for-vof-cases).
 
 ## Select a phase model
 
@@ -105,6 +107,76 @@ upper endpoint because interpolation requires the next row and column.
 The exporter sets hf and sf to zero. Do not mix incompatible enthalpy
 references or infer heats of reaction. Consistency of the supplied EOS and
 transport models with experiments must be assessed separately.
+
+## Constant properties for VOF cases
+
+`interFoam` and `incompressibleVoF` take one density, one viscosity and one
+interfacial tension for the whole case. `OpenFoamConstantProperties` flashes
+the feed once at its own pressure and temperature, as `writeFrozenPhases`
+does, and writes two of the phases in one of these forms.
+
+| Java method | OpenFOAM line and solver | Files in the case constant directory |
+| --- | --- | --- |
+| `writeOpenCfd(directory, first, second)` | OpenCFD (v2xxx), `interFoam` | `transportProperties` |
+| `writeFoundation(directory, first, second)` | Foundation 13, `incompressibleVoF` | `phaseProperties`, `physicalProperties.<first>`, `physicalProperties.<second>` |
+
+The solver transports the first phase, so its field is `alpha.<first>`.
+Existing files are never overwritten.
+
+```java
+import java.nio.file.Path;
+import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermodynamicoperations.propertygenerator.OpenFoamConstantProperties;
+
+class VofExample {
+  public static void main(String[] args) throws Exception {
+    var feed = new SystemSrkEos(313.15, 45.0);
+    feed.addComponent("methane", 0.70);
+    feed.addComponent("ethane", 0.08);
+    feed.addComponent("propane", 0.05);
+    feed.addComponent("n-heptane", 0.10);
+    feed.addComponent("nC10", 0.07);
+    feed.setMixingRule("classic");
+
+    var properties = OpenFoamConstantProperties.fromFeed(feed);
+    // 44 to 46 bara and 35 to 45 C. Stop if a constant density is too coarse.
+    var change = properties.largestChangeWithin(44e5, 46e5, 308.15, 318.15);
+    if (change.get("gas").get("rho") > 0.06 || change.get("oil").get("rho") > 0.06) {
+      throw new IllegalStateException("Density changes too much: " + change);
+    }
+    properties.writeOpenCfd(Path.of("vof/constant"), "oil", "gas");
+  }
+}
+```
+
+This synthetic gas condensate gives:
+
+| Quantity | Gas | Oil |
+| --- | ---: | ---: |
+| Density `rho` (kg/m³) | 35.27 | 650.6 |
+| Kinematic viscosity `nu` (m²/s) | 3.534e-7 | 4.894e-7 |
+| Largest density change in the window | 4.8 % | 0.8 % |
+| Largest viscosity change in the window | 1.3 % | 5.3 % |
+
+The interfacial tension `sigma` is 0.01278 N/m.
+
+- **Check the window.** Constants hold only when the change is small for your
+  purpose. `largestChangeWithin` samples nine states with fixed phase
+  compositions. It does not include the change in interfacial tension or any
+  mass transfer.
+- **Interfacial tension** comes from the model for the phase pair in NeqSim.
+  Use `setInterfacialTension` for a measured value in N/m. When the model has
+  no value, the export stops, since a zero would remove the capillary force.
+  A warning in the log about a missing parachor means that the value is
+  incomplete.
+- **`volumeFraction()` is the no-slip fraction** of the flash. It is not the
+  liquid holdup of a pipe where the gas moves faster than the liquid.
+- **Three phases:** enable multiphase checking on the feed and name the two
+  phases of the case. The third phase is left out.
+
+The OpenCFD file was read by `interFoam` v2412 in the damBreak tutorial, and
+the solver wrote the two densities above. The Foundation files have not been
+run in a Foundation solver.
 
 ## Check interpolation and cost
 

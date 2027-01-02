@@ -94,6 +94,32 @@ public record OpenFoamPropertyTable(double pLow, double pHigh, int pressures, do
    * @throws IOException if writing fails or a target exists
    */
   public Map<String, Map<String, Double>> writeFrozenPhases(SystemInterface feed, Path directory) throws IOException {
+    Map<String, SystemInterface> frozen = freezePhases(flashReference(feed));
+    for (String name : frozen.keySet()) {
+      Path target = directory.resolve("physicalProperties." + name);
+      if (Files.exists(target)) {
+        throw new java.nio.file.FileAlreadyExistsException(target.toString());
+      }
+    }
+    Map<String, Data> phases = new LinkedHashMap<>();
+    for (Map.Entry<String, SystemInterface> entry : frozen.entrySet()) {
+      phases.put(entry.getKey(), sample(entry.getValue(), entry.getValue().getPhase(0).getType()));
+    }
+    Map<String, Map<String, Double>> errors = new LinkedHashMap<>();
+    for (Map.Entry<String, Data> entry : phases.entrySet()) {
+      errors.put(entry.getKey(), entry.getValue().write(directory, "physicalProperties." + entry.getKey()));
+    }
+    return errors;
+  }
+
+  /**
+   * Flash a copy of the feed at its own pressure and temperature and calculate all properties of the split.
+   *
+   * @param feed configured feed, left unchanged
+   * @return the initialized split
+   * @throws IllegalArgumentException if phase types are forced, since the split would not be an equilibrium
+   */
+  static SystemInterface flashReference(SystemInterface feed) {
     if (feed.isForcePhaseTypes()) {
       throw new IllegalArgumentException("Release forced phases before the reference flash");
     }
@@ -101,7 +127,18 @@ public record OpenFoamPropertyTable(double pLow, double pHigh, int pressures, do
     new ThermodynamicOperations(split).TPflash();
     split.init(3);
     split.initPhysicalProperties();
-    Map<String, Data> phases = new LinkedHashMap<>();
+    return split;
+  }
+
+  /**
+   * Turn each phase of a split into a fluid of its own, with fixed composition and a fixed equation-of-state root.
+   *
+   * @param split flashed and initialized fluid
+   * @return single-phase fluids by NeqSim phase name, in the phase order of the split
+   * @throws IllegalArgumentException for a solid, two phases with one name, or a density that cannot be reproduced
+   */
+  static Map<String, SystemInterface> freezePhases(SystemInterface split) {
+    Map<String, SystemInterface> phases = new LinkedHashMap<>();
     for (int i = 0; i < split.getNumberOfPhases(); i++) {
       PhaseInterface source = split.getPhase(i);
       PhaseType type = source.getType();
@@ -109,24 +146,16 @@ public record OpenFoamPropertyTable(double pLow, double pHigh, int pressures, do
       if (StateOfMatter.isSolid(type) || !name.matches("[a-zA-Z]+") || phases.containsKey(name)) {
         throw new IllegalArgumentException("Unsupported or ambiguous fluid phase: " + name);
       }
-      Path target = directory.resolve("physicalProperties." + name);
-      if (Files.exists(target)) {
-        throw new java.nio.file.FileAlreadyExistsException(target.toString());
-      }
       SystemInterface phase = split.phaseToSystem(i);
       phase.setForceSinglePhase(type);
-      // A forced cubic root can differ from the one the flash actually selected. Check before tabulating it.
+      // A forced cubic root can differ from the one the flash actually selected. Check before using it.
       double rho = evaluate(phase, null, type, split.getPressure("Pa"), split.getTemperature())[0];
       if (!(Math.abs(rho / source.getDensity("kg/m3") - 1) < 1e-6)) {
         throw new IllegalArgumentException("Cannot reproduce reference density for " + name);
       }
-      phases.put(name, sample(phase, type));
+      phases.put(name, phase);
     }
-    Map<String, Map<String, Double>> errors = new LinkedHashMap<>();
-    for (Map.Entry<String, Data> entry : phases.entrySet()) {
-      errors.put(entry.getKey(), entry.getValue().write(directory, "physicalProperties." + entry.getKey()));
-    }
-    return errors;
+    return phases;
   }
 
   /**
@@ -190,7 +219,7 @@ public record OpenFoamPropertyTable(double pLow, double pHigh, int pressures, do
    * @param t temperature in K
    * @return density, enthalpy, both specific heats, dynamic viscosity and conductivity
    */
-  private static double[] evaluate(SystemInterface fluid, ThermodynamicOperations flash, PhaseType expected, double p,
+  static double[] evaluate(SystemInterface fluid, ThermodynamicOperations flash, PhaseType expected, double p,
       double t) {
     fluid.setPressure(p, "Pa");
     fluid.setTemperature(t);
