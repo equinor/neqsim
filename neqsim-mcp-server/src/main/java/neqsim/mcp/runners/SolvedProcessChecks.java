@@ -42,9 +42,11 @@ final class SolvedProcessChecks {
   /** Issue code for units that do not close their mass balance. */
   static final String MASS_BALANCE_FAILED = "MASS_BALANCE_FAILED";
 
+  /** Checks that make the process result invalid. */
   private final List<Validator.Issue> issues = new ArrayList<Validator.Issue>();
   /** Findings that need attention but do not make the point invalid, such as a hot compressor discharge. */
   private final List<Validator.Issue> notes = new ArrayList<Validator.Issue>();
+  /** Units that did not converge in the process run. */
   private final UnsolvedUnits unsolved;
 
   /**

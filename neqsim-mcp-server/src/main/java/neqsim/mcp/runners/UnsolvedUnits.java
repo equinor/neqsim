@@ -32,9 +32,13 @@ final class UnsolvedUnits {
   /** Warning code for every other unit that did not converge. */
   static final String UNIT_NOT_SOLVED = "UNIT_NOT_SOLVED";
 
+  /** JSON records for the units that did not converge. */
   private final JsonArray units = new JsonArray();
+  /** Stable warning strings for the unsolved units. */
   private final List<String> warnings = new ArrayList<String>();
+  /** Display names of all unsolved units. */
   private final List<String> names = new ArrayList<String>();
+  /** Display names of columns that published estimated products. */
   private final List<String> estimatedColumns = new ArrayList<String>();
 
   /** Creates an empty list. Use {@link #of(ProcessSystem)} or {@link #of(ProcessModel)}. */

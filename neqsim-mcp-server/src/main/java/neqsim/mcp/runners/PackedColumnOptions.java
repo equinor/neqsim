@@ -18,9 +18,13 @@ import neqsim.process.costestimation.equipmentlist.PackedColumnSpecification;
  * @version 1.0
  */
 final class PackedColumnOptions {
+  /** Required keys in each packed-column specification. */
   private static final Set<String> FIELDS = new HashSet<String>(Arrays.asList("name", "tag", "stages", "packingPreset",
       "hetpM", "designFloodFraction", "endAllowanceM", "designFlowFactor"));
 
+  /**
+   * Prevents instantiation of this utility class.
+   */
   private PackedColumnOptions() {
   }
 

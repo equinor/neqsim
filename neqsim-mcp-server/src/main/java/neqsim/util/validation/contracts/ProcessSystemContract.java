@@ -34,6 +34,9 @@ public class ProcessSystemContract implements ModuleContract<ProcessSystem> {
   /** Singleton instance. */
   private static final ProcessSystemContract INSTANCE = new ProcessSystemContract();
 
+  /**
+   * Prevents instantiation; use the shared contract instance.
+   */
   private ProcessSystemContract() {
   }
 

@@ -59,10 +59,15 @@ final class DynamicAntiSurgeLoops {
   /** Number of swings that a loop may use for one disturbance before the valve is reported as hunting. */
   private static final int ACCEPTED_SWINGS = 6;
 
+  /** Process system whose compressor recycle loops are monitored. */
   private final ProcessSystem process;
+  /** Compressor names controlled by a separate automatic surge-margin loop. */
   private final Set<String> controlledElsewhere;
+  /** Monitored recycle loops keyed by compressor name. */
   private final Map<String, Loop> loops = new LinkedHashMap<>();
+  /** Compressors that could not be protected, keyed by compressor name. */
   private final Map<String, String> unprotected = new LinkedHashMap<>();
+  /** Diagnostic notes collected while connecting the loops. */
   private final List<String> notes = new ArrayList<>();
 
   /**
@@ -245,19 +250,33 @@ final class DynamicAntiSurgeLoops {
 
   /** One compressor with its recycle valve and the recorded samples. */
   private static final class Loop {
+    /** Compressor protected by the loop. */
     private final Compressor compressor;
+    /** Recycle valve actuated by the loop. */
     private final ThrottlingValve valve;
+    /** Controller connected to the compressor and recycle valve. */
     private final AntiSurgeController controller;
+    /** Recorded surge margins, in sample order. */
     private final JsonArray margins = new JsonArray();
+    /** Recorded recycle-valve openings, in sample order. */
     private final JsonArray openings = new JsonArray();
+    /** Recorded recycle flows, in sample order. */
     private final JsonArray flows = new JsonArray();
+    /** Lowest observed surge margin. */
     private double minimum = Double.POSITIVE_INFINITY;
+    /** Time of the lowest observed surge margin. */
     private double minimumTime;
+    /** Time when the controller became unavailable, or NaN when it remained available. */
     private double unavailableTime = Double.NaN;
+    /** Time when the valve was open without recycle flow, or NaN when not observed. */
     private double noFlowTime = Double.NaN;
+    /** Time when the valve entered manual control, or NaN when not observed. */
     private double manualTime = Double.NaN;
+    /** Last valve-opening turning point used to detect hunting. */
     private double turningPoint = Double.NaN;
+    /** Direction of the latest valve movement. */
     private int direction;
+    /** Number of detected valve-opening swings. */
     private int swings;
 
     /**

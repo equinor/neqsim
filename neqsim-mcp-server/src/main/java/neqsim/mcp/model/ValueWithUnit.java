@@ -25,7 +25,9 @@ import com.google.gson.JsonObject;
  */
 public class ValueWithUnit {
 
+  /** Numeric value represented by this object. */
   private final double value;
+  /** Unit associated with the numeric value. */
   private final String unit;
 
   /**

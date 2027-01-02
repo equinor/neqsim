@@ -36,6 +36,9 @@ public class StreamContract implements ModuleContract<StreamInterface> {
   /** Minimum valid flow rate. */
   private static final double MIN_FLOW_RATE = 1e-12;
 
+  /**
+   * Prevents instantiation; use the shared contract instance.
+   */
   private StreamContract() {
   }
 
