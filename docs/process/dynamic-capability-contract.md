@@ -290,7 +290,11 @@ Use `getBalanceSnapshot()` for accounting. To repeat a rejected trial the transa
 section compositions and energies (including wall storage), face momentum, phase and property caches,
 the working fluid, internal time and substep history, delivered fluid and integrated boundary transfers.
 Reinitializing from a pressure profile loses that history. Each checkpoint stores data proportional to
-the section count times the component count. Ordinary forward steps do not take this snapshot.
+the section count times the component count. A direct line step does not copy this state.
+When the line completes transaction coverage, `ProcessSystem.runTransient` can now checkpoint the
+whole process before a finite, automatically limited substep. This also applies when the substep
+is accepted on the first try. Disabling the automatic initial-state snapshot does not disable
+substep rollback.
 
 `LargePlantTransientBalanceTest.eightTrainLinePackRetry` adds a 10 km, 0.3 m bore, four-section
 line with a 0.5 s internal step limit per area. The pressure pulse coincides with a delivery stop.
