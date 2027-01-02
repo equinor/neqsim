@@ -534,9 +534,13 @@ available. A runner terminated by the job timeout may not reach artifact upload;
 the selected-class list and test progress remain in its log.
 
 The `Assert all slow tests with Java 21 on Ubuntu` gate requires the complete
-eight-shard matrix to succeed; failure, cancellation, or unexpected skipping
-cannot pass. It skips only when change detection succeeds and no Java build is
-required, matching the existing path-filter behavior.
+eight-shard matrix to succeed whenever the slow suite runs; failure, cancellation,
+or unexpected skipping cannot pass. To keep pull-request turnaround fast at high
+commit velocity, the slow-test shards run daily on the nightly `schedule`
+(01:17 UTC), on manual `workflow_dispatch`, and on pull requests opted in with
+the `run-full-ci` label. Scheduled nightly failures create or update a single
+deduplicated `nightly-failure` GitHub issue listing the failed jobs and commits
+merged since the last green nightly run, and close it automatically on recovery.
 
 ### CI Configuration Files
 - **Azure Pipelines**: `azure-pipelines.yml`
