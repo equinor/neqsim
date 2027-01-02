@@ -3822,9 +3822,14 @@ public class TPflash extends Flash {
    * @return true only when the ordered Newton trial has passed all endpoint checks
    */
   boolean tryExpandedSplitNewtonStep(double tolerance) {
-    BalancedTwoPhaseState reference = new BalancedTwoPhaseState(system);
     int firstSlot = system.getPhaseIndex(0);
     int secondSlot = system.getPhaseIndex(1);
+    // Newton uses setBeta(double), which writes physical slots 0 and 1. A multiphase flash can
+    // retain a different pair or order. Leave those splits untouched for the indexed beta solver.
+    if (firstSlot != 0 || secondSlot != 1) {
+      return false;
+    }
+    BalancedTwoPhaseState reference = new BalancedTwoPhaseState(system);
     double[] secondK = new double[system.getNumberOfComponents()];
     for (int i = 0; i < secondK.length; i++) {
       secondK[i] = system.getPhase(1).getComponent(i).getK();
@@ -3836,7 +3841,8 @@ public class TPflash extends Flash {
         solver.initForSeedValidation();
         system.orderByDensity();
         system.init(1);
-        accepted = acceptsPolishedSplit(reference, tolerance);
+        accepted = Math.abs(system.getBeta(0) + system.getBeta(1) - 1.0) <= 1.0e-12
+            && acceptsPolishedSplit(reference, tolerance);
       }
     } catch (RuntimeException ex) {
       logger.debug("Expanded liquid Newton trial failed, retrying with phase fractions", ex);
