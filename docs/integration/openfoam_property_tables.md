@@ -160,7 +160,9 @@ the solver's final `End` line before interpreting the balance.
 
 For replay, extract `openfoam13-cavities`, `openfoam13-two-fluid` or
 `openfoam13-three-fluid` into `target/openfoam13`. Each includes the
-complete case directories for its family. Older runs bundled all three
+complete baseline and refinement cases for its family. Extract
+`openfoam13-two-fluid-precision` and `openfoam13-three-fluid-precision`
+alongside them for the pressure study. Older runs bundled all three
 in `openfoam13-cases` and may require regenerating the balance output.
 
 ### Inventory, resolution and three-fluid checks
@@ -276,6 +278,36 @@ with its peak over subsequent steps for each enthalpy and for `p_rgh`.
 The outgoing residual measures each linear solve. Neither residual
 measures integrated conservation. Inspect raw energy and signed phase
 mass errors alongside these diagnostics before interpreting a trend.
+
+### Does saved precision or pressure tolerance affect the balance?
+
+Use the following suffixes with both `column` and `three`. Each case
+runs 80 steps of 12.5 µs on 50 × 150 cells with 15 PIMPLE passes per
+step. The driver sets write precision after mesh generation and setFields
+so the same rounded initial data enter foamRun.
+
+| Suffix | ASCII significant digits | Absolute p_rgh tolerance |
+| --- | ---: | ---: |
+| `-tight-15-fine-eighth` | 12 | 1e-8 |
+| `-tight-15-digits-fine-eighth` | 17 | 1e-8 |
+| `-tight-15-digits-pressure-fine-eighth` | 17 | 1e-11 |
+
+The first pair isolates rounding of recorded fields. Seventeen significant
+digits allow binary64 round trips. In the second pair only the normalized
+GAMG pressure tolerance changes by three orders of magnitude. The final
+solver inherits that setting and both relative tolerances are zero.
+The audit checks every pressure exit against the specified tolerance.
+It counts total linear iterations and reports how many solves were already
+within tolerance on entry, both overall and on the last pass of each step.
+
+In the [12-digit baseline](https://github.com/equinor/neqsim/actions/runs/53291234286),
+554 of 1,200 pressure solves in the two-fluid case and 560 in the
+three-fluid case took zero iterations, including all 80 final passes
+in each. Compare signed and absolute step errors after the Fourier
+correction below, phase mass residuals and pressure iteration counts.
+A zero-iteration exit alone does not establish energy convergence.
+Output precision affects file size and wall time, so compare costs at
+the same precision.
 
 ### Heat through the column ends
 

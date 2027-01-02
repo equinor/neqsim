@@ -54,11 +54,27 @@ jobs:
         if: always()
         with:
           name: openfoam13-two-fluid
-          path: target/openfoam13/column*
+          path: |
+            target/openfoam13/column*
+            !target/openfoam13/column-tight-15-digits-*/**
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: openfoam13-two-fluid-precision
+          path: target/openfoam13/column-tight-15-digits-*
           if-no-files-found: warn
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: openfoam13-three-fluid
-          path: target/openfoam13/three*
+          path: |
+            target/openfoam13/three*
+            !target/openfoam13/three-tight-15-digits-*/**
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: openfoam13-three-fluid-precision
+          path: target/openfoam13/three-tight-15-digits-*
           if-no-files-found: warn
