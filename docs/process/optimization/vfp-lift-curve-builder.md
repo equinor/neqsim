@@ -119,6 +119,13 @@ published flow-regime map (Beggs and Brill, 1973) and gives the same pressure dr
 synthetic 2000 m vertical live-oil well at 6 kg/s, `PipeBeggsAndBrills` and `BEGGS_BRILL_FLOW_MAP` both give 80.0 bar and
 `BEGGS_BRILL` gives 100.4 bar. Validate any choice against well tests.
 
+## Water-injection roughness in MCP
+
+For `runReservoir` with `action: "vfp"` and `wellType: "waterInjector"`, `roughness_m`
+specifies nonnegative absolute tubing roughness in metres. The vertical, METRIC injection
+path defaults to `4.5e-5` m (0.045 mm). Its existing failure policy rejects infeasible
+rate and tubing-head pressure pairs instead of returning a partial deck.
+
 ## Interpolation check
 
 `Result.interpolate(...)` reproduces the multilinear interpolation of the simulator, so off-grid accuracy can be
@@ -136,4 +143,4 @@ classes (`neqsim_init`) and writes the include file. A custom lift model in Pyth
 - [Hybrid reservoir, well and network model](../../fielddevelopment/HYBRID_RESERVOIR_NETWORK_MODEL) for using lift
   tables and live pipe models together in a production profile, with the measured effect of monotonicity repairs.
 - `TubingPerformance.setSurvey` and `calculateInletPressureForOutlet` for deviated wells.
-- `neqsim.mcp.runners.VfpTableRunner` for a JSON interface (not yet a registered MCP tool).
+- MCP `runReservoir` with `action: "vfp"` for the JSON interface.

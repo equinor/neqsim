@@ -373,7 +373,8 @@ public class VfpTableRunner {
   }
 
   /**
-   * Generate a vertical pure water injection table using a METRIC surface rate axis.
+   * Generate a vertical pure water injection table using a METRIC surface rate axis. The absolute tubing roughness in
+   * metres defaults to the legacy injection value of 0.045 mm.
    *
    * @param input injection definition
    * @return VFPINJ and pressure round-trip evidence
@@ -387,9 +388,14 @@ public class VfpTableRunner {
     water.addComponent("water", 1.0);
     water.setMixingRule("classic");
     double depth = input.get("tvd_m").getAsDouble();
+    double roughness = getDouble(input, "roughness_m", 4.5e-5);
+    if (!Double.isFinite(roughness) || roughness < 0.0) {
+      throw new IllegalArgumentException("roughness_m must be finite and nonnegative for water injection");
+    }
     InjectionVlpProvider provider = new InjectionVlpProvider(water, depth, input.get("innerDiameter_m").getAsDouble())
         .setTemperatures(input.get("wellheadTemperature_C").getAsDouble(),
-            input.get("bottomholeTemperature_C").getAsDouble());
+            input.get("bottomholeTemperature_C").getAsDouble())
+        .setRoughness(roughness);
     int number = input.get("tableNumber").getAsInt();
     VfpTableBuilder.Result result = VfpTableBuilder.injector(number, "WAT").setDatumDepth(depth)
         .setRates(array(axes, "rates_Sm3d")).setOutletPressures(array(axes, "outletPressures_bara")).build(provider);
