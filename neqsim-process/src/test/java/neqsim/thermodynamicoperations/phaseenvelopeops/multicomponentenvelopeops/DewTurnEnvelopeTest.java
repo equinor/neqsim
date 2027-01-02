@@ -105,9 +105,14 @@ class DewTurnEnvelopeTest {
       assertEquals(t[i], sample.getTemperature(), 1e-3);
     }
 
-    // The full calculation must still signal a limit. Its first rising point confirms the retained minimum.
-    IllegalStateException failure = assertThrows(IllegalStateException.class, ops::calcPTphaseEnvelope);
-    assertTrue(failure.getMessage().contains("limit"));
+    // The full trace continues past the turn and reaches the pressure limit on an open dew line.
+    ops.calcPTphaseEnvelope();
+    PTPhaseEnvelopeMichelsen full = (PTPhaseEnvelopeMichelsen) ops.getOperation();
+    assertTrue(full.isDewLineOpen());
+    assertFalse(full.isEnvelopeClosed());
+    assertFalse(full.isStoppedAtDewTurn());
+    assertEquals(315.82, ops.get("cricondentherm")[0], 0.05);
+    assertTrue(Arrays.stream(ops.get("cricondenbar")).allMatch(Double::isNaN));
     double[] fullT = ops.get("dewT");
     double[] fullP = ops.get("dewP");
     assertArrayEquals(t, Arrays.copyOf(fullT, t.length), 1e-7);
