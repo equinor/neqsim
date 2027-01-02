@@ -719,9 +719,17 @@ project data before engineering use.
 | Joule-Thomson effect | Legacy thermal correction; conservative recovery uses the EOS response |
 | Multi-layer heat transfer | RadialThermalLayer and MultilayerThermalCalculator classes |
 
-The steady temperature solve estimates equilibrium heat capacity and Joule-Thomson
-response by finite differences of flashed specific enthalpy, including latent heat
-through phase changes. It also accounts for elevation work. The transient thermal
+The conventional steady temperature solve estimates equilibrium heat capacity and
+Joule-Thomson response by finite differences of flashed specific enthalpy,
+including latent heat through phase changes, and accounts for elevation work.
+For an explicit cell-face mesh with a prepared pure gas/liquid PH inlet, no
+separate pressure specification, no wall heat or electrical heating, and
+energy, Joule-Thomson and equilibrium mass transfer enabled, use the static
+energy balance instead. At each centre and the outlet face, recover the phase
+split and temperature from the local solved pressure and
+$h = h_{\mathrm{in}} - g(z-z_{\mathrm{in}})$, with specific enthalpy in J/kg
+and elevation in m relative to the physical inlet face. This omits kinetic
+energy changes and does not apply to frozen phases. The transient thermal
 handoff uses the steady reference fluid. By default, the transient momentum
 operator calibrates a correction at an unchanged steady boundary to hold the
 initial state; `setSteadyConsistentTransient(false)` disables it. A cell drops

@@ -1851,6 +1851,7 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
     double thermodynamicResidual = Double.POSITIVE_INFINITY;
     double pressureDropResidual = Double.POSITIVE_INFINITY;
     double massFluxResidual = Double.POSITIVE_INFINITY;
+    boolean adiabaticEquilibrium = usesSteadyAdiabaticEquilibrium();
     for (int iter = 0; iter < maxIter; iter++) {
       ssIterationsUsed = iter + 1;
       // Wall-clock time guard
@@ -1984,8 +1985,8 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
       // Solve the energy equation whenever any thermal mechanism is active. Joule-Thomson is driven
       // by the pressure drop, not by the wall, so an adiabatic line must still cool on expansion,
       // and a DEH-heated line must still warm without wall heat transfer.
-      if ((enableHeatTransfer && heatTransferCoefficient > 0) || enableJouleThomson
-          || directElectricalHeatingPowerPerMeter > 0) {
+      if (!adiabaticEquilibrium && ((enableHeatTransfer && heatTransferCoefficient > 0) || enableJouleThomson
+          || directElectricalHeatingPowerPerMeter > 0)) {
         updateTemperatureProfile(massFlow, area);
       }
 
@@ -2024,7 +2025,7 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
           java.util.Arrays.fill(localMDotLiq, mDotLiq);
         }
         updateThermodynamicsWithCondensation(massFlow, localMDotGas, localMDotLiq, sourceFreeOilMassFlow,
-            sourceFreeWaterMassFlow);
+            sourceFreeWaterMassFlow, adiabaticEquilibrium);
         double maxPropertyChange = 0.0;
         for (int i = 0; i < numberOfSections; i++) {
           double[] densities = {sections[i].getGasDensity(), sections[i].getOilDensity(),
@@ -2229,7 +2230,7 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
     if (referenceFluid != null) {
       double[][] propertiesBefore = snapshotSteadyThermodynamicProperties(localMDotGas);
       updateThermodynamicsWithCondensation(massFlow, localMDotGas, localMDotLiq, sourceFreeOilMassFlow,
-          sourceFreeWaterMassFlow);
+          sourceFreeWaterMassFlow, usesSteadyAdiabaticEquilibrium());
       thermodynamicResidual = calculateSteadyThermodynamicResidual(propertiesBefore, localMDotGas, massFlow);
     }
 
@@ -2385,8 +2386,9 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
    * Update thermodynamics along pipe with condensation tracking.
    *
    * <p>
-   * TP-flashes interior sections to account for condensation and vaporization. At a first section coincident with a
-   * prepared pure PH inlet, its phase split is specified by the boundary; TP at saturation cannot recover it.
+   * TP-flashes conventional interior sections to account for condensation and vaporization. At a first section
+   * coincident with a prepared pure PH inlet, its phase split is specified by the boundary; TP at saturation cannot
+   * recover it. The supported adiabatic equilibrium case instead flashes the energy target at each cell centre.
    * </p>
    *
    * @param massFlow Total mass flow rate [kg/s]
@@ -2394,14 +2396,18 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
    * @param localMDotLiq Array to store local liquid mass flow rates [kg/s]
    * @param sourceFreeOilMassFlow inlet oil mass flow retained when phase transfer is disabled [kg/s]
    * @param sourceFreeWaterMassFlow inlet water mass flow retained when phase transfer is disabled [kg/s]
+   * @param adiabaticEquilibrium whether to use the steady face-to-centre PH balance
    */
   private void updateThermodynamicsWithCondensation(double massFlow, double[] localMDotGas, double[] localMDotLiq,
-      double sourceFreeOilMassFlow, double sourceFreeWaterMassFlow) {
+      double sourceFreeOilMassFlow, double sourceFreeWaterMassFlow, boolean adiabaticEquilibrium) {
     for (int i = 0; i < numberOfSections; i++) {
       TwoFluidSection sec = sections[i];
       try {
         SystemInterface flash = referenceFluid.clone();
-        if (i != 0 || !matchesPreparedPurePhInlet(sec.getPressure(), sec.getTemperature())) {
+        if (adiabaticEquilibrium) {
+          flashSteadyAdiabaticEquilibrium(flash, sec.getPressure(), sec.getElevation());
+          sec.setTemperature(flash.getTemperature("K"));
+        } else if (i != 0 || !matchesPreparedPurePhInlet(sec.getPressure(), sec.getTemperature())) {
           flash.setPressure(sec.getPressure() / 1e5, "bara");
           flash.setTemperature(sec.getTemperature(), "K");
           new ThermodynamicOperations(flash).TPflash();
@@ -2592,8 +2598,45 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
           sec.setOilHoldup(0.0);
         }
       } catch (RuntimeException exception) {
+        if (adiabaticEquilibrium) {
+          throw new IllegalStateException(getName() + ": steady PH recovery failed at section " + i, exception);
+        }
         logger.warn("Flash calculation failed for section {} at position {}", i, sec.getPosition(), exception);
       }
+    }
+  }
+
+  /**
+   * Select the PH energy march only for a stream-owned pure equilibrium inlet, an explicit face mesh, and no configured
+   * wall heat or electrical heating. Source-free phase transport cannot use equilibrium PH fractions.
+   *
+   * @return whether the supported steady adiabatic equilibrium balance applies
+   */
+  private boolean usesSteadyAdiabaticEquilibrium() {
+    return includeEnergyEquation && includeMassTransfer && enableJouleThomson && hasUnshiftedPreparedPurePhInlet()
+        && cellFaceElevationProfile != null && heatTransferCoefficient == 0.0
+        && (heatTransferProfile == null || java.util.Arrays.stream(heatTransferProfile).allMatch(u -> u == 0.0))
+        && directElectricalHeatingPowerPerMeter == 0.0 && nonEquilibriumFilmTransfer == null
+        && filmInterphaseTransfer == null && hydrocarbonPoolTransfer == null;
+  }
+
+  /**
+   * Recover the equilibrium state for the steady, no-shaft-work balance h + gz = constant, neglecting kinetic energy
+   * changes consistently with the existing steady thermal march. The reference datum is the physical inlet face, not
+   * the first cell centre. A PH flash supplies both temperature and latent phase redistribution.
+   *
+   * @param fluid independent fluid at the required mass rate
+   * @param pressurePa local pressure in Pa
+   * @param elevationM local elevation in m
+   */
+  private void flashSteadyAdiabaticEquilibrium(SystemInterface fluid, double pressurePa, double elevationM) {
+    double targetEnthalpy = referenceFluid.getEnthalpy("J/kg")
+        - GRAVITY_ACCELERATION * (elevationM - cellFaceElevationProfile[0]);
+    fluid.setPressure(pressurePa, "Pa");
+    new ThermodynamicOperations(fluid).PHflash(targetEnthalpy, "J/kg");
+    double error = fluid.getEnthalpy("J/kg") - targetEnthalpy;
+    if (!Double.isFinite(error) || Math.abs(error) > 0.1) {
+      throw new IllegalStateException("Steady adiabatic PH enthalpy residual [J/kg]: " + error);
     }
   }
 
@@ -10270,7 +10313,12 @@ public class TwoFluidPipe extends Pipeline implements ReturnGasSource, ProcessSt
       }
       outFluid.setTotalFlowRate(massFlowOut, "kg/sec");
       try {
-        new ThermodynamicOperations(outFluid).TPflash();
+        if (steadyPublication && usesSteadyAdiabaticEquilibrium()) {
+          flashSteadyAdiabaticEquilibrium(outFluid, publishedPressure,
+              cellFaceElevationProfile[cellFaceElevationProfile.length - 1]);
+        } else {
+          new ThermodynamicOperations(outFluid).TPflash();
+        }
         outFluid.initProperties();
       } catch (Exception e) {
         throw new IllegalStateException(getName() + ": outlet thermodynamic initialization failed", e);
