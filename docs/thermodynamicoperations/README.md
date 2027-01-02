@@ -95,6 +95,26 @@ reference formulation when accurate pure-water utility duties are required.
 Agreement with the model's enthalpy slope does not establish experimental
 accuracy for other associating fluids or mixtures.
 
+## SAFT-VR Mie fugacities and composition derivatives
+
+The derivatives with respect to density and composition are exact. Each term is
+calculated as a truncated Taylor series in the packing fraction, so the value and
+its derivatives come from one evaluation of the published formula. Only the
+temperature derivatives and the second derivatives of the association term are
+numerical differences.
+
+In a mixture, the chain term of a component contains its own contact value, and a
+component without association sites also changes the density of the association
+integral. NeqSim versions without these two terms gave wrong fugacities for
+mixtures with more than one chain molecule and for mixtures with water.
+
+Limits for mixtures: the hard-sphere term is that of Carnahan and Starling for one
+mean fluid, where Lafitte et al. (2013) use the mixture equation of Boublik and
+Mansoori, and the perturbation terms use the mean of the pure diameters. The
+Helmholtz energy of a mixture with segments of different size therefore differs
+from the published model. There are no binary interaction parameters. Compare
+phase equilibrium with measurements before use.
+
 ## PS flash convergence
 
 `PSflash(S)`, the unit-qualified `PSflash(S, unit)` overload and `PSflash2(S)`

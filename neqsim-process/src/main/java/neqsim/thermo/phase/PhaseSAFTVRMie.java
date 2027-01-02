@@ -1,5 +1,6 @@
 package neqsim.thermo.phase;
 
+import java.util.Arrays;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.ThermodynamicConstantsInterface;
@@ -24,6 +25,20 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
   private static final long serialVersionUID = 1000;
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(PhaseSAFTVRMie.class);
+
+  /** Highest derivative with respect to the packing fraction that the Helmholtz energy needs. */
+  private static final int DENSITY_DERIVATIVES = 3;
+  /** Highest derivative with respect to the packing fraction that the volume solver needs. */
+  private static final int SOLVER_DENSITY_DERIVATIVES = 2;
+  /** Lowest packing fraction for which the perturbation expansion of the contact value is used. */
+  private static final double MIN_CHAIN_PACKING = 1.0e-10;
+  /** Highest packing fraction for which the perturbation expansion of the contact value is used. */
+  private static final double MAX_CHAIN_PACKING = 0.55;
+  /** Relative step for the numerical second derivatives of the association energy. */
+  private static final double ASSOCIATION_STEP = 2.0e-4;
+
+  /** Whether the volume solver runs, which needs neither temperature derivatives nor the third volume derivative. */
+  private transient boolean solvingVolume = false;
 
   /** Cached molar volume for successive initial guess. */
   private transient double cachedMolarVolume = -1.0;
@@ -60,7 +75,7 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
   double daHSSAFTdN = 0.0;
   double daHSSAFTdNdN = 0.0;
   double dgHSSAFTdN = 0.0;
-  double dgHSSAFTdNdN = 0.0;
+  double d3aHSSAFTdN3 = 0.0;
 
   // Temperature derivatives of packing fraction
   double dNSAFTdT = 0.0;
@@ -70,30 +85,36 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
   // Lafitte 2013 first-order perturbation (a1 per NkT)
   double a1Disp = 0.0;
   double da1DispDeta = 0.0;
-  double d2a1DispDeta2 = 0.0;
-  double da1DispDT = 0.0;
-  double d2a1DispDT2 = 0.0;
-  double d2a1DispDetaDT = 0.0;
 
   // Lafitte 2013 second-order perturbation (a2 per NkT)
   double a2Disp = 0.0;
   double da2DispDeta = 0.0;
-  double d2a2DispDeta2 = 0.0;
-  double da2DispDT = 0.0;
-  double d2a2DispDT2 = 0.0;
-  double d2a2DispDetaDT = 0.0;
 
   // Lafitte 2013 third-order perturbation (a3 per NkT)
   double a3Disp = 0.0;
   double da3DispDeta = 0.0;
-  double d2a3DispDeta2 = 0.0;
-  double da3DispDT = 0.0;
-  double d2a3DispDT2 = 0.0;
-  double d2a3DispDetaDT = 0.0;
+
+  // Higher derivatives of the total dispersion energy a1 + a2 + a3 per segment
+  double d2aDispDeta2 = 0.0;
+  double d3aDispDeta3 = 0.0;
+  double daDispDT = 0.0;
+  double d2aDispDT2 = 0.0;
+  double d2aDispDetaDT = 0.0;
+
+  /** Dispersion energy a1 + a2 + a3 of each pair of components. */
+  private double[][] pairDispersion = null;
+  /** Derivative of aDispPerComp with respect to the packing fraction. */
+  private double[] daDispPerCompDeta = null;
+  /** Logarithm of the contact value that bonds the segments of each component. */
+  private double[] logContact = null;
+  /** Derivative of the logarithm of the contact values with respect to the packing fraction. */
+  private double[] dLogContactDeta = null;
+  /** Sum of x_i (m_i - 1) ln g_ii and its derivatives with respect to the packing fraction. */
+  private double[] chainSum = new double[DENSITY_DERIVATIVES + 1];
 
   /**
    * Per-component weighted pair-sum of dispersion terms: aDispPerComp[i] = sum_l xs_l * (a1_il+a2_il+a3_il). Used for
-   * analytical dF_DISP/dNi computation. Only allocated for multi-component systems.
+   * analytical dF_DISP/dNi computation.
    */
   double[] aDispPerComp = null;
 
@@ -138,21 +159,23 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
 
   /** Association g (hard-sphere RDF used in delta). For SAFT-VR Mie this equals ghsSAFT. */
   double gcpaAssoc = 1.0;
-  /** d(ln g)/dV in SI units (m^3). */
-  double gcpavAssoc = 0.0;
-  /** d2(ln g)/dV2 in SI units (m^6). */
-  double gcpavvAssoc = 0.0;
-  /** d3(ln g)/dV3 in SI units. */
-  double gcpavvvAssoc = 0.0;
+  /** Fall of the association energy with the reduced density of the association integral. */
+  private double assocDensitySensitivity = 0.0;
 
   /** Cached F_ASSOC value from volInit. */
   double cachedFAssoc = 0.0;
   /** Cached dF_ASSOC/dV_SI from volInit (m^-3). */
   double cacheddFAssocDV = 0.0;
-  /** Cached d2F_ASSOC/dV_SI2 from volInit (m^-6), computed numerically. */
-  double cacheddFAssocDVDV = 0.0;
-  /** Whether cacheddFAssocDVDV is valid (computed after molar volume convergence). */
-  boolean assocDVDVValid = false;
+  /** Second derivatives of the association energy with respect to moles. */
+  private transient double[][] assocNN;
+  /** Second derivatives of the association energy with respect to moles and volume in m^3. */
+  private transient double[] assocNV;
+  /** Second derivative of the association energy with respect to the volume in m^3. */
+  private transient double assocVV;
+  /** Third derivative of the association energy with respect to the volume in m^3. */
+  private transient double assocVVV;
+  /** Whether the second derivatives of the association energy belong to the current state. */
+  private transient boolean assocSecondDerivativesValid;
 
   /**
    * Effective packing fraction parameterization coefficients from Lafitte 2013. c_i(lambda) = A[i][0] +
@@ -585,127 +608,82 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
     dNSAFTdTdV = -piOver6 * naConst * nMoles / (volumeSAFT * volumeSAFT) * dDdT;
     dNSAFTdTdT = piOver6 * naConst * nMoles / volumeSAFT * getd2DSAFTdTdT();
 
-    // Hard-sphere Helmholtz energy per mole: a_HS = (4eta - 3eta^2)/(1-eta)^2
-    double eta = nSAFT;
-    double om = 1.0 - eta;
-    aHSSAFT = (4.0 * eta - 3.0 * eta * eta) / (om * om);
-    daHSSAFTdN = (4.0 - 6.0 * eta) / (om * om) + 2.0 * (4.0 * eta - 3.0 * eta * eta) / (om * om * om);
-    daHSSAFTdNdN = -6.0 / (om * om) + 2.0 * (4.0 - 6.0 * eta) / (om * om * om)
-        + 2.0 * (4.0 - 6.0 * eta) / (om * om * om) + 6.0 * (4.0 * eta - 3.0 * eta * eta) / (om * om * om * om);
-
-    // Hard-sphere radial distribution function at contact: g_HS
-    // NOTE: the simple CS contact value is used as a base, then replaced by g_Mie below
-    ghsSAFT = (1.0 - eta / 2.0) / (om * om * om);
-    dgHSSAFTdN = -0.5 / (om * om * om) + 3.0 * (1.0 - eta / 2.0) / (om * om * om * om);
-    dgHSSAFTdNdN = -0.5 * 3.0 / (om * om * om * om) + 3.0 * (-0.5) / (om * om * om * om)
-        + 12.0 * (1.0 - eta / 2.0) / Math.pow(om, 5.0);
-
-    // Compute Lafitte 2013 dispersion terms
-    computeDispersionTerms();
-
-    // === Chain contribution: Lafitte 2013 Eq. 20, 35 ===
-    // F_chain = -n * sum_i x_i*(m_i - 1)*ln(g_Mie_ii(sigma_ii))
-    // For mixtures, each component i uses its own sigma_ii/d_ii, epsilon_ii, lambda_r/a_ii
-    // evaluated at the mixture packing fraction eta.
-    // We compute the effective chain RDF as a weighted geometric mean:
-    // ghsSAFT = exp(sum_i w_i * ln(g_Mie_ii)) where w_i = x_i*(m_i-1)/mmin1SAFT
-    // so that F_chain = -n * mmin1SAFT * ln(ghsSAFT) is exact.
-    if (mmin1SAFT > 1.0e-10 && eta > 1.0e-10 && eta < 0.55) {
-      double alpha = gMieCorrectionEnabled ? gMieBlendFraction : 0.0;
-
-      double lnGChainEff = calcLnGChainEffective(eta, alpha);
-
-      if (Double.isFinite(lnGChainEff)) {
-        ghsSAFT = Math.exp(lnGChainEff);
-
-        if (ghsSAFT > 0.1) {
-          // Numerical eta-derivatives for volume/temperature derivatives
-          double dEtaG = Math.max(Math.abs(eta) * 1.0e-4, 1.0e-12);
-          double etaPG = eta + dEtaG;
-          double etaMG = Math.max(eta - dEtaG, 1.0e-15);
-          dEtaG = (etaPG - etaMG) / 2.0;
-
-          double lnGP = calcLnGChainEffective(etaPG, alpha);
-          double lnGM = calcLnGChainEffective(etaMG, alpha);
-          double gP = Math.exp(lnGP);
-          double gM = Math.exp(lnGM);
-
-          if (Double.isFinite(gP) && Double.isFinite(gM) && gP > 0 && gM > 0) {
-            dgHSSAFTdN = (gP - gM) / (2.0 * dEtaG);
-            dgHSSAFTdNdN = (gP - 2.0 * ghsSAFT + gM) / (dEtaG * dEtaG);
-          }
-        }
-      }
-    }
+    computeHardSphereTerms();
+    computePairTerms();
 
     // Association: compute g derivatives and delta for current volume, solve XA, compute hcpatot
     if (useASSOC > 0) {
       refreshAssociation();
       cachedFAssoc = F_ASSOC_SAFT();
-
-      // NOTE: cacheddFAssocDVDV is NOT computed here. It is computed on-demand
-      // in dF_ASSOC_SAFTdVdV() via cloning + numerical differentiation, because the
-      // Michelsen-Hendriks Q-function correction for d2F/dV2 requires the full implicit
-      // XA response which cannot be captured by the product rule of the dFdV formula
-      // (hcpatot is nearly constant for strong association like water).
-      assocDVDVValid = false;
+      assocSecondDerivativesValid = false;
       assocTemperatureValid = false;
     }
   }
 
   /**
-   * Computes the effective chain ln(g) as a composition-weighted average over components. ln(g_eff) = sum_i [w_i *
-   * ln(g_Mie_ii)] where w_i = x_i*(m_i-1) / sum_j x_j*(m_j-1). For a single-component system this reduces to
-   * ln(g_Mie_ii). For mixtures, components with m_i = 1 do not contribute (their chain weight is zero).
-   *
-   * @param etaVal packing fraction
-   * @param alpha g_Mie blend fraction (0 = g_HS only, 1 = full g_Mie)
-   * @return weighted average ln(g)
+   * Calculates the hard-sphere energy per segment and its derivatives with respect to the packing fraction.
    */
-  private double calcLnGChainEffective(double etaVal, double alpha) {
-    return calcLnGChainEffective(etaVal, alpha, temperature, null);
+  private void computeHardSphereTerms() {
+    PackingFractionSeries hardSphere = MiePairPerturbation
+        .hardSphereEnergy(PackingFractionSeries.variable(nSAFT, DENSITY_DERIVATIVES));
+    aHSSAFT = hardSphere.derivative(0);
+    daHSSAFTdN = hardSphere.derivative(1);
+    daHSSAFTdNdN = hardSphere.derivative(2);
+    d3aHSSAFTdN3 = hardSphere.derivative(3);
   }
 
   /**
-   * Evaluates the contact value at an independent temperature without mutating phase or component caches.
+   * Calculates the contact value that bonds the segments of one component, as used in the chain term.
    *
-   * @param etaVal packing fraction
-   * @param alpha Mie blending fraction
+   * <p>
+   * The perturbation expansion is only valid for fluid densities. Outside them the hard-sphere value is used, so that
+   * the volume solver can pass through such states.
+   * </p>
+   *
+   * @param component the component
+   * @param eta packing fraction, one order higher than the result
    * @param trialTemperature temperature in K
-   * @param diameters trial segment diameters, or null for the current state
-   * @return effective logarithmic contact value
+   * @param diameter effective segment diameter at that temperature in m
+   * @return ln g(sigma) of the component with its derivatives with respect to the packing fraction
    */
-  private double calcLnGChainEffective(double etaVal, double alpha, double trialTemperature, double[] diameters) {
-    double lnGWeighted = 0.0;
-    double totalWeight = 0.0;
-
-    for (int i = 0; i < numberOfComponents; i++) {
-      ComponentSAFTVRMie ci = (ComponentSAFTVRMie) getComponent(i);
-      double xi = ci.getNumberOfMolesInPhase() / getNumberOfMolesInPhase();
-      double wi = xi * (ci.getmSAFTi() - 1.0);
-      if (wi < 1.0e-30) {
-        continue;
+  private PackingFractionSeries calcLogContact(ComponentSAFTVRMie component, PackingFractionSeries eta,
+      double trialTemperature, double diameter) {
+    if (eta.value() > MIN_CHAIN_PACKING && eta.value() < MAX_CHAIN_PACKING) {
+      double blend = gMieCorrectionEnabled ? gMieBlendFraction : 0.0;
+      PackingFractionSeries logContact = createPair(component, component, eta, trialTemperature, diameter)
+          .logContactValue(blend);
+      if (logContact.isFinite()) {
+        return logContact;
       }
-      double sigmaI = ci.getSigmaSAFTi();
-      double dI = diameters == null ? ci.getdSAFTi() : diameters[i];
-      double x0I = (dI > 0) ? sigmaI / dI : 1.0;
-      double epsOvKTI = ci.getEpsikSAFT() / trialTemperature;
-      double lrI = ci.getLambdaRSAFTVRMie();
-      double laI = ci.getLambdaASAFTVRMie();
-      double cMieI = ComponentSAFTVRMie.calcMiePrefactor(lrI, laI);
-
-      double gMieI = calcGMieBlended(etaVal, x0I, lrI, laI, epsOvKTI, cMieI, alpha);
-      if (!Double.isFinite(gMieI) || gMieI <= 0) {
-        continue;
-      }
-      lnGWeighted += wi * Math.log(gMieI);
-      totalWeight += wi;
     }
+    return MiePairPerturbation.hardSphereContact(eta).log();
+  }
 
-    if (totalWeight < 1.0e-30) {
-      return 0.0;
-    }
-    return lnGWeighted / totalWeight;
+  /**
+   * Creates the perturbation terms for a pair of components with the combining rules of Lafitte et al. (2013).
+   *
+   * @param first first component
+   * @param second second component
+   * @param eta packing fraction of the mixture
+   * @param trialTemperature temperature in K
+   * @param diameter effective hard-sphere diameter of the pair in m, or a value that is not positive to calculate it
+   * @return the perturbation terms of the pair
+   */
+  private static MiePairPerturbation createPair(ComponentSAFTVRMie first, ComponentSAFTVRMie second,
+      PackingFractionSeries eta, double trialTemperature, double diameter) {
+    double sigma1 = first.getSigmaSAFTi();
+    double sigma2 = second.getSigmaSAFTi();
+    double sigma = 0.5 * (sigma1 + sigma2);
+    double volumeRatio = Math.pow(sigma1 * sigma2, 1.5) / (sigma * sigma * sigma);
+    double epsilon = Math.sqrt(first.getEpsikSAFT() * second.getEpsikSAFT()) * volumeRatio;
+    double lambdaR = 3.0 + Math.sqrt((first.getLambdaRSAFTVRMie() - 3.0) * (second.getLambdaRSAFTVRMie() - 3.0));
+    double lambdaA = 3.0 + Math.sqrt((first.getLambdaASAFTVRMie() - 3.0) * (second.getLambdaASAFTVRMie() - 3.0));
+    // The diameter follows from the cross potential. It is not the average of the pure diameters.
+    double d = diameter > 0.0 ? diameter
+        : ComponentSAFTVRMie.calcEffectiveDiameter(sigma, epsilon, trialTemperature, lambdaR, lambdaA);
+    double x0 = d > 0.0 ? sigma / d : 1.0;
+    return new MiePairPerturbation(eta, eta.times(x0 * x0 * x0), lambdaR, lambdaA, epsilon / trialTemperature,
+        ComponentSAFTVRMie.calcMiePrefactor(lambdaR, lambdaA), x0);
   }
 
   // ===== Lafitte 2013 Effective Packing Fraction =====
@@ -725,75 +703,6 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
   }
 
   /**
-   * Effective packing fraction eta_eff = c1*eta + c2*eta^2 + c3*eta^3 + c4*eta^4.
-   *
-   * @param eta actual packing fraction
-   * @param lambda Mie exponent
-   * @return eta_eff
-   */
-  static double calcEtaEff(double eta, double lambda) {
-    double c1 = calcEtaEffCoeff(0, lambda);
-    double c2 = calcEtaEffCoeff(1, lambda);
-    double c3 = calcEtaEffCoeff(2, lambda);
-    double c4 = calcEtaEffCoeff(3, lambda);
-    return c1 * eta + c2 * eta * eta + c3 * Math.pow(eta, 3.0) + c4 * Math.pow(eta, 4.0);
-  }
-
-  /**
-   * d(eta_eff)/d(eta).
-   *
-   * @param eta actual packing fraction
-   * @param lambda Mie exponent
-   * @return derivative
-   */
-  static double calcDEtaEffDeta(double eta, double lambda) {
-    double c1 = calcEtaEffCoeff(0, lambda);
-    double c2 = calcEtaEffCoeff(1, lambda);
-    double c3 = calcEtaEffCoeff(2, lambda);
-    double c4 = calcEtaEffCoeff(3, lambda);
-    return c1 + 2.0 * c2 * eta + 3.0 * c3 * eta * eta + 4.0 * c4 * Math.pow(eta, 3.0);
-  }
-
-  // ===== Lafitte 2013 Sutherland Mean-Field =====
-
-  /**
-   * First-order Sutherland mean-field energy a1S/(kT) (Lafitte 2013 Eq. 25).
-   *
-   * @param eta packing fraction
-   * @param lambda Mie exponent
-   * @param epsOverKT epsilon/(kT)
-   * @return a1S_bar (dimensionless)
-   */
-  static double calcA1Sutherland(double eta, double lambda, double epsOverKT) {
-    double etaEff = calcEtaEff(eta, lambda);
-    double omEff = 1.0 - etaEff;
-    return -12.0 * epsOverKT * eta / (lambda - 3.0) * (1.0 - etaEff / 2.0) / (omEff * omEff * omEff);
-  }
-
-  /**
-   * B correction term (Lafitte 2013 Eq. 36) using I/J integrals and gHS contact value. B = 12 * eta * (eps/kT) *
-   * [gHS(eta)*I(x0,lambda) - 9*eta*(1+eta)/(2*(1-eta)^3)*J(x0,lambda)] where I = (1 - x0^(3-lambda))/(lambda-3) and J =
-   * (1 - (lambda-3)*x0^(4-lambda) + (lambda-4)*x0^(3-lambda)) / ((lambda-3)*(lambda-4)).
-   *
-   * @param eta packing fraction
-   * @param lambda Mie exponent
-   * @param epsOverKT epsilon/(kT)
-   * @param x0 sigma/d ratio
-   * @return B (dimensionless, including 12*eta*eps/kT factor)
-   */
-  static double calcBCorrection(double eta, double lambda, double epsOverKT, double x0) {
-    double x0_3ml = Math.pow(x0, 3.0 - lambda);
-    double x0_4ml = Math.pow(x0, 4.0 - lambda);
-    double capI = (1.0 - x0_3ml) / (lambda - 3.0);
-    double capJ = (1.0 - (lambda - 3.0) * x0_4ml + (lambda - 4.0) * x0_3ml) / ((lambda - 3.0) * (lambda - 4.0));
-    double om = 1.0 - eta;
-    double om3 = om * om * om;
-    double gHScontact = (1.0 - eta / 2.0) / om3;
-    double bBar = gHScontact * capI - 9.0 * eta * (1.0 + eta) / (2.0 * om3) * capJ;
-    return 12.0 * eta * epsOverKT * bBar;
-  }
-
-  /**
    * Full first-order Mie perturbation a1/(NkT) at a given eta value (Lafitte 2013 Eq. 40).
    *
    * @param eta packing fraction
@@ -806,11 +715,26 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
    */
   public static double calcA1MieAtEta(double eta, double lambdaR, double lambdaA, double epsOverKT, double cMie,
       double x0) {
-    double a1sA = calcA1Sutherland(eta, lambdaA, epsOverKT);
-    double bA = calcBCorrection(eta, lambdaA, epsOverKT, x0);
-    double a1sR = calcA1Sutherland(eta, lambdaR, epsOverKT);
-    double bR = calcBCorrection(eta, lambdaR, epsOverKT, x0);
-    return cMie * (Math.pow(x0, lambdaA) * (a1sA + bA) - Math.pow(x0, lambdaR) * (a1sR + bR));
+    return createPair(eta, eta * x0 * x0 * x0, lambdaR, lambdaA, epsOverKT, cMie, x0).firstOrder().value();
+  }
+
+  /**
+   * Creates the perturbation terms at one state for the methods that return a single value.
+   *
+   * @param eta packing fraction
+   * @param zetaSt sigma-based packing fraction
+   * @param lambdaR repulsive exponent
+   * @param lambdaA attractive exponent
+   * @param epsOverKT epsilon/(kT)
+   * @param cMie Mie prefactor
+   * @param x0 sigma/d ratio
+   * @return the perturbation terms
+   */
+  private static MiePairPerturbation createPair(double eta, double zetaSt, double lambdaR, double lambdaA,
+      double epsOverKT, double cMie, double x0) {
+    // The corrections of the contact value contain a first density derivative.
+    return new MiePairPerturbation(PackingFractionSeries.variable(eta, 1), PackingFractionSeries.constant(zetaSt, 1),
+        lambdaR, lambdaA, epsOverKT, cMie, x0);
   }
 
   // ===== Lafitte 2013 Second-Order Perturbation =====
@@ -822,9 +746,7 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
    * @return KHS
    */
   public static double calcKHS(double eta) {
-    double num = Math.pow(1.0 - eta, 4.0);
-    double den = 1.0 + 4.0 * eta + 4.0 * eta * eta - 4.0 * Math.pow(eta, 3.0) + Math.pow(eta, 4.0);
-    return num / den;
+    return MiePairPerturbation.hardSphereCompressibility(PackingFractionSeries.variable(eta, 0)).value();
   }
 
   /**
@@ -856,23 +778,6 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
   }
 
   /**
-   * Chi correction for second-order perturbation (Lafitte 2013 Eq. 42). chi = f1(alpha) * zetaSt + f2(alpha) * zetaSt^5
-   * + f3(alpha) * zetaSt^8, where zetaSt is the sigma-based packing fraction.
-   *
-   * @param zetaSt sigma-based packing fraction (pi/6 * rhoS * sigma^3)
-   * @param lambdaR repulsive exponent
-   * @param lambdaA attractive exponent
-   * @return chi
-   */
-  static double calcChi(double zetaSt, double lambdaR, double lambdaA) {
-    double alpha = calcMieAlpha(lambdaR, lambdaA);
-    double f1 = calcPadeF(0, alpha);
-    double f2 = calcPadeF(1, alpha);
-    double f3 = calcPadeF(2, alpha);
-    return f1 * zetaSt + f2 * Math.pow(zetaSt, 5) + f3 * Math.pow(zetaSt, 8);
-  }
-
-  /**
    * Full second-order Mie perturbation a2/(NkT) at a given eta value.
    *
    * @param eta packing fraction (d-based)
@@ -886,20 +791,7 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
    */
   public static double calcA2MieAtEta(double eta, double zetaSt, double lambdaR, double lambdaA, double epsOverKT,
       double cMie, double x0) {
-    double khs = calcKHS(eta);
-    double chi = calcChi(zetaSt, lambdaR, lambdaA);
-
-    double a1s2La = calcA1Sutherland(eta, 2.0 * lambdaA, epsOverKT);
-    double b2La = calcBCorrection(eta, 2.0 * lambdaA, epsOverKT, x0);
-    double a1sLaLr = calcA1Sutherland(eta, lambdaA + lambdaR, epsOverKT);
-    double bLaLr = calcBCorrection(eta, lambdaA + lambdaR, epsOverKT, x0);
-    double a1s2Lr = calcA1Sutherland(eta, 2.0 * lambdaR, epsOverKT);
-    double b2Lr = calcBCorrection(eta, 2.0 * lambdaR, epsOverKT, x0);
-
-    double inner = Math.pow(x0, 2.0 * lambdaA) * (a1s2La + b2La)
-        - 2.0 * Math.pow(x0, lambdaA + lambdaR) * (a1sLaLr + bLaLr) + Math.pow(x0, 2.0 * lambdaR) * (a1s2Lr + b2Lr);
-
-    return 0.5 * khs * (1.0 + chi) * epsOverKT * cMie * cMie * inner;
+    return createPair(eta, zetaSt, lambdaR, lambdaA, epsOverKT, cMie, x0).secondOrder().value();
   }
 
   /**
@@ -931,10 +823,7 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
    * @return aS1 bare (dimensionless)
    */
   public static double calcAS1Bare(double eta, double lambda) {
-    double zetaEff = calcEtaEff(eta, lambda);
-    double om = 1.0 - zetaEff;
-    double gCS = (1.0 - zetaEff / 2.0) / (om * om * om);
-    return -gCS / (lambda - 3.0);
+    return MiePairPerturbation.sutherlandEnergy(PackingFractionSeries.variable(eta, 0), lambda).value();
   }
 
   /**
@@ -946,13 +835,7 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
    * @return B bare (dimensionless)
    */
   public static double calcBBare(double eta, double lambda, double x0) {
-    double x03l = Math.pow(x0, 3.0 - lambda);
-    double capI = (1.0 - x03l) / (lambda - 3.0);
-    double capJ = (1.0 - (lambda - 3.0) * Math.pow(x0, 4.0 - lambda) + (lambda - 4.0) * x03l)
-        / ((lambda - 3.0) * (lambda - 4.0));
-    double om = 1.0 - eta;
-    double om3 = om * om * om;
-    return capI * (1.0 - eta / 2.0) / om3 - 9.0 * capJ * eta * (eta + 1.0) / (2.0 * om3);
+    return MiePairPerturbation.rangeCorrection(PackingFractionSeries.variable(eta, 0), lambda, x0).value();
   }
 
   /**
@@ -964,19 +847,7 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
    * @return g_d^HS(sigma)
    */
   public static double calcGHS_x0(double eta, double x0) {
-    double om = 1.0 - eta;
-    double om2 = om * om;
-    double om3 = om2 * om;
-    double eta2 = eta * eta;
-    double eta3 = eta2 * eta;
-    double eta4 = eta3 * eta;
-
-    double k0 = -Math.log(om) + (42.0 * eta - 39.0 * eta2 + 9.0 * eta3 - 2.0 * eta4) / (6.0 * om3);
-    double k1 = (-12.0 * eta + 6.0 * eta2 + eta4) / (2.0 * om3);
-    double k2 = -3.0 * eta2 / (8.0 * om2);
-    double k3 = (3.0 * eta + 3.0 * eta2 - eta4) / (6.0 * om3);
-
-    return Math.exp(k0 + k1 * x0 + k2 * x0 * x0 + k3 * x0 * x0 * x0);
+    return Math.exp(MiePairPerturbation.hardSphereLogContact(PackingFractionSeries.variable(eta, 0), x0).value());
   }
 
   /**
@@ -991,30 +862,8 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
    * @return g1 (dimensionless)
    */
   public static double calcG1Chain(double eta, double lambdaR, double lambdaA, double cMie, double x0) {
-    double as1A = calcAS1Bare(eta, lambdaA);
-    double bA = calcBBare(eta, lambdaA, x0);
-    double as1R = calcAS1Bare(eta, lambdaR);
-    double bR = calcBBare(eta, lambdaR, x0);
-
-    // Numerical derivative: d(eta * (aS1+B)_lambda) / d(eta)
-    // This equals (aS1+B) + eta * d(aS1+B)/deta = rhoS * d/drhoS convention
-    double dEta = Math.max(Math.abs(eta) * 1.0e-5, 1.0e-12);
-    double etaP = eta + dEta;
-    double etaM = Math.max(eta - dEta, 1.0e-15);
-    dEta = (etaP - etaM) / 2.0;
-
-    double fullAP = calcAS1Bare(etaP, lambdaA) + calcBBare(etaP, lambdaA, x0);
-    double fullAM = calcAS1Bare(etaM, lambdaA) + calcBBare(etaM, lambdaA, x0);
-    double fullRP = calcAS1Bare(etaP, lambdaR) + calcBBare(etaP, lambdaR, x0);
-    double fullRM = calcAS1Bare(etaM, lambdaR) + calcBBare(etaM, lambdaR, x0);
-
-    double dFullA = (etaP * fullAP - etaM * fullAM) / (2.0 * dEta);
-    double dFullR = (etaP * fullRP - etaM * fullRM) / (2.0 * dEta);
-
-    double da1DrhoS = cMie * (Math.pow(x0, lambdaA) * dFullA - Math.pow(x0, lambdaR) * dFullR);
-
-    return 3.0 * da1DrhoS
-        - cMie * (lambdaA * Math.pow(x0, lambdaA) * (as1A + bA) - lambdaR * Math.pow(x0, lambdaR) * (as1R + bR));
+    // g1 does not depend on the temperature or on the sigma-based packing fraction.
+    return createPair(eta, eta, lambdaR, lambdaA, 1.0, cMie, x0).contactCorrection1().value();
   }
 
   /**
@@ -1032,54 +881,7 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
    */
   public static double calcG2Chain(double eta, double zetaSt, double lambdaR, double lambdaA, double epsOverKT,
       double cMie, double x0) {
-    double khs = calcKHS(eta);
-    double alpha = calcMieAlpha(lambdaR, lambdaA);
-
-    // Bare a2 inner terms at current eta
-    double as12a = calcAS1Bare(eta, 2.0 * lambdaA);
-    double b2a = calcBBare(eta, 2.0 * lambdaA, x0);
-    double as1ar = calcAS1Bare(eta, lambdaA + lambdaR);
-    double bar = calcBBare(eta, lambdaA + lambdaR, x0);
-    double as12r = calcAS1Bare(eta, 2.0 * lambdaR);
-    double b2r = calcBBare(eta, 2.0 * lambdaR, x0);
-
-    // Numerical derivative of (eta * KHS * innerA2)
-    double dEta = Math.max(Math.abs(eta) * 1.0e-5, 1.0e-12);
-    double etaP = eta + dEta;
-    double etaM = Math.max(eta - dEta, 1.0e-15);
-    dEta = (etaP - etaM) / 2.0;
-
-    double khsP = calcKHS(etaP);
-    double khsM = calcKHS(etaM);
-
-    double innerA2P = Math.pow(x0, 2.0 * lambdaA)
-        * (calcAS1Bare(etaP, 2.0 * lambdaA) + calcBBare(etaP, 2.0 * lambdaA, x0))
-        - 2.0 * Math.pow(x0, lambdaA + lambdaR)
-            * (calcAS1Bare(etaP, lambdaA + lambdaR) + calcBBare(etaP, lambdaA + lambdaR, x0))
-        + Math.pow(x0, 2.0 * lambdaR) * (calcAS1Bare(etaP, 2.0 * lambdaR) + calcBBare(etaP, 2.0 * lambdaR, x0));
-
-    double innerA2M = Math.pow(x0, 2.0 * lambdaA)
-        * (calcAS1Bare(etaM, 2.0 * lambdaA) + calcBBare(etaM, 2.0 * lambdaA, x0))
-        - 2.0 * Math.pow(x0, lambdaA + lambdaR)
-            * (calcAS1Bare(etaM, lambdaA + lambdaR) + calcBBare(etaM, lambdaA + lambdaR, x0))
-        + Math.pow(x0, 2.0 * lambdaR) * (calcAS1Bare(etaM, 2.0 * lambdaR) + calcBBare(etaM, 2.0 * lambdaR, x0));
-
-    // rhoS-derivative: d(rhoS * KHS * inner) / drhoS = d(eta * KHS * inner) / deta
-    double da2prod = (etaP * khsP * innerA2P - etaM * khsM * innerA2M) / (2.0 * dEta);
-    double da2DrhoS = 0.5 * cMie * cMie * da2prod;
-
-    // gMCA2 = 3*da2/drhoS - KHS*C^2*(lr*x0^2lr*(as1_2r+B_2r) - (la+lr)*... + la*...)
-    double gMCA2 = 3.0 * da2DrhoS - khs * cMie * cMie
-        * (lambdaR * Math.pow(x0, 2.0 * lambdaR) * (as12r + b2r)
-            - (lambdaA + lambdaR) * Math.pow(x0, lambdaA + lambdaR) * (as1ar + bar)
-            + lambdaA * Math.pow(x0, 2.0 * lambdaA) * (as12a + b2a));
-
-    // gamma_c correction (Lafitte 2013 Eq. 39)
-    double theta = Math.exp(epsOverKT) - 1.0;
-    double gammac = 10.0 * (-Math.tanh(10.0 * (0.57 - alpha)) + 1.0) * zetaSt * theta
-        * Math.exp(-6.7 * zetaSt - 8.0 * zetaSt * zetaSt);
-
-    return (1.0 + gammac) * gMCA2;
+    return createPair(eta, zetaSt, lambdaR, lambdaA, epsOverKT, cMie, x0).contactCorrection2().value();
   }
 
   /**
@@ -1103,385 +905,236 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
       double om = 1.0 - Math.max(eta, 0.0);
       return (1.0 - Math.max(eta, 0.0) / 2.0) / (om * om * om);
     }
-    double gHS0 = calcGHS_x0(eta, x0);
-    double g1 = calcG1Chain(eta, lambdaR, lambdaA, cMie, x0);
-    double g2 = calcG2Chain(eta, zetaSt, lambdaR, lambdaA, epsOverKT, cMie, x0);
-    double tau = epsOverKT;
-    double exponent = tau * g1 / gHS0 + tau * tau * g2 / gHS0;
-    // Clamp exponent to prevent numerical overflow
-    exponent = Math.max(-20.0, Math.min(20.0, exponent));
-    double result = gHS0 * Math.exp(exponent);
-    return Double.isFinite(result) && result > 0.0 ? result : gHS0;
-  }
-
-  /**
-   * Blended g for the chain contribution: g_HS(x0) * exp(alpha * correction). When alpha=0, returns g_HS(x0). When
-   * alpha=1, returns full g_Mie.
-   *
-   * @param eta packing fraction
-   * @param x0 sigma/d ratio
-   * @param lambdaR repulsive exponent
-   * @param lambdaA attractive exponent
-   * @param epsOverKT epsilon/(kT)
-   * @param cMie Mie prefactor
-   * @param alpha blending fraction (0 to 1)
-   * @return blended g chain
-   */
-  static double calcGMieBlended(double eta, double x0, double lambdaR, double lambdaA, double epsOverKT, double cMie,
-      double alpha) {
-    if (eta < 1.0e-10 || eta > 0.7 || !Double.isFinite(eta)) {
-      double om = 1.0 - Math.max(eta, 0.0);
-      return (1.0 - Math.max(eta, 0.0) / 2.0) / (om * om * om);
-    }
-    double gHS0 = calcGHS_x0(eta, x0);
-    if (alpha < 1.0e-10) {
-      return gHS0;
-    }
-    double zetaSt = eta * x0 * x0 * x0;
-    double g1 = calcG1Chain(eta, lambdaR, lambdaA, cMie, x0);
-    double g2 = calcG2Chain(eta, zetaSt, lambdaR, lambdaA, epsOverKT, cMie, x0);
-    double tau = epsOverKT;
-    double exponent = alpha * (tau * g1 / gHS0 + tau * tau * g2 / gHS0);
-    exponent = Math.max(-20.0, Math.min(20.0, exponent));
-    double result = gHS0 * Math.exp(exponent);
-    return Double.isFinite(result) && result > 0.0 ? result : gHS0;
+    return Math.exp(createPair(eta, zetaSt, lambdaR, lambdaA, epsOverKT, cMie, x0).logContactValue(1.0).value());
   }
 
   // ===== Main dispersion computation =====
 
   /**
-   * Computes first, second, and third-order perturbation terms and all their eta and T derivatives using pair summation
-   * per Lafitte 2013 Eqs. 37-40. For multi-component mixtures, a_k = sum_ij xs_i * xs_j * a_k^ij where a_k^ij uses
-   * pair-specific cross parameters (sigma_ij, eps_ij, lambda_ij). For single-component systems, falls back to direct
-   * evaluation.
-   */
-  private void computeDispersionTerms() {
-    double eta = nSAFT;
-
-    if (numberOfComponents == 1) {
-      // Pure component: direct evaluation (no pair sum needed)
-      ComponentSAFTVRMie comp = (ComponentSAFTVRMie) getComponent(0);
-      double sigma = comp.getSigmaSAFTi();
-      double epsk = comp.getEpsikSAFT();
-      double d = comp.getdSAFTi();
-      double lambdaR = comp.getLambdaRSAFTVRMie();
-      double lambdaA = comp.getLambdaASAFTVRMie();
-      double epsOverKT = epsk / temperature;
-      double cMie = ComponentSAFTVRMie.calcMiePrefactor(lambdaR, lambdaA);
-      double x0 = (d > 0) ? sigma / d : 1.0;
-
-      computeDispTermsSingleFluid(eta, epsOverKT, cMie, x0, lambdaR, lambdaA, sigma, epsk);
-    } else {
-      // Multi-component: pair summation (Lafitte 2013 Eqs. 37-40)
-      computeDispTermsPairSum(eta);
-    }
-  }
-
-  /**
-   * Computes dispersion terms for a single effective fluid (pure component or one-fluid mapped).
+   * Calculates the dispersion and chain terms for all pairs of components, with the derivatives that the Helmholtz
+   * energy needs.
    *
-   * @param eta packing fraction
-   * @param epsOverKT reduced energy parameter
-   * @param cMie Mie prefactor
-   * @param x0 sigma/d ratio
-   * @param lambdaR repulsive exponent
-   * @param lambdaA attractive exponent
-   * @param sigma segment diameter in m
-   * @param epsk energy parameter eps/k in K
+   * <p>
+   * The dispersion energy per segment is the sum of x_s,i x_s,j a_ij over all pairs, where x_s,i is the segment
+   * fraction and a_ij = a1 + a2 + a3 of the pair (Lafitte 2013 Eqs. 37-40). The chain term is the sum of n_i (m_i - 1)
+   * ln g_ii. The contact value is that of each component, so the terms of the components are stored separately for the
+   * composition derivatives.
+   * </p>
    */
-  private void computeDispTermsSingleFluid(double eta, double epsOverKT, double cMie, double x0, double lambdaR,
-      double lambdaA, double sigma, double epsk) {
-    a1Disp = calcA1MieAtEta(eta, lambdaR, lambdaA, epsOverKT, cMie, x0);
-
-    double dEta = Math.max(Math.abs(eta) * 1.0e-5, 1.0e-12);
-    double etaP = eta + dEta;
-    double etaM = Math.max(eta - dEta, 1.0e-15);
-    dEta = (etaP - etaM) / 2.0;
-
-    double a1P = calcA1MieAtEta(etaP, lambdaR, lambdaA, epsOverKT, cMie, x0);
-    double a1M = calcA1MieAtEta(etaM, lambdaR, lambdaA, epsOverKT, cMie, x0);
-    da1DispDeta = (a1P - a1M) / (2.0 * dEta);
-    d2a1DispDeta2 = (a1P - 2.0 * a1Disp + a1M) / (dEta * dEta);
-
-    double dT = temperature * 1.0e-5;
-    double tP = temperature + dT;
-    double tM = temperature - dT;
-    double epsOverKTp = epsk / tP;
-    double epsOverKTm = epsk / tM;
-    double dP = ComponentSAFTVRMie.calcEffectiveDiameter(sigma, epsk, tP, lambdaR, lambdaA);
-    double dM = ComponentSAFTVRMie.calcEffectiveDiameter(sigma, epsk, tM, lambdaR, lambdaA);
-    double x0p = (dP > 0) ? sigma / dP : 1.0;
-    double x0m = (dM > 0) ? sigma / dM : 1.0;
-
-    double a1Tp = calcA1MieAtEta(eta, lambdaR, lambdaA, epsOverKTp, cMie, x0p);
-    double a1Tm = calcA1MieAtEta(eta, lambdaR, lambdaA, epsOverKTm, cMie, x0m);
-    da1DispDT = (a1Tp - a1Tm) / (2.0 * dT);
-    d2a1DispDT2 = (a1Tp - 2.0 * a1Disp + a1Tm) / (dT * dT);
-
-    double a1PpTp = calcA1MieAtEta(etaP, lambdaR, lambdaA, epsOverKTp, cMie, x0p);
-    double a1MpTp = calcA1MieAtEta(etaM, lambdaR, lambdaA, epsOverKTp, cMie, x0p);
-    double a1PpTm = calcA1MieAtEta(etaP, lambdaR, lambdaA, epsOverKTm, cMie, x0m);
-    double a1MpTm = calcA1MieAtEta(etaM, lambdaR, lambdaA, epsOverKTm, cMie, x0m);
-    d2a1DispDetaDT = (a1PpTp - a1MpTp - a1PpTm + a1MpTm) / (4.0 * dEta * dT);
-
-    double x03 = x0 * x0 * x0;
-    double zetaSt = eta * x03;
-
-    a2Disp = calcA2MieAtEta(eta, zetaSt, lambdaR, lambdaA, epsOverKT, cMie, x0);
-    double zetaStP = etaP * x03;
-    double zetaStM = etaM * x03;
-    double a2P = calcA2MieAtEta(etaP, zetaStP, lambdaR, lambdaA, epsOverKT, cMie, x0);
-    double a2M = calcA2MieAtEta(etaM, zetaStM, lambdaR, lambdaA, epsOverKT, cMie, x0);
-    da2DispDeta = (a2P - a2M) / (2.0 * dEta);
-    d2a2DispDeta2 = (a2P - 2.0 * a2Disp + a2M) / (dEta * dEta);
-
-    double x0p3 = x0p * x0p * x0p;
-    double x0m3 = x0m * x0m * x0m;
-    double a2Tp = calcA2MieAtEta(eta, eta * x0p3, lambdaR, lambdaA, epsOverKTp, cMie, x0p);
-    double a2Tm = calcA2MieAtEta(eta, eta * x0m3, lambdaR, lambdaA, epsOverKTm, cMie, x0m);
-    da2DispDT = (a2Tp - a2Tm) / (2.0 * dT);
-    d2a2DispDT2 = (a2Tp - 2.0 * a2Disp + a2Tm) / (dT * dT);
-
-    double a2PpTp = calcA2MieAtEta(etaP, etaP * x0p3, lambdaR, lambdaA, epsOverKTp, cMie, x0p);
-    double a2MpTp = calcA2MieAtEta(etaM, etaM * x0p3, lambdaR, lambdaA, epsOverKTp, cMie, x0p);
-    double a2PpTm = calcA2MieAtEta(etaP, etaP * x0m3, lambdaR, lambdaA, epsOverKTm, cMie, x0m);
-    double a2MpTm = calcA2MieAtEta(etaM, etaM * x0m3, lambdaR, lambdaA, epsOverKTm, cMie, x0m);
-    d2a2DispDetaDT = (a2PpTp - a2MpTp - a2PpTm + a2MpTm) / (4.0 * dEta * dT);
-
-    a3Disp = calcA3Mie(zetaSt, lambdaR, lambdaA, epsOverKT);
-    double a3eP = calcA3Mie(zetaStP, lambdaR, lambdaA, epsOverKT);
-    double a3eM = calcA3Mie(zetaStM, lambdaR, lambdaA, epsOverKT);
-    da3DispDeta = (a3eP - a3eM) / (2.0 * dEta);
-    d2a3DispDeta2 = (a3eP - 2.0 * a3Disp + a3eM) / (dEta * dEta);
-
-    double a3Tp = calcA3Mie(eta * x0p3, lambdaR, lambdaA, epsOverKTp);
-    double a3Tm = calcA3Mie(eta * x0m3, lambdaR, lambdaA, epsOverKTm);
-    da3DispDT = (a3Tp - a3Tm) / (2.0 * dT);
-    d2a3DispDT2 = (a3Tp - 2.0 * a3Disp + a3Tm) / (dT * dT);
-
-    double a3PpTp = calcA3Mie(etaP * x0p3, lambdaR, lambdaA, epsOverKTp);
-    double a3MpTp = calcA3Mie(etaM * x0p3, lambdaR, lambdaA, epsOverKTp);
-    double a3PpTm = calcA3Mie(etaP * x0m3, lambdaR, lambdaA, epsOverKTm);
-    double a3MpTm = calcA3Mie(etaM * x0m3, lambdaR, lambdaA, epsOverKTm);
-    d2a3DispDetaDT = (a3PpTp - a3MpTp - a3PpTm + a3MpTm) / (4.0 * dEta * dT);
-  }
-
-  /**
-   * Computes pair-summed dispersion terms for multi-component mixtures. a_k = sum_ij xs_i * xs_j * a_k^ij per Lafitte
-   * 2013 Eqs. 37-40. Cross parameters follow Eq. 36: sigma_ij = arithmetic mean, eps_ij = geometric mean with sigma^3
-   * correction, lambda_ij = 3 + geometric mean of (lambda-3), d_ij = BH diameter of cross potential.
-   *
-   * @param eta packing fraction
-   */
-  private void computeDispTermsPairSum(double eta) {
-    double dEta = Math.max(Math.abs(eta) * 1.0e-5, 1.0e-12);
-    double etaP = eta + dEta;
-    double etaM = Math.max(eta - dEta, 1.0e-15);
-    dEta = (etaP - etaM) / 2.0;
-
-    // All three density points use the same cross potential and Barker-Henderson diameter.
-    double[] packingFractions = {eta, etaP, etaM};
+  private void computePairTerms() {
+    // One order more than needed, because the contact value contains a density derivative.
+    int derivatives = solvingVolume ? SOLVER_DENSITY_DERIVATIVES : DENSITY_DERIVATIVES;
+    PackingFractionSeries eta = PackingFractionSeries.variable(nSAFT, derivatives + 1);
+    double[] segmentFractions = calcSegmentFractions();
+    PackingFractionSeries[] sums = new PackingFractionSeries[3];
+    Arrays.fill(sums, PackingFractionSeries.constant(0.0, derivatives));
+    pairDispersion = new double[numberOfComponents][numberOfComponents];
     aDispPerComp = new double[numberOfComponents];
-    double[][] central = calcPairDispSums(packingFractions, temperature, aDispPerComp);
-    double[] base = central[0];
-    double[] vP = central[1];
-    double[] vM = central[2];
-    a1Disp = base[0];
-    a2Disp = base[1];
-    a3Disp = base[2];
-    da1DispDeta = (vP[0] - vM[0]) / (2.0 * dEta);
-    d2a1DispDeta2 = (vP[0] - 2.0 * base[0] + vM[0]) / (dEta * dEta);
-    da2DispDeta = (vP[1] - vM[1]) / (2.0 * dEta);
-    d2a2DispDeta2 = (vP[1] - 2.0 * base[1] + vM[1]) / (dEta * dEta);
-    da3DispDeta = (vP[2] - vM[2]) / (2.0 * dEta);
-    d2a3DispDeta2 = (vP[2] - 2.0 * base[2] + vM[2]) / (dEta * dEta);
-
-    // Temperature derivatives
-    double dT = temperature * 1.0e-5;
-    double tP = temperature + dT;
-    double tM = temperature - dT;
-
-    double[][] warmer = calcPairDispSums(packingFractions, tP, null);
-    double[][] cooler = calcPairDispSums(packingFractions, tM, null);
-    double[] tpv = warmer[0];
-    double[] tmv = cooler[0];
-    da1DispDT = (tpv[0] - tmv[0]) / (2.0 * dT);
-    d2a1DispDT2 = (tpv[0] - 2.0 * base[0] + tmv[0]) / (dT * dT);
-    da2DispDT = (tpv[1] - tmv[1]) / (2.0 * dT);
-    d2a2DispDT2 = (tpv[1] - 2.0 * base[1] + tmv[1]) / (dT * dT);
-    da3DispDT = (tpv[2] - tmv[2]) / (2.0 * dT);
-    d2a3DispDT2 = (tpv[2] - 2.0 * base[2] + tmv[2]) / (dT * dT);
-
-    // Mixed derivatives d^2/deta/dT
-    double[] ePtP = warmer[1];
-    double[] eMtP = warmer[2];
-    double[] ePtM = cooler[1];
-    double[] eMtM = cooler[2];
-    d2a1DispDetaDT = (ePtP[0] - eMtP[0] - ePtM[0] + eMtM[0]) / (4.0 * dEta * dT);
-    d2a2DispDetaDT = (ePtP[1] - eMtP[1] - ePtM[1] + eMtM[1]) / (4.0 * dEta * dT);
-    d2a3DispDetaDT = (ePtP[2] - eMtP[2] - ePtM[2] + eMtM[2]) / (4.0 * dEta * dT);
-  }
-
-  /**
-   * Evaluates pair-summed a1, a2, a3 at given eta and temperature. For each pair (i,j), computes cross parameters per
-   * Lafitte 2013 Eq. 36 including the sigma^3-corrected epsilon and BH diameter from the cross-potential.
-   *
-   * @param packingFractions central, upper and lower packing fractions
-   * @param temp temperature in K
-   * @param perComponent optional output for the composition derivative at the central packing fraction
-   * @return sums of the three dispersion terms for each packing fraction
-   */
-  private double[][] calcPairDispSums(double[] packingFractions, double temp, double[] perComponent) {
-    double nMoles = getNumberOfMolesInPhase();
-    double mbar = mSAFT;
-    double[][] sums = new double[packingFractions.length][3];
+    daDispPerCompDeta = new double[numberOfComponents];
 
     for (int i = 0; i < numberOfComponents; i++) {
-      ComponentSAFTVRMie ci = (ComponentSAFTVRMie) getComponent(i);
-      double xi = ci.getNumberOfMolesInPhase() / nMoles;
-      double mi = ci.getmSAFTi();
-      double xsi = (mbar > 0) ? xi * mi / mbar : 0.0;
-
-      for (int j = 0; j < numberOfComponents; j++) {
-        ComponentSAFTVRMie cj = (ComponentSAFTVRMie) getComponent(j);
-        double xj = cj.getNumberOfMolesInPhase() / nMoles;
-        double mj = cj.getmSAFTi();
-        double xsj = (mbar > 0) ? xj * mj / mbar : 0.0;
-
-        double w = xsi * xsj;
-        // A trace target still needs its composition derivative against an abundant partner.
-        boolean skipPair = w < 1.0e-30;
-        boolean needDerivative = perComponent != null && !(xsj < 1.0e-30);
-        if (skipPair && !needDerivative) {
-          continue;
+      for (int j = i; j < numberOfComponents; j++) {
+        MiePairPerturbation pair = createPair((ComponentSAFTVRMie) getComponent(i),
+            (ComponentSAFTVRMie) getComponent(j), eta, temperature, 0.0);
+        PackingFractionSeries[] terms = {pair.firstOrder(), pair.secondOrder(), pair.thirdOrder()};
+        double weight = (i == j ? 1.0 : 2.0) * segmentFractions[i] * segmentFractions[j];
+        double energy = 0.0;
+        double slope = 0.0;
+        for (int k = 0; k < terms.length; k++) {
+          sums[k] = sums[k].plus(weight, terms[k]);
+          energy += terms[k].derivative(0);
+          slope += terms[k].derivative(1);
         }
-
-        // Cross parameters (Lafitte 2013 Eq. 36)
-        double sigi = ci.getSigmaSAFTi();
-        double sigj = cj.getSigmaSAFTi();
-        double sigij = 0.5 * (sigi + sigj);
-
-        // Epsilon with sigma^3 correction: eps_ij = sqrt(eps_i*eps_j) * sqrt(sig_i^3*sig_j^3) /
-        // sig_ij^3
-        double si3 = sigi * sigi * sigi;
-        double sj3 = sigj * sigj * sigj;
-        double sij3 = sigij * sigij * sigij;
-        double epsij = Math.sqrt(ci.getEpsikSAFT() * cj.getEpsikSAFT()) * Math.sqrt(si3 * sj3) / sij3;
-
-        double lrij = 3.0 + Math.sqrt((ci.getLambdaRSAFTVRMie() - 3.0) * (cj.getLambdaRSAFTVRMie() - 3.0));
-        double laij = 3.0 + Math.sqrt((ci.getLambdaASAFTVRMie() - 3.0) * (cj.getLambdaASAFTVRMie() - 3.0));
-
-        // BH diameter from cross potential (NOT arithmetic average of pure diameters)
-        double dij = ComponentSAFTVRMie.calcEffectiveDiameter(sigij, epsij, temp, lrij, laij);
-
-        double cMieij = ComponentSAFTVRMie.calcMiePrefactor(lrij, laij);
-        double x0ij = (dij > 0) ? sigij / dij : 1.0;
-        double betaij = epsij / temp;
-        int points = skipPair ? 1 : packingFractions.length;
-        for (int point = 0; point < points; point++) {
-          double eta = packingFractions[point];
-          double zetaStij = eta * x0ij * x0ij * x0ij;
-          double a1 = calcA1MieAtEta(eta, lrij, laij, betaij, cMieij, x0ij);
-          double a2 = calcA2MieAtEta(eta, zetaStij, lrij, laij, betaij, cMieij, x0ij);
-          double a3 = calcA3Mie(zetaStij, lrij, laij, betaij);
-          if (!skipPair) {
-            sums[point][0] += w * a1;
-            sums[point][1] += w * a2;
-            sums[point][2] += w * a3;
-          }
-          if (point == 0 && needDerivative) {
-            perComponent[i] += xsj * (a1 + a2 + a3);
-          }
+        pairDispersion[i][j] = energy;
+        pairDispersion[j][i] = energy;
+        aDispPerComp[i] += segmentFractions[j] * energy;
+        daDispPerCompDeta[i] += segmentFractions[j] * slope;
+        if (i != j) {
+          aDispPerComp[j] += segmentFractions[i] * energy;
+          daDispPerCompDeta[j] += segmentFractions[i] * slope;
         }
       }
     }
-    return sums;
+    a1Disp = sums[0].derivative(0);
+    a2Disp = sums[1].derivative(0);
+    a3Disp = sums[2].derivative(0);
+    da1DispDeta = sums[0].derivative(1);
+    da2DispDeta = sums[1].derivative(1);
+    da3DispDeta = sums[2].derivative(1);
+    PackingFractionSeries total = sums[0].plus(1.0, sums[1]).plus(1.0, sums[2]);
+    d2aDispDeta2 = total.derivative(2);
+    computeChainTerms(eta, derivatives);
+    if (!solvingVolume) {
+      d3aDispDeta3 = total.derivative(3);
+      computeDispersionTemperatureDerivatives(segmentFractions, total.value());
+    }
+  }
+
+  /**
+   * Calculates the fraction of all segments that belongs to each component.
+   *
+   * @return segment fractions
+   */
+  private double[] calcSegmentFractions() {
+    double[] fractions = new double[numberOfComponents];
+    for (int i = 0; i < numberOfComponents; i++) {
+      fractions[i] = getComponent(i).getNumberOfMolesInPhase() * getComponent(i).getmSAFTi()
+          / (getNumberOfMolesInPhase() * mSAFT);
+    }
+    return fractions;
+  }
+
+  /**
+   * Calculates the contact value of each component and the sums of the chain term.
+   *
+   * @param eta packing fraction, one order higher than the derivatives that are needed
+   * @param derivatives highest derivative that is needed
+   */
+  private void computeChainTerms(PackingFractionSeries eta, int derivatives) {
+    logContact = new double[numberOfComponents];
+    dLogContactDeta = new double[numberOfComponents];
+    PackingFractionSeries sum = PackingFractionSeries.constant(0.0, derivatives);
+    for (int i = 0; i < numberOfComponents; i++) {
+      ComponentSAFTVRMie component = (ComponentSAFTVRMie) getComponent(i);
+      double bonds = component.getmSAFTi() - 1.0;
+      if (bonds == 0.0) {
+        continue;
+      }
+      PackingFractionSeries contact = calcLogContact(component, eta, temperature, component.getdSAFTi());
+      logContact[i] = contact.derivative(0);
+      dLogContactDeta[i] = contact.derivative(1);
+      sum = sum.plus(component.getNumberOfMolesInPhase() / getNumberOfMolesInPhase() * bonds, contact);
+    }
+    chainSum = new double[DENSITY_DERIVATIVES + 1];
+    for (int degree = 0; degree <= derivatives; degree++) {
+      chainSum[degree] = sum.derivative(degree);
+    }
+    // Mean contact value for the methods that report it. It is the hard-sphere value for a fluid without chains.
+    PackingFractionSeries mean = mmin1SAFT > 1.0e-10 ? sum.times(1.0 / mmin1SAFT).exp()
+        : MiePairPerturbation.hardSphereContact(eta);
+    ghsSAFT = mean.derivative(0);
+    dgHSSAFTdN = mean.derivative(1);
+  }
+
+  /**
+   * Calculates the temperature derivatives of the dispersion energy per segment at constant packing fraction.
+   *
+   * <p>
+   * The effective diameter of a pair is an integral that is calculated numerically, so these derivatives are central
+   * differences. The density derivatives inside them are exact.
+   * </p>
+   *
+   * @param segmentFractions segment fractions of the components
+   * @param energy the dispersion energy per segment at the current temperature
+   */
+  private void computeDispersionTemperatureDerivatives(double[] segmentFractions, double energy) {
+    double step = temperature * 1.0e-5;
+    PackingFractionSeries warmer = calcDispersionEnergy(segmentFractions, temperature + step);
+    PackingFractionSeries cooler = calcDispersionEnergy(segmentFractions, temperature - step);
+    daDispDT = (warmer.value() - cooler.value()) / (2.0 * step);
+    d2aDispDT2 = (warmer.value() - 2.0 * energy + cooler.value()) / (step * step);
+    d2aDispDetaDT = (warmer.derivative(1) - cooler.derivative(1)) / (2.0 * step);
+  }
+
+  /**
+   * Calculates the dispersion energy per segment at the current packing fraction and another temperature.
+   *
+   * @param segmentFractions segment fractions of the components
+   * @param trialTemperature temperature in K
+   * @return the energy and its first derivative with respect to the packing fraction
+   */
+  private PackingFractionSeries calcDispersionEnergy(double[] segmentFractions, double trialTemperature) {
+    PackingFractionSeries eta = PackingFractionSeries.variable(nSAFT, 1);
+    PackingFractionSeries sum = PackingFractionSeries.constant(0.0, 1);
+    for (int i = 0; i < numberOfComponents; i++) {
+      for (int j = i; j < numberOfComponents; j++) {
+        double weight = (i == j ? 1.0 : 2.0) * segmentFractions[i] * segmentFractions[j];
+        if (weight < 1.0e-30) {
+          continue;
+        }
+        MiePairPerturbation pair = createPair((ComponentSAFTVRMie) getComponent(i),
+            (ComponentSAFTVRMie) getComponent(j), eta, trialTemperature, 0.0);
+        sum = sum.plus(weight, pair.firstOrder()).plus(weight, pair.secondOrder()).plus(weight, pair.thirdOrder());
+      }
+    }
+    return sum;
   }
 
   // ===== Association contribution (SAFT-VR Mie) =====
 
   /**
-   * Initializes association-related quantities for the current volume. Computes the Dufal 2015 association integral
-   * I(Tr, rhoStar) and its volume derivatives using the polynomial from Dufal et al. (2015) Mol. Phys. 113(9-10),
-   * 948-984.
+   * Returns the mean cube of the pair diameter from a segment of one component to all segments of the phase.
    *
-   * <p>
-   * The I integral replaces the simple g_HS contact RDF used in PC-SAFT. It captures the orientationally-averaged Mie
-   * potential Boltzmann factor integral and provides a more accurate association strength for SAFT-VR Mie. For the
-   * Michelsen-Hendriks dF/dV shortcut, gcpavAssoc is set to d(ln I)/dV.
-   * </p>
+   * @param component component index
+   * @return the sum over j of x_s,j sigma_ij^3 in m^3, where x_s,j is the segment fraction
    */
-  private void initAssocGDerivatives() {
-    if (useASSOC == 0) {
-      return;
+  private double calcMeanPairSigmaCubed(int component) {
+    double sigma = ((ComponentSAFTVRMie) getComponent(component)).getSigmaSAFTi();
+    double sum = 0.0;
+    for (int j = 0; j < numberOfComponents; j++) {
+      double pairSigma = 0.5 * (sigma + ((ComponentSAFTVRMie) getComponent(j)).getSigmaSAFTi());
+      sum += getComponent(j).getNumberOfMolesInPhase() * getComponent(j).getmSAFTi() * pairSigma * pairSigma
+          * pairSigma;
     }
+    return sum / calcSegmentMoles();
+  }
 
-    double NA = ThermodynamicConstantsInterface.avagadroNumber;
-
-    // Compute segment density and composition-averaged sigma^3 for Dufal I
-    double totalSegMoles = 0.0;
-    double sigma3x = 0.0;
-    double epsRef = 0.0;
+  /**
+   * Returns the mean of sigma cubed that the reduced density of the association integral uses.
+   *
+   * @return the sum over all pairs of x_s,i x_s,j sigma_ij^3 in m^3, where x_s is the segment fraction
+   */
+  private double calcAssociationSigmaCubed() {
+    double sum = 0.0;
     for (int i = 0; i < numberOfComponents; i++) {
-      ComponentSAFTVRMie ci = (ComponentSAFTVRMie) getComponent(i);
-      double ni = ci.getNumberOfMolesInPhase();
-      double mi = ci.getmSAFTi();
-      double xSi = ni * mi;
-      totalSegMoles += xSi;
-      double sigi = ci.getSigmaSAFTi();
-      sigma3x += xSi * xSi * sigi * sigi * sigi;
-      if (hasAssociationParams(i) && epsRef == 0.0) {
-        epsRef = ci.getEpsikSAFT();
-      }
+      sum += getComponent(i).getNumberOfMolesInPhase() * getComponent(i).getmSAFTi() * calcMeanPairSigmaCubed(i);
     }
-    if (totalSegMoles > 0) {
-      sigma3x /= (totalSegMoles * totalSegMoles);
+    return sum / calcSegmentMoles();
+  }
+
+  /**
+   * Returns the number of moles of segments in the phase.
+   *
+   * @return the sum of n_i m_i in mol
+   */
+  private double calcSegmentMoles() {
+    double segments = 0.0;
+    for (int i = 0; i < numberOfComponents; i++) {
+      segments += getComponent(i).getNumberOfMolesInPhase() * getComponent(i).getmSAFTi();
     }
+    return segments;
+  }
 
-    // Segment number density and reduced density
-    double rhoS = NA * totalSegMoles / volumeSAFT;
-    double rhoStar = rhoS * sigma3x;
-    double Tr = (epsRef > 0) ? temperature / epsRef : 1.0;
+  /**
+   * Returns the reduced segment density of the association integral by Dufal et al. (2015).
+   *
+   * @return the reduced density
+   */
+  private double calcAssociationDensity() {
+    return ThermodynamicConstantsInterface.avagadroNumber * calcSegmentMoles() / volumeSAFT
+        * calcAssociationSigmaCubed();
+  }
 
-    // Dufal I polynomial and its density derivative
-    double I_val = calcDufalI(Tr, rhoStar);
-    double dIdRhoStar = calcDufalIdRhoStar(Tr, rhoStar);
+  /**
+   * Returns the reduced temperature of the association integral for a pair of components.
+   *
+   * @param first index of the first component
+   * @param second index of the second component
+   * @return temperature divided by the geometric mean of the dispersion energies
+   */
+  private double calcAssociationTemperature(int first, int second) {
+    return temperature / Math.sqrt(((ComponentSAFTVRMie) getComponent(first)).getEpsikSAFT()
+        * ((ComponentSAFTVRMie) getComponent(second)).getEpsikSAFT());
+  }
 
-    gcpaAssoc = I_val;
-
-    // d(ln I)/dV: rhoStar = rhoS * sigma3x, dRhoStar/dV = -rhoStar/V
-    // d(ln I)/dV = (1/I) * dI/dRhoStar * (-rhoStar/V)
-    if (I_val > 1.0e-30) {
-      gcpavAssoc = -(rhoStar / (volumeSAFT * I_val)) * dIdRhoStar;
-    } else {
-      gcpavAssoc = 0.0;
-    }
-
-    // Higher volume derivatives via numerical differentiation of d(ln I)/dV
-    double dV = Math.max(volumeSAFT * 1.0e-5, 1.0e-20);
-    double rhoStarP = rhoS * sigma3x * volumeSAFT / (volumeSAFT + dV);
-    double rhoStarM = rhoS * sigma3x * volumeSAFT / (volumeSAFT - dV);
-    double I_P = calcDufalI(Tr, rhoStarP);
-    double I_M = calcDufalI(Tr, rhoStarM);
-    double dIdRhoP = calcDufalIdRhoStar(Tr, rhoStarP);
-    double dIdRhoM = calcDufalIdRhoStar(Tr, rhoStarM);
-    double dlnIdV_P = (I_P > 1e-30) ? -(rhoStarP / ((volumeSAFT + dV) * I_P)) * dIdRhoP : 0.0;
-    double dlnIdV_M = (I_M > 1e-30) ? -(rhoStarM / ((volumeSAFT - dV) * I_M)) * dIdRhoM : 0.0;
-    gcpavvAssoc = (dlnIdV_P - dlnIdV_M) / (2.0 * dV);
-
-    // Third derivative numerically
-    double dV2 = Math.max(volumeSAFT * 1.0e-4, 1.0e-18);
-    double rhoStarP2 = rhoS * sigma3x * volumeSAFT / (volumeSAFT + dV2);
-    double rhoStarM2 = rhoS * sigma3x * volumeSAFT / (volumeSAFT - dV2);
-    double I_P2 = calcDufalI(Tr, rhoStarP2);
-    double I_M2 = calcDufalI(Tr, rhoStarM2);
-    double dIdRhoP2 = calcDufalIdRhoStar(Tr, rhoStarP2);
-    double dIdRhoM2 = calcDufalIdRhoStar(Tr, rhoStarM2);
-    double dlnIdV_P2 = (I_P2 > 1e-30) ? -(rhoStarP2 / ((volumeSAFT + dV2) * I_P2)) * dIdRhoP2 : 0;
-    double dlnIdV_M2 = (I_M2 > 1e-30) ? -(rhoStarM2 / ((volumeSAFT - dV2) * I_M2)) * dIdRhoM2 : 0;
-    double gcpavvP = (dlnIdV_P2 - gcpavAssoc) / dV2;
-    double gcpavvM = (gcpavAssoc - dlnIdV_M2) / dV2;
-    gcpavvvAssoc = (gcpavvP - gcpavvM) / dV2;
+  /**
+   * Returns the number of association sites that are active on a component.
+   *
+   * @param component component index
+   * @return number of sites, zero for a component without association parameters
+   */
+  private int countSites(int component) {
+    return hasAssociationParams(component) ? getComponent(component).getNumberOfAssociationSites() : 0;
   }
 
   /**
@@ -1501,23 +1154,7 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
     double NA = ThermodynamicConstantsInterface.avagadroNumber;
     double RGas = ThermodynamicConstantsInterface.R;
 
-    // Compute segment density and reduced density for I polynomial
-    double totalSegMoles = 0.0;
-    double sigma3x = 0.0;
-    for (int i = 0; i < numberOfComponents; i++) {
-      ComponentSAFTVRMie ci = (ComponentSAFTVRMie) getComponent(i);
-      double ni = ci.getNumberOfMolesInPhase();
-      double mi = ci.getmSAFTi();
-      double xSi = ni * mi;
-      totalSegMoles += xSi;
-      double sigi = ci.getSigmaSAFTi();
-      sigma3x += xSi * xSi * sigi * sigi * sigi;
-    }
-    if (totalSegMoles > 0) {
-      sigma3x /= (totalSegMoles * totalSegMoles);
-    }
-    double rhoS = NA * totalSegMoles / volumeSAFT;
-    double rhoStar = rhoS * sigma3x;
+    double rhoStar = calcAssociationDensity();
 
     for (int i = 0; i < numberOfComponents; i++) {
       int nSitesI = hasAssociationParams(i) ? getComponent(i).getNumberOfAssociationSites() : 0;
@@ -1538,10 +1175,8 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
         double khbIJ = Math.sqrt(Math.abs(khbI) * Math.abs(khbJ));
 
         // Per-pair Dufal I using cross dispersion epsilon
-        double epsDispI = ((ComponentSAFTVRMie) getComponent(i)).getEpsikSAFT();
-        double epsDispJ = ((ComponentSAFTVRMie) getComponent(j)).getEpsikSAFT();
-        double epsDispIJ = Math.sqrt(epsDispI * epsDispJ);
-        double Tr_ij = temperature / epsDispIJ;
+        double Tr_ij = calcAssociationTemperature(i, j);
+        double epsDispIJ = temperature / Tr_ij;
         double I_ij = calcDufalI(Tr_ij, rhoStar);
 
         // Delta = (exp(eps_HB/RT) - 1) * NA * K_HB * I
@@ -1644,9 +1279,7 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
       return;
     }
     double step = temperature * 2.0e-4;
-    PhaseSAFTVRMie trial = clone();
-    trial.deltaAssoc = new double[totalNumberOfAssociationSites][totalNumberOfAssociationSites];
-    trial.deltadTAssoc = new double[totalNumberOfAssociationSites][totalNumberOfAssociationSites];
+    PhaseSAFTVRMie trial = createAssociationTrial();
     trial.temperature = temperature + step;
     trial.refreshAssociation();
     double plus = trial.F_ASSOC_SAFT();
@@ -1661,14 +1294,207 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
   }
 
   /**
-   * Update the site solution and its stationary Helmholtz volume derivative at fixed SI volume.
+   * Solves the site balance for the current moles, temperature and SI volume and updates the first derivatives.
+   *
+   * <p>
+   * The unbonded site fractions make the association energy stationary. Its first derivatives are therefore the
+   * explicit derivatives at constant site fractions (Michelsen and Hendriks 2001). The bond strength depends on volume
+   * and composition only through the reduced density of the association integral.
+   * </p>
    */
   private void refreshAssociation() {
-    initAssocGDerivatives();
     computeDeltaAssoc();
     solveAssociation();
     calcAssocHCPA();
-    cacheddFAssocDV = 0.5 / volumeSAFT * (1.0 - volumeSAFT * gcpavAssoc) * hcpatot;
+    double rhoStar = calcAssociationDensity();
+    assocDensitySensitivity = calcAssociationDensitySensitivity(rhoStar);
+    cacheddFAssocDV = (0.5 * hcpatot + assocDensitySensitivity * rhoStar) / volumeSAFT;
+  }
+
+  /**
+   * Calculates how much the association energy falls when the reduced density of the association integral rises, at
+   * constant volume, moles and site fractions.
+   *
+   * @param rhoStar reduced density of the association integral
+   * @return the sum over all pairs of sites of n_i n_j X_A X_B dDelta/drhoStar, divided by 2V
+   */
+  private double calcAssociationDensitySensitivity(double rhoStar) {
+    double sum = 0.0;
+    gcpaAssoc = 1.0;
+    boolean first = true;
+    for (int i = 0; i < numberOfComponents; i++) {
+      for (int j = 0; j < numberOfComponents; j++) {
+        double bonds = calcBondStrength(i, j);
+        if (bonds == 0.0) {
+          continue;
+        }
+        double reducedTemperature = calcAssociationTemperature(i, j);
+        double integral = calcDufalI(reducedTemperature, rhoStar);
+        if (first) {
+          gcpaAssoc = integral;
+          first = false;
+        }
+        // The strength is proportional to the integral, so its derivative is scaled with the relative change.
+        sum += bonds * calcDufalIdRhoStar(reducedTemperature, rhoStar) / integral;
+      }
+    }
+    return 0.5 * sum / volumeSAFT;
+  }
+
+  /**
+   * Sums the bonds between two components.
+   *
+   * @param i index of the first component
+   * @param j index of the second component
+   * @return the sum over the sites of n_i n_j X_A X_B Delta_AB
+   */
+  private double calcBondStrength(int i, int j) {
+    double[] fractionsI = ((ComponentSAFTVRMie) getComponent(i)).getXsiteAssoc();
+    double[] fractionsJ = ((ComponentSAFTVRMie) getComponent(j)).getXsiteAssoc();
+    double sum = 0.0;
+    for (int a = 0; a < countSites(i); a++) {
+      for (int b = 0; b < countSites(j); b++) {
+        sum += fractionsI[a] * fractionsJ[b] * deltaAssoc[siteOffset[i] + a][siteOffset[j] + b];
+      }
+    }
+    return sum * getComponent(i).getNumberOfMolesInPhase() * getComponent(j).getNumberOfMolesInPhase();
+  }
+
+  /**
+   * Derivative of the association energy with respect to the moles of a component at constant temperature and volume.
+   *
+   * <p>
+   * The second term also applies to components without sites, because they change the density of the association
+   * integral.
+   * </p>
+   *
+   * @param component component index
+   * @return the derivative in 1/mol
+   */
+  public double dF_ASSOC_SAFTdN(int component) {
+    if (useASSOC == 0) {
+      return 0.0;
+    }
+    ComponentSAFTVRMie target = (ComponentSAFTVRMie) getComponent(component);
+    double sumLogFractions = 0.0;
+    for (int a = 0; a < countSites(component); a++) {
+      sumLogFractions += Math.log(target.getXsiteAssoc()[a]);
+    }
+    // rhoStar is proportional to sum(s_i s_j sigma_ij^3)/sum(s_i), with s_i = n_i m_i.
+    double densityDerivative = ThermodynamicConstantsInterface.avagadroNumber * target.getmSAFTi() / volumeSAFT
+        * (2.0 * calcMeanPairSigmaCubed(component) - calcAssociationSigmaCubed());
+    return sumLogFractions - assocDensitySensitivity * densityDerivative;
+  }
+
+  /**
+   * Creates a copy of the phase whose association can be solved for other moles, temperature or volume.
+   *
+   * @return the copy
+   */
+  private PhaseSAFTVRMie createAssociationTrial() {
+    PhaseSAFTVRMie trial = clone();
+    trial.deltaAssoc = new double[totalNumberOfAssociationSites][totalNumberOfAssociationSites];
+    trial.deltadTAssoc = new double[totalNumberOfAssociationSites][totalNumberOfAssociationSites];
+    return trial;
+  }
+
+  /**
+   * Calculates the second derivatives of the association energy with respect to moles and volume, and the third volume
+   * derivative.
+   *
+   * <p>
+   * The site balance is solved again with the moles or the volume changed by a relative step of 2e-4, and the exact
+   * first derivatives are differenced. Only the association is calculated for the trial states. The site fractions are
+   * converged to 1e-14, so neither roundoff nor truncation is above about 1e-7.
+   * </p>
+   */
+  private void updateAssociationSecondDerivatives() {
+    if (assocSecondDerivativesValid) {
+      return;
+    }
+    PhaseSAFTVRMie trial = createAssociationTrial();
+    double volume = volumeSAFT;
+    double volumeStep = volume * ASSOCIATION_STEP;
+    trial.volumeSAFT = volume + volumeStep;
+    trial.refreshAssociation();
+    double slopePlus = trial.cacheddFAssocDV;
+    double[] upper = trial.calcAssociationMoleDerivatives();
+    trial.volumeSAFT = volume - volumeStep;
+    trial.refreshAssociation();
+    double slopeMinus = trial.cacheddFAssocDV;
+    assocVV = (slopePlus - slopeMinus) / (2.0 * volumeStep);
+    assocVVV = (slopePlus - 2.0 * cacheddFAssocDV + slopeMinus) / (volumeStep * volumeStep);
+    assocNV = difference(upper, trial.calcAssociationMoleDerivatives(), 2.0 * volumeStep);
+
+    trial.volumeSAFT = volume;
+    assocNN = new double[numberOfComponents][];
+    for (int j = 0; j < numberOfComponents; j++) {
+      assocNN[j] = calcAssociationMoleSecondDerivatives(trial, j);
+    }
+    assocSecondDerivativesValid = true;
+  }
+
+  /**
+   * Calculates the change of all mole derivatives of the association energy with the moles of one component.
+   *
+   * @param trial copy of this phase, which is used for the trial states and restored afterwards
+   * @param j the component whose moles are changed
+   * @return second derivatives with respect to the moles of each component and of component j
+   */
+  private double[] calcAssociationMoleSecondDerivatives(PhaseSAFTVRMie trial, int j) {
+    ComponentSAFTVRMie changed = (ComponentSAFTVRMie) trial.getComponent(j);
+    double moles = changed.getNumberOfMolesInPhase();
+    // A trace component gets a step that is small compared with the phase, and only upwards.
+    double step = Math.max(moles, 1.0e-3 * getNumberOfMolesInPhase()) * ASSOCIATION_STEP;
+    changed.setMolesInPhase(moles + step);
+    trial.refreshAssociation();
+    double[] first = trial.calcAssociationMoleDerivatives();
+    double[] result;
+    if (moles > step) {
+      changed.setMolesInPhase(moles - step);
+      trial.refreshAssociation();
+      result = difference(first, trial.calcAssociationMoleDerivatives(), 2.0 * step);
+    } else {
+      changed.setMolesInPhase(moles + 2.0 * step);
+      trial.refreshAssociation();
+      double[] second = trial.calcAssociationMoleDerivatives();
+      double[] base = calcAssociationMoleDerivatives();
+      result = new double[numberOfComponents];
+      for (int i = 0; i < numberOfComponents; i++) {
+        result[i] = (4.0 * first[i] - 3.0 * base[i] - second[i]) / (2.0 * step);
+      }
+    }
+    changed.setMolesInPhase(moles);
+    return result;
+  }
+
+  /**
+   * Returns the mole derivatives of the association energy of all components.
+   *
+   * @return derivatives in 1/mol
+   */
+  private double[] calcAssociationMoleDerivatives() {
+    double[] derivatives = new double[numberOfComponents];
+    for (int i = 0; i < numberOfComponents; i++) {
+      derivatives[i] = dF_ASSOC_SAFTdN(i);
+    }
+    return derivatives;
+  }
+
+  /**
+   * Divides the difference of two arrays by a step.
+   *
+   * @param upper values at the upper state
+   * @param lower values at the lower state
+   * @param distance distance between the states
+   * @return the difference quotients
+   */
+  private static double[] difference(double[] upper, double[] lower, double distance) {
+    double[] result = new double[upper.length];
+    for (int i = 0; i < result.length; i++) {
+      result[i] = (upper[i] - lower[i]) / distance;
+    }
+    return result;
   }
 
   /**
@@ -1707,10 +1533,7 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
   }
 
   /**
-   * d2F_ASSOC/dV2 (w.r.t. V_m3). Computed via cloned-phase numerical differentiation to correctly capture the full
-   * implicit XA response (Michelsen-Hendriks Q-function correction). The analytical product-rule of dFdV fails for
-   * strong association (e.g., water) because hcpatot is nearly V-independent while F_ASSOC (through ln XA) varies
-   * steeply.
+   * Second volume derivative of the association energy, including the response of the site fractions.
    *
    * @return second volume derivative in SI units (m^-6)
    */
@@ -1718,41 +1541,21 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
     if (useASSOC == 0) {
       return 0.0;
     }
-    if (!assocDVDVValid) {
-      computeAssocDVDV();
-    }
-    return cacheddFAssocDVDV;
+    updateAssociationSecondDerivatives();
+    return assocVV;
   }
 
   /**
-   * Computes d2F_ASSOC/dV_SI2 numerically via cloned phases. Clones the phase, perturbs molar volume, runs volInit on
-   * the clone (which re-solves XA), and takes central difference of F_ASSOC. This avoids corrupting the original phase
-   * state.
+   * Third volume derivative of the association energy, including the response of the site fractions.
+   *
+   * @return third volume derivative in SI units (m^-9)
    */
-  private void computeAssocDVDV() {
-    double vm = getMolarVolume();
-    // A 1e-6 relative step amplifies site-solver roundoff in the second difference for liquid water.
-    double dvm = vm * 2.0e-4;
-    double n = numberOfMolesInPhase;
-    double dVneq = dvm * n;
-    double dVSI = dVneq * 1.0e-5;
-    double F0 = F_ASSOC_SAFT();
-
-    PhaseSAFTVRMie clonePlus = this.clone();
-    clonePlus.setConstantPhaseVolume(false);
-    clonePlus.setMolarVolume(vm + dvm);
-    clonePlus.volInit();
-    double FPlus = clonePlus.F_ASSOC_SAFT();
-
-    PhaseSAFTVRMie cloneMinus = this.clone();
-    cloneMinus.setConstantPhaseVolume(false);
-    cloneMinus.setMolarVolume(vm - dvm);
-    cloneMinus.volInit();
-    double FMinus = cloneMinus.F_ASSOC_SAFT();
-
-    // Use fresh F0, not cachedFAssoc, to ensure consistency
-    cacheddFAssocDVDV = (FPlus - 2.0 * F0 + FMinus) / (dVSI * dVSI);
-    assocDVDVValid = true;
+  public double dF_ASSOC_SAFTdVdVdV() {
+    if (useASSOC == 0) {
+      return 0.0;
+    }
+    updateAssociationSecondDerivatives();
+    return assocVVV;
   }
 
   /**
@@ -1897,26 +1700,7 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
   /** {@inheritDoc} */
   @Override
   public double dFdVdVdV() {
-    // Numerical third volume derivative via central difference of dFdVdV
-    double Vtotal = getMolarVolume() * getNumberOfMolesInPhase(); // neqsim volume
-    double dV = Math.max(Math.abs(Vtotal) * 1.0e-5, 1.0e-15);
-    double n = getNumberOfMolesInPhase();
-
-    double vmOrig = getMolarVolume();
-
-    setMolarVolume((Vtotal + dV) / n);
-    volInit();
-    double dFdVdVplus = dFdVdV();
-
-    setMolarVolume((Vtotal - dV) / n);
-    volInit();
-    double dFdVdVminus = dFdVdV();
-
-    // Restore original state
-    setMolarVolume(vmOrig);
-    volInit();
-
-    return (dFdVdVplus - dFdVdVminus) / (2.0 * dV) * 1.0e-5;
+    return (useHS * dF_HC_SAFTdVdVdV() + useDISP * dF_DISP_SAFTdVdVdV() + useASSOC * dF_ASSOC_SAFTdVdVdV()) * 1.0e-15;
   }
 
   /** {@inheritDoc} */
@@ -1945,7 +1729,7 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
    * @return F_HC
    */
   public double F_HC_SAFT() {
-    return getNumberOfMolesInPhase() * (mSAFT * aHSSAFT - mmin1SAFT * Math.log(ghsSAFT));
+    return getNumberOfMolesInPhase() * (mSAFT * aHSSAFT - chainSum[0]);
   }
 
   /**
@@ -1954,7 +1738,7 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
    * @return derivative
    */
   public double dF_HC_SAFTdV() {
-    return getNumberOfMolesInPhase() * (mSAFT * daHSSAFTdN * dnSAFTdV - mmin1SAFT / ghsSAFT * dgHSSAFTdN * dnSAFTdV);
+    return volumeDerivative1(mSAFT * daHSSAFTdN - chainSum[1]);
   }
 
   /**
@@ -1963,10 +1747,53 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
    * @return derivative
    */
   public double dF_HC_SAFTdVdV() {
-    double n = getNumberOfMolesInPhase();
-    return n * (mSAFT * daHSSAFTdNdN * dnSAFTdV * dnSAFTdV + mSAFT * daHSSAFTdN * dnSAFTdVdV
-        + mmin1SAFT * Math.pow(ghsSAFT, -2.0) * Math.pow(dgHSSAFTdN, 2.0) * dnSAFTdV * dnSAFTdV
-        - mmin1SAFT / ghsSAFT * dgHSSAFTdNdN * dnSAFTdV * dnSAFTdV - mmin1SAFT / ghsSAFT * dgHSSAFTdN * dnSAFTdVdV);
+    return volumeDerivative2(mSAFT * daHSSAFTdN - chainSum[1], mSAFT * daHSSAFTdNdN - chainSum[2]);
+  }
+
+  /**
+   * Third volume derivative of the hard-chain energy.
+   *
+   * @return derivative with respect to the volume in m^3
+   */
+  public double dF_HC_SAFTdVdVdV() {
+    return volumeDerivative3(mSAFT * daHSSAFTdN - chainSum[1], mSAFT * daHSSAFTdNdN - chainSum[2],
+        mSAFT * d3aHSSAFTdN3 - chainSum[3]);
+  }
+
+  /**
+   * Converts a derivative with respect to the packing fraction to one with respect to the volume.
+   *
+   * @param first first derivative of an energy per mole with respect to the packing fraction
+   * @return first volume derivative of the energy of the phase
+   */
+  private double volumeDerivative1(double first) {
+    return getNumberOfMolesInPhase() * first * dnSAFTdV;
+  }
+
+  /**
+   * Converts derivatives with respect to the packing fraction to the second volume derivative with the chain rule.
+   *
+   * @param first first derivative of an energy per mole with respect to the packing fraction
+   * @param second second derivative
+   * @return second volume derivative of the energy of the phase
+   */
+  private double volumeDerivative2(double first, double second) {
+    return getNumberOfMolesInPhase() * (second * dnSAFTdV * dnSAFTdV + first * dnSAFTdVdV);
+  }
+
+  /**
+   * Converts derivatives with respect to the packing fraction to the third volume derivative with the chain rule.
+   *
+   * @param first first derivative of an energy per mole with respect to the packing fraction
+   * @param second second derivative
+   * @param third third derivative
+   * @return third volume derivative of the energy of the phase
+   */
+  private double volumeDerivative3(double first, double second, double third) {
+    // The packing fraction is inversely proportional to the volume.
+    double dnSAFTdVdVdV = -3.0 * dnSAFTdVdV / volumeSAFT;
+    return getNumberOfMolesInPhase()
+        * (third * dnSAFTdV * dnSAFTdV * dnSAFTdV + 3.0 * second * dnSAFTdV * dnSAFTdVdV + first * dnSAFTdVdVdV);
   }
 
   /**
@@ -2023,18 +1850,17 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
           trialTemperature, component.getLambdaRSAFTVRMie(), component.getLambdaASAFTVRMie());
       moment += component.getNumberOfMolesInPhase() * component.getmSAFTi() * Math.pow(diameters[i], 3.0);
     }
-    double eta = Math.PI / 6.0 * ThermodynamicConstantsInterface.avagadroNumber * moment / trialVolume;
-    double om = 1.0 - eta;
-    double hardSphere = (4.0 * eta - 3.0 * eta * eta) / (om * om);
-    double logContact = Math.log((1.0 - eta / 2.0) / Math.pow(om, 3.0));
-    if (mmin1SAFT > 1e-10 && eta > 1e-10 && eta < 0.55) {
-      double candidate = calcLnGChainEffective(eta, gMieCorrectionEnabled ? gMieBlendFraction : 0.0, trialTemperature,
-          diameters);
-      if (Double.isFinite(candidate)) {
-        logContact = candidate;
+    PackingFractionSeries packing = PackingFractionSeries
+        .variable(Math.PI / 6.0 * ThermodynamicConstantsInterface.avagadroNumber * moment / trialVolume, 1);
+    double chain = 0.0;
+    for (int i = 0; i < numberOfComponents; i++) {
+      ComponentSAFTVRMie component = (ComponentSAFTVRMie) getComponent(i);
+      double bonds = component.getNumberOfMolesInPhase() * (component.getmSAFTi() - 1.0);
+      if (bonds != 0.0) {
+        chain += bonds * calcLogContact(component, packing, trialTemperature, diameters[i]).value();
       }
     }
-    return getNumberOfMolesInPhase() * (mSAFT * hardSphere - mmin1SAFT * logContact);
+    return getNumberOfMolesInPhase() * mSAFT * MiePairPerturbation.hardSphereEnergy(packing).value() - chain;
   }
 
   // ===== Dispersion contribution (Lafitte 2013) =====
@@ -2054,7 +1880,7 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
    * @return derivative
    */
   public double dF_DISP_SAFTdV() {
-    return getNumberOfMolesInPhase() * mSAFT * ((da1DispDeta + da2DispDeta + da3DispDeta) * dnSAFTdV);
+    return volumeDerivative1(mSAFT * (da1DispDeta + da2DispDeta + da3DispDeta));
   }
 
   /**
@@ -2063,8 +1889,17 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
    * @return derivative
    */
   public double dF_DISP_SAFTdVdV() {
-    return getNumberOfMolesInPhase() * mSAFT * ((d2a1DispDeta2 + d2a2DispDeta2 + d2a3DispDeta2) * dnSAFTdV * dnSAFTdV
-        + (da1DispDeta + da2DispDeta + da3DispDeta) * dnSAFTdVdV);
+    return volumeDerivative2(mSAFT * (da1DispDeta + da2DispDeta + da3DispDeta), mSAFT * d2aDispDeta2);
+  }
+
+  /**
+   * Third volume derivative of the dispersion energy.
+   *
+   * @return derivative with respect to the volume in m^3
+   */
+  public double dF_DISP_SAFTdVdVdV() {
+    return volumeDerivative3(mSAFT * (da1DispDeta + da2DispDeta + da3DispDeta), mSAFT * d2aDispDeta2,
+        mSAFT * d3aDispDeta3);
   }
 
   /**
@@ -2073,8 +1908,7 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
    * @return derivative
    */
   public double dF_DISP_SAFTdT() {
-    return getNumberOfMolesInPhase() * mSAFT
-        * (da1DispDT + da2DispDT + da3DispDT + (da1DispDeta + da2DispDeta + da3DispDeta) * dNSAFTdT);
+    return getNumberOfMolesInPhase() * mSAFT * (daDispDT + (da1DispDeta + da2DispDeta + da3DispDeta) * dNSAFTdT);
   }
 
   /**
@@ -2083,10 +1917,8 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
    * @return derivative
    */
   public double dF_DISP_SAFTdTdT() {
-    return getNumberOfMolesInPhase() * mSAFT
-        * (d2a1DispDT2 + d2a2DispDT2 + d2a3DispDT2 + 2.0 * (d2a1DispDetaDT + d2a2DispDetaDT + d2a3DispDetaDT) * dNSAFTdT
-            + (d2a1DispDeta2 + d2a2DispDeta2 + d2a3DispDeta2) * dNSAFTdT * dNSAFTdT
-            + (da1DispDeta + da2DispDeta + da3DispDeta) * dNSAFTdTdT);
+    return getNumberOfMolesInPhase() * mSAFT * (d2aDispDT2 + 2.0 * d2aDispDetaDT * dNSAFTdT
+        + d2aDispDeta2 * dNSAFTdT * dNSAFTdT + (da1DispDeta + da2DispDeta + da3DispDeta) * dNSAFTdTdT);
   }
 
   /**
@@ -2095,10 +1927,121 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
    * @return derivative
    */
   public double dF_DISP_SAFTdTdV() {
-    return getNumberOfMolesInPhase() * mSAFT
-        * ((d2a1DispDetaDT + d2a2DispDetaDT + d2a3DispDetaDT) * dnSAFTdV
-            + (d2a1DispDeta2 + d2a2DispDeta2 + d2a3DispDeta2) * dNSAFTdT * dnSAFTdV
-            + (da1DispDeta + da2DispDeta + da3DispDeta) * dNSAFTdTdV);
+    return getNumberOfMolesInPhase() * mSAFT * (d2aDispDetaDT * dnSAFTdV + d2aDispDeta2 * dNSAFTdT * dnSAFTdV
+        + (da1DispDeta + da2DispDeta + da3DispDeta) * dNSAFTdTdV);
+  }
+
+  // ===== Composition derivatives of the terms without association =====
+
+  /**
+   * Derivative of the packing fraction with respect to the moles of a component at constant volume.
+   *
+   * @param component component index
+   * @return the derivative in 1/mol
+   */
+  private double packingDerivative(int component) {
+    ComponentSAFTVRMie target = (ComponentSAFTVRMie) getComponent(component);
+    double diameter = target.getdSAFTi();
+    return ThermodynamicConstantsInterface.pi / 6.0 * ThermodynamicConstantsInterface.avagadroNumber
+        * target.getmSAFTi() * diameter * diameter * diameter / volumeSAFT;
+  }
+
+  /**
+   * Derivative of the hard-chain energy with respect to the moles of a component.
+   *
+   * <p>
+   * The chain term of a component contains its own contact value. The mean contact value of the mixture would only give
+   * the right sum over the components, not the right value for each of them.
+   * </p>
+   *
+   * @param component component index
+   * @return the derivative at constant temperature and volume in 1/mol
+   */
+  public double dF_HC_SAFTdN(int component) {
+    double segments = getComponent(component).getmSAFTi();
+    return segments * aHSSAFT - (segments - 1.0) * logContact[component]
+        + getNumberOfMolesInPhase() * (mSAFT * daHSSAFTdN - chainSum[1]) * packingDerivative(component);
+  }
+
+  /**
+   * Derivative of the dispersion energy with respect to the moles of a component.
+   *
+   * @param component component index
+   * @return the derivative at constant temperature and volume in 1/mol
+   */
+  public double dF_DISP_SAFTdN(int component) {
+    return getComponent(component).getmSAFTi() * (2.0 * aDispPerComp[component] - a1Disp - a2Disp - a3Disp)
+        + getNumberOfMolesInPhase() * mSAFT * (da1DispDeta + da2DispDeta + da3DispDeta) * packingDerivative(component);
+  }
+
+  /**
+   * Derivative of {@link #dF_HC_SAFTdN(int)} plus {@link #dF_DISP_SAFTdN(int)} with respect to the packing fraction at
+   * constant moles, without the part from the packing derivative.
+   *
+   * @param component component index
+   * @return the derivative in 1/mol
+   */
+  private double explicitMoleDerivativeSlope(int component) {
+    double segments = getComponent(component).getmSAFTi();
+    return segments * (daHSSAFTdN + 2.0 * daDispPerCompDeta[component] - da1DispDeta - da2DispDeta - da3DispDeta)
+        - (segments - 1.0) * dLogContactDeta[component];
+  }
+
+  /**
+   * Second derivative of the residual Helmholtz energy with respect to the moles of two components.
+   *
+   * <p>
+   * All terms depend on the moles directly and through the packing fraction &eta;, which is linear in the moles. With
+   * subscripts i and j for the direct derivatives, the chain rule gives
+   * </p>
+   *
+   * <pre>
+   * F_ij + F_i,eta eta_j + F_j,eta eta_i + F_eta,eta eta_i eta_j
+   * </pre>
+   *
+   * <p>
+   * Only the dispersion energy has a direct second derivative F_ij, since it contains products of segment fractions.
+   * </p>
+   *
+   * @param i index of the first component
+   * @param j index of the second component
+   * @return the derivative at constant temperature and volume in 1/mol^2
+   */
+  public double dFdNdN(int i, int j) {
+    double segmentMoles = getNumberOfMolesInPhase() * mSAFT;
+    double direct = 2.0 * getComponent(i).getmSAFTi() * getComponent(j).getmSAFTi() / segmentMoles
+        * (pairDispersion[i][j] - aDispPerComp[i] - aDispPerComp[j] + a1Disp + a2Disp + a3Disp);
+    double packingI = packingDerivative(i);
+    double packingJ = packingDerivative(j);
+    double result = direct + explicitMoleDerivativeSlope(i) * packingJ + explicitMoleDerivativeSlope(j) * packingI
+        + getNumberOfMolesInPhase() * (mSAFT * (daHSSAFTdNdN + d2aDispDeta2) - chainSum[2]) * packingI * packingJ;
+    if (useASSOC > 0) {
+      updateAssociationSecondDerivatives();
+      // The two orders of differentiation differ only by the error of the numerical step.
+      result += 0.5 * (assocNN[i][j] + assocNN[j][i]);
+    }
+    return result;
+  }
+
+  /**
+   * Second derivative of the residual Helmholtz energy with respect to the moles of a component and the volume.
+   *
+   * @param component component index
+   * @return the derivative at constant temperature, with the volume in the unit of NeqSim (1e-5 m^3)
+   */
+  public double dFdNdV(int component) {
+    double packing = packingDerivative(component);
+    double slope = getNumberOfMolesInPhase()
+        * (mSAFT * (daHSSAFTdN + da1DispDeta + da2DispDeta + da3DispDeta) - chainSum[1]);
+    double curvature = getNumberOfMolesInPhase() * (mSAFT * (daHSSAFTdNdN + d2aDispDeta2) - chainSum[2]);
+    // The packing derivative is inversely proportional to the volume.
+    double result = (explicitMoleDerivativeSlope(component) + curvature * packing) * dnSAFTdV
+        - slope * packing / volumeSAFT;
+    if (useASSOC > 0) {
+      updateAssociationSecondDerivatives();
+      result += assocNV[component];
+    }
+    return result * 1.0e-5;
   }
 
   // ===== Molar volume solver =====
@@ -2107,11 +2050,33 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
    * {@inheritDoc}
    *
    * <p>
-   * Uses pressure-residual Newton-Raphson solver following PhasePCSAFTRahmat pattern.
+   * The solver only calculates what the pressure and its volume derivative need. All other terms are calculated once,
+   * for the volume that was found.
    * </p>
    */
   @Override
   public double molarVolume(double pressure, double temperature, double A, double B, PhaseType pt)
+      throws neqsim.util.exception.IsNaNException, neqsim.util.exception.TooManyIterationsException {
+    solvingVolume = true;
+    try {
+      solveMolarVolume(pressure, temperature, pt);
+    } finally {
+      solvingVolume = false;
+    }
+    volInit();
+    return getMolarVolume();
+  }
+
+  /**
+   * Finds the molar volume for a pressure and sets it in the phase.
+   *
+   * @param pressure pressure in bara
+   * @param temperature temperature in K
+   * @param pt phase type, which selects the gas or the liquid root
+   * @throws neqsim.util.exception.IsNaNException if no finite volume is found
+   * @throws neqsim.util.exception.TooManyIterationsException if the solver does not converge
+   */
+  private void solveMolarVolume(double pressure, double temperature, PhaseType pt)
       throws neqsim.util.exception.IsNaNException, neqsim.util.exception.TooManyIterationsException {
     // SAFT-specific initial guess using segment diameter and packing fraction.
     // The SRK-based BonV guess doesn't work well for SAFT-VR Mie near spinodals.
@@ -2429,7 +2394,6 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
       throw new neqsim.util.exception.IsNaNException(this, "molarVolume", "Molar volume");
     }
     cachedMolarVolume = getMolarVolume();
-    return getMolarVolume();
   }
 
   // ===== Composition helpers =====
