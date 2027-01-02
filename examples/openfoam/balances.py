@@ -126,10 +126,20 @@ def flux(folder, phase, enthalpy, density):
     return mass, energy, potential, lookup, ideal
 
 
+def shifted_step(before, after, rates, dt, h0):
+    """Apply the same phase datum to storage and outward flux in one Euler step."""
+    m0, e0, g0 = before
+    m1, e1, g1 = after
+    mass, energy, potential = rates[:3]
+    return (e1 - e0) + (g1 - g0) + dt * (energy + potential) - h0 * (
+        m1 - m0 + dt * mass
+    )
+
+
 def audit(case):
     """Use every Euler step for open boundaries. Never extrapolate one final rate."""
     phases, count = check(case)
-    energy_change = gravity = datum = 0.0
+    energy_change = gravity = datum = startup = 0.0
     steps = step_count(case)
     dt = 0.001 / steps
     for phase in phases:
@@ -149,8 +159,8 @@ def audit(case):
                     f"Peak inlet relative errors: table={max(r[3] for r in rates):.8g} "
                     f"ideal={max(r[4] for r in rates):.8g}"
                 )
-            first_mass, _, _ = inventory(times[0], phase, count, rho, hs)
-            first = first_mass - m0 + dt * rates[0][0]
+            first_state = inventory(times[0], phase, count, rho, hs)
+            first = first_state[0] - m0 + dt * rates[0][0]
             print(f"First step mass residual / initial mass = {first / m0:.8g}")
             dm += dt * math.fsum(r[0] for r in rates)
             de += dt * math.fsum(r[1] for r in rates)
@@ -158,7 +168,9 @@ def audit(case):
             # Subtracting a constant h0 from stored and transported energy
             # changes the residual by -h0 times the signed mass error.
             initial_t = field(case / "0", "T" + phase, count, verbose=False)
-            datum += hs(100000, initial_t[0]) * dm
+            h0 = hs(100000, initial_t[0])
+            datum += h0 * dm
+            startup += shifted_step((m0, e0, g0), first_state, rates[0], dt, h0)
         print(f"Signed mass residual / initial mass = {dm / m0:.8g}")
         if not phase and abs(dm / m0) > 1e-6:
             raise ValueError("Closed cavity mass drift exceeds 1 ppm")
@@ -180,6 +192,11 @@ def audit(case):
             f"Storage minus heating and lid work [J] = {energy_change - heat - work:.9g}"
         )
     if phases[0]:
+        # Subtract only after summing phases. Interphase heat and work
+        # need not cancel in any one phase taken separately.
+        later = energy_change + gravity - datum - startup
+        print(f"Shifted first step [J] = {startup:.10g}")
+        print(f"Shifted remaining steps [J] = {later:.10g}")
         print(f"Potential energy change plus export [J] = {gravity:.9g}")
         print(f"Mass residual times initial enthalpy [J] = {datum:.9g}")
         print(

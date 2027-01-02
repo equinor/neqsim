@@ -219,8 +219,8 @@ tutorial mesh and the original gravity direction.
 ### Separating coupling error from mesh and timestep sensitivity
 
 Compare `-outer`, `-outer-fine`, `-outer-half` and `-outer-fine-half` as a
-two-by-two study at six outer corrections. Repeat the finest mesh and
-shortest timestep with nine corrections (`-tight-fine-half`). The checker
+two-by-two study at six outer corrections. Repeat the 50 × 150 mesh and
+50 µs step with nine corrections (`-tight-fine-half`). The checker
 requires the complete iteration sequence at every step. Compare signed
 mass residuals, both energy diagnostics and the peak air temperature
 before interpreting a small pressure residual as evidence of convergence.
@@ -234,6 +234,34 @@ must stay below 0.1% and 0.5% respectively. These regression limits allow
 for pressure correction lag (below 0.03% in the original ten column
 runs) and dilute gas nonideality. The ideal check uses the same boundary
 pressure and cannot validate the pressure solution or interphase models.
+
+### Does the column imbalance originate at startup?
+
+Run `bash examples/openfoam/run.sh` with Foundation 13 sourced. Compare
+both column configurations at fixed 50 × 150 resolution and 1 ms duration.
+At 50 µs use six, nine, twelve and fifteen passes (the last two suffixes
+are `-tight-12-fine-half` and `-tight-15-fine-half`). Then change only
+the step to 25 µs at fifteen passes (`-tight-15-fine-quarter`).
+Replay an extracted case with
+`python3 examples/openfoam/balances.py <case-directory>`.
+
+The first step starts from uniform absolute pressure in gravity. For
+each phase the first-step diagnostic adds changes in internal, kinetic
+and gravitational energy to the outward energy transported during that
+step, then subtracts the reference enthalpy times the signed mass
+residual as above. Sum phases before interpreting the result. Subtract
+this first step from the full shifted balance to expose cancellation.
+Compare first steps only at equal duration. Use the full 1 ms balance
+for timestep sensitivity.
+
+In the [nine-pass archive](https://github.com/equinor/neqsim/actions/runs/53266285284)
+the two-fluid first step contributed −0.079 mJ and the remaining 19
+steps +1.673 mJ. For three fluids these values were −0.059 and +1.976 mJ.
+Compare the incoming residual on the final outer pass of the first step
+with its peak over subsequent steps for each enthalpy and for `p_rgh`.
+The outgoing residual measures each linear solve. Neither residual
+measures integrated conservation. Inspect raw energy and signed phase
+mass errors alongside these diagnostics before interpreting a trend.
 
 ### Heat and work at the moving lid
 
