@@ -83,6 +83,9 @@ RiserMechanicalDesign extends PipelineMechanicalDesign
 
 ## Riser Types
 
+The design uses the water depth and the length of the `Riser`. See
+[Length and Height of a Riser](equipment/pipelines#length-and-height-of-a-riser) for how these are set.
+
 ### Steel Catenary Riser (SCR)
 
 Free-hanging catenary configuration from FPSO or semi-submersible.

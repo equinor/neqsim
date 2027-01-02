@@ -2672,4 +2672,29 @@ public class DocExamplesCompilationTest {
     assertTrue(Double.isFinite(gas.getTemperature("C")));
   }
 
+  /**
+   * Runs the example in "Length and Height of a Riser" of {@code docs/process/equipment/pipelines.md}.
+   */
+  @Test
+  void testRiserLengthAndHeightExample() {
+    SystemInterface fluid = new SystemSrkEos(313.15, 90.0);
+    fluid.addComponent("methane", 0.9);
+    fluid.addComponent("nC10", 0.1);
+    fluid.setMixingRule("classic");
+    Stream inletStream = new Stream("riser inlet", fluid);
+    inletStream.setFlowRate(50000.0, "kg/hr");
+    inletStream.run();
+
+    neqsim.process.equipment.pipeline.Riser riser = new neqsim.process.equipment.pipeline.Riser("Production Riser",
+        inletStream);
+    riser.setDiameter(0.2);
+    riser.setElevation(100.0); // height (m), the same as setWaterDepth(100.0)
+    riser.setLength(130.0); // length of pipe (m), instead of the length from the riser type
+    riser.run();
+
+    assertEquals(100.0, riser.getWaterDepth(), 1.0e-9);
+    assertEquals(130.0, riser.getLength(), 1.0e-9);
+    assertTrue(riser.getOutletStream().getPressure("bara") < 90.0);
+  }
+
 }

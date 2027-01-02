@@ -3,6 +3,8 @@ package neqsim.process.equipment.pipeline;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.DoubleUnaryOperator;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import neqsim.process.equipment.stream.StreamInterface;
 
 /**
@@ -44,6 +46,9 @@ import neqsim.process.equipment.stream.StreamInterface;
  * @version 1.0
  */
 public class RiserConfiguration {
+
+  /** Logger object for class. */
+  private static final Logger logger = LogManager.getLogger(RiserConfiguration.class);
 
   /**
    * Types of risers with different geometry profiles.
@@ -220,10 +225,19 @@ public class RiserConfiguration {
   /**
    * Take the type, depth, angles, bore and buoyancy section from a {@link Riser}, so that its centreline can be used.
    *
+   * <p>
+   * The centreline follows from the type, depth and angles, and goes up from the seabed. A length, an average angle or
+   * a downward flow that was given to the riser is not taken over, and gives a warning.
+   * </p>
+   *
    * @param riser riser to copy from
    * @return new configuration
    */
   public static RiserConfiguration fromRiser(Riser riser) {
+    if (!riser.isLengthFromType() || riser.isFlowingDownwards()) {
+      logger.warn("Riser {}: the centreline does not use the given length of {} m or downward flow.", riser.getName(),
+          riser.getLength());
+    }
     RiserConfiguration config = new RiserConfiguration(RiserType.valueOf(riser.getRiserType().name()));
     config.setWaterDepth(riser.getWaterDepth());
     config.setTopAngle(riser.getTopAngle());
